@@ -1468,3 +1468,27 @@ func TestWindowsWebViewEinstellungenZurueckgelesen(t *testing.T) {
 		}
 	})
 }
+
+// TestWindowsWebViewRasterungFolgtDPI liest die Rasterung der echten WebView zurück (#1628). 0.5.8 setzte sie über
+// einen Aufruf, der den double als Zeiger übergab: Die WebView blieb bei 1,0 und der Inhalt war bei 150/200 % winzig.
+func TestWindowsWebViewRasterungFolgtDPI(t *testing.T) {
+	b := newProbeBed(t)
+	b.run(t, probeFrist, func(t *testing.T) {
+		s, _, _ := b.openProbe("probe", map[string]string{
+			"index.html": probePage(`<script src="probe.js"></script>`, ``),
+			"probe.js":   probeJS,
+		}, nil)
+		c3 := s.chromium.GetController().GetICoreWebView2Controller3()
+		if c3 == nil {
+			t.Fatal("ICoreWebView2Controller3 fehlt")
+		}
+		for _, d := range []int{144, 192, 96} {
+			s.dpi, s.scaled = d, 0
+			s.syncRasterization()
+			got, err := c3.GetRasterizationScale()
+			if want := float64(d) / 96; err != nil || got != want || s.scaled != d {
+				t.Fatalf("dpi %d: Rasterung %v (Fehler %v, gemerkt %d), erwartet %v", d, got, err, s.scaled, want)
+			}
+		}
+	})
+}
