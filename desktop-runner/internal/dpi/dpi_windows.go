@@ -4,27 +4,56 @@ package dpi
 
 import (
 	"sync"
+	"syscall"
 	"unsafe"
-
-	"golang.org/x/sys/windows"
 )
 
 // Alle Einsprünge laden lazy und fehlertolerant: GetDpiForWindow gibt es erst ab Windows 10 1607, shcore ab 8.1.
 // Eine fehlende Funktion ist nie ein Startfehler und setzt nicht die Störung des Bedienfelds.
+// Bewusst syscall statt golang.org/x/sys/windows: Das Bedienfeld darf net nicht erreichen (TestPanelImportWaechter),
+// und x/sys/windows zieht net nach. Geladen wird wie in cmd/bedienfeld nur aus System32.
 var (
-	user32 = windows.NewLazySystemDLL("user32.dll")
-	shcore = windows.NewLazySystemDLL("shcore.dll")
-	gdi32  = windows.NewLazySystemDLL("gdi32.dll")
+	setContext  = &sysProc{dll: "user32.dll", name: "SetProcessDpiAwarenessContext"}
+	setShcore   = &sysProc{dll: "shcore.dll", name: "SetProcessDpiAwareness"}
+	setLegacy   = &sysProc{dll: "user32.dll", name: "SetProcessDPIAware"}
+	forWindow   = &sysProc{dll: "user32.dll", name: "GetDpiForWindow"}
+	forSystem   = &sysProc{dll: "user32.dll", name: "GetDpiForSystem"}
+	getStock    = &sysProc{dll: "gdi32.dll", name: "GetStockObject"}
+	getObject   = &sysProc{dll: "gdi32.dll", name: "GetObjectW"}
+	createFonts = &sysProc{dll: "gdi32.dll", name: "CreateFontIndirectW"}
 
-	setContext  = user32.NewProc("SetProcessDpiAwarenessContext")
-	setShcore   = shcore.NewProc("SetProcessDpiAwareness")
-	setLegacy   = user32.NewProc("SetProcessDPIAware")
-	forWindow   = user32.NewProc("GetDpiForWindow")
-	forSystem   = user32.NewProc("GetDpiForSystem")
-	getStock    = gdi32.NewProc("GetStockObject")
-	getObject   = gdi32.NewProc("GetObjectW")
-	createFonts = gdi32.NewProc("CreateFontIndirectW")
+	loadLibraryEx = syscall.NewLazyDLL("kernel32.dll").NewProc("LoadLibraryExW")
 )
+
+// sysProc löst eine Funktion einer System-DLL beim ersten Gebrauch auf; das Ergebnis (auch ein Fehler) bleibt.
+type sysProc struct {
+	dll, name string
+	once      sync.Once
+	proc      *syscall.Proc
+	err       error
+}
+
+func (p *sysProc) Find() error {
+	p.once.Do(func() {
+		if p.err = loadLibraryEx.Find(); p.err != nil {
+			return
+		}
+		h, _, err := loadLibraryEx.Call(uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(p.dll))), 0, 0x00000800) // LOAD_LIBRARY_SEARCH_SYSTEM32
+		if h == 0 {
+			p.err = err
+			return
+		}
+		p.proc, p.err = (&syscall.DLL{Name: p.dll, Handle: syscall.Handle(h)}).FindProc(p.name)
+	})
+	return p.err
+}
+
+func (p *sysProc) Call(a ...uintptr) (uintptr, uintptr, error) {
+	if err := p.Find(); err != nil {
+		return 0, 0, err
+	}
+	return p.proc.Call(a...)
+}
 
 // DeclareAwareness erklärt den Prozess als DPI-aware. Sie muss laufen, bevor das erste Fenster entsteht;
 // danach ändert Windows die Awareness nicht mehr. Ein Fehler bricht nie den Start ab.
