@@ -5,8 +5,26 @@ package fensterio
 import (
 	"testing"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 )
+
+// #1628: Feste Maße der Leisten skalieren mit der DPI des Fensters; dpi 0 (alter Stand) bleibt 96.
+func TestSurfaceBoundsSkaliertMitDPI(t *testing.T) {
+	for _, testDevice := range []bool{false, true} {
+		o := &Opened{Mode: "b", TestDevice: testDevice, login: &Login{}}
+		s := &Surface{o: o, dpi: 144}
+		view, bar := s.bounds(1500, 1000)
+		wantBar := 0
+		if testDevice {
+			wantBar = dpi.Scale(fenster.BarHeight, 144)
+		}
+		login := dpi.Scale(loginBarHeight, 144)
+		if bar.H != wantBar || view.Y != wantBar+login || view.H != 1000-wantBar-login {
+			t.Errorf("test=%v: view %v bar %v, erwartet Leiste %d, Anmeldeleiste %d", testDevice, view, bar, wantBar, login)
+		}
+	}
+}
 
 // Echte Surface-Methode ohne Fenster/GUI; auch unter dem Mutanten nur Layout.
 func TestSurfaceAnmeldeleisteNachModus(t *testing.T) {
