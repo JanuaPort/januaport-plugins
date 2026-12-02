@@ -66,7 +66,7 @@ func TestDeclareRueckfallkette(t *testing.T) {
 func TestDeclareArgumente(t *testing.T) {
 	var log []string
 	ctx := &fakeProc{name: "ctx", log: &log}
-	shcore := &fakeProc{name: "shcore", log: &log}
+	shcore := &fakeProc{name: "shcore", ret: 0x80070005, log: &log} // scheitert, damit auch der alte Weg gerufen wird
 	legacy := &fakeProc{name: "legacy", ret: 1, log: &log}
 	if Declare(ctx, shcore, legacy) != SystemAware {
 		t.Fatal("alt muss gelingen")

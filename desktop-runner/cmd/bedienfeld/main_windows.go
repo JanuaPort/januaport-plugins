@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panelio"
@@ -48,7 +49,6 @@ var (
 	destroyIcon      = user.proc("DestroyIcon")
 	registerMessage  = user.proc("RegisterWindowMessageW")
 	sendMessage      = user.proc("SendMessageW")
-	getStockObject   = systemDLL("gdi32.dll").proc("GetStockObject")
 	getSystemMetrics = user.proc("GetSystemMetrics")
 	loadCursor       = user.proc("LoadCursorW")
 	getModuleHandle  = systemDLL("kernel32.dll").proc("GetModuleHandleW")
@@ -132,6 +132,8 @@ type application struct {
 	surfaces   map[string]appSurface
 	opening    map[string]bool
 	aux        uintptr
+	dialogGeo  dialogLayout // DPI und Kinder der Rückfrage (#1628)
+	auxGeo     dialogLayout // dasselbe für den kleinen Link-/Hinweisdialog
 	auxLink    *fensterio.Link
 	embedding  bool
 }
@@ -141,6 +143,9 @@ var app *application
 func wide(s string) *uint16 { return syscall.StringToUTF16Ptr(s) }
 
 func main() {
+	// Vor dem ersten Fenster: sonst zieht Windows bei Skalierung über 100 % alle Fenster als Bitmap hoch (unscharf).
+	// Ein Fehler hier bricht den Start nie ab; das Bedienfeld läuft dann wie bisher unscharf.
+	dpi.DeclareAwareness()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	// WebView2 verlangt ein COM-STA auf genau diesem Thread; ohne COM öffnet kein App-Fenster (fester Fehler), das Bedienfeld läuft weiter.
@@ -372,19 +377,19 @@ func (a *application) openDialog(d *panel.Dialog) {
 	// buttons remain mouse/UIA-operable; the same-user UIA boundary is documented.
 	sw, _, _ := getSystemMetrics.Call(0)
 	sh, _, _ := getSystemMetrics.Call(1)
-	x, y := max(0, (int(sw)-640)/2), max(0, (int(sh)-370)/2)
-	h := createWindow(dialogExStyle, "JanuaPortBedienfeld", d.Title, 0x80000000|0x00c00000|0x00080000, x, y, 640, 370, a.window, 0)
+	a.dialogGeo.start(a.window)
+	win := dpi.Box{W: 640, H: 370}.Scaled(a.dialogGeo.dpi)
+	x, y := max(0, (int(sw)-win.W)/2), max(0, (int(sh)-win.H)/2)
+	h := createWindow(dialogExStyle, "JanuaPortBedienfeld", d.Title, 0x80000000|0x00c00000|0x00080000, x, y, win.W, win.H, a.window, 0)
 	if h == 0 {
 		a.model.HideDialog()
 		return
 	}
 	a.dialog = h
 	a.dialogID = d.ID
-	font, _, _ := getStockObject.Call(17)                                                          // DEFAULT_GUI_FONT
-	label := createWindow(0, "STATIC", d.Text, 0x40000000|0x10000000|0x80, 20, 20, 590, 180, h, 0) // SS_NOPREFIX, static only
-	sendMessage.Call(label, 0x30, font, 0)
+	a.dialogGeo.create("STATIC", d.Text, 0x40000000|0x10000000|0x80, dpi.Box{X: 20, Y: 20, W: 590, H: 180}, h, 0) // SS_NOPREFIX, static only
 	for i, text := range d.Options {
-		b := createWindow(0, "BUTTON", strings.ReplaceAll(text, "&", "&&"), buttonStyle, 20+(i%2)*300, 210+(i/2)*50, 285, 40, h, uintptr(100+i))
+		b := a.dialogGeo.create("BUTTON", strings.ReplaceAll(text, "&", "&&"), buttonStyle, dpi.Box{X: 20 + (i%2)*300, Y: 210 + (i/2)*50, W: 285, H: 40}, h, uintptr(100+i))
 		if b == 0 {
 			destroyWindow.Call(h)
 			a.dialog = 0
@@ -392,7 +397,6 @@ func (a *application) openDialog(d *panel.Dialog) {
 			a.model.HideDialog()
 			return
 		}
-		sendMessage.Call(b, 0x30, font, 0)
 	}
 	showWindow.Call(h, showNoActivate)
 }
@@ -420,6 +424,14 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			return 0
 		case wmHotkey:
 			a.model.PressHotkey(int(wp), time.Now())
+			return 0
+		case wmDpiChanged: // Dialog zieht auf einen Monitor mit anderer DPI
+			switch hwnd {
+			case a.dialog:
+				a.dialogGeo.follow(hwnd, int(wp&0xffff))
+			case a.aux:
+				a.auxGeo.follow(hwnd, int(wp&0xffff))
+			}
 			return 0
 		case 0x21:
 			return 3 // WM_MOUSEACTIVATE -> MA_NOACTIVATE

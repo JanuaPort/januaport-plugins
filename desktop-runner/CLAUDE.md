@@ -56,6 +56,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `cmd/bedienfeld/apps_windows.go`, `cmd/bedienfeld/native_windows.go`, `internal/panel/tray.go` | Verbinden App-Fenster (Nähte `appSurface`, `openAsync`, `newSurface` für Tests ohne WebView; kein Fenster für eine während des Öffnens entzogene App, #1342), native Aufrufhüllen und Tray-Aktualisierung mit dem Bedienfeld. |
 | `internal/platform/screenshot.go`, `internal/platform/screenshot_windows.go`, `internal/platform/screenshot_other.go` | Stellen begrenzte PNG-Ausgabe, GDI-Aufnahme und den Plattform-Stub bereit. |
 | `internal/platform/install_stop_windows.go`, `internal/platform/error_windows.go` | Beenden das eigene Bedienfeld beim Deinstallieren und klassifizieren Windows-Operationsfehler. |
+| `internal/dpi/dpi.go`, `internal/dpi/dpi_windows.go` | DPI-Awareness des Bedienfelds (#1628): `Declare` (Rückfallkette über injizierbare Procs), `Scale`/`Rescale`/`Box` (px·dpi/96, Rückfall 96), nur Windows `DeclareAwareness`, `ForWindow`, `ForSystem`, `Font` |
 | `internal/envsnap/envsnap.go` | Hält die Prozessumgebung beim Paketstart als Vergleichsstand fest. |
 | `server_other.go` | Stellt den Server-Unterbefehl auf anderen Plattformen als Linux als Fehler-Stub bereit. |
 | `internal/statefixture/statefixture.go` | Schreibt synthetische Zugangsdaten, signierte Manifeste und versiegelte App-Ablagen für paketübergreifende Tests. |
@@ -957,6 +958,29 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Zustand ist dann schon gelöscht. Tests (`lock_windows_test.go`): `TestInstanzsperreZweiteInstanzScheitertBisZurFreigabe`,
     `TestInstanzsperreFreigabeIstIdempotent`, `TestInstanzsperreIstUnabhaengigVomGlobalenMutexNamen`,
     `TestInstanzsperreDateiImPrivatenWurzelordner`, `TestInstanzsperreBehindertDenWiderrufNicht`, `TestInstanzsperreVerweigertJunctionAlsWurzel`.
+
+30. DPI-Awareness des Bedienfelds (#1628, nur Windows): `jnpt-bedienfeld.exe` hat kein Manifest und kein `.syso`; ohne Erklärung
+    zog Windows bei Skalierung über 100 % jedes Fenster, auch die WebView der App-Fenster, als Bitmap hoch (unscharf). `main` ruft
+    deshalb als erste Zeile `dpi.DeclareAwareness()`, also vor dem ersten Fenster (später ändert Windows die Awareness nicht mehr). Kette
+    in fester Reihenfolge, bis ein Weg gelingt: `SetProcessDpiAwarenessContext(-4)` (PER_MONITOR_AWARE_V2, user32), `SetProcessDpiAwareness(2)`
+    (shcore, Urteil ist das HRESULT S_OK), `SetProcessDPIAware`. Eine fehlende Funktion oder ein Fehlschlag (auch E_ACCESSDENIED bei schon
+    gesetzter Awareness) führt still zum nächsten Weg; ein Fehler bricht nie den Start ab, dann bleibt das Bedienfeld unscharf wie vorher.
+    Die Procs laden fehlertolerant in `internal/dpi` und setzen **nicht** `nativeLoadError` (sonst stünde das Symbol bei Windows 10 vor
+    1607 ohne Grund auf Störung). Die Awareness gilt für den ganzen Prozess; `desktop-runner.exe` ist ein anderes Programm und bleibt
+    unberührt. **Stolperfalle feste Pixel:** Mit Awareness skaliert Windows keine Maße mehr nach; jedes feste Pixelmaß im Code gilt bei
+    96 DPI und muss über `dpi.Scale(px, dpi)` laufen, sonst ist es bei 150 % winzig. Das gilt für die Rückfrage und den Linkdialog
+    (`dialogLayout` in `cmd/bedienfeld/dpi_windows.go`: Maße als `dpi.Box` bei 96, Schrift je DPI aus `dpi.Font`, ein Monitorwechsel
+    `WM_DPICHANGED` ordnet Fenster und Kinder neu), für die Leisten des App-Fensters (`Surface.bounds`, `layoutLogin`, Testleiste) und für
+    die Startgröße des App-Fensters (1000×700 bei 96). `dpi.Font` skaliert `DEFAULT_GUI_FONT` (Höhe·dpi/96) und legt je DPI nur eine Schrift
+    an; sie lebt bis zum Prozessende. Die WebView läuft in rohen Pixeln und folgt dem Monitor nicht selbst (`internal/edge`,
+    `ShouldDetectMonitorScaleChanges(false)`): `Surface.syncRasterization` setzt `RasterizationScale = dpi/96` bei jedem Layout und bei
+    `WM_DPICHANGED` (`Surface.dpiChanged`). Neue Fenster, Steuerelemente oder feste Maße bekommen immer die DPI des eigenen Fensters
+    (`dpi.ForWindow`, Rückfall System, dann 96), nie ein Literal. Mit `dpi` 0 rechnen alle Maße wie bei 96, die bestehenden Layouttests
+    bleiben damit gültig. Nicht am Bildschirm geprüft bei 125/150/200 % und beim Monitorwechsel: Das ist eine Sichtprüfung auf einem
+    Gerät mit Skalierung (Dialog, Anmeldeleiste, WebView scharf und richtig groß). Tests: `internal/dpi/dpi_test.go`
+    (`TestDeclareRueckfallkette`, `TestDeclareArgumente`, `TestScale`, `TestRescale`, `TestBoxScaled`, `TestNormalize`),
+    `dpi_windows_test.go` (`TestWindowsDeclareAwareness`, `TestWindowsFontSkaliertUndGecacht`), `internal/fenster` `TestLayoutBar`,
+    `internal/fensterio` `TestSurfaceBoundsSkaliertMitDPI`.
 
 ## Benannte Grenzen
 

@@ -7,6 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/anmeldung"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"golang.org/x/sys/windows"
 )
@@ -33,13 +34,16 @@ func (s *Surface) createLoginControls(instance uintptr) error {
 	if s.loginButton == 0 || s.logoutButton == 0 || s.accountLabel == 0 {
 		return ErrWebView
 	}
+	for _, h := range []uintptr{s.loginButton, s.logoutButton, s.accountLabel} {
+		s.setFont(h)
+	}
 	s.Account("", anmeldung.Message("start"), false, false)
 	return nil
 }
 func (s *Surface) bounds(w, h int) (fenster.Rect, fenster.Rect) {
-	view, bar := fenster.Layout(w, h, s.o.TestDevice)
+	view, bar := fenster.LayoutBar(w, h, dpi.Scale(fenster.BarHeight, s.dpi), s.o.TestDevice)
 	if s.o.login != nil && s.o.ShowLoginBar() {
-		n := min(loginBarHeight, view.H)
+		n := min(dpi.Scale(loginBarHeight, s.dpi), view.H)
 		view.Y += n
 		view.H -= n
 	}
@@ -49,9 +53,10 @@ func (s *Surface) layoutLogin(w, y int) {
 	if s.loginButton == 0 {
 		return
 	}
-	pMove.Call(s.loginButton, 4, uintptr(y+4), 100, 24, 1)
-	pMove.Call(s.logoutButton, 108, uintptr(y+4), 100, 24, 1)
-	pMove.Call(s.accountLabel, 216, uintptr(y+4), uintptr(max(0, w-220)), 48, 1)
+	sc := func(px int) uintptr { return uintptr(dpi.Scale(px, s.dpi)) }
+	pMove.Call(s.loginButton, sc(4), uintptr(y)+sc(4), sc(100), sc(24), 1)
+	pMove.Call(s.logoutButton, sc(108), uintptr(y)+sc(4), sc(100), sc(24), 1)
+	pMove.Call(s.accountLabel, sc(216), uintptr(y)+sc(4), uintptr(max(0, w-int(sc(220)))), sc(48), 1)
 }
 func (s *Surface) Account(name, message string, busy, signed bool) {
 	if s.closed || !s.o.ShowLoginBar() || s.accountLabel == 0 {

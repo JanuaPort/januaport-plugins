@@ -13,8 +13,8 @@ Es gelten zusätzlich die Regeln in `../../CLAUDE.md`, insbesondere Invarianten 
 | `events.go` | Übersetzt native Navigation, Fenster-, Download- und Nachrichtenereignisse in Urteile und Startschritte. |
 | `login.go` | Steuert Anmeldestatus, Personenwechsel, Dokumentwechsel und Profilbereinigung über die View-Schnittstelle. |
 | `login_windows.go`, `loopback_windows.go` | Verbinden Geräte-Anmeldung, PKCE, Systembrowser und lokalen HTTP-Rückruf. |
-| `login_surface_windows.go` | Baut und aktualisiert die native Anmeldeleiste samt Layout und Dokumentübergang. |
-| `webview_windows.go` | Erstellt die WebView-Oberfläche und bindet COM-Ereignisse, Ressourcenfilter und Browserdatenbereinigung ein. |
+| `login_surface_windows.go` | Baut und aktualisiert die native Anmeldeleiste samt Layout und Dokumentübergang; die Maße skalieren mit der DPI des Fensters (#1628). |
+| `webview_windows.go` | Erstellt die WebView-Oberfläche und bindet COM-Ereignisse, Ressourcenfilter und Browserdatenbereinigung ein; führt DPI, Schrift und Rasterung der WebView (`dpiChanged`, `syncRasterization`, Invariante 30 im Modulvertrag). |
 | `env.go`, `procargs_windows.go` | Prüfen Umgebungsnamen und lesen die Parameter der Browserprozesse für die Startprüfung. |
 | `thread_windows.go`, `wait.go` | Verwalten UI-Thread-Zuordnung und begrenztes Warten mit Nachrichtenverarbeitung. |
 
