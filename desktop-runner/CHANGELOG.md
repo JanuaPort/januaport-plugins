@@ -2,6 +2,21 @@
 
 ## Unveröffentlicht
 
+## 0.5.8 — 2026-12-02 (JanuaPort/januaport#1628)
+
+### Bedienfeld ist DPI-aware: scharfe Fenster bei Skalierung über 100 %
+
+- **Fehler:** `jnpt-bedienfeld.exe` erklärte keine DPI-Awareness (kein Manifest, kein `.syso`). Bei Windows-Skalierung über 100 % zog
+  Windows deshalb jedes Fenster als Bitmap hoch; das PC-App-Fenster mit der WebView war unscharf.
+- **Jetzt:** Der Prozessstart erklärt vor dem ersten Fenster PER_MONITOR_AWARE_V2 (`SetProcessDpiAwarenessContext(-4)`), mit Rückfall auf
+  `SetProcessDpiAwareness(2)` und `SetProcessDPIAware`. Fehlt eine Funktion, geht es still zum nächsten Weg; ein Fehler bricht den Start nie
+  ab. Neues Paket `internal/dpi` ohne neue Abhängigkeit.
+- **Folge für die festen Maße:** Mit Awareness skaliert Windows nicht mehr nach. Rückfrage und Linkdialog, Startgröße, Testleiste und
+  Anmeldeleiste des App-Fensters sowie die Schrift der Steuerelemente rechnen jetzt px·dpi/96 mit der DPI des Fensters (Rückfall 96). Die
+  WebView setzt ihre Rasterung auf den Maßstab des Fensters und folgt ihm bei `WM_DPICHANGED` (Monitorwechsel). Bei 100 % ändert sich nichts.
+- Kein neues Format, kein neues Setting, keine Änderung am Pipe-, Kopplungs- oder Lauf-Protokoll, `desktop-runner.exe` unverändert.
+  Nicht am Bildschirm bei 125/150/200 % geprüft.
+
 ## 0.5.7 — 2026-11-22 (JanuaPort/januaport#1537)
 
 ### Upstream-Prüfpunkt

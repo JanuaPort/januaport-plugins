@@ -109,6 +109,34 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+func TestLayoutBar(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		w, h, barH   int
+		bar          bool
+		view, barBox Rect
+	}{
+		{"skalierteLeiste", 800, 600, 42, true, Rect{0, 42, 800, 558}, Rect{0, 0, 800, 42}},
+		{"leisteHoeherAlsFenster", 800, 30, 42, true, Rect{}, Rect{0, 0, 800, 30}},
+		{"ohneLeisteIgnoriertHoehe", 800, 600, 42, false, Rect{0, 0, 800, 600}, Rect{}},
+		{"negativ", -5, -5, 42, true, Rect{}, Rect{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view, bar := LayoutBar(tc.w, tc.h, tc.barH, tc.bar)
+			if view != tc.view || bar != tc.barBox {
+				t.Fatalf("LayoutBar = %+v, %+v", view, bar)
+			}
+		})
+	}
+	for _, bar := range []bool{false, true} {
+		v1, b1 := Layout(800, 600, bar)
+		v2, b2 := LayoutBar(800, 600, BarHeight, bar)
+		if v1 != v2 || b1 != b2 {
+			t.Fatalf("Layout muss LayoutBar mit BarHeight sein (bar=%v)", bar)
+		}
+	}
+}
+
 func TestFensterTexte(t *testing.T) {
 	if WindowTitle("kasse") != "JanuaPort – kasse" {
 		t.Fatal(WindowTitle("kasse"))

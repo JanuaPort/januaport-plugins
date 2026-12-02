@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/edge"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/envsnap"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
@@ -62,6 +63,8 @@ type Surface struct {
 	closed   bool
 	quit     bool // WM_QUIT kam während des Starts und wurde weitergereicht
 	traced   int  // Zahl der Fensternachrichten, die die Sonde schon in der Spur hat
+	dpi      int  // DPI des Fensters (0: unbekannt, gilt als 96); feste Maße skalieren damit (#1628)
+	scaled   int  // DPI, auf die die Rasterung der WebView zuletzt gesetzt wurde
 
 	loginButton, logoutButton, accountLabel uintptr
 	resetting                               bool
@@ -86,6 +89,8 @@ var (
 	pLoadCursor  = user32.NewProc("LoadCursorW")
 	pWindowRect  = user32.NewProc("GetWindowRect")
 	pToScreen    = user32.NewProc("ClientToScreen")
+	pSetPos      = user32.NewProc("SetWindowPos")
+	pSend        = user32.NewProc("SendMessageW")
 	surfaceProcs = sync.OnceValue(func() uintptr { return syscall.NewCallback(surfaceProc) })
 
 	classOnce sync.Once
@@ -108,10 +113,13 @@ type winRect struct{ Left, Top, Right, Bottom int32 }
 
 const (
 	wmSize     = 0x0005
+	wmDpi      = 0x02E0 // WM_DPICHANGED
 	wmSetFocus = 0x0007
 	wmClose    = 0x0010
 	wmDestroy  = 0x0002
 	swRestore  = 9
+	wmSetFont  = 0x0030
+	swpQuiet   = 0x0004 | 0x0010 // SWP_NOZORDER | SWP_NOACTIVATE
 	className  = "JanuaPortApp"
 )
 
@@ -508,7 +516,7 @@ func (s *Surface) trace(event, detail string) {
 func (s *Surface) com() wv2com.Obj { return unsafe.Pointer(s.view) }
 
 func (s *Surface) findProcs() error {
-	for _, p := range []*windows.LazyProc{pRegister, pCreate, pDefProc, pDestroy, pMove, pClientRect, pShow, pPost, pForeground, pLoadCursor, pSetText, pEnable} {
+	for _, p := range []*windows.LazyProc{pRegister, pCreate, pDefProc, pDestroy, pMove, pClientRect, pShow, pPost, pForeground, pLoadCursor, pSetText, pEnable, pSetPos, pSend} {
 		if err := p.Find(); err != nil {
 			return err
 		}
@@ -540,11 +548,12 @@ func (s *Surface) createWindow() error {
 		useDefault   = 0x80000000
 	)
 	h, _, _ := pCreate.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(className))), uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(fenster.WindowTitle(s.o.Name)))),
-		wsOverlapped, useDefault, useDefault, 1000, 700, 0, 0, instance, 0)
+		wsOverlapped, useDefault, useDefault, uintptr(dpi.Scale(1000, dpi.ForSystem())), uintptr(dpi.Scale(700, dpi.ForSystem())), 0, 0, instance, 0)
 	if h == 0 {
 		return ErrWebView
 	}
 	s.hwnd = h
+	s.dpi = dpi.ForWindow(h)
 	surfacesMu.Lock()
 	surfaces[h] = s
 	surfacesMu.Unlock()
@@ -556,6 +565,7 @@ func (s *Surface) createWindow() error {
 			return ErrWebView
 		}
 		s.bar = b
+		s.setFont(b)
 	}
 	if s.o.login != nil && s.o.ShowLoginBar() {
 		return s.createLoginControls(instance)
@@ -633,10 +643,55 @@ func (s *Surface) layout() {
 	}
 	view, bar := s.bounds(int(r.Right-r.Left), int(r.Bottom-r.Top))
 	s.layoutLogin(int(r.Right-r.Left), bar.H)
+	s.syncRasterization()
 	if s.bar != 0 {
 		pMove.Call(s.bar, uintptr(bar.X), uintptr(bar.Y), uintptr(bar.W), uintptr(bar.H), 1)
 	}
 	s.chromium.SetSize(edge.Rect{Left: int32(view.X), Top: int32(view.Y), Right: int32(view.X + view.W), Bottom: int32(view.Y + view.H)})
+}
+
+// syncRasterization setzt die Rasterung der WebView auf den Maßstab des Fensters. Die Grenzen laufen in rohen Pixeln
+// und die WebView verfolgt den Monitor nicht selbst (internal/edge), also muss das Bedienfeld den Maßstab führen,
+// sonst bliebe der Inhalt bei 150 % winzig oder nach einem Monitorwechsel falsch groß (#1628).
+func (s *Surface) syncRasterization() {
+	d := dpi.Normalize(s.dpi)
+	if d == s.scaled || s.chromium == nil {
+		return
+	}
+	controller := s.chromium.GetController()
+	if controller == nil {
+		return
+	}
+	if c3 := controller.GetICoreWebView2Controller3(); c3 != nil && c3.PutRasterizationScale(float64(d)/dpi.Base) == nil {
+		s.scaled = d
+	}
+}
+
+// setFont gibt einem nativen Steuerelement die auf die DPI des Fensters skalierte Standardschrift.
+func (s *Surface) setFont(h uintptr) {
+	if h != 0 {
+		pSend.Call(h, wmSetFont, dpi.Font(s.dpi), 1)
+	}
+}
+
+// dpiChanged folgt dem Fenster auf einen Monitor mit anderer DPI: Fenstergröße, Schrift, Leisten und Rasterung.
+func (s *Surface) dpiChanged(newDPI int) {
+	newDPI = dpi.Normalize(newDPI)
+	old := dpi.Normalize(s.dpi)
+	s.dpi = newDPI
+	if newDPI != old {
+		var win winRect
+		if ok, _, _ := pWindowRect.Call(s.hwnd, uintptr(unsafe.Pointer(&win))); ok != 0 {
+			w, h := dpi.Rescale(int(win.Right-win.Left), old, newDPI), dpi.Rescale(int(win.Bottom-win.Top), old, newDPI)
+			pSetPos.Call(s.hwnd, 0, uintptr(win.Left), uintptr(win.Top), uintptr(w), uintptr(h), swpQuiet)
+		}
+	}
+	for _, h := range []uintptr{s.bar, s.loginButton, s.logoutButton, s.accountLabel} {
+		s.setFont(h)
+	}
+	if s.view != nil {
+		s.layout()
+	}
 }
 
 // Pump gibt die fertigen Antworten der Brücke an die Seite (UI-Thread, nicht blockierend).
@@ -735,6 +790,9 @@ func surfaceProc(hwnd, msg, wp, lp uintptr) uintptr {
 					s.o.login.SignOut(s)
 				}
 			}
+			return 0
+		case wmDpi:
+			s.dpiChanged(int(wp & 0xffff))
 			return 0
 		case wmSize:
 			if s.view != nil {

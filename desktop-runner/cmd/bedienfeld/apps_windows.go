@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panelio"
@@ -147,23 +148,22 @@ func (a *application) notice(title, text string) {
 func (a *application) openAux(title, text string, options []string) {
 	sw, _, _ := getSystemMetrics.Call(0)
 	sh, _, _ := getSystemMetrics.Call(1)
-	x, y := max(0, (int(sw)-640)/2), max(0, (int(sh)-300)/2)
-	h := createWindow(dialogExStyle, "JanuaPortBedienfeld", title, 0x80000000|0x00c00000|0x00080000, x, y, 640, 300, a.window, 0)
+	a.auxGeo.start(a.window)
+	win := dpi.Box{W: 640, H: 300}.Scaled(a.auxGeo.dpi)
+	x, y := max(0, (int(sw)-win.W)/2), max(0, (int(sh)-win.H)/2)
+	h := createWindow(dialogExStyle, "JanuaPortBedienfeld", title, 0x80000000|0x00c00000|0x00080000, x, y, win.W, win.H, a.window, 0)
 	if h == 0 {
 		a.auxLink = nil
 		return
 	}
 	a.aux = h
-	font, _, _ := getStockObject.Call(17)
-	label := createWindow(0, "STATIC", text, 0x40000000|0x10000000|0x80, 20, 20, 590, 120, h, 0)
-	sendMessage.Call(label, 0x30, font, 0)
+	a.auxGeo.create("STATIC", text, 0x40000000|0x10000000|0x80, dpi.Box{X: 20, Y: 20, W: 590, H: 120}, h, 0)
 	for i, option := range options {
-		b := createWindow(0, "BUTTON", option, buttonStyle, 20+i*300, 170, 285, 40, h, uintptr(200+i))
+		b := a.auxGeo.create("BUTTON", option, buttonStyle, dpi.Box{X: 20 + i*300, Y: 170, W: 285, H: 40}, h, uintptr(200+i))
 		if b == 0 {
 			a.closeAux()
 			return
 		}
-		sendMessage.Call(b, 0x30, font, 0)
 	}
 	showWindow.Call(h, showNoActivate)
 }

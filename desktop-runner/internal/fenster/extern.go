@@ -111,14 +111,17 @@ type Rect struct{ X, Y, W, H int }
 
 // Layout teilt die Arbeitsfläche: Die WebView bekommt einen Bereich, nicht fest die ganze Fläche. Mit
 // Leiste liegt sie oben, die WebView darunter.
-func Layout(w, h int, bar bool) (view, barBox Rect) {
+func Layout(w, h int, bar bool) (view, barBox Rect) { return LayoutBar(w, h, BarHeight, bar) }
+
+// LayoutBar ist Layout mit der Leistenhöhe des Aufrufers, damit sie mit der DPI des Fensters skalieren kann (#1628).
+func LayoutBar(w, h, barHeight int, bar bool) (view, barBox Rect) {
 	if w <= 0 || h <= 0 {
 		return Rect{}, Rect{}
 	}
 	if !bar {
 		return Rect{0, 0, w, h}, Rect{}
 	}
-	bh := min(BarHeight, h)
+	bh := min(barHeight, h)
 	barBox = Rect{0, 0, w, bh}
 	if h > bh {
 		view = Rect{0, bh, w, h - bh}
