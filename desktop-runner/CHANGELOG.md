@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+## 0.5.9 — 2026-12-02 (JanuaPort/januaport#1628)
+
+### Inhalt der PC-Apps wieder in richtiger Größe bei Skalierung über 100 %
+
+- **Fehler in 0.5.8:** Die Schrift war scharf, aber der Inhalt der WebView bei 150/200 % winzig. `PutRasterizationScale` der Kopie von
+  go-webview2 übergab den double als Zeiger (derselbe Fehler, wegen dem upstream 7f3bc71 den Aufruf entfernte); die WebView erhielt einen
+  sinnlosen Maßstab statt dpi/96.
+- **Jetzt:** Der Wert geht als `math.Float64bits(scale)`; unter windows/amd64 legt der Go-Aufrufweg jedes Argument zugleich ins XMM-Register.
+  Nativ belegt mit `TestWindowsWebViewRasterungFolgtDPI` (144, 192, 96 DPI zurückgelesen). `TestEdgeOhneDieZweiUpstreamFehler` prüft jetzt
+  auch die Übergabe; er hatte nur `internal/edge` auf Aufrufe durchsucht und den Aufruf aus `fensterio` nicht gesehen.
+
 ## 0.5.8 — 2026-12-02 (JanuaPort/januaport#1628)
 
 ### Bedienfeld ist DPI-aware: scharfe Fenster bei Skalierung über 100 %

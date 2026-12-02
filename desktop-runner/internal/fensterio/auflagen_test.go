@@ -21,10 +21,11 @@ import (
 )
 
 // SEC-R4 F3: Zwei Fehler der Bibliothek v1.0.19 liefen bei jedem Fensterstart (upstream 7f3bc71 und 9a5551d). Die Kopie
-// ruft PutRasterizationScale nicht mehr auf und gibt PutShouldDetectMonitorScaleChanges den Wert als BOOL, nicht als
-// Zeiger.
+// ruft PutRasterizationScale in internal/edge nicht auf und gibt PutShouldDetectMonitorScaleChanges den Wert als BOOL,
+// nicht als Zeiger. Seit #1628 setzt fensterio die Rasterung auf dpi/96; PutRasterizationScale übergibt den double
+// deshalb als Wert (math.Float64bits), nie als Zeiger — 0.5.8 tat das und die WebView blieb bei 1,0.
 func TestEdgeOhneDieZweiUpstreamFehler(t *testing.T) {
-	foundBool := false
+	foundBool, foundBits := false, false
 	for _, sf := range productive(t, "../edge") {
 		ast.Inspect(sf.file, func(n ast.Node) bool {
 			switch x := n.(type) {
@@ -33,6 +34,19 @@ func TestEdgeOhneDieZweiUpstreamFehler(t *testing.T) {
 					t.Errorf("%s: Aufruf von PutRasterizationScale (übergibt einen Zeiger statt double)", sf.path)
 				}
 			case *ast.FuncDecl:
+				if x.Name.Name == "PutRasterizationScale" && x.Recv != nil {
+					ast.Inspect(x.Body, func(m ast.Node) bool {
+						if u, ok := m.(*ast.UnaryExpr); ok && u.Op == token.AND {
+							if id, ok := u.X.(*ast.Ident); ok && id.Name == "scale" {
+								t.Errorf("%s: PutRasterizationScale übergibt &scale statt des Werts", sf.path)
+							}
+						}
+						if c, ok := m.(*ast.CallExpr); ok && callName(c.Fun) == "math.Float64bits" {
+							foundBits = true
+						}
+						return true
+					})
+				}
 				if x.Name.Name == "PutShouldDetectMonitorScaleChanges" && x.Recv != nil {
 					ast.Inspect(x.Body, func(m ast.Node) bool {
 						if u, ok := m.(*ast.UnaryExpr); ok && u.Op == token.AND {
@@ -52,6 +66,9 @@ func TestEdgeOhneDieZweiUpstreamFehler(t *testing.T) {
 	}
 	if !foundBool {
 		t.Error("PutShouldDetectMonitorScaleChanges übergibt den Wert nicht über boolToInt")
+	}
+	if !foundBits {
+		t.Error("PutRasterizationScale übergibt den double nicht über math.Float64bits")
 	}
 }
 

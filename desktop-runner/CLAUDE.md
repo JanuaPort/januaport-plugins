@@ -974,7 +974,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     die Startgröße des App-Fensters (1000×700 bei 96). `dpi.Font` skaliert `DEFAULT_GUI_FONT` (Höhe·dpi/96) und legt je DPI nur eine Schrift
     an; sie lebt bis zum Prozessende. Die WebView läuft in rohen Pixeln und folgt dem Monitor nicht selbst (`internal/edge`,
     `ShouldDetectMonitorScaleChanges(false)`): `Surface.syncRasterization` setzt `RasterizationScale = dpi/96` bei jedem Layout und bei
-    `WM_DPICHANGED` (`Surface.dpiChanged`). Neue Fenster, Steuerelemente oder feste Maße bekommen immer die DPI des eigenen Fensters
+    `WM_DPICHANGED` (`Surface.dpiChanged`). **Stolperfalle:** `PutRasterizationScale` muss den double als Wert übergeben
+    (`math.Float64bits`), nie als Zeiger; 0.5.8 tat das und der Inhalt blieb bei 150/200 % winzig (`TestWindowsWebViewRasterungFolgtDPI`
+    nativ, `TestEdgeOhneDieZweiUpstreamFehler` statisch). Neue Fenster, Steuerelemente oder feste Maße bekommen immer die DPI des eigenen Fensters
     (`dpi.ForWindow`, Rückfall System, dann 96), nie ein Literal. Mit `dpi` 0 rechnen alle Maße wie bei 96, die bestehenden Layouttests
     bleiben damit gültig. Nicht am Bildschirm geprüft bei 125/150/200 % und beim Monitorwechsel: Das ist eine Sichtprüfung auf einem
     Gerät mit Skalierung (Dialog, Anmeldeleiste, WebView scharf und richtig groß). Tests: `internal/dpi/dpi_test.go`
