@@ -20,7 +20,8 @@
 // errorCallback merkt den ersten Fehler; der Controller-Rückruf kehrt bei jedem Fehler zurück und registriert
 // nur Berechtigungen und Prozessabsturz; kein panic; ungenutzte Antwort-Erzeugung entfernt. Aus späteren
 // Fassungen übernommen sind zwei Korrekturen (upstream 7f3bc71: kein PutRasterizationScale-Aufruf mit Zeiger statt
-// double; upstream 9a5551d: PutShouldDetectMonitorScaleChanges mit BOOL als Wert).
+// double; upstream 9a5551d: PutShouldDetectMonitorScaleChanges mit BOOL als Wert). Seit #1628 übergibt PutRasterizationScale den double
+// als Wert (math.Float64bits); fensterio setzt damit die Rasterung auf dpi/96, internal/edge ruft es weiter nicht auf.
 //
 // Prüfpunkt Upstream-Fixes, ausgeführt am 2026-11-05 für v1.0.19 bis v1.0.23 (diff -ru der Module): übernommen sind
 // die beiden Korrekturen oben; nicht übernommen, weil ungenutzt oder nicht gebaut: GetSource-Methoden, Signatur von

@@ -4,6 +4,7 @@ package edge
 
 import (
 	"golang.org/x/sys/windows"
+	"math"
 	"syscall"
 	"unsafe"
 )
@@ -82,9 +83,11 @@ func (i *ICoreWebView2Controller3) GetRasterizationScale() (float64, error) {
 
 func (i *ICoreWebView2Controller3) PutRasterizationScale(scale float64) error {
 
+	// Der double geht als Wert, nicht als Zeiger (Fehler im Original, #1628). Unter windows/amd64 legt der
+	// Go-Aufrufweg jedes Argument zugleich in das XMM-Register seiner Position, so kommt der Wert an.
 	hr, _, _ := i.Vtbl.PutRasterizationScale.Call(
 		uintptr(unsafe.Pointer(i)),
-		uintptr(unsafe.Pointer(&scale)),
+		uintptr(math.Float64bits(scale)),
 	)
 	if windows.Handle(hr) != windows.S_OK {
 		return syscall.Errno(hr)
