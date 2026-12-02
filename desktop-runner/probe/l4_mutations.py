@@ -79,7 +79,7 @@ CASES = [
     ("second-open-question", "internal/client", "TestH4RoheFragenAmLaeufer", [edit(RUNNER, "if q.pending {", "if false {"), edit("internal/pipe/questions.go", "if h.pending != nil {\n\t\th.mu.Unlock()", "if false {\n\t\th.mu.Unlock()")]),
     ("title-length", "internal/pipe", "TestL4SchemaPflichtfelder", [edit(SCHEMA, "bounded(m.Titel, 40)", "bounded(m.Titel, 41)")]),
     ("title-required", "internal/pipe", "TestL4SchemaPflichtfelder", [edit(SCHEMA, 'return "type id titel text optionen frist_s", ""', 'return "type id text optionen frist_s", "titel"'), edit(SCHEMA, "bounded(m.Titel, 40)", '(m.Titel == "" || bounded(m.Titel, 40))')]),
-    ("input-required", "internal/pipe", "TestL4SchemaPflichtfelder", [edit(SCHEMA, '"pin setup label startbar braucht_eingabe", ""', '"pin setup label startbar", "braucht_eingabe"')]),
+    ("input-required", "internal/pipe", "TestL4SchemaPflichtfelder", [edit(SCHEMA, '"pin setup label startbar braucht_eingabe", "zuletzt ergebnis code"', '"pin setup label startbar", "braucht_eingabe zuletzt ergebnis code"')]),
     ("raw-question-text", "internal/client", "TestH4RoheFrageGrenzen", [edit(SCHEMA, "bounded(m.Text, 500)", "bounded(m.Text, 501)")]),
     ("raw-question-options", "internal/client", "TestH4RoheFrageGrenzen", [edit(SCHEMA, "len(m.Optionen) >= 2 && len(m.Optionen) <= 4", "true")]),
     ("raw-question-deadline", "internal/client", "TestH4RoheFrageGrenzen", [edit(SCHEMA, "m.FristS >= 5 && m.FristS <= 3600", "true")]),
