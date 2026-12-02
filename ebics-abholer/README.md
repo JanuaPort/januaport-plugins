@@ -104,7 +104,16 @@ Die einzige Naht ist ein **gemeinsames Verzeichnis**:
 > ⚠️ Ein `-v`-Mount an `docker compose run` übersteuert das `:ro` der
 > Compose-Datei **nicht**. Für die schreibenden Schritte (`init.php`,
 > Erstabruf mit `hpb.php`, Schlüsselübernahme mit `--uebernehmen`) braucht es
-> **`docker run`** mit eigenem Mount statt `docker compose run`.
+> **`docker run`** mit eigenem Mount statt `docker compose run`, zum Beispiel:
+>
+> ```sh
+> docker run --rm -it --read-only --tmpfs /tmp:mode=1777,size=64m \
+>   --cap-drop ALL --security-opt no-new-privileges:true \
+>   -v /etc/jnpt/ebics:/geheim "$JNPT_EBICS_IMAGE" php /app/init.php
+> ```
+>
+> Für den Erstabruf und die Übernahme steht dort `php /app/hpb.php` bzw.
+> `php /app/hpb.php --uebernehmen …`. Der tägliche Abruf bleibt bei Compose.
 
 ## Betrieb
 
@@ -240,8 +249,8 @@ Prüfmechanismus selbst. Ein Beleg gegen ein zweites Institut oder gegen EBICS
 H004 steht ebenfalls aus.
 
 Ausführlicheres Betreiber-Runbook (Fehlersuche, Datenschutz-Linie) liegt im
-Produkt-Repo `JanuaPort/januaport` (`docs/ebics-abholer.md`) — bis zum GoLive
-dort ebenfalls privat.
+Produkt-Repo `JanuaPort/januaport` (`docs/ebics-abholer.md`). Das Produkt-Repo
+ist nicht öffentlich.
 
 ## Enthaltene Dateien
 

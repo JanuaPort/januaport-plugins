@@ -15,7 +15,8 @@
 // Lauf zwischen Erzeugen und Senden verloren, waeren die Schluessel weg, die
 // die Bank gleich registriert.
 //
-// Aufruf:  docker compose run --rm ebics-abholer php /app/init.php
+// Aufruf:  docker run mit schreibbarem /geheim, siehe README (Einrichtung);
+//          `docker compose run` reicht nicht, /geheim ist dort :ro.
 
 declare(strict_types=1);
 

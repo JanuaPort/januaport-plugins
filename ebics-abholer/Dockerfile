@@ -79,5 +79,5 @@ RUN adduser -D -u 65532 -s /sbin/nologin abholer
 USER 65532
 
 # Der Normalfall ist der Abruf. Die Initialisierungs-Skripte werden von Hand
-# aufgerufen (`docker compose run --rm ebics-abholer php /app/init.php`).
+# per `docker run` mit schreibbarem /geheim aufgerufen (README, Einrichtung).
 CMD ["php", "/app/fetch.php"]

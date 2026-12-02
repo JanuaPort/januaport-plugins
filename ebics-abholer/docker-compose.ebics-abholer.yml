@@ -48,9 +48,10 @@ services:
       - ${JNPT_EBICS_ABLAGE:-/var/lib/jnpt/ebics-eingang}:/ablage
 
       # Zugangsdaten und Schluesseldatei. NUR LESEN: Der taegliche Abruf
-      # veraendert die Schluesseldatei nicht. Fuer die Initialisierung
-      # (init.php/hpb.php) wird derselbe Mount einmalig schreibbar gefahren —
-      # siehe Runbook.
+      # veraendert die Schluesseldatei nicht. Die schreibenden Schritte
+      # (init.php, hpb.php Erstabruf und --uebernehmen) laufen mit `docker run`
+      # und eigenem schreibbarem Mount, nicht ueber diese Datei — siehe README,
+      # Hinweis am Ende der Einrichtung.
       - ${JNPT_EBICS_GEHEIM:-/etc/jnpt/ebics}:/geheim:ro
 
     # ── Haertung ────────────────────────────────────────────────────────────
@@ -65,8 +66,9 @@ services:
     security_opt:
       - no-new-privileges:true
 
-    # Der Normalfall. Die Initialisierungs-Skripte werden von Hand angegeben:
-    #   docker compose -f … run --rm ebics-abholer php /app/init.php
+    # Der Normalfall: der taegliche Abruf. Die Initialisierungs-Skripte laufen
+    # NICHT per `docker compose run` (ein -v dort uebersteuert das :ro oben
+    # nicht), sondern per `docker run` mit eigenem Mount — siehe README.
     command: ["php", "/app/fetch.php"]
 
 # ⚠️ KEIN `networks:`-Eintrag und KEIN gemeinsames Netz mit dem Gateway. Der
