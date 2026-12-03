@@ -43,6 +43,8 @@ type RuntimeConfig struct {
 	Exchange Exchange
 	Wake     func()
 	Frist    time.Duration
+	// EingabeAlter ist die Naht zur letzten echten Eingabe (platform.InputAge) für die Geste des Folgelaufs.
+	EingabeAlter func() (time.Duration, error)
 }
 
 // Runtime ist alles, was das Bedienfeld außerhalb des UI-Threads über Apps wissen und tun darf. Es liest
@@ -156,7 +158,7 @@ func (r *Runtime) Open(name string) (*Opened, error) {
 		return nil, ErrOpen
 	}
 	gateway := NewGateway(api, name)
-	host, err := NewHost(HostConfig{App: name, Gateway: gateway, Lokal: NewLokal(r.cfg.Exchange), Wake: r.cfg.Wake, Frist: r.cfg.Frist})
+	host, err := NewHost(HostConfig{App: name, Gateway: gateway, Lokal: NewLokal(r.cfg.Exchange), Wake: r.cfg.Wake, Frist: r.cfg.Frist, EingabeAlter: r.cfg.EingabeAlter})
 	if err != nil {
 		api.Close()
 		return nil, ErrOpen

@@ -112,7 +112,7 @@ func TestPlatformNurHinterDerTuer(t *testing.T) {
 			}
 		}
 	}
-	erlaubt := map[string]bool{"Root": true, "DPAPI": true, "MkdirPrivate": true}
+	erlaubt := map[string]bool{"Root": true, "DPAPI": true, "MkdirPrivate": true, "InputAge": true}
 	n := 0
 	for _, sf := range productive(t, ".") {
 		for name := range pkgSelectors(sf.file, modBase+"internal/platform") {

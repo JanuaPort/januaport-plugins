@@ -12,15 +12,16 @@ import (
 )
 
 var (
-	ErrHash     = errors.New("refused/hash")
-	ErrRuntime  = errors.New("refused/runtime")
-	ErrManifest = errors.New("refused/manifest")
-	ErrAccount  = errors.New("refused/account")
-	ErrIdle     = errors.New("refused/idle")
-	ErrOffline  = errors.New("refused/offline")
-	ErrProtocol = errors.New("protocol")
-	ErrRevoked  = errors.New("revoked")
-	ErrBusy     = errors.New("busy")
+	ErrHash      = errors.New("refused/hash")
+	ErrRuntime   = errors.New("refused/runtime")
+	ErrManifest  = errors.New("refused/manifest")
+	ErrAccount   = errors.New("refused/account")
+	ErrIdle      = errors.New("refused/idle")
+	ErrFolgelauf = errors.New("refused/folgelauf")
+	ErrOffline   = errors.New("refused/offline")
+	ErrProtocol  = errors.New("protocol")
+	ErrRevoked   = errors.New("revoked")
+	ErrBusy      = errors.New("busy")
 )
 
 // strict also rejects duplicate keys, null/missing required fields and trailing JSON.
@@ -170,6 +171,9 @@ type Config struct {
 	} `json:"start_policy"`
 	HeartbeatS int `json:"heartbeat_s"`
 	PollHoldS  int `json:"poll_hold_s"`
+	// Folgelauf ist die Fähigkeit des Kerns, den Claim-Körper `folgelauf` zu verstehen (#1649 A). Fehlt das Feld, gilt
+	// false; ohne die Fähigkeit nimmt der Läufer keine Freigabe an und sendet nie einen Körper.
+	Folgelauf bool `json:"folgelauf,omitempty"`
 }
 type Heartbeat struct {
 	Contract      int    `json:"contract"`
@@ -221,6 +225,9 @@ type Session struct {
 	Active  bool
 	Account string
 	Idle    time.Duration
+	// Locked meldet die Sperre der Sitzung (WTSSessionInfoEx). Die Startregel liest es nie; nur die Freigabe des
+	// Folgelaufs (#1649 A) endet mit der Sperre.
+	Locked bool
 }
 
 func Ready(s Session, c Config, verified bool) bool {

@@ -48,7 +48,7 @@ func (l *lastRuns) get(pin, setup string) *lastRun {
 
 var (
 	runEnds     = []string{"error", "cancelled", "internal", "interrupted", "limit", "timeout"}
-	refuseCause = []string{"hash", "secret", "runtime", "account", "idle", "manifest", "offline"}
+	refuseCause = []string{"hash", "secret", "runtime", "account", "idle", "manifest", "offline", "folgelauf"}
 )
 
 // describeLastRun bildet den lokalen Stand auf die vier Anzeigen der Pipe ab: ok, fehler mit festem Code,

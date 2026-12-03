@@ -37,8 +37,9 @@ func (stubGateway) Werkzeug(context.Context, string, json.RawMessage) (json.RawM
 
 type stubLokal struct{}
 
-func (stubLokal) Status(context.Context) (fenster.Status, error) { return fenster.Status{}, nil }
-func (stubLokal) Anhalten(context.Context) error                 { return nil }
+func (stubLokal) Status(context.Context) (fenster.Status, error)            { return fenster.Status{}, nil }
+func (stubLokal) Anhalten(context.Context) error                            { return nil }
+func (stubLokal) Folgelauf(context.Context, string, string) (string, error) { return "", nil }
 
 // testRig ist der Aufbau, den openApp erwartet: echte Kanäle und Karten, gestellte Öffnung und Fenster.
 type testRig struct {

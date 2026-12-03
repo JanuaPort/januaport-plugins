@@ -171,6 +171,11 @@ func (m *Model) View() Display {
 				v.Tooltip += ", Frist abgelaufen"
 			}
 		}
+		if f := m.status.Folgelauf; f != nil {
+			if at, err := time.Parse(time.RFC3339Nano, f.Bis); err == nil {
+				v.Tooltip += " · Folgelauf " + shortPin(f.Pin) + " bis " + at.Local().Format("15:04")
+			}
+		}
 		if m.dialog != nil {
 			v.Tooltip += " · Rückfrage wartet"
 		}
@@ -186,6 +191,12 @@ func (m *Model) View() Display {
 		{"weiter", "Weiter", available && paused},
 		{"anhalten", "Anhalten", available && !halted},
 		{"fortsetzen", "Fortsetzen", available && halted},
+	}
+	if f := m.status.Folgelauf; f != nil && !m.fault {
+		if at, err := time.Parse(time.RFC3339Nano, f.Bis); err == nil {
+			v.Menu = append(v.Menu, Item{"folgelauf", "Folgelauf " + f.Pin + " freigegeben bis " + at.Local().Format("15:04"), false},
+				Item{"folgelauf_weg", "Freigabe zurücknehmen", available})
+		}
 	}
 	for _, s := range m.status.Setups {
 		text := s.Label
@@ -254,6 +265,8 @@ func (m *Model) Choose(id string, now time.Time) Effects {
 		if id == "anhalten" {
 			m.dialog = nil
 		}
+	case "folgelauf_weg":
+		command = pipe.Message{Type: id}
 	default:
 		for _, s := range m.status.Setups {
 			if "setup:"+s.Pin+"/"+s.Setup == id {
@@ -296,4 +309,14 @@ func (m *Model) SetApps(names []string) {
 			m.apps = append(m.apps, n)
 		}
 	}
+}
+
+// shortPin kürzt einen langen Pin für den Tooltip des Infobereichs (der fasst 127 Zeichen); die Menüzeile nennt ihn voll.
+func shortPin(pin string) string {
+	const max = 24
+	r := []rune(pin)
+	if len(r) <= max {
+		return pin
+	}
+	return string(r[:max]) + "…"
 }

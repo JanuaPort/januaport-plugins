@@ -65,6 +65,7 @@ func (e *Engine) stopForHaltLocked() {
 
 func (e *Engine) setHaltLocked(h haltState, now time.Time) error {
 	e.halt = h
+	e.folge = nil // Halt und Pause nehmen die Freigabe zurück; sie kommt nach Weiter nicht wieder (#1649 A)
 	e.haltThrough = now.UTC().Truncate(time.Minute)
 	e.haltVersion++
 	e.haltPending = true
@@ -175,7 +176,10 @@ func (e *Engine) workHalted() bool {
 
 // A halt also cancels an already outstanding long poll. A response crossing
 // any transition is discarded, including a rapid halt/resume sequence.
-func (e *Engine) claim(ctx context.Context) (*Job, error) {
+func (e *Engine) claim(ctx context.Context) (*Job, error) { return e.claimWith(ctx, nil) }
+
+// claimWith holt mit dem Körper der Freigabe (f), sonst ohne Körper wie bisher.
+func (e *Engine) claimWith(ctx context.Context, f *folgelaufFreigabe) (*Job, error) {
 	if e.Container != nil {
 		return e.API.Claim(ctx)
 	}
@@ -194,7 +198,7 @@ func (e *Engine) claim(ctx context.Context) (*Job, error) {
 	version := e.haltVersion
 	panelVersion := e.panelGeneration
 	e.mu.Unlock()
-	j, err := e.API.Claim(pollCtx)
+	j, err := e.apiClaim(pollCtx, f)
 	cancel()
 	e.mu.Lock()
 	e.claimCancel = nil
@@ -263,4 +267,12 @@ func (e *Engine) runHalt(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// apiClaim sendet den Körper der Freigabe nur, wenn es eine gibt: Ohne sie ist der Claim bytegleich zu früher.
+func (e *Engine) apiClaim(ctx context.Context, f *folgelaufFreigabe) (*Job, error) {
+	if f == nil {
+		return e.API.Claim(ctx)
+	}
+	return e.API.ClaimFolgelauf(ctx, ClaimFolgelauf{App: f.App, Pin: f.Pin, Seit: f.Seit.UTC().Format(time.RFC3339)})
 }

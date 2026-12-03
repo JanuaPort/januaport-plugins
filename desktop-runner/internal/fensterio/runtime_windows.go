@@ -12,5 +12,5 @@ func NewWindowsRuntime(exchange Exchange, wake func()) (*Runtime, error) {
 	if err != nil {
 		return nil, ErrOpen
 	}
-	return NewRuntime(RuntimeConfig{Root: root, Cipher: platform.DPAPI{}, Exchange: exchange, Wake: wake})
+	return NewRuntime(RuntimeConfig{Root: root, Cipher: platform.DPAPI{}, Exchange: exchange, Wake: wake, EingabeAlter: platform.InputAge})
 }

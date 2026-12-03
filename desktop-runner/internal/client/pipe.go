@@ -28,6 +28,7 @@ func (e *Engine) panelStatus() panel.Message {
 		m.Zustand = "stoerung"
 	}
 	e.mu.Unlock()
+	m.Folgelauf = e.folgelaufZustand()
 	if e.runMu.TryLock() {
 		e.runMu.Unlock()
 	} else {
@@ -92,6 +93,10 @@ func (e *Engine) panelCommand(ctx context.Context, m panel.Message) panel.Messag
 		e.Questions.Cancel()
 	case "setup_start":
 		err = e.startPanelSetup(ctx, m.Pin, m.Setup)
+	case "folgelauf":
+		err = e.armFolgelauf(m.App, m.Pin)
+	case "folgelauf_weg":
+		e.dropFolge(nil)
 	case "antwort":
 		err = e.Questions.Answer(m.ID, *m.Wahl)
 	default:
@@ -275,8 +280,8 @@ func (e *Engine) startPanelSetup(ctx context.Context, pin, setup string) error {
 	}
 	go func() {
 		defer e.panelRuns.Done()
-		defer e.admission.Unlock()
-		defer e.runMu.Unlock()
+		defer e.releaseAdmission()
+		defer e.releaseRun()
 		defer func() { e.mu.Lock(); e.panelPending = false; e.mu.Unlock() }()
 		requestCtx, cancel := context.WithTimeout(runCtx, 15*time.Second)
 		reply, err := e.API.StartSetup(requestCtx, b.Manifest.Envelope, e.Credential, pin, setup, nil)

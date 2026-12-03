@@ -29,6 +29,10 @@ type HostConfig struct {
 	Frist      time.Duration
 	MaxGateway int
 	MaxLokal   int
+	// EingabeAlter ist das Alter der letzten echten Eingabe (platform.InputAge); Jetzt ist die Uhr der Geste (Standard
+	// time.Now). Beide sind Nähte der Geste des Folgelaufs (#1649 A): ohne EingabeAlter ist sie nie scharf.
+	EingabeAlter func() (time.Duration, error)
+	Jetzt        func() time.Time
 }
 
 // Host trennt den UI-Thread von allem, was blockieren kann (SEC K6b-2 B1). Receive und Drain sind für den
@@ -46,6 +50,9 @@ type Host struct {
 	suspended bool
 	epoch     uint64
 	cfg       HostConfig
+	// Geste des Folgelaufs (#1649 A): Vordergrund-Naht des Fensters und der Zeitpunkt seiner letzten Aktivierung.
+	vordergrund func() bool
+	aktiviert   time.Time
 
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -68,9 +75,12 @@ func NewHost(cfg HostConfig) (*Host, error) {
 	if cfg.MaxLokal <= 0 {
 		cfg.MaxLokal = 4
 	}
+	if cfg.Jetzt == nil {
+		cfg.Jetzt = time.Now
+	}
 	h := &Host{cfg: cfg, app: cfg.App, wake: cfg.Wake, onClosed: cfg.OnClosed}
 	h.ctx, h.cancel = context.WithCancel(context.Background())
-	b, err := fenster.NewBruecke(cfg.App, &limitedGateway{inner: cfg.Gateway, sem: make(chan struct{}, cfg.MaxGateway)}, &limitedLokal{inner: cfg.Lokal, sem: make(chan struct{}, cfg.MaxLokal)}, hostView{h: h, epoch: h.epoch})
+	b, err := fenster.NewBruecke(cfg.App, &limitedGateway{inner: cfg.Gateway, sem: make(chan struct{}, cfg.MaxGateway)}, &limitedLokal{inner: cfg.Lokal, sem: make(chan struct{}, cfg.MaxLokal), geste: h.geste}, hostView{h: h, epoch: h.epoch})
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +113,7 @@ func (h *Host) Suspend() {
 	defer h.mu.Unlock()
 	h.suspended = true
 	h.epoch++
+	h.aktiviert = time.Time{} // nach einem Personenwechsel zählt keine frühere Aktivierung
 	h.out = nil
 	h.cancel()
 }
@@ -113,7 +124,7 @@ func (h *Host) Resume() {
 		return
 	}
 	h.ctx, h.cancel = context.WithCancel(context.Background())
-	b, _ := fenster.NewBruecke(h.app, &limitedGateway{inner: h.cfg.Gateway, sem: make(chan struct{}, h.cfg.MaxGateway)}, &limitedLokal{inner: h.cfg.Lokal, sem: make(chan struct{}, h.cfg.MaxLokal)}, hostView{h: h, epoch: h.epoch})
+	b, _ := fenster.NewBruecke(h.app, &limitedGateway{inner: h.cfg.Gateway, sem: make(chan struct{}, h.cfg.MaxGateway)}, &limitedLokal{inner: h.cfg.Lokal, sem: make(chan struct{}, h.cfg.MaxLokal), geste: h.geste}, hostView{h: h, epoch: h.epoch})
 	b.Frist = h.cfg.Frist
 	h.bridge = b
 	h.suspended = false
@@ -212,6 +223,7 @@ func (g *limitedGateway) Werkzeug(ctx context.Context, name string, arguments js
 type limitedLokal struct {
 	inner fenster.Lokal
 	sem   chan struct{}
+	geste func() fenster.Geste
 }
 
 func (l *limitedLokal) take() bool {
@@ -241,4 +253,51 @@ func (l *limitedLokal) Anhalten(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, localFrist)
 	defer cancel()
 	return l.inner.Anhalten(ctx)
+}
+
+// SetVordergrund setzt die Naht „das Fenster dieser App ist im Vordergrund“ (nil entfernt sie). Ohne sie ist die Geste
+// des Folgelaufs nie scharf. Das Fenster setzt sie, sobald es ein Handle hat.
+func (h *Host) SetVordergrund(f func() bool) {
+	h.mu.Lock()
+	h.vordergrund = f
+	h.mu.Unlock()
+}
+
+// MarkAktiviert hält fest, dass das Fenster dieser App eben aktiviert wurde (WM_ACTIVATE). Nur eine Eingabe nach diesem
+// Zeitpunkt zählt als Geste des Folgelaufs.
+func (h *Host) MarkAktiviert() {
+	h.mu.Lock()
+	h.aktiviert = h.cfg.Jetzt()
+	h.mu.Unlock()
+}
+
+// geste baut die Geste aus dem Stand zum Zeitpunkt des Befehls: Sie wird bei jedem Befehl frisch gelesen.
+func (h *Host) geste() fenster.Geste {
+	h.mu.Lock()
+	vorn, aktiviert, jetzt, alter := h.vordergrund, h.aktiviert, h.cfg.Jetzt, h.cfg.EingabeAlter
+	h.mu.Unlock()
+	return fenster.Geste{
+		Vordergrund:  vorn,
+		EingabeAlter: alter,
+		SeitAktivierung: func() (time.Duration, bool) {
+			if aktiviert.IsZero() {
+				return 0, false
+			}
+			return jetzt().Sub(aktiviert), true
+		},
+	}
+}
+
+// Folgelauf prüft zuerst die Geste: Ohne Vordergrund, frische Eingabe nach der Aktivierung geht nichts an den Läufer.
+func (l *limitedLokal) Folgelauf(ctx context.Context, app, pin string) (string, error) {
+	if l.geste == nil || !l.geste().Scharf() {
+		return "", fenster.ErrAbgelehnt
+	}
+	if !l.take() {
+		return "", fenster.ErrZuViele
+	}
+	defer func() { <-l.sem }()
+	ctx, cancel := context.WithTimeout(ctx, localFrist)
+	defer cancel()
+	return l.inner.Folgelauf(ctx, app, pin)
 }
