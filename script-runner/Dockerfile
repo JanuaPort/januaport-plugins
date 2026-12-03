@@ -14,7 +14,7 @@ COPY internal ./internal
 # Statisch, ohne CGO: dasselbe Binary läuft in allen Diensten, auch im Init.
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/script-runner .
 
-FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # git (Debian-Build, SHA-1 über sha1dc) und der ssh-Client für den abholer.
 # pip und ensurepip werden entfernt: im Lauf gibt es keine Installation (R12).
 # Zwei Nutzer ohne Login: 65532 für vermittler und abholer (Eigentümer der

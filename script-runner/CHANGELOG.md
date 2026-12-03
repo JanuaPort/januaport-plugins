@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.5.1 — 2026-12-03 (JanuaPort/januaport#1059, #1538)
+
+- **JanuaPort/januaport#1059: Neubau auf frischer Basis, keine HIGH/CRITICAL-Lücke mit Fix.**
+  `python:3.12-slim` springt per Digest von 3.12.15 auf 3.12.16
+  (`sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016`, Debian 13.8);
+  `apt-get upgrade` zieht wie bisher die Sicherheitsfixes der Basisschicht. Lokaler
+  Vorab-Scan am 2026-12-03 (Neubau ohne Cache, Trivy 0.74.0, Scanner `vuln`): 1 critical ·
+  74 high · 130 medium · 163 low · 16 unknown, **kein Fund mit Fix-Fassung, gleich welcher
+  Schwere**. Die 29 hohen CVEs ohne Fix (darunter openssh-client CVE-2026-60002) sind mit
+  Begründung je CVE in JanuaPort/januaport#1059 eingeordnet. Der Kuratierungs-Nachweis mit
+  Digest folgt aus dem Release-Lauf.
+
 - **JanuaPort/januaport#1538: Werkzeugergebnis über der Rahmengrenze ist ein Werkzeugfehler,
   Weg B ohne Proxy und Umleitung.**
   - Ein Ergebnis des Gateways, das mit Umschlag nicht in `guard.MaxJobFrame` (8 MiB) passt
