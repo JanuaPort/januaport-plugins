@@ -439,8 +439,28 @@ func (a *API) Package(ctx context.Context, p Pin) ([]byte, error) {
 
 var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
-func (a *API) Claim(ctx context.Context) (*Job, error) {
-	b, s, e := a.request(ctx, "POST", "jobs/claim", nil, 0, "", 300<<10)
+func (a *API) Claim(ctx context.Context) (*Job, error) { return a.claim(ctx, nil) }
+
+// ClaimFolgelauf holt den nächsten Auftrag mit dem Körper `{"folgelauf":{"app","pin","seit"}}` (#1649 A): Der Kern gibt nur
+// einen Kettenauftrag dieses Pins heraus, der ab seit minus 30 s eingereiht wurde, und prüft seit gegen seine eigene Uhr.
+// Ein 400 folgelauf_ungueltig kommt als *HTTPError zurück.
+func (a *API) ClaimFolgelauf(ctx context.Context, f ClaimFolgelauf) (*Job, error) {
+	return a.claim(ctx, claimBody{Folgelauf: f})
+}
+
+// ClaimFolgelauf ist der Inhalt des Körpers; seit ist der Zeitpunkt des Scharfschaltens nach der Uhr des Läufers (UTC).
+type ClaimFolgelauf struct {
+	App  string `json:"app"`
+	Pin  string `json:"pin"`
+	Seit string `json:"seit"`
+}
+
+type claimBody struct {
+	Folgelauf ClaimFolgelauf `json:"folgelauf"`
+}
+
+func (a *API) claim(ctx context.Context, body any) (*Job, error) {
+	b, s, e := a.request(ctx, "POST", "jobs/claim", body, 0, "", 300<<10)
 	if e != nil {
 		return nil, e
 	}
@@ -561,7 +581,7 @@ func (a *API) Contract() int {
 }
 func (a *API) validDeviceConfig(c Config) bool {
 	if a.Contract() == 2 {
-		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always"
+		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf
 	}
 	return c.ExpectedAccount != "" && (c.Device.Kind == "dedicated" || c.Device.Kind == "workstation")
 }

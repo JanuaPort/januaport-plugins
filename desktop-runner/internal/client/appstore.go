@@ -26,6 +26,8 @@ type appSeal struct {
 	// Hotkeys sind die geprüften Tastenkürzel der App (#1240 F-T). Sie liegen im verschlüsselten Zustand, nie im
 	// Ordner der WebView; das Bedienfeld liest sie nur bei gültigem Siegel (Reader.Hotkeys).
 	Hotkeys []Hotkey `json:"tasten,omitempty"`
+	// Folgelauf sind die Pins, die die App für die Freigabe am Gerät deklariert (#1649 A4), ebenfalls nur im Siegel.
+	Folgelauf []string `json:"folgelauf,omitempty"`
 }
 
 func validAppEntry(app App) bool {
@@ -108,6 +110,7 @@ func (s *AppStore) Prepare(raw []byte, app App) error {
 	// Ein unlesbares oder ungültiges Feld tasten sperrt nur die Kürzel, nie die App: Der Kern prüft dieselbe Grammatik,
 	// und ein Fenster ist wichtiger als ein Tastenkürzel.
 	hotkeys, _ := parseHotkeys(files["jnpt.app.json"])
+	folgelauf, _ := parseFolgelaufPins(files["jnpt.app.json"]) // ungültig: keine Freigabe, nie eine gesperrte App
 	delete(files, "jnpt.app.json")
 	return s.state.Use(func() error {
 		base := filepath.Join(s.state.Root, "apps", app.Name)
@@ -136,7 +139,7 @@ func (s *AppStore) Prepare(raw []byte, app App) error {
 		if _, err = os.Lstat(dest); err == nil {
 			return ErrHash
 		}
-		if err = s.state.saveLocked(sealName(app), appSeal{Name: app.Name, Commit: app.Commit, Files: seal, Hotkeys: hotkeys}); err != nil {
+		if err = s.state.saveLocked(sealName(app), appSeal{Name: app.Name, Commit: app.Commit, Files: seal, Hotkeys: hotkeys, Folgelauf: folgelauf}); err != nil {
 			return err
 		}
 		return os.Rename(stage, dest)

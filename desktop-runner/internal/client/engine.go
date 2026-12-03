@@ -63,13 +63,17 @@ type Engine struct {
 	panelPending    bool
 	panelGeneration uint64 // claim replies crossing a setup admission are discarded
 	Questions       panel.Questions
-	lastRuns        lastRuns // letzter Setup-Lauf je Pin/Setup, nur im Arbeitsspeicher (#1398)
+	lastRuns        lastRuns           // letzter Setup-Lauf je Pin/Setup, nur im Arbeitsspeicher (#1398)
+	uhr             func() time.Time   // nur Tests: Uhr der Freigabe (nil: time.Now)
+	folge           *folgelaufFreigabe // guarded by mu; die eine Freigabe am Gerät (#1649 A), nur im Arbeitsspeicher
+	eigenEnde       time.Time          // guarded by mu; Ende des letzten eigenen Laufs (Schonzeit der Freigabe)
 }
 
 func envKey(p Pin) string      { return p.Commit + "-" + sum([]byte(p.Path)) }
 func (e *Engine) view() Bundle { e.mu.Lock(); defer e.mu.Unlock(); return e.bundle }
 func (e *Engine) Revoke() error {
 	e.mu.Lock()
+	e.folge = nil
 	if e.cancel != nil {
 		e.cancel()
 	}
@@ -163,6 +167,7 @@ func (e *Engine) Sync(ctx context.Context) (err error) {
 	e.bundle = next
 	e.Config = config
 	e.mu.Unlock()
+	e.withdrawnFolge(m)
 	e.pruneStored()
 	e.pruneEnvironments(m)
 	e.ensureApps(ctx, m)
@@ -284,12 +289,25 @@ func (e *Engine) isReady() bool {
 	if err != nil {
 		return false
 	}
+	return e.readyWith(b, s, false)
+}
+
+// readyWith ist die Bereitschaft eines Windows-Geräts für die gelesene Sitzung. ohneLeerlauf lässt allein die
+// Leerlaufbedingung aus (Freigabe des Folgelaufs, #1649 A); alles andere gilt unverändert.
+func (e *Engine) readyWith(b Bundle, s Session, ohneLeerlauf bool) bool {
+	if len(b.Manifest.Envelope.Manifest) == 0 || b.Config.Contract != WindowsContract {
+		return false
+	}
 	for _, env := range b.Environments {
 		if VerifyEnvironment(filepath.Join(e.State.Root, "envs", env.Dir), env.Files) != nil {
 			return false
 		}
 	}
-	return Ready(s, b.Config, len(b.Environments) > 0)
+	cfg := b.Config
+	if ohneLeerlauf {
+		cfg.StartPolicy.Mode = "always"
+	}
+	return Ready(s, cfg, len(b.Environments) > 0)
 }
 
 func ReadFrame(r io.Reader) ([]byte, error) {
@@ -339,6 +357,8 @@ func refused(r Result, err error) Result {
 		detail = "account"
 	case errors.Is(err, ErrIdle):
 		detail = "idle"
+	case errors.Is(err, ErrFolgelauf):
+		detail = "folgelauf"
 	case errors.Is(err, ErrManifest):
 		detail = "manifest"
 	case errors.Is(err, ErrOffline):
@@ -353,7 +373,7 @@ func (e *Engine) Execute(ctx context.Context, r Result, env Environment, input j
 	if !e.runMu.TryLock() {
 		return finish(r, "internal", "")
 	}
-	defer e.runMu.Unlock()
+	defer e.releaseRun()
 	return e.executeReserved(ctx, r, env, input, runToken, wall, calls)
 }
 
@@ -370,8 +390,11 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 	// Nur der Pipe-Weg setzt das Merkmal im Kontext (nie im Draht oder Zustand); Zeitplan, Ad hoc
 	// und jeder Lauf nach einem Neustart bleiben unter der vollen Startregel einschließlich idle.
 	var why error
-	if isPanelRun(ctx) {
+	if isPanelRun(ctx) || isFolgelaufRun(ctx) {
 		why = localStartRefusal(s, config)
+		if why == nil && s.Locked && isFolgelaufRun(ctx) {
+			why = ErrAccount
+		}
 	} else {
 		why = startRefusal(s, config)
 	}
@@ -431,7 +454,7 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 		e.mu.Unlock()
 		return finish(r, "cancelled", "")
 	}
-	if !e.panelPermitValidLocked(ctx) {
+	if !e.panelPermitValidLocked(ctx) || !e.folgelaufPermitValidLocked(ctx) {
 		e.mu.Unlock()
 		return finish(r, "cancelled", "")
 	}
@@ -712,7 +735,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 		if !e.admission.TryLock() {
 			return nil
 		}
-		defer e.admission.Unlock()
+		defer e.releaseAdmission()
 	}
 	// B3/B6: skipped slots have no marker and no result; resume never catches up.
 	if e.scheduleHalted(slot) {
@@ -830,12 +853,17 @@ func resolveSlot(m Manifest, pin, name string, slot time.Time) (Pin, Schedule, e
 	}
 	return Pin{}, Schedule{}, ErrManifest
 }
-func (e *Engine) adhoc(ctx context.Context, j Job) error {
+func (e *Engine) adhoc(ctx context.Context, j Job) error { return e.adhocWith(ctx, j, nil) }
+
+// adhocWith führt einen abgeholten Auftrag aus. Kam er über die verbrauchte Freigabe des Folgelaufs (f), gilt für den
+// Start die Regel ohne Leerlauf (localStartRefusal) und nur für den freigegebenen Pin; jeder andere endet
+// refused/folgelauf, ohne zu starten.
+func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe) error {
 	if e.Container == nil {
 		if !e.admission.TryLock() {
 			return nil
 		}
-		defer e.admission.Unlock()
+		defer e.releaseAdmission()
 	}
 	if e.workHalted() {
 		return nil
@@ -846,6 +874,12 @@ func (e *Engine) adhoc(ctx context.Context, j Job) error {
 	}
 	if err := e.State.Mark(r, "claimed"); err != nil {
 		return err
+	}
+	if f != nil {
+		if j.Pin != f.Pin {
+			return e.report(refused(r, ErrFolgelauf))
+		}
+		ctx = context.WithValue(ctx, folgelaufRunKey{}, folgelaufPermit{haltVersion: f.haltAt})
 	}
 	deadline, _ := time.Parse(time.RFC3339, j.StartBy)
 	if !time.Now().Before(deadline) {
@@ -1029,19 +1063,17 @@ func (e *Engine) Run(ctx context.Context) error {
 		if wait <= 0 {
 			continue
 		}
-		if e.isReady() {
-			pollCtx, stop := context.WithTimeout(ctx, wait)
-			job, err := e.claim(pollCtx)
-			stop()
-			if err == nil && job != nil {
-				if err = e.adhoc(ctx, *job); err != nil && errors.Is(err, ErrRevoked) {
-					return err
-				}
-				continue
+		pollCtx, stop := context.WithTimeout(ctx, wait)
+		out := e.claimRound(pollCtx)
+		stop()
+		if out.Err == nil && out.Job != nil {
+			if err = e.adhocWith(ctx, *out.Job, out.Folgelauf); err != nil && errors.Is(err, ErrRevoked) {
+				return err
 			}
-			if err != nil && !IsOffline(err) && !errors.Is(err, context.DeadlineExceeded) {
-				wait = min(wait, 5*time.Second)
-			}
+			continue
+		}
+		if out.Err != nil && !IsOffline(out.Err) && !errors.Is(out.Err, context.DeadlineExceeded) {
+			wait = min(wait, 5*time.Second)
 		}
 		timer := time.NewTimer(min(wait, time.Second))
 		select {

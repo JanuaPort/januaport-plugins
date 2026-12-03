@@ -365,7 +365,7 @@ func TestLogCodeAppStoerung(t *testing.T) {
 	if err := l.Write(LogAppFault, 1); err != nil {
 		t.Fatal(err)
 	}
-	if LogAppFault != 10 || l.Write(LogAppFault+1, 1) != ErrProtocol {
+	if LogAppFault != 10 || LogFolgelauf != LogAppFault+1 || l.Write(LogFolgelauf+1, 1) != ErrProtocol {
 		t.Fatal("Codemenge nicht geschlossen")
 	}
 }

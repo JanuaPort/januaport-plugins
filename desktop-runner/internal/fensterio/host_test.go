@@ -46,9 +46,12 @@ func (g *hangGateway) Werkzeug(ctx context.Context, _ string, _ json.RawMessage)
 }
 
 type countLokal struct {
-	hang      chan struct{}
-	statusN   atomic.Int32
-	anhaltenN atomic.Int32
+	hang       chan struct{}
+	statusN    atomic.Int32
+	anhaltenN  atomic.Int32
+	folgelaufN atomic.Int32
+	folgeApp   atomic.Value // string
+	folgePin   atomic.Value // string
 }
 
 func (l *countLokal) Status(ctx context.Context) (fenster.Status, error) {
@@ -63,6 +66,12 @@ func (l *countLokal) Status(ctx context.Context) (fenster.Status, error) {
 	return fenster.Status{Zustand: "arbeitet", Netz: true}, nil
 }
 func (l *countLokal) Anhalten(context.Context) error { l.anhaltenN.Add(1); return nil }
+func (l *countLokal) Folgelauf(_ context.Context, app, pin string) (string, error) {
+	l.folgelaufN.Add(1)
+	l.folgeApp.Store(app)
+	l.folgePin.Store(pin)
+	return "2026-12-03T10:10:00Z", nil
+}
 
 type hostBed struct {
 	h      *Host

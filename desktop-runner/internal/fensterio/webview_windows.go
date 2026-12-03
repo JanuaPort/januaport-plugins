@@ -557,6 +557,8 @@ func (s *Surface) createWindow() error {
 	surfacesMu.Lock()
 	surfaces[h] = s
 	surfacesMu.Unlock()
+	// Geste des Folgelaufs (#1649 A): Das Fenster dieser App ist vorn, wenn es das Vordergrundfenster ist.
+	s.o.Host.SetVordergrund(func() bool { return istVordergrund(h, foregroundWindow) })
 	if s.o.TestDevice {
 		const wsChildVisibleCenter = 0x40000000 | 0x10000000 | 0x1 | 0x80 // CHILD | VISIBLE | SS_CENTER | SS_NOPREFIX
 		b, _, _ := pCreate.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("STATIC"))), uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(fenster.TestBarText))),
@@ -772,6 +774,11 @@ func surfaceProc(hwnd, msg, wp, lp uintptr) uintptr {
 			s.traceMessage(msg, wp, lp)
 		}
 		switch msg {
+		case wmActivateMsg:
+			// Nur die Aktivierung merkt sich der Host (Geste, #1649 A); die Standardbehandlung bleibt.
+			if istAktivierung(wp) {
+				s.o.Host.MarkAktiviert()
+			}
 		case wmLoginReady:
 			s.Pump()
 			return 0

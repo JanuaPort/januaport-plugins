@@ -147,7 +147,7 @@ func TestNavigationAllowed(t *testing.T) {
 func TestMessageAllowed(t *testing.T) {
 	const url = "https://app-demo-pc.jnpt.invalid/index.html"
 	ok := Source{MainFrame: true, URL: url}
-	for _, befehl := range []string{"status", "anhalten", "werkzeuge", "werkzeug"} {
+	for _, befehl := range []string{"status", "anhalten", "folgelauf", "werkzeuge", "werkzeug"} {
 		if !MessageAllowed("demo", ok, befehl) {
 			t.Errorf("Befehl %q abgewiesen", befehl)
 		}
@@ -183,7 +183,7 @@ func TestMessageAllowed(t *testing.T) {
 }
 
 func TestBefehleGeschlossen(t *testing.T) {
-	if !reflect.DeepEqual(Befehle(), []string{"anhalten", "status", "werkzeug", "werkzeuge"}) {
+	if !reflect.DeepEqual(Befehle(), []string{"anhalten", "folgelauf", "status", "werkzeug", "werkzeuge"}) {
 		t.Fatal(Befehle())
 	}
 }

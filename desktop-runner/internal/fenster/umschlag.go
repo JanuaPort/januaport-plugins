@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -26,6 +27,7 @@ type Umschlag struct {
 	Args      json.RawMessage
 	name      string
 	arguments json.RawMessage
+	pin       string
 }
 
 // ParseUmschlag prüft streng: höchstens 256 KiB, gültiges UTF-8, ein einziges
@@ -53,7 +55,16 @@ func ParseUmschlag(raw []byte) (Umschlag, error) {
 	if !slices.Contains(befehle, u.Befehl) {
 		return u, ErrBefehl
 	}
-	if u.Befehl != "werkzeug" {
+	switch u.Befehl {
+	case "werkzeug":
+	case "folgelauf":
+		pin, ok := pinArgument(u.Args)
+		if !ok {
+			return u, ErrArgs
+		}
+		u.pin = pin
+		return u, nil
+	default:
 		if !leeresObjekt(u.Args) {
 			return u, ErrArgs
 		}
@@ -70,6 +81,28 @@ func ParseUmschlag(raw []byte) (Umschlag, error) {
 	}
 	u.name, u.arguments = *args.Name, args.Arguments
 	return u, nil
+}
+
+// pinArgument liest genau {"pin": "<name>"}: ein String im Namensmuster, ohne "..", kein weiteres Feld. Die App steht
+// nie in den Argumenten; sie kennt allein die Brücke.
+func pinArgument(b json.RawMessage) (string, bool) {
+	var args struct {
+		Pin *string `json:"pin"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&args) != nil || args.Pin == nil || !namePattern.MatchString(*args.Pin) || strings.Contains(*args.Pin, "..") {
+		return "", false
+	}
+	return *args.Pin, true
+}
+
+// Pin liefert den Pin des Befehls "folgelauf".
+func (u Umschlag) Pin() (string, error) {
+	if u.Befehl != "folgelauf" || u.pin == "" {
+		return "", ErrArgs
+	}
+	return u.pin, nil
 }
 
 // Werkzeug liefert Name und Argumente des Befehls "werkzeug".

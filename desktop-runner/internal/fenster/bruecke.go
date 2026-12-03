@@ -16,11 +16,14 @@ type Gateway interface {
 	Werkzeug(ctx context.Context, name string, arguments json.RawMessage) (json.RawMessage, error)
 }
 
-// Lokal hat genau zwei Operationen: Status lesen und Anhalten. Mehr bietet die
-// Seite am lokalen Läufer nie an (Pause, Setups, Fortsetzen bleiben dem Menschen).
+// Lokal hat genau drei Operationen: Status lesen, Anhalten und den nächsten Lauf eines Pins am Gerät freigeben
+// (#1649 A). Mehr bietet die Seite am lokalen Läufer nie an (Pause, Setups, Fortsetzen bleiben dem Menschen).
+// Folgelauf liefert das Ende der Freigabe (RFC 3339, UTC); die App ist die der Brücke, nie ein Argument der Seite.
+// Ob eine Geste des Menschen vorliegt, prüft der Adapter des Bedienfelds (Geste), nicht diese Schnittstelle.
 type Lokal interface {
 	Status(ctx context.Context) (Status, error)
 	Anhalten(ctx context.Context) error
+	Folgelauf(ctx context.Context, app, pin string) (bis string, err error)
 }
 
 // Status ist die kleine Projektion für die Seite. Sie enthält weder Pins noch
@@ -103,6 +106,18 @@ func (b *Bruecke) ausfuehren(ctx context.Context, u Umschlag) (json.RawMessage, 
 			return nil, err
 		}
 		return json.RawMessage(`{}`), nil
+	case "folgelauf":
+		pin, err := u.Pin()
+		if err != nil {
+			return nil, err
+		}
+		bis, err := b.l.Folgelauf(ctx, b.app, pin)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(struct {
+			Bis string `json:"bis"`
+		}{bis})
 	case "werkzeuge":
 		return b.g.Werkzeuge(ctx)
 	case "werkzeug":

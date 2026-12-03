@@ -38,6 +38,7 @@ type Setup struct {
 type Message struct {
 	Type            string   `json:"type"`
 	Minuten         *int     `json:"minuten"`
+	App             string   `json:"app"`
 	Pin             string   `json:"pin"`
 	Setup           string   `json:"setup"`
 	ID              string   `json:"id"`
@@ -54,6 +55,16 @@ type Message struct {
 	Optionen        []string `json:"optionen"`
 	FristS          int      `json:"frist_s"`
 	Code            string   `json:"code"`
+	// Folgelauf ist die am Gerät freigegebene Folge (#1649 A); nur im Zustand, nur solange sie gilt.
+	Folgelauf *Folge `json:"folgelauf"`
+}
+
+// Folge ist die Freigabe: Die App, der Pin und das Ende (UTC) der Frist. Sie trägt kein Geheimnis und keine Zeitpunkte
+// des Scharfschaltens; die Pipe ist nur eine Anzeige.
+type Folge struct {
+	App string `json:"app"`
+	Pin string `json:"pin"`
+	Bis string `json:"bis"`
 }
 
 func ReadFrame(r io.Reader) ([]byte, error) {
@@ -104,13 +115,17 @@ func fields(kind string, server bool) (required, optional string) {
 			return "type minuten", ""
 		case "setup_start":
 			return "type pin setup", ""
+		case "folgelauf":
+			return "type app pin", ""
+		case "folgelauf_weg":
+			return "type", ""
 		case "antwort":
 			return "type id wahl", ""
 		}
 	} else {
 		switch kind {
 		case "zustand":
-			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen"
+			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf"
 		case "frage":
 			return "type id titel text optionen frist_s", ""
 		case "frage_weg":
@@ -221,6 +236,8 @@ func decode(b []byte, server bool) (Message, error) {
 		valid = m.Minuten != nil && (*m.Minuten == 0 || *m.Minuten == 15 || *m.Minuten == 60)
 	case "setup_start":
 		valid = name(m.Pin) && name(m.Setup)
+	case "folgelauf":
+		valid = name(m.App) && name(m.Pin)
 	case "antwort":
 		valid = name(m.ID) && m.Wahl != nil && *m.Wahl >= 0 && *m.Wahl < 4
 	case "frage":
@@ -247,6 +264,9 @@ func decode(b []byte, server bool) (Message, error) {
 		}
 		for _, s := range m.Setups {
 			valid = valid && name(s.Pin) && name(s.Setup) && bounded(s.Label, 40) && lastRunValid(s)
+		}
+		if _, ok := raw["folgelauf"]; ok {
+			valid = valid && folgeValid(raw["folgelauf"], m.Folgelauf)
 		}
 	}
 	if !valid {
@@ -320,6 +340,10 @@ func (m Message) MarshalJSON() ([]byte, error) {
 	case "setup_start":
 		v["pin"] = m.Pin
 		v["setup"] = m.Setup
+	case "folgelauf":
+		v["app"] = m.App
+		v["pin"] = m.Pin
+	case "folgelauf_weg":
 	case "antwort":
 		v["id"] = m.ID
 		v["wahl"] = m.Wahl
@@ -338,6 +362,9 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		}
 		if m.FristAbgelaufen {
 			v["frist_abgelaufen"] = true
+		}
+		if m.Folgelauf != nil {
+			v["folgelauf"] = m.Folgelauf
 		}
 	case "frage":
 		server = true
@@ -363,4 +390,14 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	return b, nil
+}
+
+// folgeValid hält die Freigabe im Zustand geschlossen: genau app, pin, bis (die Groß- und Kleinschreibung der Namen
+// zählt), gültige Namen und ein UTC-Zeitpunkt.
+func folgeValid(raw json.RawMessage, f *Folge) bool {
+	var row map[string]json.RawMessage
+	if json.Unmarshal(raw, &row) != nil || row == nil || !exactKeys(row, "app pin bis", "") {
+		return false
+	}
+	return f != nil && name(f.App) && name(f.Pin) && utcStamp(f.Bis)
 }

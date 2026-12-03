@@ -17,6 +17,7 @@ const (
 	logoutControlID = 3102
 	wmLoginReady    = 0x8000 + 104
 	wmLoginTimeout  = 0x8000 + 105
+	wmActivateMsg   = 0x0006 // WM_ACTIVATE: Aktivierung des Fensters (Geste des Folgelaufs, #1649 A)
 	loginBarHeight  = 56
 )
 

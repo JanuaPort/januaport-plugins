@@ -10,7 +10,7 @@ import (
 var appNamePattern = regexp.MustCompile(`^[a-z0-9_]{1,48}$`)
 
 // befehle ist die geschlossene Menge der Brückenbefehle, alphabetisch.
-var befehle = []string{"anhalten", "status", "werkzeug", "werkzeuge"}
+var befehle = []string{"anhalten", "folgelauf", "status", "werkzeug", "werkzeuge"}
 
 // Befehle liefert eine Kopie der erlaubten Brückenbefehle.
 func Befehle() []string { return slices.Clone(befehle) }

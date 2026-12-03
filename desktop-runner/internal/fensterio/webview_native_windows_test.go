@@ -148,7 +148,8 @@ type probeLokal struct{}
 func (probeLokal) Status(context.Context) (fenster.Status, error) {
 	return fenster.Status{Zustand: "arbeitet", Netz: true}, nil
 }
-func (probeLokal) Anhalten(context.Context) error { return nil }
+func (probeLokal) Anhalten(context.Context) error                            { return nil }
+func (probeLokal) Folgelauf(context.Context, string, string) (string, error) { return "", nil }
 
 // probeBed ist ein Fremdserver (loopback), der jeden Abruf zählt: Ein Treffer heißt, dass etwas ausgeleitet wurde.
 type probeBed struct {

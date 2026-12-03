@@ -1,0 +1,8 @@
+[
+ {"direction":"client","message":{"type":"folgelauf","app":"kasse","pin":"demo_pin"}},
+ {"direction":"client","message":{"type":"folgelauf","app":"a","pin":"p-1.2"}},
+ {"direction":"client","message":{"type":"folgelauf_weg"}},
+ {"direction":"server","message":{"type":"zustand","zustand":"arbeitet","test":false,"netz":true,"beschaeftigt":false,"setups":[],"folgelauf":{"app":"kasse","pin":"demo_pin","bis":"2026-12-03T10:10:00Z"}}},
+ {"direction":"server","message":{"type":"zustand","zustand":"pausiert","bis":"2026-12-03T11:00:00Z","test":true,"netz":false,"beschaeftigt":true,"frist_abgelaufen":true,"setups":[{"pin":"demo","setup":"raum","label":"Raum","startbar":false,"braucht_eingabe":false}],"folgelauf":{"app":"kasse","pin":"demo_pin","bis":"2026-12-03T10:10:00.5Z"}}},
+ {"direction":"server","message":{"type":"zustand","zustand":"arbeitet","test":false,"netz":true,"beschaeftigt":false,"setups":[]}}
+]

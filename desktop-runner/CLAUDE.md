@@ -24,16 +24,17 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/engine.go`, `internal/client/halt.go`, `internal/client/bootstrap.py` | Gemeinsamer Laufplatz, Takt, Claim/Start, lokaler Halt und Rahmenkanal/MCP; `Sync`/`pinEnvironment` bereiten jeden Pin einzeln vor und trennen Pinfehler von Manifestfehlern (Invariante 25: unfertige Umgebung ohne Siegel wird ersetzt); `abschluss` schließt nach gesetztem Marker immer ab (Invariante 27). |
 | `internal/client/state.go`, `internal/client/replace_windows.go`, `internal/client/replace_other.go` | Atomare OS-geschützte Dateien, Journal/Marker/Slot-Transaktion, Löschung; `loadLocked`/`saveLocked` für Leser/Schreiber unter `State.Use` |
 | `internal/client/runtemp.go` | Lauf-TEMP: RunID/RunTemps, Anlegen nur neu, Aufräumen/Besen ohne Reparse-Punkte, Kind-Umgebung |
-| `internal/client/log.go` | Geschlossene numerische Codes (1–10), 5 × 1 MiB; Code 2: n = Klasse 1 hash, 2 runtime, 3 manifest, 4 sonst (Invariante 23); Code 10: n=1 Ablage, n=2 Aufräumen (Invariante 20) |
+| `internal/client/log.go` | Geschlossene numerische Codes (1–11; 11 = Folgelauf, n=1 Kern lehnt die Freigabe ab), 5 × 1 MiB; Code 2: n = Klasse 1 hash, 2 runtime, 3 manifest, 4 sonst (Invariante 23); Code 10: n=1 Ablage, n=2 Aufräumen (Invariante 20) |
 | `cmd/bedienfeld/main_windows.go`, `internal/panel/model.go`, `internal/panelio/link.go` | Nativer Tray-Prozess, reines Modell und getrennter Pipe-I/O-Adapter |
 | `internal/pipe/schema.go`, `internal/pipe/security.go`, `internal/pipe/signature_windows.go`, `internal/pipe/transport.go`, `internal/pipe/transport_windows.go`, `internal/pipe/transport_other.go`, `internal/client/pipe.go` | Lokales Schema, Windows-Pipe, Serverprüfung, Setup-Zulassung und interne Rückfragen |
+| `internal/client/folgelauf.go`, `internal/client/appfolgelauf.go`, `internal/fenster/geste.go`, `internal/fensterio/geste.go`, `internal/fensterio/geste_windows.go`, `internal/platform/inputage*.go`, `internal/platform/sessionflags.go` | Folgelauf am Gerät (#1649 A, Invariante 31): Freigabe im RAM, Scharfschalten, Claim-Runde, App-Feld `folgelauf`, Geste (Vordergrund, Eingabe nach Aktivierung, höchstens 3 s alt), Eingabealter und Sperrflag der Sitzung |
 | `internal/client/lastrun.go`, `internal/panel/lastrun.go` | Zuletzt gelaufen je Setup (#1398): Speicherstand des Läufers (seit Start) und Menüzeile, nur Zeitpunkt und Status |
 | `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess/Job Object, COM/HKCU |
 | `internal/platform/install.go`, `internal/platform/other.go` | Windows-Nähte und Fail-closed-Stubs für andere Systeme |
 | `internal/platform/security_linux.go`, `server_linux.go` | Linux-HMAC/Dateirechte, Sperre und Server-Konfiguration |
 | `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker-CLI, Startwege und Geheimnisgrenze |
 | `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke |
-| `internal/fensterio/gateway.go`, `internal/fensterio/lokal.go`, `internal/fensterio/host.go`, `internal/fensterio/exchange.go`, `internal/fensterio/runtime.go`, `internal/fensterio/events.go`, `internal/fensterio/webview_windows.go` | Hinter der Tür des Bedienfelds (K6b-2): Gateway (App-Token im RAM, Modus a: 401 → einmal neu; Modus b: nativer Login), Pipe-Wrapper mit zwei Operationen, `Host` (UI-Thread-sicher), `PanelExchange` über die vorhandene Verbindung, `Runtime` (Apps lesen, öffnen), Urteile für native Ereignisse, `Surface` (nur Windows) |
+| `internal/fensterio/gateway.go`, `internal/fensterio/lokal.go`, `internal/fensterio/host.go`, `internal/fensterio/exchange.go`, `internal/fensterio/runtime.go`, `internal/fensterio/events.go`, `internal/fensterio/webview_windows.go` | Hinter der Tür des Bedienfelds (K6b-2): Gateway (App-Token im RAM, Modus a: 401 → einmal neu; Modus b: nativer Login), Pipe-Wrapper mit drei Operationen (`status`, `anhalten`, `folgelauf`), `Host` (UI-Thread-sicher), `PanelExchange` über die vorhandene Verbindung, `Runtime` (Apps lesen, öffnen), Urteile für native Ereignisse, `Surface` (nur Windows) |
 | `internal/wv2com/com_windows.go` | Nur Windows: dünner COM-Adapter für NavigationStarting, NewWindowRequested, DownloadStarting, Quelle der Webnachricht, ClearBrowsingData |
 | `internal/edge/chromium.go`, `internal/edge/doc.go`, `internal/edge/upstream-diff.sh` | Nur Windows: geprüfte, angepasste Kopie von go-webview2 v1.0.19 `pkg/edge` (MIT, NOTICE): kein `os.Exit`, kein `log.Fatal`, Start mit `Begin`/`Ready`/`Cancel`/`Close` statt `Embed` |
 | internal/client/reader.go | `Reader`: nur lesender Zugriff des Bedienfelds auf Zugangsdaten, geprüftes Manifest und App-Siegel; `Reader.Hotkeys` liefert Tastenkürzel nur bei gültigem Siegel |
@@ -190,6 +191,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     wieder `refused/idle`). Wächter: `TestWaechterNurPipeWegSetztBedienfeldMerkmal`,
     `TestWaechterBedienfeldMerkmalNieSerialisierbar`, `TestNeustartNachSetupGiltWiederIdle`. Neue
     Aufrufer von `localStartRefusal` oder neue Setzer des Merkmals sind ein Gate-Befund.
+    **Zweite Ausnahme (#1649 A, Invariante 31):** Ein vom Menschen am Gerät freigegebener Folgelauf ist ebenfalls von der
+    Leerlaufbedingung ausgenommen, mit eigenem Merkmal `folgelaufRunKey` (nur `adhocWith`), zusätzlich ohne gesperrte Sitzung und nur für
+    den freigegebenen Pin; sonst `refused/folgelauf`.
 12. Lauf-TEMP (#1245 L, Befund 6): Je Lauf ein neues, leeres Verzeichnis
     `%LOCALAPPDATA%\JanuaPort\desktop-runner\tmp\<RunID>\` (RunID = SHA-256 des
     Lauf-Schlüssels, genau 64 kleine Hex-Zeichen, vor jedem Pfad geprüft). Es ist
@@ -467,18 +471,18 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     **Fenster-Policy (`internal/fenster`):** Import-Allowlist (keine Netz-, Prozess-, Datei-,
     Windows-Pakete). `NavigationAllowed` erlaubt nur `https://app-<name mit - statt _>-pc.jnpt.invalid`
     ohne Port, Userinfo, Großschreibung, Steuer- und Nicht-ASCII-Zeichen und **nur für Pfade mit der Endung `.html`** (SEC-R4 F2: SVG, JS, JSON, MAP, TXT tragen keine CSP und laufen sonst auf der App-Origin ohne Richtlinie; kodierte Trenner `%2f %5c %00 %3f %23` abgewiesen; Einstieg `StartURL` = `/index.html`). `MessageAllowed` verlangt
-    obersten Rahmen, eigene Origin und einen der vier Befehle; andere Quellen bekommen keine Antwort.
+    obersten Rahmen, eigene Origin und einen der fünf Befehle; andere Quellen bekommen keine Antwort.
     `Settings()` ist die Sollliste (nur `IsScriptEnabled` und `IsWebMessageEnabled` an).
     Umschlag `{id,befehl,args}`: ≤ 256 KiB, `DisallowUnknownFields`, keine doppelten Schlüssel;
-    `status`/`anhalten`/`werkzeuge` verlangen `args:{}`, `werkzeug` `{name,arguments}`.
+    `status`/`anhalten`/`werkzeuge` verlangen `args:{}`, `werkzeug` `{name,arguments}`, `folgelauf` `{pin}` (Namensmuster, Antwort `{bis}`).
     **Plan 4c / Träger nie an die Seite:** Antworten tragen ausschließlich feste Codes
     (`fenster.Codes()`); Adapterfehler sind `*fenster.Fehler`-Sentinels, jeder andere Fehler wird
     `fehler`, nie sein Text. Ein Ergebnis mit Token-Muster (`jnpt…_<20+ Zeichen>`, `jnptpc_`,
     `jnptapp_`, auch nach JSON-Unescaping) wird zu `antwort_ungueltig` verworfen.
-    **Lokal genau zwei Operationen:** `fenster.Lokal` = `Status`, `Anhalten`; `fensterio.NewLokal`
-    sendet nur `status` und `anhalten` über eine übergebene `Exchange` (K6b-2 bindet sie an die
+    **Lokal genau drei Operationen:** `fenster.Lokal` = `Status`, `Anhalten`, `Folgelauf`; `fensterio.NewLokal`
+    sendet nur `status`, `anhalten` und `folgelauf` (#1649 A, Invariante 31; die Geste prüft der Host davor) über eine übergebene `Exchange` (K6b-2 bindet sie an die
     vorhandene Bedienfeld-Verbindung, es gibt keine zweite Pipe-Verbindung). `Status` projiziert nur
-    `zustand`, `bis`, `netz`; `Anhalten` gilt erst, wenn der Läufer `angehalten` bestätigt.
+    `zustand`, `bis`, `netz`; `Anhalten` gilt erst, wenn der Läufer `angehalten` bestätigt. `Folgelauf` gilt erst, wenn der Zustand genau diese Freigabe zeigt (bis zu drei Nachfragen mit `status`).
     Grenze (SEC K6b (c), Invariante 15): Die Pipe-ACL schützt nicht gegen den WebView2-Hauptprozess.
 
     **K6b-2 (App-Fenster im Bedienfeld, SEC-B1–B4 und natives Ereignismodell):** Menüeintrag je App
@@ -983,6 +987,39 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     (`TestDeclareRueckfallkette`, `TestDeclareArgumente`, `TestScale`, `TestRescale`, `TestBoxScaled`, `TestNormalize`),
     `dpi_windows_test.go` (`TestWindowsDeclareAwareness`, `TestWindowsFontSkaliertUndGecacht`), `internal/fenster` `TestLayoutBar`,
     `internal/fensterio` `TestSurfaceBoundsSkaliertMitDPI`.
+
+31. Folgelauf am Gerät freigeben (#1649 A, nur Windows, Läuferteil): Ein Mensch klickt in einer PC-App; das gibt genau EINEN nächsten
+    Lauf eines Pins frei, den der Läufer ohne Leerlaufbedingung abholt, längstens zehn Minuten. **Kette:** Brücke `folgelauf {pin}` →
+    `{bis}` (die App der Brücke setzt `fensterio.lokal` dazu, nie die Seite) → Pipe `folgelauf{app,pin}` → `Engine.armFolgelauf` → RAM-Freigabe
+    `e.folge` unter `e.mu` → Claim-Körper `{"folgelauf":{"app","pin","seit"}}` → Auftrag über `adhocWith`.
+    **Geste (nur im Host, `fenster.Geste.Scharf`, nie im Läufer ersetzbar):** Fenster der App im Vordergrund (`GetForegroundWindow`), die
+    letzte echte Eingabe liegt nach der letzten Aktivierung des Fensters (`WM_ACTIVATE`, `Host.MarkAktiviert`) und ist höchstens 3 s
+    alt (`GetLastInputInfo`, `platform.InputAge`). Fehlt eine Naht oder ein Wert, ist sie nie scharf (deny by default). Das schützt vor der
+    Seite, die den Befehl selbst sendet; die Eingabe eines eigenen Skripts (RPA) schließt der Läufer mit A2 aus, siehe unten.
+    **Scharfschalten (Läufer, jede Bedingung selbst):** Fähigkeit des Kerns (`config.folgelauf`), Vertrag 5, kein Halt/keine Pause/kein
+    `panelPending`, **kein eigener Auftrag claimed oder running und 3 s nach dessen Ende nicht** (`releaseAdmission`/`releaseRun` halten
+    `eigenEnde`; sonst gäbe die RPA-Eingabe des eigenen Laufs sich selbst frei), aktive und **ungesperrte** Sitzung mit dem erwarteten Konto
+    (`folgelaufSitzungOK` = `localStartRefusal` plus `!Locked`), Eingabe höchstens 3 s alt (Läufer liest sie selbst), App im verifizierten
+    Manifest und der Pin im Feld **`folgelauf` des App-Manifests** (`jnpt.app.json`, Teilmenge von `skripte`, wie `tasten`; fehlt es, ist
+    kein Pin erlaubt; Lesen streng in `appfolgelauf.go`, versiegelt im Zustand, `AppStore.FolgelaufPins`). Jede Ablehnung ist `fehler{abgewiesen}`
+    und lässt eine bestehende Freigabe unberührt; eine neue ersetzt die alte. **Lebensdauer:** nur im Arbeitsspeicher (kein Journal, keine
+    Datei, kein Neustart), `Bis` = Scharfschalten + 10 min nach Läuferuhr (`Engine.uhr` nur für Tests). Gelöscht wird sie bei Ablauf,
+    `folgelauf_weg`, Halt, Pause (`setHaltLocked`), Entkoppeln/Widerruf (`Revoke`), App-Entzug oder anderem Manifest (`Sync` →
+    `withdrawnFolge`), Sitzungssperre, Benutzer-/Kontowechsel oder unlesbarer Sitzung (`folgelaufGueltig`, lazy bei Zustand, Claim-Runde und
+    Schleife) und bei der einmaligen Abholung (`consumeFolge`). **Claim:** nur wenn das Gerät allein wegen des Leerlaufs nicht bereit wäre
+    (`readyWith(…, ohneLeerlauf)`, sonst Halt/Pause/belegt/Umgebung unverändert) geht `claimWith` mit Körper (`seit` = Scharfschaltzeit,
+    RFC 3339 UTC; der Kern prüft ihn gegen seine eigene Uhr); ohne Freigabe oder bei Gerät bereit ist der Claim bytegleich zu früher (kein
+    Körper). 400 `folgelauf_ungueltig` heißt: kein Neuversuch, Freigabe verfällt, Logcode `11 1`. Der geholte Auftrag läuft über
+    `adhocWith` mit dem unexportierten Kontextmerkmal `folgelaufRunKey` (nur dort gesetzt, nie im Draht/Journal; der Spawn prüft wie beim
+    Bedienfeld-Merkmal, dass kein Halt dazwischenkam) durch `localStartRefusal` (Sperre der Sitzung ist `account`); **nur der freigegebene
+    Pin startet**, jeder andere Pin endet `refused/folgelauf` ohne Start (H4/A5; der Kern muss `folgelauf` als neues Detail kennen). Die
+    Laufart `geraet_freigegeben` setzt der Kern; der Läufer meldet und prüft keine. **Wächter:** `TestWaechterNurAdhocWithSetztFolgelaufMerkmal`,
+    `TestWaechterFreigabeNieSerialisierbar`; neue Aufrufer von `readyWith(…, true)`, `claimWith` mit Körper oder neue Setzer des Merkmals
+    sind ein Gate-Befund. **Restgrenzen:** Sperren und Entsperren zwischen zwei Blicken sieht der Läufer nicht (der Kern prüft zusätzlich
+    `seit`); `WTSSessionInfoEx` (Sperrflag) ist nur kompiliert, nicht nativ geprüft, und liefert bei Windows 7/2008 R2 vertauschte Werte;
+    ein Programm desselben Benutzers kann Eingaben einspeisen, die `GetLastInputInfo` mitzählt (Vertrauensdomäne, Invariante zu SEC D4 A1).
+    Tests: `internal/client/folgelauf_test.go`, `internal/fenster/folgelauf_test.go`, `internal/fensterio/folgelauf_test.go`,
+    `internal/pipe/folgelauf_test.go`, `internal/panel/folgelauf_test.go`, `internal/platform/*_test.go` (Eingabealter, Sitzungsflags).
 
 ## Benannte Grenzen
 

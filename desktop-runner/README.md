@@ -73,7 +73,7 @@ prüfbare Grundlage, die K6b-2 an das Fenster hängt. Es gibt keinen lokalen Fen
   `NavigationAllowed` (nur `.html`-Seiten auf `https://app-<name>-pc.jnpt.invalid`, Einstieg `/index.html`, kein Port/Userinfo/
   Großschreibung/Schema-Tricks), `MessageAllowed` (oberster Rahmen, eigene Origin, vier
   Befehle), `Settings()` (nur Skript und Webnachrichten an), Umschlag `{id, befehl, args}`
-  (höchstens 256 KiB, strikt) und die Brücke: `status`, `anhalten` (lokal, genau zwei
+  (höchstens 256 KiB, strikt) und die Brücke: `status`, `anhalten`, `folgelauf` (lokal, genau drei
   Pipe-Operationen), `werkzeuge` (tools/list), `werkzeug` (tools/call). Antworten tragen
   nur feste Codes (`abgelehnt`, `antwort_ungueltig`, `args`, `befehl`, `fehler`,
   `nicht_angemeldet`, `nicht_erreichbar`, `umschlag`, `zu_gross`, `zu_viele`) und nie
@@ -230,6 +230,7 @@ chrome.webview.addEventListener("message", (e) => {
 |---|---|---|
 | `status` | `{}` | `{zustand: "arbeitet" oder "pausiert" oder "angehalten" oder "stoerung", bis?: RFC3339, netz: bool}` |
 | `anhalten` | `{}` | `{}` (erst wenn der Läufer „angehalten“ bestätigt) |
+| `folgelauf` | `{pin}` | `{bis: RFC3339 UTC}` (Freigabe am Gerät, nur mit Geste, siehe „Folgelauf am Gerät freigeben“) |
 | `werkzeuge` | `{}` | Ergebnis von `tools/list` des Gateways, z. B. `{tools: [...]}` |
 | `werkzeug` | `{name, arguments}` | Ergebnis von `tools/call`, z. B. `{content: [...], isError?}` |
 
@@ -241,6 +242,37 @@ Token; ein Ergebnis mit Token-Muster wird zu `antwort_ungueltig`. Zeitgrenze 60 
 8 Gateway- und 4 lokale Aufrufe gleichzeitig (`zu_viele`). Die Seite sendet kein `fetch` ins Netz
 (`connect-src 'none'`); alles geht über die Brücke. Der Läufer setzt `<meta charset="utf-8">` und die CSP selbst
 ein, Seiten sind nur `https://app-<name mit - statt _>-pc.jnpt.invalid/<pfad>.html` (Einstieg `/index.html`).
+
+### Folgelauf am Gerät freigeben (JanuaPort/januaport#1649 A)
+
+Ein Mensch kann in einer PC-App einen einzelnen nächsten Lauf eines Pins freigeben, ohne dass der Leerlauf der Startregel
+abgelaufen sein muss. Gedacht ist es für den Folgelauf nach der eigenen Arbeit am Gerät: Der Mensch sitzt am Rechner, ein
+Skript soll sofort danach laufen, obwohl der Rechner „nicht im Leerlauf“ ist. Es ist die zweite Ausnahme neben dem Setup im
+Bedienfeld (#1354); sie gilt nur für genau den freigegebenen Pin und höchstens zehn Minuten.
+
+- **App-Manifest:** Das Feld `folgelauf` der `jnpt.app.json` nennt die Pins, die diese App freigeben darf (Liste von Pin-Namen,
+  höchstens 32, jeder im Muster `[A-Za-z0-9_.-]{1,128}` ohne `..`). Es ist eine Teilmenge von `skripte`, wie `tasten`. Fehlt das Feld,
+  darf die App keinen Pin freigeben. Der Läufer prüft es beim Ablegen des Pakets und legt es im verschlüsselten Siegel ab.
+- **Brücke:** `folgelauf` mit `args: {pin}` antwortet `{bis}` (RFC 3339, UTC). Die App steht nicht im Aufruf, sie kommt aus
+  der Brücke. Feste Fehlercodes wie bei den anderen Befehlen: `abgelehnt` (der Läufer lehnt ab oder die Geste fehlt) und `args`.
+- **Geste:** Das Bedienfeld sendet den Befehl nur, wenn das Fenster der App im Vordergrund ist, die letzte echte Eingabe nach der
+  letzten Aktivierung des Fensters lag und höchstens drei Sekunden alt ist. Fehlt dem Bedienfeld die Quelle, ist die Geste nie scharf.
+- **Pipe:** `folgelauf{app,pin}` und `folgelauf_weg{}` (Client → Läufer), optional `zustand.folgelauf{app,pin,bis}` (Läufer → Client).
+  Der Läufer prüft die Bedingungen selbst und antwortet mit `fehler{abgewiesen}`, wenn eine fehlt: Fähigkeit des Kerns
+  (Gerätekonfiguration `folgelauf: true`), kein Halt, keine Pause, kein eigener Lauf (und drei Sekunden danach nicht), aktive und
+  nicht gesperrte Sitzung des erwarteten Kontos, Eingabe höchstens drei Sekunden alt, App im geprüften Manifest, Pin im Feld
+  `folgelauf`. Eine neue Freigabe ersetzt die alte.
+- **Lebensdauer:** nur im Arbeitsspeicher, zehn Minuten. Sie endet bei Ablauf, bei `folgelauf_weg`, Halt, Pause, Entkoppeln oder
+  Widerruf, App-Entzug, Sitzungssperre, Benutzerwechsel und bei der Abholung (einmalig).
+- **Abholen:** Solange eine Freigabe gilt und dem Gerät nur der Leerlauf fehlt, sendet der Läufer den Claim mit Körper
+  `{"folgelauf":{"app","pin","seit"}}`; `seit` ist die Scharfschaltzeit nach Läuferuhr. Ohne Freigabe ist der Claim unverändert (kein
+  Körper). Der Kern antwortet 400 `folgelauf_ungueltig`, wenn er die Freigabe nicht gelten lässt: kein Neuversuch, die Freigabe verfällt
+  (Logcode `11 1`). Der Läufer startet nur den freigegebenen Pin; jeder andere endet `refused/folgelauf` ohne Start.
+- **Bedienfeld:** Solange eine Freigabe gilt, zeigt das Menü die graue Zeile „Folgelauf <pin> freigegeben bis HH:MM“ (lokale Zeit)
+  und den Eintrag „Freigabe zurücknehmen“ (sendet `folgelauf_weg`); der Tooltip nennt die Freigabe ebenfalls.
+- **Grenzen:** Sperren und Entsperren zwischen zwei Blicken des Läufers bleibt unbemerkt (der Kern prüft zusätzlich `seit`); das
+  Sperrflag der Sitzung ist nur kompiliert, nicht nativ geprüft. Ein Programm desselben Benutzers kann Eingaben einspeisen
+  (Vertrauensdomäne, siehe unten). Der Läufer meldet keine Laufart; `geraet_freigegeben` setzt der Kern.
 
 ## Skript-Helfer `jnpt` (seit 0.4.0, L5)
 
@@ -351,6 +383,7 @@ die Serverprüfung nicht.
 Tray: grün „Arbeitet“, gelb „Pausiert“, rot „Angehalten“, violett „Störung“, fünf Sekunden orange nach einem
 abgewiesenen Tastenkürzel (#1240).
 Menü: Zustand, Pause 15 min / 1 h / bis Weiter, Weiter, Anhalten/Fortsetzen,
+bei gültiger Freigabe „Folgelauf <pin> freigegeben bis HH:MM“ und „Freigabe zurücknehmen“ (#1649 A),
 Manifest-Setups, auf Testgeräten „Test“ als Anzeige, Beenden nur des Bedienfelds.
 Gesperrte Setups sind grau; nur `braucht_eingabe:true` ergänzt „braucht Eingabe“. Ein Setup im Bedienfeld
 braucht keinen Leerlauf (#1354, Invariante 11); Konto, Sitzung, Halt und Pause sperren weiter.
@@ -518,8 +551,8 @@ bytegleich. Zulässige Nachrichten:
 
 | Richtung | Nachrichten |
 |---|---|
-| Client → Läufer | `status`, `pause{minuten:15\|60\|0}`, `weiter`, `anhalten`, `fortsetzen`, `setup_start{pin,setup}`, `antwort{id,wahl}` |
-| Läufer → Client | `zustand{zustand,bis?,test,netz,beschaeftigt,frist_abgelaufen?,setups:[{pin,setup,label,startbar,braucht_eingabe,zuletzt?,ergebnis?,code?}]}`, `frage{id,titel,text,optionen,frist_s}`, `frage_weg{id}`, `fehler{code}` |
+| Client → Läufer | `status`, `pause{minuten:15\|60\|0}`, `weiter`, `anhalten`, `fortsetzen`, `setup_start{pin,setup}`, `folgelauf{app,pin}`, `folgelauf_weg`, `antwort{id,wahl}` |
+| Läufer → Client | `zustand{zustand,bis?,test,netz,beschaeftigt,frist_abgelaufen?,setups:[{pin,setup,label,startbar,braucht_eingabe,zuletzt?,ergebnis?,code?}]} (optional zusätzlich `folgelauf:{app,pin,bis}`, #1649 A)`, `frage{id,titel,text,optionen,frist_s}`, `frage_weg{id}`, `fehler{code}` |
 
 `zuletzt` (UTC), `ergebnis` (`ok`, `fehler`, `nicht_bereit`, `nie`) und `code` (nur bei `fehler`, fester Laufcode) sind
 optional und nur lesend (#1398); `zuletzt` gehört zu `ok` und `fehler`, sonst steht keines der drei Felder in einer anderen
@@ -699,6 +732,9 @@ denn schon der Klick setzt ihn auf null. Aktive Sitzung, Konto gleich `expected_
 vorhandene Umgebung und die Serverprüfung der Pipe gelten unverändert; fehlt Konto oder Sitzung, lautet die
 Ablehnung `account`. Zeitplan- und Ad-hoc-Läufe bleiben unter `idle`. Das Merkmal „aus dem Bedienfeld“ gibt es nur
 im Arbeitsspeicher, nicht im Draht und nicht über einen Neustart hinweg.
+**Zweite Ausnahme (JanuaPort/januaport#1649 A):** Ein vom Menschen am Gerät freigegebener Folgelauf braucht den Leerlauf ebenfalls nicht,
+zusätzlich muss die Sitzung ungesperrt sein, und es startet nur der freigegebene Pin (Einzelheiten unter „Folgelauf am Gerät freigeben“).
+Jeder andere Pin im selben Auftrag endet mit `refused/folgelauf`.
 Heartbeat alle 60 Sekunden: nur contract, ready, runner_version, manifest_seq.
 
 Ed25519, eigene Geräte-ID und steigende Sequenz sichern das Manifest.
@@ -804,7 +840,8 @@ Dienstlogs enthalten nur feste numerische Codes/Zähler, fünf Dateien zu je
 1 gestartet, 2 Sync fehlgeschlagen, 3 verweigert, 4 abgeschlossen, 5 Ergebnis
 verworfen (Zähler), 6 Rest eines Lauf-Verzeichnisses blieb liegen,
 7 Offline-Start verweigert (K8: Frist oder Werkzeugbindung),
-8 lokale Halt-Störung (Datei unlesbar/ungültig oder Speicherung fehlgeschlagen).
+8 lokale Halt-Störung (Datei unlesbar/ungültig oder Speicherung fehlgeschlagen),
+11 Folgelauf (n=1: der Kern hat die Freigabe im Claim abgelehnt, 400 `folgelauf_ungueltig`).
 
 **Unter Windows ist ein Gerät eine Vertrauensdomäne (SEC D4 A1).** Ein Skript läuft als
 derselbe Nutzer wie der Läufer. Es kann deshalb den DPAPI-geschützten

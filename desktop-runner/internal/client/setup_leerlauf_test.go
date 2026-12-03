@@ -153,7 +153,8 @@ func TestZeitplanUndAdHocBleibenUnterLeerlauf(t *testing.T) {
 }
 
 // Wächter: Das Bedienfeld-Merkmal (panelPermitKey im Kontext) setzt allein startPanelSetup in pipe.go;
-// die Prüfung ohne Leerlauf nutzen allein die Pipe-Zulassung und executeReserved.
+// die Prüfung ohne Leerlauf nutzen allein die Pipe-Zulassung, executeReserved und die Folgelauf-Freigabe
+// (folgelaufSitzungOK, #1649 A).
 func TestWaechterNurPipeWegSetztBedienfeldMerkmal(t *testing.T) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
@@ -196,7 +197,7 @@ func TestWaechterNurPipeWegSetztBedienfeldMerkmal(t *testing.T) {
 	if len(setters) != 1 || setters["pipe.go:startPanelSetup"] != 1 {
 		t.Fatalf("Bedienfeld-Merkmal wird außerhalb von startPanelSetup gesetzt: %v", setters)
 	}
-	want := map[string]bool{"pipe.go:startPanelSetup": true, "pipe.go:panelStatus": true, "engine.go:executeReserved": true}
+	want := map[string]bool{"pipe.go:startPanelSetup": true, "pipe.go:panelStatus": true, "engine.go:executeReserved": true, "folgelauf.go:folgelaufSitzungOK": true}
 	for k := range localUse {
 		if !want[k] {
 			t.Fatalf("localStartRefusal an unerwarteter Stelle: %s", k)

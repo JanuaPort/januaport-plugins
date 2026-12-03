@@ -1,6 +1,10 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.6.0 — 2026-12-03 (JanuaPort/januaport#1649 A)
+
+Erscheint als Pre-Release; Latest erst nach dem Sichttest auf der Test-VM (SEC c-7376452308: erster Klick ins inaktive Fenster abgelehnt, zweiter scharf, Sperre löscht).
+
+- **Folgelauf am Gerät freigeben, Läuferteil (JanuaPort/januaport#1649 A):** Ein Mensch gibt in einer PC-App genau einen nächsten Lauf eines Pins frei (Brücke `folgelauf`, Pipe `folgelauf`/`folgelauf_weg`, Menüzeile samt „Freigabe zurücknehmen“); der Läufer holt ihn zehn Minuten lang ohne Leerlaufbedingung ab, nur im Arbeitsspeicher. Neu: App-Manifest-Feld `folgelauf`, Gerätekonfiguration `folgelauf`, Claim-Körper mit `seit`, `refused/folgelauf`, Logcode 11. Setzt den Kern mit #1649 voraus; ohne Freigabe ändert sich nichts. Windows-CI 47093557964 grün (native Tests); Sichttest am Bildschirm vor Latest.
 
 ## 0.5.9 — 2026-12-02 (JanuaPort/januaport#1628)
 

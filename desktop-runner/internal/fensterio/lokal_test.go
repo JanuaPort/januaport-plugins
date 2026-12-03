@@ -104,9 +104,9 @@ func TestLokalStatusFehler(t *testing.T) {
 	}
 }
 
-// Plan 5: Der Pfad zur Pipe hat genau zwei Operationen. Die Schnittstelle, der
-// Wrapper und die tatsächlich gesendeten Befehle werden alle drei geprüft.
-func TestLokalGenauZweiOperationen(t *testing.T) {
+// Plan 5, seit #1649 A drei: Der Pfad zur Pipe hat genau drei Operationen (Status, Anhalten, Folgelauf). Die
+// Schnittstelle, der Wrapper und die tatsächlich gesendeten Befehle werden alle drei geprüft.
+func TestLokalGenauDreiOperationen(t *testing.T) {
 	names := func(typ reflect.Type) []string {
 		var out []string
 		for i := 0; i < typ.NumMethod(); i++ {
@@ -115,7 +115,7 @@ func TestLokalGenauZweiOperationen(t *testing.T) {
 		sort.Strings(out)
 		return out
 	}
-	want := []string{"Anhalten", "Status"}
+	want := []string{"Anhalten", "Folgelauf", "Status"}
 	if got := names(reflect.TypeOf((*fenster.Lokal)(nil)).Elem()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Schnittstelle: %v", got)
 	}
@@ -128,7 +128,7 @@ func TestLokalGenauZweiOperationen(t *testing.T) {
 	_ = l.Anhalten(context.Background())
 	_, _ = l.Status(context.Background())
 	for _, typ := range r.sent {
-		if typ != "status" && typ != "anhalten" {
+		if typ != "status" && typ != "anhalten" && typ != "folgelauf" {
 			t.Fatalf("Wrapper sendet %q", typ)
 		}
 	}

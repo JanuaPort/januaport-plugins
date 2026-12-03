@@ -67,14 +67,23 @@ func (g *fakeGateway) Werkzeug(ctx context.Context, name string, arguments json.
 }
 
 type fakeLokal struct {
-	status    Status
-	err       error
-	statusN   int
-	anhaltenN int
+	status     Status
+	err        error
+	statusN    int
+	anhaltenN  int
+	folgelaufN int
+	folgeApp   string
+	folgePin   string
+	folgeBis   string
 }
 
 func (l *fakeLokal) Status(context.Context) (Status, error) { l.statusN++; return l.status, l.err }
 func (l *fakeLokal) Anhalten(context.Context) error         { l.anhaltenN++; return l.err }
+func (l *fakeLokal) Folgelauf(_ context.Context, app, pin string) (string, error) {
+	l.folgelaufN++
+	l.folgeApp, l.folgePin = app, pin
+	return l.folgeBis, l.err
+}
 
 var mainFrame = Source{MainFrame: true, URL: "https://app-demo-pc.jnpt.invalid/index.html"}
 
