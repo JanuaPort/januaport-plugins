@@ -136,4 +136,5 @@ jobs:
               await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name, data: fs.readFileSync('release/' + name)});
             }
             await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name: 'provenance.jsonl', data: fs.readFileSync(process.env.PROVENANCE)});
-            await github.rest.repos.updateRelease({...context.repo, release_id: release.data.id, draft: false});
+            // Ausdrücklich Latest: der feste Download-Link im Kern ist releases/latest/download/desktop-runner.exe (#1652).
+            await github.rest.repos.updateRelease({...context.repo, release_id: release.data.id, draft: false, make_latest: "true"});

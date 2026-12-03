@@ -846,6 +846,11 @@ desktop-runner-v* freigegeben), danach je Exe Existenzprüfung und
 Dateien. Fehlt eine Exe oder SIGNING_PROFILE, ist eine Signatur ungültig oder scheitert ein Schritt,
 bricht das Release ab; ein unsigniertes Release gibt es nicht.
 
+Die Release wird ausdrücklich „Latest“ (`make_latest: "true"`): Der Kern verlinkt den festen Download
+`https://github.com/JanuaPort/januaport-plugins/releases/latest/download/desktop-runner.exe`
+(#1645, #1652). Pre-Releases werden nie Latest. Jede andere GitHub-Release in diesem Repo setzt
+`make_latest=false`; `scripts/check-release-latest.sh` prüft das im Workflow `release-latest`.
+
 L6: `python probe/l6_mutations.py` im exklusiven Container `l6-test` mit Go 1.26.11.
 Elf kompilierende Mutanten für Installation, Rücknahme, Argumente und Release;
 Containerquellen werden wiederhergestellt. Lokal kein Installtest/GUI-Start,
