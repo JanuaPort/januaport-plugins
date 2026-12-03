@@ -34,6 +34,10 @@ Versprich nichts, was die Schnittstelle nicht hält, und schreib dazu, was sie
 beschreib, **wie du geprüft hast** — nicht nur, was du geändert hast. Wenn wir
 einen Beitrag nicht aufnehmen, sagen wir den Grund.
 
+**GitHub-Releases:** Nur der Desktop-Läufer wird „Latest“, denn der Kern verlinkt
+`releases/latest/download/desktop-runner.exe` (#1652). Wer für ein anderes Modul eine
+GitHub-Release anlegt, setzt `make_latest=false`; der Workflow `release-latest` prüft das.
+
 **Sicherheitslücken** bitte nicht als öffentliches Issue, sondern an
 `security@januaport.ai`.
 

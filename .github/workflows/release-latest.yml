@@ -1,0 +1,27 @@
+# Nur der Desktop-Läufer wird GitHub-Release „Latest“ (JanuaPort/januaport#1652 B):
+# Der Kern verlinkt releases/latest/download/desktop-runner.exe.
+name: release-latest
+
+on:
+  push:
+    paths:
+      - '.github/workflows/**'
+      - 'scripts/check-release-latest*'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'scripts/check-release-latest*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Tabellentest der Prüfung
+        run: sh scripts/check-release-latest_test.sh
+      - name: Workflows prüfen
+        run: sh scripts/check-release-latest.sh
