@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -82,7 +83,9 @@ func (f *folgeSetup) signApps(apps []App, contract int) SignedManifest {
 	if apps == nil {
 		m.Apps = nil
 	} else {
-		m.Apps = &apps
+		// Das Manifest verlangt die Apps nach Namen sortiert (validApps).
+		sorted := slices.SortedFunc(slices.Values(apps), func(a, b App) int { return strings.Compare(a.Name, b.Name) })
+		m.Apps = &sorted
 	}
 	m.Contract = contract
 	signed, cred := l1Sign(f.bed.t, encode(m), m.DeviceID)
@@ -272,6 +275,7 @@ func TestFolgelaufNichtWaehrendEigenerLaeufe(t *testing.T) {
 			f.bed.session.Idle = 0
 		}},
 		{"Ad-hoc-Auftrag", func(t *testing.T, f *folgeSetup) {
+			f.claimServer(t) // Start und Bericht gehen an den Testserver
 			f.bed.session.Idle = 10 * time.Minute
 			if err := f.bed.engine.adhoc(context.Background(), *f.jobFor("demo")); err != nil {
 				t.Fatal(err)
@@ -279,6 +283,7 @@ func TestFolgelaufNichtWaehrendEigenerLaeufe(t *testing.T) {
 			f.bed.session.Idle = 0
 		}},
 		{"abgelehnter Ad-hoc-Auftrag", func(t *testing.T, f *folgeSetup) {
+			f.claimServer(t)
 			if err := f.bed.engine.adhoc(context.Background(), *f.jobFor("demo")); err != nil { // Leerlauf null: refused/idle
 				t.Fatal(err)
 			}
@@ -616,10 +621,10 @@ func (c *claimSrv) handler(t *testing.T) http.HandlerFunc {
 			default:
 				w.WriteHeader(204)
 			}
-		case strings.HasSuffix(r.URL.Path, "/runs/start"):
+		case strings.HasSuffix(r.URL.Path, "/runs/start") || strings.HasSuffix(r.URL.Path, "/start"):
 			c.started.Add(1)
 			json.NewEncoder(w).Encode(StartReply{"token", time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "/api/device/v1/mcp"})
-		case strings.HasSuffix(r.URL.Path, "/runs/finish") || strings.HasSuffix(r.URL.Path, "/results"):
+		case strings.HasSuffix(r.URL.Path, "/runs/finish") || strings.HasSuffix(r.URL.Path, "/runs/result"):
 			w.WriteHeader(204)
 		default:
 			t.Error("unerwarteter Weg", r.URL.Path)
@@ -808,6 +813,7 @@ func TestClaimEigenerPinStartetUndVerbrauchtDieFreigabe(t *testing.T) {
 // Dasselbe Gerät bleibt für Zeitplan und Ad hoc ohne Freigabe unter idle (Gegenprobe zur Ausnahme).
 func TestClaimOhneFreigabeBleibtIdleFuerAdHoc(t *testing.T) {
 	f := folgeBed(t, jetztAktiv)
+	f.claimServer(t)
 	j := f.jobFor("demo")
 	if err := f.bed.engine.adhoc(context.Background(), *j); err != nil {
 		t.Fatal(err)
