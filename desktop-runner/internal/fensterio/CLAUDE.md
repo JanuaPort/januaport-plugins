@@ -8,8 +8,9 @@ Es gelten zusätzlich die Regeln in `../../CLAUDE.md`, insbesondere Invarianten 
 |---|---|
 | `runtime.go`, `runtime_windows.go` | Verbinden geprüfte Apps, Reader, Appstore und Windows-Laufzeit mit Öffnen und Manifestabgleich. |
 | `gateway.go` | Übersetzt Brückenaufrufe in App-Token- und App-MCP-Anfragen. |
-| `lokal.go`, `exchange.go` | Übersetzen lokale Status-/Haltbefehle und ordnen Antworten auf der Bedienfeld-Pipe zu. |
-| `host.go` | Verarbeitet Brückennachrichten im Hintergrund und verwaltet Antwortschlange sowie Host-Epochen. |
+| `lokal.go`, `exchange.go` | Übersetzen die drei lokalen Befehle (`status`, `anhalten`, `folgelauf`) und ordnen Antworten auf der Bedienfeld-Pipe zu. |
+| `host.go` | Verarbeitet Brückennachrichten im Hintergrund und verwaltet Antwortschlange sowie Host-Epochen. Hält die Geste des Folgelaufs (Vordergrund-Naht, Zeit der letzten Aktivierung) und prüft sie vor dem Pipe-Befehl. |
+| `geste.go`, `geste_windows.go` | Urteile der Geste des Folgelaufs: `istVordergrund` (Fenster gleich Vordergrundfenster, Handle 0 nie), `istAktivierung` (Low-Word von `WM_ACTIVATE` ungleich 0), unter Windows `GetForegroundWindow`. |
 | `events.go` | Übersetzt native Navigation, Fenster-, Download- und Nachrichtenereignisse in Urteile und Startschritte. |
 | `login.go` | Steuert Anmeldestatus, Personenwechsel, Dokumentwechsel und Profilbereinigung über die View-Schnittstelle. |
 | `login_windows.go`, `loopback_windows.go` | Verbinden Geräte-Anmeldung, PKCE, Systembrowser und lokalen HTTP-Rückruf. |
@@ -17,6 +18,10 @@ Es gelten zusätzlich die Regeln in `../../CLAUDE.md`, insbesondere Invarianten 
 | `webview_windows.go` | Erstellt die WebView-Oberfläche und bindet COM-Ereignisse, Ressourcenfilter und Browserdatenbereinigung ein; führt DPI, Schrift und Rasterung der WebView (`dpiChanged`, `syncRasterization`, Invariante 30 im Modulvertrag). |
 | `env.go`, `procargs_windows.go` | Prüfen Umgebungsnamen und lesen die Parameter der Browserprozesse für die Startprüfung. |
 | `thread_windows.go`, `wait.go` | Verwalten UI-Thread-Zuordnung und begrenztes Warten mit Nachrichtenverarbeitung. |
+
+## Geste des Folgelaufs (#1649 A)
+
+Die Brücke kennt `folgelauf {pin}`; die Entscheidung, ob ein Mensch es eben ausgelöst hat, trifft `fenster.Geste.Scharf` im Host (`limitedLokal.Folgelauf`), bevor ein Pipe-Befehl entsteht. Nähte: `HostConfig.EingabeAlter` (Windows: `platform.InputAge`, das einzige zusätzliche platform-Symbol hinter der Tür, `TestPlatformNurHinterDerTuer`), `HostConfig.Jetzt`, `Host.SetVordergrund` (setzt `Surface` nach der Fensteranlage) und `Host.MarkAktiviert` (`WM_ACTIVATE` in `surfaceProc`; ein `Suspend` löscht die Aktivierung, ein Personenwechsel zählt also nie). Ohne eine Naht ist die Geste nie scharf. `lokal.Folgelauf` meldet nur dann Erfolg, wenn der Zustand der Pipe genau diese Freigabe zeigt (bis zu drei Nachfragen mit `status`); der Läufer prüft alle seine Bedingungen unabhängig davon (Invariante 31 im Modulvertrag). Stolperfalle: `Lokal` bleibt ein Wrapper mit genau drei Operationen; nie Pause, Setup oder Antwort darüber senden.
 
 ## K6c: persönliche PC-Anmeldung
 

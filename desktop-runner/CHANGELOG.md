@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- **Folgelauf am Gerät freigeben, Läuferteil (JanuaPort/januaport#1649 A):** Ein Mensch gibt in einer PC-App genau einen nächsten Lauf eines Pins frei (Brücke `folgelauf`, Pipe `folgelauf`/`folgelauf_weg`, Menüzeile samt „Freigabe zurücknehmen“); der Läufer holt ihn zehn Minuten lang ohne Leerlaufbedingung ab, nur im Arbeitsspeicher. Neu: App-Manifest-Feld `folgelauf`, Gerätekonfiguration `folgelauf`, Claim-Körper mit `seit`, `refused/folgelauf`, Logcode 11. Setzt den Kern mit #1649 voraus; ohne Freigabe ändert sich nichts. Nicht nativ am Bildschirm geprüft.
+
 ## 0.5.9 — 2026-12-02 (JanuaPort/januaport#1628)
 
 ### Inhalt der PC-Apps wieder in richtiger Größe bei Skalierung über 100 %
