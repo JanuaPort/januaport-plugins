@@ -14,7 +14,9 @@ import (
 // #1653: Ein Tray-Menü schließt beim Klick daneben nur, wenn sein Besitzerfenster im Vordergrund ist (Microsoft-Doku
 // TrackPopupMenu, Remarks). TestFokusWaechter verbot SetForegroundWindow überall; der Wächter ist verengt, nicht
 // gestrichen: genau eine Deklaration des Procs, genau ein Aufruf, nur in menu, nur mit a.window, vor TrackPopupMenu,
-// danach WM_NULL per PostMessage. SetFocus, SetActiveWindow, MessageBoxW und aktivierende Dialogstile bleiben verboten
+// danach WM_NULL per PostMessage; menu hat genau einen Aufrufer (Tray-Mausklick). Dazu bleiben AllowSetForegroundWindow,
+// AttachThreadInput, BringWindowToTop, SwitchToThisWindow, keybd_event und SendInput verboten, ebenso Schleife und
+// ausgewerteter Rückgabewert. SetFocus, SetActiveWindow, MessageBoxW und aktivierende Dialogstile bleiben verboten
 // (TestFokusWaechter).
 
 const (
@@ -110,9 +112,115 @@ func deklariertProc(files []bedienfeldFile) bool {
 	return found
 }
 
+// erzwungeneFokusAPIs bleiben in cmd/bedienfeld ohne Ausnahme verboten (SEC Ilka #1653): Die einzige Vordergrund-Ausnahme
+// ist der eine SetForegroundWindow-Aufruf in menu.
+var erzwungeneFokusAPIs = []string{"AllowSetForegroundWindow", "AttachThreadInput", "BringWindowToTop", "SwitchToThisWindow", "keybd_event", "SendInput"}
+
+func erzwungenerFokusVerstoesse(files []bedienfeldFile) []string {
+	var out []string
+	for _, f := range files {
+		ast.Inspect(f.file, func(n ast.Node) bool {
+			var name string
+			switch x := n.(type) {
+			case *ast.Ident:
+				name = x.Name
+			case *ast.BasicLit:
+				if x.Kind == token.STRING {
+					name, _ = strconv.Unquote(x.Value)
+				}
+			}
+			for _, bad := range erzwungeneFokusAPIs {
+				if strings.EqualFold(name, bad) {
+					out = append(out, "verbotene Fokus-API "+bad+" in "+f.name)
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+func isIdent(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+// istMausklickBedingung erkennt lp == 0x202 || lp == 0x205 (WM_LBUTTONUP, WM_RBUTTONUP).
+func istMausklickBedingung(e ast.Expr) bool {
+	or, ok := e.(*ast.BinaryExpr)
+	if !ok || or.Op != token.LOR {
+		return false
+	}
+	eq := func(e ast.Expr, want string) bool {
+		b, ok := e.(*ast.BinaryExpr)
+		if !ok || b.Op != token.EQL || !isIdent(b.X, "lp") {
+			return false
+		}
+		lit, ok := b.Y.(*ast.BasicLit)
+		return ok && lit.Kind == token.INT && strings.EqualFold(lit.Value, want)
+	}
+	return eq(or.X, "0x202") && eq(or.Y, "0x205")
+}
+
+// menuAufruferVerstoesse: menu() hat genau einen Aufrufer, den Tray-Zweig (case wmTray) in windowProc unter der
+// Mausklick-Bedingung; kein Hotkey, Timer, Statusereignis oder Folgelauf, und keine Weitergabe als Methodenwert.
+func menuAufruferVerstoesse(files []bedienfeldFile) []string {
+	var out []string
+	refs, okCalls := 0, 0
+	for _, f := range files {
+		var stack []ast.Node
+		ast.Inspect(f.file, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			stack = append(stack, n)
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != menuFunc || !isIdent(sel.X, "a") {
+				return true
+			}
+			refs++
+			// stack: ... CallExpr, SelectorExpr; der Aufruf ist die Eltern-CallExpr mit dieser Selektor-Funktion.
+			if len(stack) < 2 {
+				return true
+			}
+			if c, ok := stack[len(stack)-2].(*ast.CallExpr); !ok || c.Fun != ast.Expr(sel) {
+				return true
+			}
+			var fn *ast.FuncDecl
+			var clause *ast.CaseClause
+			var cond *ast.IfStmt
+			for _, anc := range stack {
+				switch x := anc.(type) {
+				case *ast.FuncDecl:
+					fn = x
+				case *ast.CaseClause:
+					clause = x
+				case *ast.IfStmt:
+					cond = x
+				}
+			}
+			inTray := false
+			if clause != nil {
+				for _, e := range clause.List {
+					inTray = inTray || isIdent(e, "wmTray")
+				}
+			}
+			if fn != nil && fn.Name.Name == "windowProc" && f.name == menuFile && inTray && cond != nil && istMausklickBedingung(cond.Cond) {
+				okCalls++
+			}
+			return true
+		})
+	}
+	if refs != 1 || okCalls != 1 {
+		out = append(out, "menu() braucht genau einen Aufrufer: case wmTray in windowProc unter lp == 0x202 || lp == 0x205 (Verweise: "+strconv.Itoa(refs)+")")
+	}
+	return out
+}
+
 // vordergrundVerstoesse prüft die verengte Ausnahme und nennt jeden Verstoß einzeln.
 func vordergrundVerstoesse(files []bedienfeldFile) []string {
-	var out []string
+	out := append(menuAufruferVerstoesse(files), erzwungenerFokusVerstoesse(files)...)
 	literals := 0
 	for _, f := range files {
 		literals += stringLiterals(f.file, foregroundProc)
@@ -243,6 +351,19 @@ func TestFokusWaechterVordergrundMutanten(t *testing.T) {
 		{"WM_NULL an anderes Fenster", []ersetzung{{menuFile, post, "postMessage.Call(0, 0, 0, 0)"}}},
 		{"WM_NULL vor TrackPopupMenu", []ersetzung{{menuFile, post, "_ = 0"}, {menuFile, fg, fg + "\n\t" + post}}},
 		{"zweiter Proc-String", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tzweiter = user.proc(\"SetForegroundWindow\")"}}},
+		{"menu aus Statusereignis", []ersetzung{{menuFile, "a.eventsReady()", "a.menu()\n\t\t\ta.eventsReady()"}}},
+		{"menu aus Hotkey/Timer-Fremdfunktion", []ersetzung{{menuFile, "func (a *application) notify() {\n", "func (a *application) notify() {\n\ta.menu()\n"}}},
+		{"menu als Methodenwert weitergereicht", []ersetzung{{menuFile, "a.eventsReady()", "_ = a.menu\n\t\t\ta.eventsReady()"}}},
+		{"Mausklick-Bedingung geändert", []ersetzung{{menuFile, "lp == 0x202 || lp == 0x205", "lp == 0x202 || lp == 0x203"}}},
+		{"Mausklick-Bedingung entfernt", []ersetzung{{menuFile, "if lp == 0x202 || lp == 0x205 {", "if true {"}}},
+		{"Schleife um den Aufruf", []ersetzung{{menuFile, fg, "for i := 0; i < 2; i++ {\n\t\t" + fg + "\n\t}"}}},
+		{"Rückgabewert ausgewertet", []ersetzung{{menuFile, fg, "_, _, _ = " + fg}}},
+		{"AllowSetForegroundWindow", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tx1 = user.proc(\"AllowSetForegroundWindow\")"}}},
+		{"AttachThreadInput", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tx1 = user.proc(\"AttachThreadInput\")"}}},
+		{"BringWindowToTop", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tx1 = user.proc(\"BringWindowToTop\")"}}},
+		{"SwitchToThisWindow", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tx1 = user.proc(\"SwitchToThisWindow\")"}}},
+		{"keybd_event", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tx1 = user.proc(\"keybd_event\")"}}},
+		{"SendInput", []ersetzung{{"hotkey_windows.go", "messageBeep      = user.proc(\"MessageBeep\")", "messageBeep      = user.proc(\"MessageBeep\")\n\tx1 = user.proc(\"SendInput\")"}}},
 		{"Proc weitergereicht", []ersetzung{{menuFile, fg, fg + "\n\t_ = setForegroundWindow"}}},
 	}
 	for _, tc := range cases {
