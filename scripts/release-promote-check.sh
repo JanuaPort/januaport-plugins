@@ -2,6 +2,7 @@
 # Prüflogik des Promote-Workflows desktop-runner-promote.yml (JanuaPort/januaport#1682).
 # Die Eingaben kommen im Workflow nur über env: (L1); gh liefert die Release-JSON, dieses
 # Skript entscheidet nur. Ohne Netz testbar (scripts/release-promote-check_test.sh).
+#   tag     <version> <po_freigabe>                  Eingaben prüfen, Tag-Namen auf stdout (vor jedem API-Pfad)
 #   vorab   <version> <po_freigabe> <release.json>   Release prüfen, bei Erfolg Release-ID auf stdout
 #   notiz   <po_freigabe> <release.json>             neuer Release-Text: alte Notizen + Freigabe-Zeile
 #   nachher <version> <latest.json>                  releases/latest ist der gehobene Tag
@@ -28,6 +29,13 @@ check_freigabe() {
 }
 
 release_json() { jq -e . "$1" > /dev/null 2>&1 || fail "json_invalid"; }
+
+tag() {
+    [ $# -eq 2 ] || fail "usage: tag <version> <po_freigabe>"
+    check_version "$1"
+    check_freigabe "$2"
+    printf '%s\n' "$tag_prefix$1"
+}
 
 vorab() {
     [ $# -eq 3 ] || fail "usage: vorab <version> <po_freigabe> <release.json>"
@@ -64,6 +72,6 @@ nachher() {
 mode=$1
 shift
 case $mode in
-    vorab | notiz | nachher) "$mode" "$@" ;;
+    tag | vorab | notiz | nachher) "$mode" "$@" ;;
     *) fail "unknown mode" ;;
 esac
