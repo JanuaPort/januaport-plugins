@@ -1,5 +1,5 @@
 # Fehlalarme mit Begründung (Fingerprint commit:datei:regel:zeile). Jede Zeile braucht eine SEC-Bestätigung.
 # #1195 Paket A: synthetische Kanarie SYNTHETIC_OPERATOR_SECRET_1195 im Test, kein Zugangsdatum (SEC 28.10.).
 4ed1d4c4b7f21714626b2585e84493b39d97b599:desktop-runner/internal/client/container_linux_test.go:generic-api-key:233
-# #1682: synthetische Git-Autoradresse t@example.invalid im Testskript (Commit c3ee2e6), kein Personenbezug; ab 00cab71 auf example.test. SEC-Bestätigung Ilka c-7417342345.
+# #1682: synthetische Git-Autoradresse (Domain example.invalid) im Testskript (Commit c3ee2e6), kein Personenbezug; ab 00cab71 auf example.test. SEC-Bestätigung Ilka c-7417342345.
 c3ee2e6fa997a0cfd3ba68a7007a55f413624d29:scripts/release-tag-check_test.sh:email-adresse:10
