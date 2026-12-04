@@ -1,8 +1,19 @@
 # Changelog
 
+## 0.6.1 — 2026-12-04 (JanuaPort/januaport#1649)
+
+Erscheint als Pre-Release; Latest erst nach dem Sichttest auf der Test-VM gegen Kern 0.113.1. 0.6.0 wird nie Latest.
+
+- **Folgelauf nur auf Anfrage (Regression Kern 0.113.0):** Kern 0.113.0 meldete `folgelauf` in der Gerätekonfiguration jedem
+  Läufer mit Vertrag 5, also auch allen 0.5.x. Deren strikter Decoder verwarf das unbekannte Feld; der ganze Abgleich brach ab
+  (Log `2 4`), kein neues Manifest, neue Aufträge endeten `refused/manifest`. Jetzt sendet der Windows-Läufer auf jedem
+  Geräte-Request `X-Jnpt-Desktop-Folgelauf: 1`; erst damit meldet Kern 0.113.1 die Fähigkeit und nimmt den Claim-Körper an.
+  Der Server-Läufer (Vertrag 2) sendet den Header nie. An einem Kern ohne Gate (0.113.0) verhält sich 0.6.1 wie 0.6.0, an einem
+  Kern vor 0.113.0 fehlt die Fähigkeit, und Folgelauf bleibt aus. Test `TestFolgelaufHeaderAufJedemGeraeteRequest`.
+
 ## 0.6.0 — 2026-12-03 (JanuaPort/januaport#1649 A)
 
-Erscheint als Pre-Release; Latest erst nach dem Sichttest auf der Test-VM (SEC c-7376452308: erster Klick ins inaktive Fenster abgelehnt, zweiter scharf, Sperre löscht).
+Bleibt Pre-Release und wird nie Latest (Regression Kern 0.113.0, siehe 0.6.1). Ursprünglich: Latest erst nach dem Sichttest auf der Test-VM (SEC c-7376452308: erster Klick ins inaktive Fenster abgelehnt, zweiter scharf, Sperre löscht).
 
 - **Folgelauf am Gerät freigeben, Läuferteil (JanuaPort/januaport#1649 A):** Ein Mensch gibt in einer PC-App genau einen nächsten Lauf eines Pins frei (Brücke `folgelauf`, Pipe `folgelauf`/`folgelauf_weg`, Menüzeile samt „Freigabe zurücknehmen“); der Läufer holt ihn zehn Minuten lang ohne Leerlaufbedingung ab, nur im Arbeitsspeicher. Neu: App-Manifest-Feld `folgelauf`, Gerätekonfiguration `folgelauf`, Claim-Körper mit `seit`, `refused/folgelauf`, Logcode 11. Setzt den Kern mit #1649 voraus; ohne Freigabe ändert sich nichts. Windows-CI 47093557964 grün (native Tests); Sichttest am Bildschirm vor Latest.
 

@@ -247,6 +247,9 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 		return nil, 0, "", ErrProtocol
 	}
 	req.Header.Set("X-Jnpt-Desktop-Contract", strconv.Itoa(a.Contract()))
+	if a.Contract() == WindowsContract {
+		req.Header.Set(FolgelaufHeader, "1")
+	}
 	if endpoint != "pair" {
 		if a.token == "" {
 			return nil, 0, "", ErrProtocol
@@ -438,6 +441,11 @@ func (a *API) Package(ctx context.Context, p Pin) ([]byte, error) {
 }
 
 var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// FolgelaufHeader fragt die Folgelauf-Fähigkeit beim Kern an (#1649, ab Kern 0.113.1). Nur mit ihm meldet der Kern
+// `folgelauf` in der Konfiguration und nimmt den Claim-Körper an; Läufer vor 0.6.1 senden ihn nie und bekommen das
+// Feld nie, denn ihr strikter Decoder verwarf es (Regression 0.113.0: kein Abgleich mehr).
+const FolgelaufHeader = "X-Jnpt-Desktop-Folgelauf"
 
 func (a *API) Claim(ctx context.Context) (*Job, error) { return a.claim(ctx, nil) }
 

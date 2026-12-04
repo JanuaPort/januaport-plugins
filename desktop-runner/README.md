@@ -259,7 +259,7 @@ Bedienfeld (#1354); sie gilt nur für genau den freigegebenen Pin und höchstens
   letzten Aktivierung des Fensters lag und höchstens drei Sekunden alt ist. Fehlt dem Bedienfeld die Quelle, ist die Geste nie scharf.
 - **Pipe:** `folgelauf{app,pin}` und `folgelauf_weg{}` (Client → Läufer), optional `zustand.folgelauf{app,pin,bis}` (Läufer → Client).
   Der Läufer prüft die Bedingungen selbst und antwortet mit `fehler{abgewiesen}`, wenn eine fehlt: Fähigkeit des Kerns
-  (Gerätekonfiguration `folgelauf: true`), kein Halt, keine Pause, kein eigener Lauf (und drei Sekunden danach nicht), aktive und
+  (Gerätekonfiguration `folgelauf: true`; der Kern meldet sie ab 0.113.1 nur, wenn der Request `X-Jnpt-Desktop-Folgelauf: 1` trägt, den der Windows-Läufer ab 0.6.1 immer sendet), kein Halt, keine Pause, kein eigener Lauf (und drei Sekunden danach nicht), aktive und
   nicht gesperrte Sitzung des erwarteten Kontos, Eingabe höchstens drei Sekunden alt, App im geprüften Manifest, Pin im Feld
   `folgelauf`. Eine neue Freigabe ersetzt die alte.
 - **Lebensdauer:** nur im Arbeitsspeicher, zehn Minuten. Sie endet bei Ablauf, bei `folgelauf_weg`, Halt, Pause, Entkoppeln oder
