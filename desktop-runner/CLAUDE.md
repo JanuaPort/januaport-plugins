@@ -996,7 +996,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     letzte echte Eingabe liegt nach der letzten Aktivierung des Fensters (`WM_ACTIVATE`, `Host.MarkAktiviert`) und ist höchstens 3 s
     alt (`GetLastInputInfo`, `platform.InputAge`). Fehlt eine Naht oder ein Wert, ist sie nie scharf (deny by default). Das schützt vor der
     Seite, die den Befehl selbst sendet; die Eingabe eines eigenen Skripts (RPA) schließt der Läufer mit A2 aus, siehe unten.
-    **Scharfschalten (Läufer, jede Bedingung selbst):** Fähigkeit des Kerns (`config.folgelauf`), Vertrag 5, kein Halt/keine Pause/kein
+    **Scharfschalten (Läufer, jede Bedingung selbst):** Fähigkeit des Kerns (`config.folgelauf`, nur auf Anfrage mit Header `X-Jnpt-Desktop-Folgelauf: 1`, den `request()` bei Vertrag 5 auf jeden Geräte-Request setzt; ohne Gate brach Kern 0.113.0 alle 0.5.x, deren strikter Decoder das Feld verwarf), Vertrag 5, kein Halt/keine Pause/kein
     `panelPending`, **kein eigener Auftrag claimed oder running und 3 s nach dessen Ende nicht** (`releaseAdmission`/`releaseRun` halten
     `eigenEnde`; sonst gäbe die RPA-Eingabe des eigenen Laufs sich selbst frei), aktive und **ungesperrte** Sitzung mit dem erwarteten Konto
     (`folgelaufSitzungOK` = `localStartRefusal` plus `!Locked`), Eingabe höchstens 3 s alt (Läufer liest sie selbst), App im verifizierten
