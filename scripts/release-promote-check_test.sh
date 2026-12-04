@@ -92,6 +92,20 @@ nachher latest_ist_anderes_modul 1 0.6.2 "$(latest script-runner-v0.6.2 false)"
 nachher latest_noch_pre_release  1 0.6.2 "$(latest desktop-runner-v0.6.2 true)"
 nachher latest_json_kaputt       1 0.6.2 "$tmp/kaputt.json"
 
+# tag: prüft beide Eingaben, bevor der Tag-Name in einen API-Pfad geht
+tagmode() {
+    name=$1 want=$2 wanttag=$3
+    if out=$(sh "$here/release-promote-check.sh" tag "$4" "$5" 2> "$tmp/err"); then got=0; else got=1; fi
+    if [ "$got" != "$want" ]; then echo "FAIL $name: want exit $want, got $got"; fails=1
+    elif [ "$want" = 0 ] && [ "$out" != "$wanttag" ]; then echo "FAIL $name: Tag $out"; fails=1
+    else echo "ok   $name"; fi
+}
+tagmode tag_name_aus_version   0 desktop-runner-v0.6.2 0.6.2 "$url"
+tagmode tag_version_ungueltig  1 - '0.6.2/../x' "$url"
+tagmode tag_version_leer       1 - '' "$url"
+tagmode tag_freigabe_leer      1 - 0.6.2 ''
+tagmode tag_freigabe_http      1 - 0.6.2 'http://x.example/a'
+
 # unbekannter Modus
 if sh "$here/release-promote-check.sh" quatsch > /dev/null 2>&1; then echo "FAIL modus_unbekannt"; fails=1; else echo "ok   modus_unbekannt"; fi
 
