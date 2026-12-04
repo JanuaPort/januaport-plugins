@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prüflogik des Tag-Jobs der Release-Workflows (JanuaPort/januaport#1682).
-# Aufruf im git-Checkout (voller Verlauf, origin/main und origin/release/* geholt):
+# Aufruf im git-Checkout (voller Verlauf, origin/main geholt):
 #   sh scripts/release-tag-check.sh <version> <ref> <changelog> <tag-praefix> <nachrichtdatei>
 # Bei Erfolg: volle SHA auf stdout, CHANGELOG-Abschnitt "## <version>" in <nachrichtdatei>
 # (Nachricht des annotierten Tags). Bei jeder Abweichung: Meldung auf stderr, Exit 1,
@@ -34,10 +34,8 @@ done
 [ -n "$sha" ] || fail "ref_unknown"
 
 on_main() { git merge-base --is-ancestor "$sha" refs/remotes/origin/main; }
-release_tip() {
-    git for-each-ref --format='%(objectname)' refs/remotes/origin/release/ | grep -qx "$sha"
-}
-on_main || release_tip || fail "ref_not_on_main"
+# Nur main: release/* ist ungeschützt und darf nicht an main und CI vorbei getaggt werden (SEC B1, #1682).
+on_main || fail "ref_not_on_main"
 
 # Nie überschreiben: der Tag darf weder hier noch am origin existieren.
 if git rev-parse --verify --quiet "refs/tags/$tag" > /dev/null; then fail "tag_exists"; fi

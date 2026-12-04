@@ -5,8 +5,8 @@
 Nur Release-Betrieb im Repo, kein Eintrag in den Exe: Bau, Signatur, Provenance und Inhalt der Releases sind unverändert.
 
 - **Release per Dispatch, auch aus Cloud-Brains:** `desktop-runner-release.yml` startet zusätzlich per `workflow_dispatch`
-  (`version`, `ref`). Der Job `tag` prüft mit `scripts/release-tag-check.sh` (Version, ref einmal zur SHA, SHA auf main oder Spitze
-  von `release/*`, Tag fehlt, CHANGELOG-Abschnitt `## <version>`), legt den annotierten Tag mit diesem Abschnitt als Nachricht an und
+  (`version`, `ref`). Der Job `tag` prüft mit `scripts/release-tag-check.sh` (Version, ref einmal zur SHA, SHA auf main, kein
+  `release/*`, Tag fehlt, CHANGELOG-Abschnitt `## <version>`), legt den annotierten Tag mit diesem Abschnitt als Nachricht an und
   startet den Bau auf dem Tag; Tag-Push und Dispatch teilen einen Bau-Pfad. Voraussetzung: Bypass für GitHub Actions im Tag-Ruleset
   (Admin-Einstellung). Aufruf: README, „Release auslösen“.
 - **Pre-Release ist Standard:** Jedes Läufer-Release entsteht mit `prerelease: true` und `make_latest: "false"` (Tag-Push und Dispatch).

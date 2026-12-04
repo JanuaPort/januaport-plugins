@@ -446,7 +446,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Release auslösen (#1682; Aufrufe in `README.md`, „Release auslösen“): Tag-Push und
     `workflow_dispatch` (Eingaben `version`, `ref`) laufen durch **einen** Bau-Pfad. Der Dispatch-Job `tag`
     (`contents` und `actions` write, nur dort; nur auf `main`) prüft per `scripts/release-tag-check.sh`
-    (Version, ref einmal zur SHA, SHA auf origin/main oder Spitze von release/*, Tag fehlt, CHANGELOG-
+    (Version, ref einmal zur SHA, SHA auf origin/main, kein release/* (SEC B1), Tag fehlt, CHANGELOG-
     Abschnitt `## <version>` am ref = Tag-Nachricht), legt den annotierten Tag auf diese SHA und startet den
     Workflow **auf dem Tag** (`gh workflow run --ref <tag>`; ein mit GITHUB_TOKEN gepushter Tag startet
     selbst nichts, ein Dispatch schon). Bewusst nicht im selben Lauf gebaut: Environment `release-signing`

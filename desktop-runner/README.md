@@ -890,8 +890,8 @@ Zwei Wege, ein Bau-Pfad (Tests, Bau, Signatur, Provenance, Veröffentlichung); b
 
 1. **Tag-Push** `desktop-runner-vX.Y.Z` (lokal, Admin; der Tag liegt vor dem Lauf).
 2. **Dispatch** (Cloud-Brains, ohne Tag-Push). Der Job `tag` löst `ref` einmal zu einer vollen SHA auf und prüft
-   mit `scripts/release-tag-check.sh`: Version `^[0-9]+\.[0-9]+\.[0-9]+$`; die SHA liegt auf `origin/main` oder ist die
-   Spitze eines `release/*`-Zweigs; der Tag existiert weder lokal noch am origin (nie überschrieben); `CHANGELOG.md`
+   mit `scripts/release-tag-check.sh`: Version `^[0-9]+\.[0-9]+\.[0-9]+$`; die SHA liegt auf `origin/main` (kein
+   `release/*`, SEC B1); der Tag existiert weder lokal noch am origin (nie überschrieben); `CHANGELOG.md`
    hat am `ref` einen Abschnitt `## <version>`. Der Abschnitt ist die Nachricht des **annotierten** Tags, der auf genau
    diese SHA kommt. Danach startet der Job diesen Workflow auf dem Tag; der Bau läuft also wie beim Tag-Push
    (Environment `release-signing`, Provenance-Quelle `refs/tags/desktop-runner-vX.Y.Z`). Der Dispatch gilt nur auf `main`;

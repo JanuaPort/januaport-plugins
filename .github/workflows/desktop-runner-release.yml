@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       ref:
-        description: 'Commit-SHA oder Zweig, Standard main; muss auf origin/main liegen oder die Spitze von release/* sein'
+        description: 'Commit-SHA oder Zweig, Standard main; muss auf origin/main liegen'
         required: false
         default: main
         type: string
