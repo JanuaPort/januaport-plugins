@@ -98,13 +98,14 @@ case_() {
 case_ sha_auf_main              0 0.6.1 C2 C2
 case_ aelterer_commit_auf_main  0 0.6.1 C1 C1
 case_ branchname_main_wird_sha  0 0.6.1 main C2
-case_ release_spitze_erlaubt    0 0.6.1 R2 R2
-case_ release_branchname        0 0.6.1 release/0.6 R2
 
 # Ref-Prüfung
 case_ feature_nicht_auf_main    1 0.6.1 F1 -
 case_ feature_branchname        1 0.6.1 feat -
 case_ release_nicht_spitze      1 0.6.1 R1 -
+# SEC B1 (Ilka, #1682): release/* ist ungeschützt; seine Spitze darf nie an main vorbei getaggt werden.
+case_ release_spitze_abgelehnt  1 0.6.1 R2 -
+case_ release_branchname_abgelehnt 1 0.6.1 release/0.6 -
 case_ ref_unbekannt             1 0.6.1 deadbeefdeadbeefdeadbeefdeadbeefdeadbeef -
 case_ ref_leer                  1 0.6.1 '' -
 case_ ref_option_eingeschleust  1 0.6.1 --help -
