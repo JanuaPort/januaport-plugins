@@ -1,0 +1,43 @@
+# Hebt ein geprüftes Pre-Release des Desktop-Läufers auf Latest (JanuaPort/januaport#1682).
+# desktop-runner-release.yml legt jedes Release als Pre-Release an; der feste Download-Link im Kern
+# (releases/latest/download/desktop-runner.exe, #1652) zeigt erst nach diesem Workflow auf die neue Version.
+# Keine GitHub-Environment (PO-Entscheid): Die Freigabe ist das PO-Ja im Thread, seine URL ist
+# Pflicht-Eingabe, steht im Job-Summary und wird an die Release-Notizen angehängt.
+name: desktop-runner-promote
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version ohne v, z. B. 0.6.2 (Release desktop-runner-v<version>)'
+        required: true
+        type: string
+      po_freigabe:
+        description: 'https-URL des Threads/Kommentars mit dem PO-Ja zum Latest-Heben'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Prüfen, auf Latest heben, Latest prüfen
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PO_FREIGABE: ${{ inputs.po_freigabe }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          tag=$(sh scripts/release-promote-check.sh tag "$INPUT_VERSION" "$INPUT_PO_FREIGABE")
+          gh api "repos/$REPO/releases/tags/$tag" > "$RUNNER_TEMP/release.json"
+          id=$(sh scripts/release-promote-check.sh vorab "$INPUT_VERSION" "$INPUT_PO_FREIGABE" "$RUNNER_TEMP/release.json")
+          sh scripts/release-promote-check.sh notiz "$INPUT_PO_FREIGABE" "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/notes.txt"
+          gh api -X PATCH "repos/$REPO/releases/$id" -F prerelease=false -f make_latest=true -F "body=@$RUNNER_TEMP/notes.txt" > /dev/null
+          gh api "repos/$REPO/releases/latest" > "$RUNNER_TEMP/latest.json"
+          sh scripts/release-promote-check.sh nachher "$INPUT_VERSION" "$RUNNER_TEMP/latest.json"
+          echo "Auf Latest gehoben: $tag. PO-Freigabe: $INPUT_PO_FREIGABE" >> "$GITHUB_STEP_SUMMARY"

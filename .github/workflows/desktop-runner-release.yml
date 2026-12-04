@@ -1,12 +1,63 @@
 # Two unsigned executables; mandatory Azure signature; sums/provenance bind final bytes.
+# Zwei Auslöser, ein Bau-Pfad (JanuaPort/januaport#1682):
+# - Tag-Push desktop-runner-v*: baut direkt (lokaler Weg).
+# - workflow_dispatch auf main (Cloud-Brains): Job "tag" prüft, legt den annotierten Tag an und startet
+#   diesen Workflow auf dem Tag. Ein mit GITHUB_TOKEN gepushter Tag startet selbst keinen Lauf, ein
+#   Dispatch schon. So läuft der Bau immer am Tag (Environment release-signing, Provenance-Quelle
+#   refs/tags/desktop-runner-vX.Y.Z wie beim Tag-Push) und jedes Release ist zunächst ein Pre-Release.
+# Voraussetzung: Das Ruleset für refs/tags/desktop-runner-v* verbietet das Anlegen; GitHub Actions
+# braucht dort einen Bypass (Repo-Einstellung, nur Admin). Ohne ihn scheitert der Tag-Job.
 name: desktop-runner-release
 on:
   push:
     tags: ['desktop-runner-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version ohne v, z. B. 0.6.2 (legt den Tag desktop-runner-v<version> an)'
+        required: true
+        type: string
+      ref:
+        description: 'Commit-SHA oder Zweig, Standard main; muss auf origin/main liegen'
+        required: false
+        default: main
+        type: string
 permissions:
   contents: read
 jobs:
+  tag:
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Nur von main aus
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          # Vor dem Checkout, damit kein Code aus einem fremden Zweig mit Schreibrecht läuft.
+          if [ "$DISPATCH_REF" != refs/heads/main ]; then echo "Dispatch nur auf main"; exit 1; fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Prüfen, Tag anlegen, Bau starten
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_REF: ${{ inputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          message="$RUNNER_TEMP/tag-message.txt"
+          sha=$(sh scripts/release-tag-check.sh "$INPUT_VERSION" "$INPUT_REF" desktop-runner/CHANGELOG.md desktop-runner-v "$message")
+          tag="desktop-runner-v$INPUT_VERSION"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -a --cleanup=verbatim -F "$message" "$tag" "$sha"
+          git push origin "refs/tags/$tag"
+          gh workflow run desktop-runner-release.yml --ref "$tag" -f "version=$INPUT_VERSION"
+          echo "Tag $tag auf $sha angelegt; Bau läuft im Lauf auf dem Tag." >> "$GITHUB_STEP_SUMMARY"
   tests:
+    if: github.ref_type == 'tag'
     uses: ./.github/workflows/desktop-runner.yml
   build:
     needs: tests
@@ -130,11 +181,12 @@ jobs:
             const tag = context.ref.replace('refs/tags/', '');
             const release = await github.rest.repos.createRelease({
               ...context.repo, tag_name: tag, name: tag,
-              body: fs.readFileSync('release/RELEASE-NOTES.txt', 'utf8'), draft: true
+              body: fs.readFileSync('release/RELEASE-NOTES.txt', 'utf8'), draft: true, prerelease: true
             });
             for (const name of ['desktop-runner.exe', 'jnpt-bedienfeld.exe', 'SHA256SUMS']) {
               await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name, data: fs.readFileSync('release/' + name)});
             }
             await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name: 'provenance.jsonl', data: fs.readFileSync(process.env.PROVENANCE)});
-            // Ausdrücklich Latest: der feste Download-Link im Kern ist releases/latest/download/desktop-runner.exe (#1652).
-            await github.rest.repos.updateRelease({...context.repo, release_id: release.data.id, draft: false, make_latest: "true"});
+            // Pre-Release ist Standard (#1682). Latest wird es erst über desktop-runner-promote.yml: der feste
+            // Download-Link im Kern ist releases/latest/download/desktop-runner.exe (#1652).
+            await github.rest.repos.updateRelease({...context.repo, release_id: release.data.id, draft: false, prerelease: true, make_latest: "false"});

@@ -883,10 +883,53 @@ desktop-runner-v* freigegeben), danach je Exe Existenzprüfung und
 Dateien. Fehlt eine Exe oder SIGNING_PROFILE, ist eine Signatur ungültig oder scheitert ein Schritt,
 bricht das Release ab; ein unsigniertes Release gibt es nicht.
 
-Die Release wird ausdrücklich „Latest“ (`make_latest: "true"`): Der Kern verlinkt den festen Download
+### Release auslösen (JanuaPort/januaport#1682)
+
+Zwei Wege, ein Bau-Pfad (Tests, Bau, Signatur, Provenance, Veröffentlichung); beide enden in einem
+**Pre-Release** (`prerelease: true`, `make_latest: "false"`):
+
+1. **Tag-Push** `desktop-runner-vX.Y.Z` (lokal, Admin; der Tag liegt vor dem Lauf).
+2. **Dispatch** (Cloud-Brains, ohne Tag-Push). Der Job `tag` löst `ref` einmal zu einer vollen SHA auf und prüft
+   mit `scripts/release-tag-check.sh`: Version `^[0-9]+\.[0-9]+\.[0-9]+$`; die SHA liegt auf `origin/main` (kein
+   `release/*`, SEC B1); der Tag existiert weder lokal noch am origin (nie überschrieben); `CHANGELOG.md`
+   hat am `ref` einen Abschnitt `## <version>`. Der Abschnitt ist die Nachricht des **annotierten** Tags, der auf genau
+   diese SHA kommt. Danach startet der Job diesen Workflow auf dem Tag; der Bau läuft also wie beim Tag-Push
+   (Environment `release-signing`, Provenance-Quelle `refs/tags/desktop-runner-vX.Y.Z`). Der Dispatch gilt nur auf `main`;
+   die Eingaben gehen nur über `env:` an die Skripte (L1).
+
+~~~sh
+# Abschnitt "## 0.6.2 — <Datum> (…)" steht im CHANGELOG auf main; dann:
+gh api -X POST repos/JanuaPort/januaport-plugins/actions/workflows/desktop-runner-release.yml/dispatches \
+  -f ref=main -f 'inputs[version]=0.6.2'          # optional: -f 'inputs[ref]=<volle SHA>'
+~~~
+
+Schlägt der Lauf nach dem Anlegen des Tags fehl (der Tag bleibt, Tags werden nie überschrieben), startet man den Bau
+nach: `gh workflow run desktop-runner-release.yml --ref desktop-runner-v0.6.2 -f version=0.6.2`.
+
+**Voraussetzung (Admin-Einstellung des PO):** Das Ruleset `desktop-runner-tags-nur-admins` verbietet für
+`refs/tags/desktop-runner-v*` Anlegen, Ändern und Löschen und lässt nur die Repo-Rolle Admin durch. Der Tag-Job läuft
+mit `GITHUB_TOKEN` (github-actions) und scheitert daran, bis das Ruleset für **GitHub Actions** einen Bypass erhält
+(nur für Anlegen genügt der Bypass, Ändern und Löschen sollen weiter verboten bleiben). Das Ruleset wird nicht umgangen.
+
+### Auf Latest heben
+
+Der Kern verlinkt den festen Download
 `https://github.com/JanuaPort/januaport-plugins/releases/latest/download/desktop-runner.exe`
-(#1645, #1652). Pre-Releases werden nie Latest. Jede andere GitHub-Release in diesem Repo setzt
-`make_latest=false`; `scripts/check-release-latest.sh` prüft das im Workflow `release-latest`.
+(#1645, #1652). Ein Pre-Release wird nie Latest; das ausdrückliche Heben (`prerelease=false`, `make_latest=true`)
+macht nur der Workflow `desktop-runner-promote.yml` (nur Dispatch auf `main`, keine GitHub-Environment). Pflicht-Eingabe
+`po_freigabe` ist die https-URL des Threads/Kommentars mit dem PO-Ja; sie steht im Job-Summary und wird an die
+Release-Notizen angehängt („Auf Latest gehoben, PO-Freigabe: …“). `scripts/release-promote-check.sh` prüft vorher: Release
+`desktop-runner-v<version>` existiert, ist kein Draft, ist ein Pre-Release und hat `desktop-runner.exe`,
+`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`; danach muss `releases/latest` der gehobene Tag sein.
+
+~~~sh
+gh api -X POST repos/JanuaPort/januaport-plugins/actions/workflows/desktop-runner-promote.yml/dispatches \
+  -f ref=main -f 'inputs[version]=0.6.2' -f 'inputs[po_freigabe]=https://…'
+~~~
+
+Jede andere GitHub-Release in diesem Repo setzt `make_latest=false`; `scripts/check-release-latest.sh` prüft das im
+Workflow `release-latest` (dort laufen auch die Tabellentests der Release-Skripte und der L1-Wächter
+`scripts/check-release-inputs.sh`).
 
 L6: `python probe/l6_mutations.py` im exklusiven Container `l6-test` mit Go 1.26.11.
 Elf kompilierende Mutanten für Installation, Rücknahme, Argumente und Release;

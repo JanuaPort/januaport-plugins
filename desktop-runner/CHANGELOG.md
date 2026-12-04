@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1682)
+
+Nur Release-Betrieb im Repo, kein Eintrag in den Exe: Bau, Signatur, Provenance und Inhalt der Releases sind unverändert.
+
+- **Release per Dispatch, auch aus Cloud-Brains:** `desktop-runner-release.yml` startet zusätzlich per `workflow_dispatch`
+  (`version`, `ref`). Der Job `tag` prüft mit `scripts/release-tag-check.sh` (Version, ref einmal zur SHA, SHA auf main, kein
+  `release/*`, Tag fehlt, CHANGELOG-Abschnitt `## <version>`), legt den annotierten Tag mit diesem Abschnitt als Nachricht an und
+  startet den Bau auf dem Tag; Tag-Push und Dispatch teilen einen Bau-Pfad. Voraussetzung: Bypass für GitHub Actions im Tag-Ruleset
+  (Admin-Einstellung). Aufruf: README, „Release auslösen“.
+- **Pre-Release ist Standard:** Jedes Läufer-Release entsteht mit `prerelease: true` und `make_latest: "false"` (Tag-Push und Dispatch).
+  Der bisherige Schritt „Latest“ ist entfernt.
+- **Auf Latest heben:** neuer Workflow `desktop-runner-promote.yml` (nur Dispatch auf main, Pflicht-Eingabe `po_freigabe`, keine
+  Environment). Er prüft Release, Draft-Zustand, Pre-Release und die vier Assets, hebt auf Latest, hängt die PO-Freigabe an die Notizen an
+  und prüft, dass `releases/latest` der gehobene Tag ist. `scripts/check-release-latest.sh` erlaubt `make_latest=true` nur dort.
+- **L1-Wächter:** `scripts/check-release-inputs.sh` und `TestReleaseDispatchWeg`/`TestPromoteWorkflow`: Eingaben nur über `env:`.
+
 ## Unreleased (JanuaPort/januaport#1653)
 
 - **Tray-Menü schließt beim Klick daneben:** Das Menü des Bedienfelds schloss bisher nur nach einer Auswahl, weil das Besitzerfenster nicht im

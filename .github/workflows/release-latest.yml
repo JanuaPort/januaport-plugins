@@ -1,16 +1,20 @@
 # Nur der Desktop-Läufer wird GitHub-Release „Latest“ (JanuaPort/januaport#1652 B):
-# Der Kern verlinkt releases/latest/download/desktop-runner.exe.
+# Der Kern verlinkt releases/latest/download/desktop-runner.exe. Seit #1682 ist jedes Läufer-Release
+# zunächst ein Pre-Release; Latest hebt nur desktop-runner-promote.yml. Dazu die Prüflogik der
+# Release-Workflows (Tag-Job, Promote) und der L1-Wächter (keine Eingaben in run:-Zeilen).
 name: release-latest
 
 on:
   push:
     paths:
       - '.github/workflows/**'
-      - 'scripts/check-release-latest*'
+      - 'scripts/check-release-*'
+      - 'scripts/release-*'
   pull_request:
     paths:
       - '.github/workflows/**'
-      - 'scripts/check-release-latest*'
+      - 'scripts/check-release-*'
+      - 'scripts/release-*'
   workflow_dispatch:
 
 permissions:
@@ -25,3 +29,11 @@ jobs:
         run: sh scripts/check-release-latest_test.sh
       - name: Workflows prüfen
         run: sh scripts/check-release-latest.sh
+      - name: Tabellentest der Tag-Prüfung
+        run: sh scripts/release-tag-check_test.sh
+      - name: Tabellentest der Promote-Prüfung
+        run: sh scripts/release-promote-check_test.sh
+      - name: Tabellentest des L1-Wächters
+        run: sh scripts/check-release-inputs_test.sh
+      - name: Keine Eingaben in run-Zeilen der Release-Workflows (L1)
+        run: sh scripts/check-release-inputs.sh
