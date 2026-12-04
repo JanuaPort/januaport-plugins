@@ -137,8 +137,13 @@ func TestFensterioNurUeberDieTuer(t *testing.T) {
 }
 
 // TestFokusWaechter hält die Fokus- und Aktivierungsverbote. RegisterHotKey/UnregisterHotKey sind seit #1240 F-T
-// nicht mehr verboten, sondern auf genau eine Stelle verengt: TestHotkeyWaechter (hotkey_guard_test.go).
+// nicht mehr verboten, sondern auf genau eine Stelle verengt: TestHotkeyWaechter (hotkey_guard_test.go). Ebenso ist
+// SetForegroundWindow seit #1653 nicht gestrichen, sondern auf genau einen Aufruf im Tray-Menü verengt
+// (foreground_guard_test.go); die verengte Prüfung läuft hier mit, alle übrigen Verbote bleiben.
 func TestFokusWaechter(t *testing.T) {
+	for _, v := range vordergrundVerstoesse(parseBedienfeld(t)) {
+		t.Error(v)
+	}
 	dir := filepath.Join("..", "..", "cmd", "bedienfeld")
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil || len(files) == 0 {
@@ -157,13 +162,13 @@ func TestFokusWaechter(t *testing.T) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.Ident:
-				if x.Name == "BS_DEFPUSHBUTTON" || x.Name == "SetForegroundWindow" || x.Name == "SetFocus" || x.Name == "SetActiveWindow" {
+				if x.Name == "BS_DEFPUSHBUTTON" || x.Name == "SetFocus" || x.Name == "SetActiveWindow" {
 					t.Error("Fokus-API/Stil", x.Name)
 				}
 			case *ast.BasicLit:
 				if x.Kind == token.STRING {
 					v, _ := strconv.Unquote(x.Value)
-					for _, bad := range []string{"SetForegroundWindow", "SetFocus", "SetActiveWindow", "MessageBoxW"} {
+					for _, bad := range []string{"SetFocus", "SetActiveWindow", "MessageBoxW"} {
 						if v == bad {
 							t.Error("Fokus-API", v)
 						}

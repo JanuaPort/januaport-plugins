@@ -54,6 +54,9 @@ var (
 	getModuleHandle  = systemDLL("kernel32.dll").proc("GetModuleHandleW")
 )
 
+// Einzige Fokus-API des Bedienfelds: nur in menu, siehe TestFokusWaechterVordergrundNurImTrayMenue (#1653).
+var setForegroundWindow = user.proc("SetForegroundWindow")
+
 const (
 	WS_EX_NOACTIVATE = 0x08000000
 	dialogExStyle    = WS_EX_NOACTIVATE | 0x00000008 // TOPMOST; never activate.
@@ -359,7 +362,10 @@ func (a *application) menu() {
 	}
 	var p point
 	getCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	// Ohne Vordergrundfenster schließt das Menü nicht beim Klick daneben (Microsoft-Doku TrackPopupMenu, Remarks).
+	setForegroundWindow.Call(a.window)
 	choice, _, _ := trackPopupMenu.Call(menu, 0x100|0x80|2, uintptr(p.X), uintptr(p.Y), 0, a.window, 0)
+	postMessage.Call(a.window, 0, 0, 0)
 	// IDs bind setups to pin/name, so a nested native menu loop cannot
 	// retarget a click when a status event replaces or reorders the list.
 	if choice > 0 && int(choice) <= len(items) {

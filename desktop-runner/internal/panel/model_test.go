@@ -182,6 +182,16 @@ func TestPanelMenueBefehleUndSetupEingabe(t *testing.T) {
 	}
 }
 
+// #1653: Der Menütext sagt, dass nur das Bedienfeld schließt und der Läufer weiterarbeitet; die ID bleibt `exit`.
+func TestExitMenueTextErklaertDasSchliessen(t *testing.T) {
+	m := ready(t, "arbeitet")
+	menu := m.View().Menu
+	last := menu[len(menu)-1]
+	if last.ID != "exit" || last.Text != "Bedienfeld schließen (Läufer arbeitet weiter)" || !last.Enabled {
+		t.Fatalf("letzter Eintrag: %+v", last)
+	}
+}
+
 func TestPanelFrageNurLokal(t *testing.T) {
 	for _, action := range []string{"frage_weg", "anhalten", "zustand_halt", "frist", "antwort", "ungültige_antwort"} {
 		t.Run(action, func(t *testing.T) {

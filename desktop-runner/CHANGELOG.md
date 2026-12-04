@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1653)
+
+- **Tray-Menü schließt beim Klick daneben:** Das Menü des Bedienfelds schloss bisher nur nach einer Auswahl, weil das Besitzerfenster nicht im
+  Vordergrund war. `menu()` setzt es vor `TrackPopupMenu` in den Vordergrund und sendet danach WM_NULL (Microsoft-Doku). Der Fokuswächter
+  `TestFokusWaechter` erlaubt dafür genau diese eine Stelle (`TestFokusWaechterVordergrundNurImTrayMenue` samt Mutantenprobe); Dialoge bleiben ohne Aktivierung.
+- **„Beenden“ erklärt sich:** Der Menüeintrag heißt jetzt „Bedienfeld schließen (Läufer arbeitet weiter)“ (ID `exit` unverändert); er beendet nur das Bedienfeld, nie den Läufer.
+
 ## 0.6.1 — 2026-12-04 (JanuaPort/januaport#1649)
 
 Erscheint als Pre-Release; Latest erst nach dem Sichttest auf der Test-VM gegen Kern 0.113.1. 0.6.0 wird nie Latest.

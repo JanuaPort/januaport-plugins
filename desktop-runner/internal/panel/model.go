@@ -221,7 +221,7 @@ func (m *Model) View() Display {
 	for _, n := range m.apps {
 		v.Menu = append(v.Menu, Item{"app:" + n, "App öffnen: " + n, true})
 	}
-	v.Menu = append(v.Menu, Item{"exit", "Beenden des Bedienfelds", true})
+	v.Menu = append(v.Menu, Item{"exit", "Bedienfeld schließen (Läufer arbeitet weiter)", true})
 	// Eine Störung bleibt violett mit ihrem festen Text; die Abweisung eines Kürzels überdeckt sie nicht.
 	if !m.fault && m.rejecting() {
 		v.Color = "orange"

@@ -393,14 +393,26 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `TestWindowsBedienfeldFehlenderProc`. Prozesssonde löst
     `kernelbase.dll!CompareObjectHandles` mit `Find()` auf, sonst Skip mit Grund.
     Menü: Zustand, Pause 15/60/bis Weiter, Weiter, Anhalten/Fortsetzen, Setups,
-    „Test“ nur auf Testgeräten, Beenden nur des Bedienfelds. `bis` lokal;
+    „Test“ nur auf Testgeräten, „Bedienfeld schließen (Läufer arbeitet weiter)“ (ID `exit`, beendet nur das Bedienfeld, #1653). `bis` lokal;
     offline + Fristablauf → „offline, Frist abgelaufen“. Graue Setups nur bei
     `braucht_eingabe:true` mit „braucht Eingabe“ ergänzen.
     Fenster erst nach Klick, kein Toast/Autostart-Code, ein Hotkey nur für Setups und nur über Invariante 22
     (#1240 F-T); die einzige Sprechblase ist der feste Hinweis bei neuer Rückfrage (Invariante 19, #1240 A2).
+    **Tray-Menü im Vordergrund (#1653, genau eine Ausnahme vom Fokusverbot):** `menu()` ruft vor `TrackPopupMenu` einmal
+    `setForegroundWindow.Call(a.window)` und danach `postMessage.Call(a.window, 0, 0, 0)` (WM_NULL), wie es die Microsoft-Doku
+    zu `TrackPopupMenu` verlangt; ohne Vordergrund schließt ein Tray-Menü nicht beim Klick daneben, nur nach einer Auswahl, und der
+    Nutzer klickt aus Not auf „Beenden“. Der Wächter `TestFokusWaechterVordergrundNurImTrayMenue` (`foreground_guard_test.go`, läuft
+    auch in `TestFokusWaechter`) verengt statt zu streichen: der Proc-String genau einmal (Deklaration `setForegroundWindow`), der
+    Aufruf genau einmal, als unbedingte Anweisung in `menu` (kein Rückgabewert, keine Schleife) mit dem einzigen Argument
+    `a.window`, vor `trackPopupMenu.Call`, danach WM_NULL; `menu()` hat genau einen Aufrufer, den Zweig `case wmTray` in `windowProc` unter
+    `lp == 0x202 || lp == 0x205` (Mausklick, nie Hotkey, Zeitgeber, Statusereignis oder Folgelauf); `AllowSetForegroundWindow`, `AttachThreadInput`,
+    `BringWindowToTop`, `SwitchToThisWindow`, `keybd_event` und `SendInput` bleiben verboten. `openDialog` und `dialogExStyle` bleiben
+    unverändert (`WS_EX_NOACTIVATE`). Mutantenprobe: `TestFokusWaechterVordergrundMutanten`. Nicht am Bildschirm belegt: dass das Menü
+    trotz `WS_EX_NOACTIVATE` des Besitzerfensters beim Klick daneben und mit Esc schließt (Sichtprüfung auf dem Testgerät, SEC).
     Dialog „JanuaPort – <titel>“, statischer Text, 2–4 gewöhnliche Knöpfe,
     `WS_EX_NOACTIVATE`, `SW_SHOWNOACTIVATE`, kein `BS_DEFPUSHBUTTON`, kein
-    Anfangsfokus/SetForegroundWindow/SetFocus/SetActiveWindow. Höchstens einer
+    Anfangsfokus/SetForegroundWindow/SetFocus/SetActiveWindow (für Dialoge ohne Ausnahme; die einzige
+    SetForegroundWindow-Stelle des Bedienfelds ist das Tray-Menü, Invariante 16, Abschnitt „Tray-Menü im Vordergrund“). Höchstens einer
     offen; zweite Frage nicht anzeigen. `frage_weg`, Anhalten, Trennung und
     Frist schließen ohne Antwort; Antwort nur `antwort{id,wahl}`.
     Native Prozesssonde: echte Exe ohne Argumente, PEB/Umgebung ohne `jnpt*`
@@ -825,7 +837,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Menüeintrag; eine Störung bleibt violett. **Wächter:** `TestHotkeyWaechter*` (`hotkey_guard_test.go`): `RegisterHotKey` und
     `UnregisterHotKey` je genau einmal und nur in `hotkey_windows.go`, `MOD_NOREPEAT` (0x4000) gesetzt und sonst nur Strg+Alt,
     der `WM_HOTKEY`-Zweig ruft nur das Modell, kein `Sleep` in `hotkey_windows.go`, keine Fokus- oder Fenster-API dort;
-    `TestFokusWaechter` behält alle übrigen Verbote (`SetForegroundWindow`, `SetFocus`, `SetActiveWindow`, `MessageBoxW`,
+    `TestFokusWaechter` behält alle übrigen Verbote (`SetFocus`, `SetActiveWindow`, `MessageBoxW`, `BS_DEFPUSHBUTTON`; `SetForegroundWindow` nur als die eine Ausnahme aus #1653, siehe Invariante 16,
     NIF_INFO nur in `notify`). Native Proben: `hotkey_windows_test.go` (anmelden, zweite Anmeldung 1409, abmelden, neu
     anmelden, an einem Fenster nur für Nachrichten; ohne Desktop mit Begründung übersprungen). **Grenzen:** „belegt“
     findet nur systemweit angemeldete Kürzel, nicht die, die ein Programm in seinem eigenen Fenster auswertet; der gesperrte

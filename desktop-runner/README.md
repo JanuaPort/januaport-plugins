@@ -384,7 +384,7 @@ Tray: grün „Arbeitet“, gelb „Pausiert“, rot „Angehalten“, violett �
 abgewiesenen Tastenkürzel (#1240).
 Menü: Zustand, Pause 15 min / 1 h / bis Weiter, Weiter, Anhalten/Fortsetzen,
 bei gültiger Freigabe „Folgelauf <pin> freigegeben bis HH:MM“ und „Freigabe zurücknehmen“ (#1649 A),
-Manifest-Setups, auf Testgeräten „Test“ als Anzeige, Beenden nur des Bedienfelds.
+Manifest-Setups, auf Testgeräten „Test“ als Anzeige, „Bedienfeld schließen (Läufer arbeitet weiter)“ (beendet nur das Bedienfeld).
 Gesperrte Setups sind grau; nur `braucht_eingabe:true` ergänzt „braucht Eingabe“. Ein Setup im Bedienfeld
 braucht keinen Leerlauf (#1354, Invariante 11); Konto, Sitzung, Halt und Pause sperren weiter.
 Unter jedem Setup steht eine graue Zeile „zuletzt gelaufen (seit Start): 17.11.2026 14:05 · ok“, mit dem Ergebnis `ok`,
@@ -418,7 +418,7 @@ fehlen diese, endet der Prozess ohne Anzeige und ohne Panic.
 Plan-Invariante 14: Fenster erst nach Klick auf „Rückfrage anzeigen“;
 Titel „JanuaPort – <titel>“, statischer Text und 2–4 gewöhnliche Knöpfe.
 `WS_EX_NOACTIVATE`, `SW_SHOWNOACTIVATE`, kein Default-Knopf, Anfangsfokus,
-`SetForegroundWindow`, `SetFocus` oder `SetActiveWindow`. Keine Toasts. Hotkeys gibt es nur für
+`SetFocus` oder `SetActiveWindow`; `SetForegroundWindow` gibt es nur einmal, im Tray-Menü beim Mausklick (#1653), nie für Dialoge. Keine Toasts. Hotkeys gibt es nur für
 Setups, genau wie unter „Tastenkürzel für Setups“ beschrieben (#1240 F-T).
 Die einzige Sprechblase ist der Hinweis bei einer neuen Rückfrage (#1240): ein
 Windows-Hinweis am Symbol (`NIF_INFO`, ohne Ton) mit festem Titel „JanuaPort“ und festem
