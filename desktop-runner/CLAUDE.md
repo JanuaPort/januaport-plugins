@@ -48,7 +48,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | probe/mutations.py | Negativtests unter entfernten Sperren, exakte Wiederherstellung |
 | `probe/installtest.ps1`, `probe/installtest-tests.ps1`, `probe/installtest-fixture.ps1`, `probe/installtest-mutations.ps1` | Manueller Release-Installationstest, Offline-Adaptertests und isolierte Mutationen |
 | `contract/README.md`, `contract/contract_test.go`, `contract/go.mod` | Vertrag/Goldens, eigenständiges D0-Testmodul |
-| `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI und optional signiertes Release |
+| `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release), Heben auf Latest |
+| `../scripts/release-tag-check.sh`, `../scripts/release-promote-check.sh`, `../scripts/check-release-inputs.sh`, `../scripts/check-release-latest.sh` (je mit `_test.sh`) | Prüflogik von Tag-Job und Promote, L1-Wächter, Latest-Regel (#1682); laufen im Workflow `release-latest` |
 | `internal/client/copied_contract.go`, `internal/client/canon_export.go`, `internal/client/package.go` | Stellen Kanonisierung, Gitobjektprüfung mit SHA-1DC und die geprüften Paketdateien bereit. |
 | `internal/client/types.go` | Definiert Drahttypen, striktes JSON und die Startregeln für Sitzung, Konto und Leerlauf. |
 | `internal/client/helpers.go`, `internal/client/questions.go`, `internal/pipe/questions.go` | Verbinden Skript-Rahmen mit Test-Ergebnissen, Bildschirmaufnahme und lokalen Rückfragen. |
@@ -441,6 +442,22 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `TestReleaseUndWindowsCI`, Install-Paartests und `probe/l6_mutations.py`;
     echte COM/HKCU-Proben über die bestehende Standardkonto-Sonde, PS-Adaptertests
     mit Argument-/Summen-Negativfällen. Fristen des Installtests unverändert.
+
+    Release auslösen (#1682; Aufrufe in `README.md`, „Release auslösen“): Tag-Push und
+    `workflow_dispatch` (Eingaben `version`, `ref`) laufen durch **einen** Bau-Pfad. Der Dispatch-Job `tag`
+    (`contents` und `actions` write, nur dort; nur auf `main`) prüft per `scripts/release-tag-check.sh`
+    (Version, ref einmal zur SHA, SHA auf origin/main oder Spitze von release/*, Tag fehlt, CHANGELOG-
+    Abschnitt `## <version>` am ref = Tag-Nachricht), legt den annotierten Tag auf diese SHA und startet den
+    Workflow **auf dem Tag** (`gh workflow run --ref <tag>`; ein mit GITHUB_TOKEN gepushter Tag startet
+    selbst nichts, ein Dispatch schon). Bewusst nicht im selben Lauf gebaut: Environment `release-signing`
+    ist an Tags gebunden, und `installtest.ps1` verifiziert die Provenance mit `--source-ref
+    refs/tags/desktop-runner-v<version>`; ein Bau am main-Lauf hätte beides gebrochen. Jedes Release ist
+    Pre-Release (`prerelease: true`, `make_latest: "false"`); Latest hebt nur `desktop-runner-promote.yml`
+    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). L1: Eingaben nur über `env:`
+    (`check-release-inputs.sh`, `TestReleaseDispatchWeg`, `TestPromoteWorkflow`). Stolperfalle: Das Ruleset
+    `desktop-runner-tags-nur-admins` lässt nur Admins Tags anlegen; ohne Bypass für GitHub Actions scheitert der
+    Tag-Job (Admin-Einstellung des PO, nicht umgehen). Ein Tag bleibt nach einem Fehlschlag stehen und wird nie
+    überschrieben; der Bau wird dann auf dem Tag nachgestartet.
 
 18. PC-Fenster, fensterloser Teil (#1048 K6b-1; Plan 5, SEC K6b (a)–(c)). Kein Fenster, kein
     WebView2-Adapter, keine Änderung am Bedienfeld (das ist K6b-2).
