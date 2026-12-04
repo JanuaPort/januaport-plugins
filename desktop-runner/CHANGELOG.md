@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (JanuaPort/januaport#1653)
+## 0.6.2 — 2026-12-04 (JanuaPort/januaport#1653)
+
+Erscheint als Pre-Release; Latest erst nach dem Sichttest auf der Test-VM (zusammen mit dem offenen Sichttest von 0.6.1, #1649).
 
 - **Tray-Menü schließt beim Klick daneben:** Das Menü des Bedienfelds schloss bisher nur nach einer Auswahl, weil das Besitzerfenster nicht im
   Vordergrund war. `menu()` setzt es vor `TrackPopupMenu` in den Vordergrund und sendet danach WM_NULL (Microsoft-Doku). Der Fokuswächter
