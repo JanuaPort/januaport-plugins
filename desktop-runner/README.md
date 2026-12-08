@@ -295,7 +295,7 @@ Schalter `sofortstart` des Geräts holt der Läufer ihn sofort ab. Der Schalter 
 - **Claim:** Fehlt dem Gerät **allein der Leerlauf** und steht der Schalter auf `bestaetigen` oder `fern`, long-pollt der Läufer mit dem
   Körper `{"sofort":"bestaetigen"}` bzw. `{"sofort":"fern"}`: der Modus, den er anwenden wird. Nie gesendet wird er bei Halt, Pause, laufendem
   eigenem Auftrag, gesperrter oder fremder Sitzung, nicht bereiter Umgebung, scharfer Freigabe des Folgelaufs (sie hat Vorrang, nie beide
-  Körper), bei `bestaetigen` ohne angeschlossenes Bedienfeld und bei einem bereiten Gerät (dann ist der Claim bytegleich wie früher).
+  Körper), ohne angeschlossenes Bedienfeld (beide Modi: bei `fern` sähe der Mensch sonst weder Blase noch Halt-Knopf) und bei einem bereiten Gerät (dann ist der Claim bytegleich wie früher).
 - **400 `sofort_ungueltig`:** Der Kern sieht den Schalter anders. Kein Neuversuch, 60 s keine Sofort-Claims, die Config wird neu geladen,
   Logcode `12 1`.
 - **Start:** Aktive und ungesperrte Sitzung mit dem erwarteten Konto, sonst `refused/account` (vor jeder Rückfrage). Danach gilt die Startregel
@@ -303,7 +303,7 @@ Schalter `sofortstart` des Geräts holt der Läufer ihn sofort ab. Der Schalter 
 - **`bestaetigen`:** Die Rückfrage geht über den vorhandenen Fragenweg des Bedienfelds (mit der Blase „JanuaPort braucht eine Antwort“). Titel ist
   der Pinname aus dem Manifest (höchstens 40 Zeichen), der Text fest, die Frist der kleinere Wert aus Rest der Startfrist und 10 min (unter 5 s
   wird sofort abgelehnt). „Ablehnen“, Fristablauf, Halt, Pause und Trennung enden gleich: `refused/nicht_bestaetigt`, ohne Start.
-- **`fern`:** Start ohne Rückfrage. Halt und Anhalten bleiben jederzeit erreichbar. Der Läufer meldet Laufart und Mail nicht; beides setzt der Kern.
+- **`fern`:** Start ohne Rückfrage, aber nur, wenn der Hinweis beim Bedienfeld ankommt; sonst `refused/nicht_bestaetigt` ohne Start. Halt und Anhalten bleiben jederzeit erreichbar. Der Läufer meldet Laufart und Mail nicht; beides setzt der Kern.
 - **Pipe:** optional `zustand.fernstart: true` (nur wahr, solange die geladene Config `fern` sagt) und die Nachricht `hinweis{code:"fernstart"}`
   (Läufer → Client, je Start; ohne Pin, ohne Titel).
 - **Grenzen:** Eingespritzte Eingabe desselben Benutzers kann „Starten“ drücken; ein kompromittierter Kern kann auf `fern` stellen (die Config ist nicht

@@ -69,7 +69,12 @@ CASES = [
       # Zwei Schichten: Auch die Prüfung in API.ClaimSofort muss weg, sonst fängt sie den Fehler ab.
       edit(HTTP, "if modus != sofortFern && modus != sofortBestaetigen {", "if false {")]),
     ("bestaetigen-ohne-bedienfeld", "internal/client", "TestClaimSofortBodyJeZustand",
-     [edit(SOFORT, "modus == sofortBestaetigen && !e.Questions.Attached()", "false")]),
+     [edit(SOFORT, "if !e.Questions.Attached() {", "if false {")]),
+    # SEC R4 B1 (S3): fern ohne Bedienfeld (alter Stand: Prüfung nur für bestaetigen).
+    ("fern-ohne-bedienfeld-abgeholt", "internal/client", "TestClaimSofortBodyJeZustand|TestFernOhneBedienfeldStartetNicht",
+     [edit(SOFORT, "if !e.Questions.Attached() {", "if modus == sofortBestaetigen && !e.Questions.Attached() {")]),
+    ("fern-startet-ohne-zugestellten-hinweis", "internal/client", "TestFernOhneBedienfeldStartetNicht",
+     [edit(SOFORT, "if !e.sofortFernHinweis() {", "if e.sofortFernHinweis(); false {")]),
     # Sitzung beim Start: gesperrt oder anderes Konto darf nicht starten.
     ("spawn-ohne-sperrpruefung", "internal/client", "TestBestaetigenSitzungWechseltWaehrendDerFrage",
      [edit(ENGINE, "s.Locked && (isFolgelaufRun(ctx) || isSofortRun(ctx))", "s.Locked && isFolgelaufRun(ctx)")]),
@@ -93,7 +98,7 @@ CASES = [
      [edit(ENGINE, 'detail = "nicht_bestaetigt"', 'detail = "idle"')]),
     # fern: Hinweis je Start.
     ("fern-ohne-hinweis", "internal/client", "TestFernStartetOhneFrageMitGenauEinemHinweis",
-     [edit(SOFORT, "\t\te.sofortFernHinweis()\n", "")]),
+     [edit(SOFORT, "if !e.sofortFernHinweis() {", "if false {")]),
     ("fern-hinweis-mit-pin", "internal/client", "TestFernStartetOhneFrageMitGenauEinemHinweis",
      [edit(SOFORT, 'pipe.Message{Type: "hinweis", Code: "fernstart"}', 'pipe.Message{Type: "hinweis", Code: "fernstart", Pin: "demo"}')]),
     ("zustand-ohne-fernstart", "internal/client", "TestZustandTraegtFernstartNurBeiFern",

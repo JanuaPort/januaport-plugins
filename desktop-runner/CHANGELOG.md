@@ -12,10 +12,11 @@ Kein Tag, kein Release in diesem Eintrag.
 - **`bestaetigen`:** Rückfrage im Bedienfeld über den vorhandenen Fragenweg (Titel Pinname, fester Text „<Pin> soll jetzt auf diesem PC laufen.“,
   `Starten`/`Ablehnen`, Frist min(Startfrist, 10 min), mindestens 5 s). Ablehnen, Frist, Halt, Pause und Trennung enden `refused/nicht_bestaetigt` ohne Start
   (neues Detail, der Kern muss es kennen).
-- **`fern`:** Start ohne Rückfrage; je Start eine Blase „JanuaPort startet einen Fernlauf“ (fester Text) und dauerhaft die graue Menüzeile „Fernstart an“.
+- **`fern`:** Start ohne Rückfrage, nur mit angeschlossenem Bedienfeld (SEC R4 B1); kommt der Hinweis nicht an, endet der Auftrag `refused/nicht_bestaetigt`
+  ohne Start. Je Start eine Blase „JanuaPort startet einen Fernlauf“ (fester Text) und dauerhaft die graue Menüzeile „Fernstart an“.
   Pipe: optional `zustand.fernstart` (nur `true`) und die Nachricht `hinweis{code:"fernstart"}`. Halt und Anhalten bleiben erreichbar.
 - **Startregel:** Das Merkmal `sofortRunKey` (nur `adhocWith`, nur im Arbeitsspeicher) nimmt allein die Leerlaufbedingung aus; aktive, ungesperrte Sitzung und
-  Konto bleiben Pflicht (`refused/account`), die Halt-Prüfung liegt direkt vor dem Spawn. Wächter und 40 Mutanten (`probe/sofort_mutations.py`).
+  Konto bleiben Pflicht (`refused/account`), die Halt-Prüfung liegt direkt vor dem Spawn. Wächter und 42 Mutanten (`probe/sofort_mutations.py`).
 - **Wächter angepasst:** `TestHinweisNurAnEinerStelle` erlaubt jetzt genau zwei feste Hinweistexte (je Rückfrage und je Fernstart), beide nur über `notify` in `render`;
   kein Fenster, kein Fokus. Logcode-Grenze von 11 auf 12.
 - **Bilder im PC-App-Paket (#1723):** `.png`, `.jpg`, `.jpeg` werden angenommen, wenn der Inhalt mit der PNG- bzw. JPEG-Signatur beginnt und

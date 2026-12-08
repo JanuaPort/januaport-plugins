@@ -109,7 +109,9 @@ func (e *Engine) sofortModus() (string, uint64) {
 	if err != nil || !folgelaufSitzungOK(s, b.Config) || !e.readyWith(b, s, true) || e.readyWith(b, s, false) {
 		return "", 0
 	}
-	if modus == sofortBestaetigen && !e.Questions.Attached() {
+	// Beide Modi brauchen ein angeschlossenes Bedienfeld: bestaetigen für die Rückfrage, fern für Blase, „Fernstart an“ und
+	// den Halt-Knopf (SEC R4 B1, S3). Ohne es bleibt der Auftrag in der Schlange.
+	if !e.Questions.Attached() {
 		return "", 0
 	}
 	return modus, version
@@ -168,16 +170,18 @@ func (e *Engine) sofortFreigeben(ctx context.Context, j Job, pin Pin) error {
 		if !weiter {
 			return errSofortAbbruch
 		}
-		e.sofortFernHinweis()
+		if !e.sofortFernHinweis() {
+			return ErrNichtBestaetigt
+		}
 		return nil
 	}
 	return e.sofortBestaetigen(ctx, j, pin)
 }
 
-// sofortFernHinweis meldet dem Bedienfeld einen Start ohne Rückfrage (S3). Fester Code, kein Pin, kein Titel; ohne
-// Bedienfeld oder bei vollem Puffer geht er verloren, der Lauf wartet nicht darauf.
-func (e *Engine) sofortFernHinweis() {
-	e.Questions.Notify(pipe.Message{Type: "hinweis", Code: "fernstart"})
+// sofortFernHinweis meldet dem Bedienfeld einen Start ohne Rückfrage (S3). Fester Code, kein Pin, kein Titel. Kommt er nicht
+// durch (kein Bedienfeld, voller Puffer), meldet er false und der Lauf startet nicht (SEC R4 B1).
+func (e *Engine) sofortFernHinweis() bool {
+	return e.Questions.Notify(pipe.Message{Type: "hinweis", Code: "fernstart"})
 }
 
 // sofortBestaetigen fragt im Bedienfeld über den vorhandenen Fragenweg. Titel ist der Pinname aus dem geprüften

@@ -381,7 +381,9 @@ func TestClaimSofortBodyJeZustand(t *testing.T) {
 		setup func(f *sofortSetup)
 		want  []string // Bodys der Claims; nil: kein Claim
 	}{
-		{"nur der Leerlauf fehlt, fern", jetztAktiv, "fern", false, nil, []string{bodyFern}},
+		{"nur der Leerlauf fehlt, fern mit Bedienfeld", jetztAktiv, "fern", true, nil, []string{bodyFern}},
+		// SEC R4 B1 (S3): Ohne Bedienfeld sähe der Mensch weder Blase noch „Fernstart an“ noch den Halt-Knopf.
+		{"fern ohne Bedienfeld: kein Claim", jetztAktiv, "fern", false, nil, nil},
 		{"nur der Leerlauf fehlt, bestaetigen mit Bedienfeld", jetztAktiv, "bestaetigen", true, nil, []string{bodyBestaetigen}},
 		{"bestaetigen ohne Bedienfeld: niemand kann bestätigen", jetztAktiv, "bestaetigen", false, nil, nil},
 		{"Schalter aus", jetztAktiv, "aus", true, nil, nil},
@@ -461,6 +463,7 @@ func TestClaimFolgelaufHatVorrangVorSofort(t *testing.T) {
 	t.Run("Freigabe scharf: nur der Folgelauf-Body", func(t *testing.T) {
 		f := sofortBed(t, jetztAktiv, "fern")
 		f.gib(t)
+		attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1); erst nach der Freigabe über die Pipe
 		c := f.claimServer(t)
 		f.run(t)
 		if c.count() != 1 || c.bodies[0] != folgeBody {
@@ -473,6 +476,7 @@ func TestClaimFolgelaufHatVorrangVorSofort(t *testing.T) {
 	t.Run("Freigabe scharf, aber Gerät belegt: gar kein Claim", func(t *testing.T) {
 		f := sofortBed(t, jetztAktiv, "fern")
 		f.gib(t)
+		attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1); erst nach der Freigabe über die Pipe
 		c := f.claimServer(t)
 		f.engine().admission.Lock()
 		t.Cleanup(f.engine().admission.Unlock)
@@ -484,6 +488,7 @@ func TestClaimFolgelaufHatVorrangVorSofort(t *testing.T) {
 	t.Run("Freigabe abgelaufen: Sofort wieder erlaubt", func(t *testing.T) {
 		f := sofortBed(t, jetztAktiv, "fern")
 		f.gib(t)
+		attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1); erst nach der Freigabe über die Pipe
 		f.clock.Add(11 * time.Minute)
 		c := f.claimServer(t)
 		f.run(t)
@@ -494,6 +499,7 @@ func TestClaimFolgelaufHatVorrangVorSofort(t *testing.T) {
 	t.Run("claimWith lehnt beide Bodys ab", func(t *testing.T) {
 		f := sofortBed(t, jetztAktiv, "fern")
 		f.gib(t)
+		attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1); erst nach der Freigabe über die Pipe
 		c := f.claimServer(t)
 		fr, _ := f.freigabe()
 		if _, err := f.engine().claimWith(context.Background(), &fr, "fern"); !errors.Is(err, ErrProtocol) {
@@ -509,6 +515,7 @@ func TestClaimFolgelaufHatVorrangVorSofort(t *testing.T) {
 
 func TestClaim400SofortUngueltigKeinNeuversuch(t *testing.T) {
 	f := sofortBed(t, jetztAktiv, "fern")
+	attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1)
 	c := f.claimServer(t)
 	c.status, c.class = 400, "sofort_ungueltig"
 	out := f.run(t)
@@ -545,6 +552,7 @@ func TestClaimAndereFehlerSperrenSofortNicht(t *testing.T) {
 		class  string
 	}{{503, "unavailable"}, {429, "rate_limited"}, {400, "invalid"}, {400, "folgelauf_ungueltig"}, {409, "busy"}} {
 		f := sofortBed(t, jetztAktiv, "fern")
+		attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1)
 		c := f.claimServer(t)
 		c.status, c.class = tc.status, tc.class
 		out := f.run(t)
@@ -583,6 +591,7 @@ func TestLogSofortstartCodeIstFest(t *testing.T) {
 func TestRunSofortHoltMitModusUndLaedtNachDem400DieConfigNeu(t *testing.T) {
 	f := sofortBed(t, jetztAktiv, "fern")
 	b := f.bed
+	attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1)
 	if err := b.st.Save("manifest", b.engine.bundle); err != nil {
 		t.Fatal(err)
 	}
@@ -873,6 +882,8 @@ func TestSofortHaltZwischenAntwortUndSpawnGilt(t *testing.T) {
 					p = attachPanel(t, f.engine(), func(q pipe.Message) {
 						f.engine().Questions.Answer(q.ID, 0)
 					})
+				} else {
+					p = attachPanel(t, f.engine(), nil)
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
@@ -943,6 +954,7 @@ func TestSofortModusNurWennAlleinDerLeerlaufFehlt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := sofortBed(t, tc.s, "fern")
+			attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1)
 			if tc.setup != nil {
 				tc.setup(f)
 			}
@@ -1053,13 +1065,36 @@ func TestFernStartetOhneFrageMitGenauEinemHinweis(t *testing.T) {
 	}
 }
 
-func TestFernStartetAuchOhneBedienfeld(t *testing.T) {
-	f := sofortBed(t, jetztAktiv, "fern")
-	c, _ := f.job(t)
-	f.run(t)
-	if r := f.lastResult(t); r.End != "ok" || len(f.bed.launches) != 1 || c.started.Load() != 1 {
-		t.Fatalf("%+v", r)
-	}
+// SEC R4 B1 (S3): Ohne Bedienfeld holt der Läufer bei fern nichts ab. War es bei der Abholung da und ist vor dem Start
+// weg, kommt der Hinweis nicht durch: Der Auftrag endet refused/nicht_bestaetigt, ohne Start und ohne runs/start.
+func TestFernOhneBedienfeldStartetNicht(t *testing.T) {
+	t.Run("kein Bedienfeld", func(t *testing.T) {
+		f := sofortBed(t, jetztAktiv, "fern")
+		c, _ := f.job(t)
+		out := f.run(t)
+		if out.Tried || out.Sofort != nil || len(f.bed.launches) != 0 || c.started.Load() != 0 {
+			t.Fatalf("abgeholt oder gestartet ohne Bedienfeld: %+v", out)
+		}
+	})
+	t.Run("Bedienfeld zwischen Abholung und Start getrennt", func(t *testing.T) {
+		f := sofortBed(t, jetztAktiv, "fern")
+		c, _ := f.job(t)
+		p := attachPanel(t, f.engine(), nil)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		out := f.engine().claimRound(ctx)
+		if out.Sofort == nil || out.Job == nil {
+			t.Fatalf("keine Abholung: %+v", out)
+		}
+		p.detach()
+		if err := f.engine().adhocWith(ctx, *out.Job, out.Folgelauf, out.Sofort); err != nil {
+			t.Fatal(err)
+		}
+		r := f.lastResult(t)
+		if r.End != "refused" || r.Detail != "nicht_bestaetigt" || len(f.bed.launches) != 0 || c.started.Load() != 0 {
+			t.Fatalf("Lauf ohne Hinweis: %+v, Starts %d", r, len(f.bed.launches))
+		}
+	})
 }
 
 // Ohne Start kein Hinweis: Halt vor dem Start und Ablehnung wegen der Sitzung melden nichts.
@@ -1101,6 +1136,7 @@ func TestFernHinweisNurBeiEinemStart(t *testing.T) {
 func TestFernHaltBeendetDenLaufendenLauf(t *testing.T) {
 	f := sofortBed(t, jetztAktiv, "fern")
 	f.job(t)
+	attachPanel(t, f.engine(), nil) // fern braucht ein Bedienfeld (SEC R4 B1)
 	started := make(chan struct{})
 	f.bed.exit = func(w *io.PipeWriter) { close(started) } // Ausgabe bleibt offen: der Lauf hängt, bis Halt ihn beendet
 	l := f.start()

@@ -1074,9 +1074,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     keine Freigabe des Folgelaufs gilt):** nur wenn dem Gerät **allein der Leerlauf** fehlt (`readyWith(…, true)` wahr und `readyWith(…, false)`
     falsch auf demselben Blick), der Schalter `bestaetigen` oder `fern` ist, kein Halt, keine Pause, kein `panelPending`, kein eigener
     Auftrag (`busy`), die Sitzung aktiv und **ungesperrt** mit dem erwarteten Konto (`folgelaufSitzungOK`), keine Freigabe des Folgelaufs
-    scharf (sie hat Vorrang; nie beide Körper, `claimWith` lehnt es ab) und die Sperre nach einem 400 abgelaufen. Bei `bestaetigen`
-    muss zusätzlich ein Bedienfeld angeschlossen sein (`Questions.Attached`): ohne es könnte niemand bestätigen, der Auftrag bleibt
-    besser in der Schlange (Entscheidung des Läufers, nicht am Draht). Ist das Gerät bereit, bleibt der Claim bytegleich zu früher (kein Körper).
+    scharf (sie hat Vorrang; nie beide Körper, `claimWith` lehnt es ab) und die Sperre nach einem 400 abgelaufen. In beiden Modi
+    muss zusätzlich ein Bedienfeld angeschlossen sein (`Questions.Attached`): bei `bestaetigen` könnte sonst niemand bestätigen, bei `fern`
+    sähe der Mensch weder Blase noch „Fernstart an“ noch den Halt-Knopf (SEC R4 B1, S3); der Auftrag bleibt in der Schlange (Entscheidung
+    des Läufers, nicht am Draht). Ist das Gerät bereit, bleibt der Claim bytegleich zu früher (kein Körper).
     **400 `sofort_ungueltig`:** kein Neuversuch in dieser Runde; `sofortBis` sperrt Sofort-Claims 60 s (`sofortSperre`), die Schleife lädt die
     Config neu (`Sync`), Logcode `12 1`. Andere Fehler sperren nichts. **Start:** Der Auftrag läuft über `adhocWith(ctx, j, f, s)` mit dem
     unexportierten Kontextmerkmal `sofortRunKey` (Wert `sofortPermit{modus, haltVersion}`, nur dort gesetzt, nie im Draht, Journal oder
@@ -1089,8 +1090,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `nicht_bestaetigt` (`sofortFrist`). Nur Wahl 0 startet. Wahl 1, Frist, keine Antwort (`wahl` leer), Halt, Pause (`stopForHaltLocked`
     ruft `sofortCancel`), Trennung des Bedienfelds, Entkoppeln und ein Halt zwischen Abholung und Antwort enden alle `refused/nicht_bestaetigt`
     ohne Start und ohne `runs/start`; die bestehende Sprechblase bei neuer Rückfrage (Invariante 19) greift von selbst. **`fern`:** Start ohne
-    Rückfrage und ohne Geste; je Start genau ein Hinweis (`Questions.Notify` mit `hinweis{code:fernstart}`, kein Pin, kein Titel, ohne
-    Bedienfeld verloren) und das Bedienfeld zeigt dauerhaft die graue Zeile „Fernstart an“, solange die geladene Config `fern` sagt (Zustandsfeld
+    Rückfrage und ohne Geste; je Start genau ein Hinweis (`Questions.Notify` mit `hinweis{code:fernstart}`, kein Pin, kein Titel; kommt er
+    nicht durch, weil das Bedienfeld zwischen Abholung und Start getrennt wurde oder der Puffer voll ist, endet der Auftrag
+    `refused/nicht_bestaetigt` ohne Start, SEC R4 B1) und das Bedienfeld zeigt dauerhaft die graue Zeile „Fernstart an“, solange die geladene Config `fern` sagt (Zustandsfeld
     `fernstart`, nur `true`, Golden `internal/pipe/testdata/messages.json`); die Blase „JanuaPort startet einen Fernlauf“ ist fest im Code
     (`panel.FernstartNoticeText`), Invariante 19. Halt und Anhalten bleiben erreichbar. **Wächter:** `TestWaechterNurAdhocWithSetztSofortMerkmal`
     (ein Setzer, kein persistierter Typ trägt es), `TestWaechterSofortNurAnZweiStellenAmDraht` (json-Tags mit „sofort“: nur Claim-Body und
@@ -1149,7 +1151,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | ZIP-Namen/Typen/Kollisionen/Bomben | TestZIPAbweisungAmEntpacker; Kopien: TestCopiedLibraryFunctions |
 | E3: TLS vor Code, CA/Pin, keine Redirects/Proxys, Pubkey nötig | TestPairTLSUndLeererPubkey, TestCAFingerprintProxyUndURL, TestRedirectUndRemoteHTTPAbgewiesen, TestPairCodeFormat, TestPairLeererPubkey, TestPairRFC8032Pubkey, TestPairLeererPubkeySpeichertNichts, TestPairRFC8032PubkeySpeichertNichts |
 | E1: Gerät/seq/Signatur, alter Sync unverändert | TestManifestAblehnung, TestManifestSyncAtomarUndOfflineAmAdapter, TestVeralteterStartSynchronisiertErneut, TestGleicheSeqAndereHuelleBleibtErrManifest; Kopien: TestCopiedContractFunctions |
-| Sofortstart: Modus im Claim, nur wenn allein der Leerlauf fehlt, Rückfrage, Fernlauf, Halt vor Spawn (#1726, Invariante 32) | client: TestClaimSofortBodyJeZustand, TestClaimBereitesGeraetBleibtBytegleich, TestClaimFolgelaufHatVorrangVorSofort, TestClaim400SofortUngueltigKeinNeuversuch, TestBestaetigenKeinStartOhneBestaetigung, TestBestaetigenFristAblaufEndetOhneStart, TestSofortHaltWaehrendDerStartAnfrageVerhindertDenSpawn, TestFernStartetOhneFrageMitGenauEinemHinweis, TestWaechterNurAdhocWithSetztSofortMerkmal, TestWaechterSofortAufrufer; pipe: TestPipeFernstartStreng, TestPipeHinweisStreng; panel: TestFernstartMenuezeile, TestHinweisNurAnEinerStelle; Mutanten: probe/sofort_mutations.py |
+| Sofortstart: Modus im Claim, nur wenn allein der Leerlauf fehlt, Rückfrage, Fernlauf, Halt vor Spawn (#1726, Invariante 32) | client: TestClaimSofortBodyJeZustand, TestClaimBereitesGeraetBleibtBytegleich, TestClaimFolgelaufHatVorrangVorSofort, TestClaim400SofortUngueltigKeinNeuversuch, TestBestaetigenKeinStartOhneBestaetigung, TestBestaetigenFristAblaufEndetOhneStart, TestSofortHaltWaehrendDerStartAnfrageVerhindertDenSpawn, TestFernStartetOhneFrageMitGenauEinemHinweis, TestFernOhneBedienfeldStartetNicht, TestWaechterNurAdhocWithSetztSofortMerkmal, TestWaechterSofortAufrufer; pipe: TestPipeFernstartStreng, TestPipeHinweisStreng; panel: TestFernstartMenuezeile, TestHinweisNurAnEinerStelle; Mutanten: probe/sofort_mutations.py |
 | Konto/Sitzung/idle vor Spawn | TestKontoUndManipulationVorSpawn, TestReadyVerboteneZustaende, TestIdleVorSpawnUndMount, TestIdleWirdNieAlsAccountGemeldet |
 | Rückstau-Grenze abgelehnter Ergebnisse (L2) | TestAbgelehntesErgebnisStautDenRueckstauNicht, TestAltKernLehntIdleAbJournalStautNicht, TestVerwurfWirdLokalGeloggt |
 | Lauf-TEMP (L3–L6) | TestRunIDFormat, TestRunTempsCreateVerlaesstDieBasisNie, TestRunTempsAnlegenNeuUndExklusiv, TestRunTempsRemoveFolgtKeinemVerweis, TestRunTempsSweepRaeumtRestePlusVerweiseOhneEinzusteigen, TestLaufBekommtPrivatesTempAlsArbeitsverzeichnis, TestLaufTempWirdBeiJedemEndeAufgeraeumt, TestKindUmgebungOhneProfil; Windows: TestMkdirPrivateExklusivUndGeprueft, TestRunTempJunctionKanarienvogel, TestWindowsEnvOhneProfilUndTemp, TestWindowsPythonTempProLauf |
@@ -1248,7 +1250,7 @@ Windows-CI führt die Offline-Adaptertests mit Mutationen aus.
 Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirectory
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
-Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 47 Mutanten, davon 7 `bild-*` für Bilder im App-Paket, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).
+Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 49 Mutanten, davon 7 `bild-*` für Bilder im App-Paket, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).
 #1391/#1392: neue Mutanten `sync-*` (Pin-/Manifest-Ebene, offline, E1 `LastSync`, E2 Seq-Ausnahme, Log) und `wheel-rein-*`/`pth-site`;
 unter Windows zusätzlich `no-site-kanarienvogel` in probe/mutations-windows.ps1. Das Skript bricht bei einem überlebenden oder
 nicht kompilierenden Mutanten ab: Labels einzeln laufen lassen.
