@@ -253,8 +253,17 @@ func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
 			t.Fatal(err)
 		}
 		target, workdir, arguments, err := readShellLink(menu.file())
-		if err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, dir) || arguments != "" {
+		if err != nil || !strings.EqualFold(workdir, dir) || arguments != "" {
 			t.Fatal("Verknüpfung", target, workdir, arguments, err)
+		}
+		// Das Ziel steht in der Datei (MS-SHLLINK LinkInfo). GetPath löst über den Shell-Namensraum auf und
+		// liefert in der Dienstsitzung des gehosteten Runners ein leeres Ziel; es wird nur protokolliert.
+		stored, flags, err := lnkLocalTarget(menu.file())
+		if err != nil || !strings.EqualFold(stored, panel) {
+			t.Fatalf("Verknüpfung Ziel in der Datei %q (Flags %#x, GetPath %q): %v", stored, flags, target, err)
+		}
+		if !strings.EqualFold(target, panel) {
+			t.Logf("GetPath liefert %q statt des gespeicherten Ziels (Sitzung ohne Shell-Auflösung)", target)
 		}
 	}
 	if err := menu.Remove(); err != nil {
@@ -263,6 +272,69 @@ func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
 	if _, err := os.Stat(menu.dir); !os.IsNotExist(err) {
 		t.Fatal("Ordner übrig", err)
 	}
+}
+
+// lnkLocalTarget liest das lokale Ziel aus der LinkInfo einer .lnk-Datei (MS-SHLLINK 2.1, 2.3), ohne Shell.
+func lnkLocalTarget(path string) (string, uint32, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", 0, err
+	}
+	u32 := func(o int) (uint32, bool) {
+		if o < 0 || o+4 > len(b) {
+			return 0, false
+		}
+		return uint32(b[o]) | uint32(b[o+1])<<8 | uint32(b[o+2])<<16 | uint32(b[o+3])<<24, true
+	}
+	if h, ok := u32(0); !ok || h != 0x4c {
+		return "", 0, syscall.EINVAL
+	}
+	flags, _ := u32(20)
+	o := 0x4c
+	if flags&0x1 != 0 { // HasLinkTargetIDList
+		if o+2 > len(b) {
+			return "", flags, syscall.EINVAL
+		}
+		o += 2 + int(uint16(b[o])|uint16(b[o+1])<<8)
+	}
+	if flags&0x2 == 0 { // HasLinkInfo
+		return "", flags, syscall.ENOENT
+	}
+	headerSize, ok1 := u32(o + 4)
+	infoFlags, ok2 := u32(o + 8)
+	if !ok1 || !ok2 || infoFlags&0x1 == 0 {
+		return "", flags, syscall.ENOENT
+	}
+	ansi := func(off uint32) string {
+		start := o + int(off)
+		end := start
+		for end < len(b) && b[end] != 0 {
+			end++
+		}
+		if start >= len(b) {
+			return ""
+		}
+		return string(b[start:end])
+	}
+	wide := func(off uint32) string {
+		var u []uint16
+		for i := o + int(off); i+1 < len(b); i += 2 {
+			c := uint16(b[i]) | uint16(b[i+1])<<8
+			if c == 0 {
+				break
+			}
+			u = append(u, c)
+		}
+		return windows.UTF16ToString(u)
+	}
+	if headerSize >= 0x24 {
+		baseU, _ := u32(o + 28)
+		suffixU, _ := u32(o + 32)
+		return wide(baseU) + wide(suffixU), flags, nil
+	}
+	base, _ := u32(o + 16)
+	suffix, _ := u32(o + 24)
+	return ansi(base) + ansi(suffix), flags, nil
 }
 
 // readShellLink liest Ziel, Arbeitsordner und Argumente einer Verknüpfung zurück (IPersistFile.Load, IShellLinkW.Get…).
