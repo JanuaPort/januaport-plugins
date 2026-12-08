@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1650)
+
+Diagnose beim Anbieterfehler 400 durch leere erste Nutzernachricht.
+
+- **Leere Eingabe geht nie an den Anbieter:** Eine leere oder nur aus Leerraum
+  bestehende `input` beendet den Lauf vor MCP-Sitzung und Modellaufruf als
+  `error/rejected` (feste Meldung, beide Protokolle, kein Ersatztext). Das Detail
+  ist das dem Kern bekannte `rejected`; die Unterscheidung steht nur im
+  Container-Protokoll als `reason: "eingabe_leer"`, mit `steps: 0`.
+- **Container-Zeile nennt den Anbieter-Status:** Bei `error/provider` trägt die
+  Zeile `provider_status` (HTTP-Status des Anbieters, 100 bis 599) aus dem
+  Kern-Umschlag. Ergebnis an den Kern und Contract 1 bleiben unverändert.
+- **Grenze:** Den Text des Anbieters sieht der Läufer nicht, denn der Kern gibt ihn
+  nicht weiter (AG8, `model_error_provider.json`). Typ und Text brauchen eine
+  Kernänderung, siehe `CLAUDE.md`, „Anbieterfehler und leere Eingabe“.
+- `probe/anbieterfehler_mutations.py`: vierzehn Mutationen mit rotem Zieltest.
+
 ## 0.2.3 — 2026-11-21
 
 Audit-Befunde JanuaPort/januaport#1431, JanuaPort/januaport#1436, JanuaPort/januaport#1438. Version 0.2.3.

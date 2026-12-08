@@ -49,6 +49,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/envprune.go` | Abräumen (#1537): räumt am Ende jedes erfolgreichen `Sync` `envs\<key>`, `packages\<key>` und `env-<key>` ab, deren Schlüssel nicht im geprüften Manifest steht; der Schlüssel des laufenden Jobs bleibt (Invariante 28) |
 | `internal/client/appprune.go` | Entzug (#1342): räumt nach jedem Sync und im Heartbeat-Takt Ablage, WebView-Profil und Siegel nicht mehr zugewiesener Apps gegen das gespeicherte, geprüfte Manifest ab (Invariante 20); liest es von der Platte unter der Zustandssperre (Sperr-Reihenfolge, Invariante 24) |
 | `contract/golden-v5/SHA256SUMS` | Prüfsummen des bytegleichen Kernspiegels von Vertrag 5 (Manifest und Routen). |
+| `contract/golden-v5/antworten/` | Decoder-Goldens Vertrag 5 (#1735): echte Kernantworten für Config, Manifest, Heartbeat, Claim (normal, Folgelauf, Sofort, 204, 400) und Start, mit und ohne Opt-in-Header; der Läufer liest sie strikt über seinen API-Weg (`vertrag5_antworten_test.go`). Herkunft und Normalisierung im README dort. |
 | probe/k6b_mutations.py | Mutationen K6b-1 im Container mit Go und Python |
 | `internal/testfixture/package.go` | Synthetische Gitpakete nur für Tests |
 | probe/mutations.py | Negativtests unter entfernten Sperren, exakte Wiederherstellung |

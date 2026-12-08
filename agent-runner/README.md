@@ -114,7 +114,9 @@ nennt Ausgabe-Tokens und unterscheidet Antwortgrenze und Laufbudget nicht.
 Der bestehende Vertrag bietet keinen zusätzlichen Freitext-Grund.
 
 Eine JSON-Zeile je Lauf auf stdout: `steps`, `tool_calls`, `tools`, `end`,
-`duration_ms` und optional das feste Ende-`detail` (auch `content_filter`).
+`duration_ms` und optional das feste Ende-`detail` (auch `content_filter`),
+`reason` (derzeit nur `eingabe_leer`) und bei `error/provider` der Zahlenstatus
+`provider_status` des Anbieters (100 bis 599).
 Darin stehen **keine Inhalte**: keine Eingabe, Anweisungen,
 Modellantworten, Werkzeugargumente/-ergebnisse oder Token. Werkzeugnamen
 sind Teil dieses Betriebsprotokolls. Ende-Klassen: `ok`, `limit`, `cancelled`,
@@ -123,6 +125,12 @@ verworfen. Bei abgebrochener Verbindung bleibt das Protokoll der Nachweis
 des Endes, eine HTTP-Antwort kann dann ausbleiben.
 Für `error/rejected` lautet der feste Satz: „Der Modell-Durchgang hat die
 Anfrage des Agenten-Läufers abgewiesen.“
+
+Eine leere oder nur aus Leerraum bestehende `input` geht nie an den Anbieter
+(Anthropic antwortet darauf mit 400): Der Lauf endet vor MCP-Sitzung und
+Modellaufruf als `error/rejected` mit `steps: 0`; die Zeile trägt
+`reason: "eingabe_leer"`. Es gibt keinen Ersatztext. Den Text einer
+Anbieterfehlermeldung sieht der Läufer nicht, der Kern gibt ihn nicht weiter.
 
 Ein Werkzeug-Fehler (`isError`, auch ungültiges JSON) geht als Daten an das Modell,
 das sich erholen darf. Endet das Modell, und im letzten Werkzeug-Schritt scheiterte
@@ -133,7 +141,7 @@ feste Satz die Grenze (Schritte, Werkzeug-Aufrufe, Tokens, Laufzeit, Anbieterfil
 
 Vertrag und neue Ende-Beispiele: [contract/README.md](contract/README.md).
 Die Tests benutzen ausschließlich einen lokalen Fake-Kern, keine Live-Modellaufrufe.
-Mutationsproben: `probe/mutations.py` und `probe/openai_mutations.py`
+Mutationsproben: `probe/mutations.py`, `probe/openai_mutations.py` und `probe/anbieterfehler_mutations.py`
 (jeweils mit dem Namen eines laufenden Go-Prüfcontainers als Argument;
 Berichte nach `<tmp>/agent-runner-mutations/`).
 Die Release-Strecke verwendet die vorhandene `probe/smoke.ps1` mit `pwsh`

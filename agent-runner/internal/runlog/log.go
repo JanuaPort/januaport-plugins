@@ -1,4 +1,4 @@
-// Package runlog records counters and tool names, with no content fields.
+// Package runlog records counters, tool names and fixed codes, with no content fields.
 package runlog
 
 import (
@@ -8,12 +8,16 @@ import (
 )
 
 type Record struct {
-	Steps      int      `json:"steps"`
-	ToolCalls  int      `json:"tool_calls"`
-	Tools      []string `json:"tools"`
-	End        string   `json:"end"`
-	Detail     string   `json:"detail,omitempty"`
-	DurationMS int64    `json:"duration_ms"`
+	Steps     int      `json:"steps"`
+	ToolCalls int      `json:"tool_calls"`
+	Tools     []string `json:"tools"`
+	End       string   `json:"end"`
+	Detail    string   `json:"detail,omitempty"`
+	// Nur in der Container-Zeile, nie im Ergebnis an den Kern (#1650): ein fester Grund
+	// des Läufers und der Zahlenstatus des Anbieters aus dem Kern-Umschlag.
+	Reason         string `json:"reason,omitempty"`
+	ProviderStatus int    `json:"provider_status,omitempty"`
+	DurationMS     int64  `json:"duration_ms"`
 }
 type Writer struct {
 	mu  sync.Mutex

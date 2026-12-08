@@ -24,11 +24,11 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie |
 | `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte |
 | `internal/anthropic/adapter.go` | Messages-Projektion, Prüfung, Cache, Werkzeugergebnisse |
-| `internal/runlog/log.go` | Inhaltfreies JSON-Protokoll auf stdout |
+| `internal/runlog/log.go` | Inhaltfreies JSON-Protokoll auf stdout (feste Codes und Zahlen: `detail`, `reason`, `provider_status`) |
 | `internal/hygiene/hygiene_test.go` | Strenge Compose-Prüfung und Dockerfile-Gegenproben |
 | `contract/golden/SHA256SUMS` | Prüfsummen der byte-identischen Referenzdateien des Kerns. |
 | `contract/proposed/run_agent_response_tools.json`, `contract/proposed/run_log_ok.json` | Zeigen das Ende bei Werkzeugfehler und das Lauf-Protokoll zur Kernübernahme. |
-| `probe/mutations.py`, `probe/openai_mutations.py` | Reproduzierbare Mutationen mit Wiederherstellung |
+| `probe/mutations.py`, `probe/openai_mutations.py`, `probe/anbieterfehler_mutations.py` | Reproduzierbare Mutationen mit Wiederherstellung |
 | `internal/hygiene/release_test.go` | Release-Auslöser, Rechte, SHA-Pins und Digest-Bindung |
 | `Dockerfile`, `docker-compose.yml` | Definieren statisches Laufzeitimage und Dienstverdrahtung. |
 
@@ -78,6 +78,8 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | Eine Versionskonstante; der Release-Tag muss zu ihr passen, sonst bricht der Release ab (#1436) | `TestServerInfoReportsVersion`, `TestClientInfoReportsVersion`, `TestNoVersionLiteralOutsideConstant`, `TestReleaseTagMatchesVersionConstant`, `TestDocsNameVersionConstant` |
 | `agent-runner.yml` läuft bei Push auf `main` und bei Pull Requests auf die Modulpfade (#1438) | `TestCIRunsOnPullRequestWithModulePaths` |
 | AG8: Fehlertext und unbekannte Fehlerdetails gelangen nicht in Antwort/Protokoll | `TestGatewayErrorsFixed`, `TestLogErrorContentAbsent`, `TestRevocationAtBothGateways` |
+| JanuaPort/januaport#1650: Eine leere oder nur aus Leerraum bestehende `input` löst weder MCP-Sitzung noch Modellaufruf aus (null Anfragen an den Kern, beide Protokolle); Ende `error/rejected`, `steps: 0`, im Protokoll `reason: "eingabe_leer"`. Kein Ersatztext | `TestEmptyInputNeverReachesProvider`, `TestNonEmptyInputStillRuns` |
+| JanuaPort/januaport#1650: Die Container-Zeile nennt bei `error/provider` den Zahlenstatus des Anbieters (nur 100 bis 599, sonst fehlt das Feld), nie im Ergebnis an den Kern und nie mit Anbietertext | `TestProviderStatusInLogLineOnly` |
 | Werkzeugaufrufe nur aus tools/list; eindeutige IDs, gültige Namen, begrenzte Liste/Pagination | `TestUnsafeResponseAndUnknownToolAtAdapter`, `TestToolListAndMultiToolGuards`, `TestToolListSizeLimit` |
 | Schritte/Aufrufe lokal begrenzt, Wandzeit = min(Anfrage, Meldung), Standard 300 s; Context-Abbruch beendet laufendes HTTP samt SDK-Cleanup, cancel vor Close | `TestLimitsAtAdapter`, `TestCancellationAndWallAtAdapter`, `TestAdvertisedWallCapEnforcedAtAdapter`, `TestCleanupWithinWallAtAdapter`, `TestCancelBeforeSessionCloseAtAdapter` |
 | JanuaPort/januaport#1338: Endet das Modell, und im letzten Werkzeug-Schritt scheiterte mindestens ein Aufruf (`isError` im Werkzeug-Ergebnis oder der feste Fehler bei ungültigem JSON), endet der Lauf `error/tools`. Ein Fehler, nach dem ein Schritt ohne Fehler folgt (Erholung), und ein Lauf ohne Aufruf bleiben `ok`. Die Wertung liest nur `isError`, nie Inhalte, und kommt nie vom Modell; eine Grenze oder ein anderes Ende behält seine Klasse | `TestToolFailureEndsRunAtAdapter`, `TestToolFailureDoesNotOverrideLimit`, `TestOpenAILoopTable`, `TestAllResultGoldens` |
@@ -129,6 +131,25 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   Inhaltsprüfung, die es nicht gibt). Wie bei jedem Ende außer `ok` ersetzt der feste
   Satz den Modelltext. Contract 1 und die Ende-Klassen bleiben; ein älterer Kern
   kennt das Detail `tools` nicht, behält aber das Ende `error`, also nie Grün.
+- Anbieterfehler und leere Eingabe (JanuaPort/januaport#1650): Ein Agent-Schritt mit
+  leerer Eingabe erzeugte eine leere erste Nutzernachricht, Anthropic antwortete 400.
+  `loop.go` prüft `strings.TrimSpace(input) == ""` vor Sitzung und Modellaufruf, für beide
+  Protokolle an einer Stelle. Das Wire-Detail ist `rejected` und nicht ein eigenes
+  `eingabe_leer`, weil die geschlossene Menge des Kerns (`internal/agentende`) nur
+  `provider|rejected|gateway|tools` kennt und ein unbekanntes Detail verwirft (das Audit
+  zeigte dann nur `error`). Die Unterscheidung steht nur in der Container-Zeile
+  (`reason`, Konstante `reasonEmptyInput`; `steps: 0` trennt sie von der Prüfung vor dem
+  Senden mit `steps: 1`). Nimmt der Kern `eingabe_leer` auf, ändert sich allein die
+  Konstante `endDetailEmptyInput`. **Der Text des Anbieters erreicht den Läufer nicht:**
+  der Läufer spricht nie mit dem Anbieter, sondern mit dem Modell-Durchgang des Kerns,
+  und der setzt bei Anbieterfehlern nur `class`, einen festen `message`-Satz und
+  `provider_status` (Golden `model_error_provider.json`). Es gibt im Modul keine
+  Geheimnis-Schwärzung und keinen Anbieterkörper, den man kürzen könnte. Übernommen
+  wird allein der Zahlenstatus (100 bis 599) in die Container-Zeile; ein Anbietertext
+  im Ergebnis oder Protokoll bleibt ausgeschlossen (AG8). Typ und Text sichtbar zu machen,
+  braucht der Kern: im Modell-Durchgang gekürzt und geschwärzt als zusätzliche Felder
+  `error.provider_type` und `error.provider_message` im Umschlag; der Läufer könnte sie
+  danach in die Container-Zeile übernehmen.
 - Bei abgerissenem Relay kann die HTTP-Endantwort den Aufrufer nicht mehr
   erreichen. Der Lauf endet trotzdem, das Protokoll meldet `cancelled`.
 - SDK-Zweitweg: Der ausgehende MCP-Transport löst seine Verbindung vom

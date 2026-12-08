@@ -409,7 +409,12 @@ Einzelheiten für Entwickler: `CLAUDE.md`. Änderungen: `CHANGELOG.md`.
 Das optionale Compose-Profil `apps` startet `script-runner-apphost` aus demselben
 Image. Wer das Profil nutzt, gibt es bei jedem Start und jedem Update mit an
 (`docker compose -f … --profile apps up -d`); ohne `--profile apps` bleibt der Apphost auf dem
-alten Image, während die übrigen Dienste schon das neue haben. Der Dienst liefert ausschließlich statische Browser-Dateien aus dem
+alten Image, während die übrigen Dienste schon das neue haben. Über den Plugin-Aktuator
+(Aktuator-Fassung ab 6, JanuaPort/januaport#1663) erneuert ein Update den Apphost automatisch mit, **wenn er
+vorher lief**: Der Host-Deskriptor nennt dafür `PROFILES=apps` und `OPTIONAL_SERVICES=script-runner-apphost`
+(auskommentiert in `deploy/script-runner.conf.example`). Ein Apphost, der aus war, bleibt aus; das Update
+startet ihn nie. Die Handregel `--profile apps up -d` gilt weiter für Anlagen ohne diese zwei Zeilen und für
+den ersten Start. Der Dienst liefert ausschließlich statische Browser-Dateien aus dem
 Live-Paket `apps/<app>/` des Gateways. Python und Git werden dabei nicht gestartet.
 Server-Code, PNG und ICO gehören nicht zum Browser-App-Format v1; SVG ist möglich.
 Der HTML-Tokenizer stammt aus `golang.org/x/net/html` (BSD-3-Clause).

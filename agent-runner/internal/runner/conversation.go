@@ -23,6 +23,8 @@ type turn struct {
 	Text, Stop string
 	Calls      []toolCall
 	TokensOut  int
+	// Nur bei einem Modellfehler gesetzt, nur für die Container-Zeile (#1650).
+	ProviderStatus int
 }
 
 type toolResult struct {
@@ -53,7 +55,7 @@ func (c *anthropicConversation) next(ctx context.Context, r *Runner, client *htt
 	c.request.MaxTokens = maxTokens
 	response, end, detail := r.model(ctx, client, c.request)
 	if end != "" {
-		return turn{}, end, detail
+		return turn{ProviderStatus: response.ProviderStatus}, end, detail
 	}
 	// Keep the complete assistant content, including signed opaque thinking.
 	c.request.Messages = append(c.request.Messages, anthropic.Message{Role: "assistant", Content: response.Content})
@@ -93,7 +95,7 @@ func (c *openAIConversation) next(ctx context.Context, r *Runner, client *http.C
 	c.request.MaxCompletionTokens = maxTokens
 	response, end, detail := r.openAIModel(ctx, client, c.request)
 	if end != "" {
-		return turn{}, end, detail
+		return turn{ProviderStatus: response.ProviderStatus}, end, detail
 	}
 	c.request.Messages = append(c.request.Messages, response.Message)
 	out := turn{TokensOut: response.TokensOut}
