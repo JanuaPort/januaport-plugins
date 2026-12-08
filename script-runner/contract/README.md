@@ -134,6 +134,12 @@ erteilen keine Freigabe. `failed/` hat Vorrang; Freigaben sind URL-gebunden.
 
 `tools/list` ergänzt `_meta["januaport.ai/runner"].desktop_pins` je Pin um
 `{name,commit,path,algo,state,reason,declared_tools,timeout_s,input_schema,description}`.
+Ein `invalid` Desktop-Pin nennt in `reason` seinen Grund. Weicht `name` in
+`jnpt-desktop.yaml` vom Pin-Namen ab und ist er selbst ein gültiger Pin-Name, lautet er
+`manifest_name` (JanuaPort/januaport#1555); fehlt der Name oder verletzt er das Muster,
+bleibt es `manifest_invalid`. Der Manifestname selbst steht nie im Draht. Der Kern bildet
+unbekannte Gründe auf `unspecified` ab; ein älterer Kern zeigt den Text unverändert.
+Lokale Skript-Pins melden eine Namensabweichung weiter als `manifest_invalid`.
 `name`, `commit`, `path` und `algo` sind **Pflichtfelder in jedem Zustand** und
 stammen aus `desktop-pins.json`, nicht aus dem Repository-Manifest. Der Kern
 ordnet die Werkzeugdeklaration nur zu, wenn **Name, Commit und Pfad** mit

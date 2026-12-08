@@ -6,6 +6,7 @@ import (
 	"io"
 	"path"
 
+	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 	"gopkg.in/yaml.v3"
 )
@@ -67,6 +68,11 @@ func ParseDesktop(b []byte, name string) (Desktop, error) {
 		for i, t := range raw.Tools {
 			m.Tools[i] = string(t)
 		}
+	}
+	if m.Name != name && gitref.ValidPinName(m.Name) {
+		// Eigener Grund nur für Desktop-Pins (#1555): Der Kern zeigt ihn in der Pin-Sicht.
+		// Ein Name außerhalb des Pin-Musters bleibt manifest_invalid, wie im Kern.
+		return Desktop{}, &Invalid{Reason: contract.ReasonManifestName, Msg: "name weicht vom Pin ab"}
 	}
 	if err := checkWithTimeout(m.Manifest, name, 86400); err != nil {
 		return Desktop{}, err
