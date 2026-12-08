@@ -250,6 +250,7 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	if a.Contract() == WindowsContract {
 		req.Header.Set(FolgelaufHeader, "1")
 		req.Header.Set(SofortstartHeader, "1")
+		req.Header.Set(AppBilderHeader, "1")
 	}
 	if endpoint != "pair" {
 		if a.token == "" {

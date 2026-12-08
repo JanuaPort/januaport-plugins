@@ -1,6 +1,7 @@
 // Kopie aus script-runner/internal/apphost/package.go (JanuaPort/januaport#1048 K6b-1): MIME-Liste,
 // Geheimnismuster und Markupprüfung sind wortgleich; loadAppPackage ist die Anpassung von loadPackage
-// an die Läufer-Pakete (Vertrag 5, decodePackage statt gitobjects.Objects, rohe Bytes statt Assets).
+// an die Läufer-Pakete (Vertrag 5, decodePackage statt gitobjects.Objects, rohe Bytes statt Assets) und nimmt zusätzlich
+// PNG/JPEG mit Inhaltsprüfung an (appBild, #1726); die MIME-Liste selbst bleibt unverändert.
 // Die CSP der apphost (HTTP-Header) wird nicht übernommen; stattdessen setzt der Läufer nach der
 // Paketprüfung das Meta-Literal fenster.CSP als erstes Element in jedes <head> (appload.go).
 // Wächter: TestCopiedApphostFunctions.
@@ -78,7 +79,10 @@ func loadAppPackage(b []byte, app App) (map[string][]byte, error) {
 			if count > 1000 {
 				return fmt.Errorf("%s: files", file)
 			}
-			if _, ok := mimeTypes[path.Ext(file)]; !ok {
+			// Läufer-Ergänzung (#1726): PNG/JPEG mit Inhaltsprüfung (appbilder.go); die MIME-Liste bleibt wortgleich.
+			if bild, err := appBild(file, content); err != nil {
+				return err
+			} else if _, ok := mimeTypes[path.Ext(file)]; !ok && !bild {
 				return fmt.Errorf("%s: mime", file)
 			}
 			if secretPattern.Match(content) {

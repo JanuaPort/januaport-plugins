@@ -21,6 +21,8 @@ FOLGE = "internal/client/folgelauf.go"
 MODEL = "internal/panel/model.go"
 SCHEMA = "internal/pipe/schema.go"
 UI = "cmd/bedienfeld/main_windows.go"
+BILD = "internal/client/appbilder.go"
+COPY = "internal/client/copied_apphost.go"
 
 
 def edit(file, old, new, count=1):
@@ -124,6 +126,21 @@ CASES = [
      [edit(UI, "a.notify(panel.FernstartNoticeText)\n", "a.notify(panel.FernstartNoticeText)\n\t\ta.apply(a.model.Choose(\"frage\", time.Now()))\n")]),
     ("fern-blase-dritter-text", "internal/panel", "TestHinweisNurAnEinerStelle",
      [edit(UI, "a.notify(panel.FernstartNoticeText)", "a.notify(panel.NoticeTitle)")]),
+    # Bilder im PC-App-Paket (#1723/#1726): Inhalt, Größe, Header, MIME-Liste der Kopie.
+    ("bild-ohne-inhaltspruefung", "internal/client", "TestAppBilderAbgewiesen",
+     [edit(BILD, "if !bytes.HasPrefix(content, sig) {", "if !bytes.HasPrefix(content, sig[:0]) {")]),
+    ("bild-ohne-groessengrenze", "internal/client", "TestAppBilderAbgewiesen",
+     [edit(BILD, "if len(content) > maxAppBildBytes {", "if false {")]),
+    ("bild-fehler-verschluckt", "internal/client", "TestAppBilderAbgewiesen",
+     [edit(COPY, "if bild, err := appBild(file, content); err != nil {\n\t\t\t\treturn err", "if bild, err := appBild(file, content); err != nil {\n\t\t\t\t_ = err")]),
+    ("bild-endung-ohne-bild-durchgelassen", "internal/client", "TestAppPaketAblehnungenLegenNichtsAb",
+     [edit(COPY, "!ok && !bild {", "!ok && false && !bild {")]),
+    ("bild-header-fehlt", "internal/client", "TestAppBilderHeaderAufJedemGeraeteRequest",
+     [edit(HTTP, '\t\treq.Header.Set(AppBilderHeader, "1")\n', "")]),
+    ("bild-header-auch-am-server", "internal/client", "TestAppBilderHeaderAufJedemGeraeteRequest",
+     [edit(HTTP, '\t\treq.Header.Set(AppBilderHeader, "1")\n\t}\n', '\t}\n\treq.Header.Set(AppBilderHeader, "1")\n')]),
+    ("bild-in-mime-liste", "internal/client", "TestCopiedApphostFunctions|TestAppBilderNichtInDerKopiertenMIMEListe",
+     [edit(COPY, '".txt": "text/plain; charset=utf-8",', '".txt": "text/plain; charset=utf-8", ".png": "image/png",')]),
 ]
 
 

@@ -18,6 +18,10 @@ Kein Tag, kein Release in diesem Eintrag.
   Konto bleiben Pflicht (`refused/account`), die Halt-Prüfung liegt direkt vor dem Spawn. Wächter und 40 Mutanten (`probe/sofort_mutations.py`).
 - **Wächter angepasst:** `TestHinweisNurAnEinerStelle` erlaubt jetzt genau zwei feste Hinweistexte (je Rückfrage und je Fernstart), beide nur über `notify` in `render`;
   kein Fenster, kein Fokus. Logcode-Grenze von 11 auf 12.
+- **Bilder im PC-App-Paket (#1723):** `.png`, `.jpg`, `.jpeg` werden angenommen, wenn der Inhalt mit der PNG- bzw. JPEG-Signatur beginnt und
+  höchstens 512 KiB groß ist (`appbilder.go`); sonst bleibt das ganze Paket `refused/hash`. Header `X-Jnpt-Desktop-App-Bilder: 1` auf jedem
+  Geräte-Request (Vertrag 5); erst damit darf der Kern Bilder an PC-Apps ausliefern. Die MIME-Liste der apphost-Kopie bleibt wortgleich;
+  die Ergänzung steht in `loadAppPackage` (der angepassten Funktion). 7 Mutanten `bild-*`.
 - **Offen:** Native Probe am Testgerät (Blase, gesperrte Sitzung, Rückfrage mit echtem Bedienfeld) steht aus; Modulvertrag Invariante 32.
 
 ## Unreleased (JanuaPort/januaport#1682)

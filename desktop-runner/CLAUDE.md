@@ -41,7 +41,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/edge/chromium.go`, `internal/edge/doc.go`, `internal/edge/upstream-diff.sh` | Nur Windows: geprüfte, angepasste Kopie von go-webview2 v1.0.19 `pkg/edge` (MIT, NOTICE): kein `os.Exit`, kein `log.Fatal`, Start mit `Begin`/`Ready`/`Cancel`/`Close` statt `Embed` |
 | internal/client/reader.go | `Reader`: nur lesender Zugriff des Bedienfelds auf Zugangsdaten, geprüftes Manifest und App-Siegel; `Reader.Hotkeys` liefert Tastenkürzel nur bei gültigem Siegel |
 | internal/client/apphotkeys.go, internal/panel/hotkey.go, cmd/bedienfeld/hotkey_windows.go | Tastenkürzel für Setups (#1240 F-T, Invariante 22): strenges Parsen von `tasten`, Modell (Taste gleich Klick, Warten, Abweisung), Windows-Anmeldung als einzige Stelle für `RegisterHotKey` |
-| `internal/client/apptoken.go`, `internal/client/applogin.go`, `internal/client/appstore.go`, `internal/client/appload.go`, `internal/client/copied_apphost.go` | Vertrag 5 im Client: App-Token, privates Ablegen mit Siegel, Ladeprüfung, markierte apphost-Kopie |
+| `internal/client/apptoken.go`, `internal/client/applogin.go`, `internal/client/appstore.go`, `internal/client/appload.go`, `internal/client/copied_apphost.go`, `internal/client/appbilder.go` | Vertrag 5 im Client: App-Token, privates Ablegen mit Siegel, Ladeprüfung, markierte apphost-Kopie, Bilder PNG/JPEG mit Inhaltsprüfung (#1726) |
 | `internal/client/envprune.go` | Abräumen (#1537): räumt am Ende jedes erfolgreichen `Sync` `envs\<key>`, `packages\<key>` und `env-<key>` ab, deren Schlüssel nicht im geprüften Manifest steht; der Schlüssel des laufenden Jobs bleibt (Invariante 28) |
 | `internal/client/appprune.go` | Entzug (#1342): räumt nach jedem Sync und im Heartbeat-Takt Ablage, WebView-Profil und Siegel nicht mehr zugewiesener Apps gegen das gespeicherte, geprüfte Manifest ab (Invariante 20); liest es von der Platte unter der Zustandssperre (Sperr-Reihenfolge, Invariante 24) |
 | `contract/golden-v5/SHA256SUMS` | Prüfsummen des bytegleichen Kernspiegels von Vertrag 5 (Manifest und Routen). |
@@ -485,7 +485,11 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Mutant `leistentext-start` (lokal ohne GUI/Container).
     **App-Paket:** `AppStore.Ensure/Prepare/Open`. Erst `decodePackage` (Git-IDs, SHA-1DC/SHA-256,
     exakte Objektmenge, Namen), dann die kopierten apphost-Regeln (Modus nur 100644, ≤ 1000 Dateien,
-    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Das CSP-Literal setzt der Läufer selbst
+    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
+    geschrieben) nur mit passender Inhaltssignatur und ≤ 512 KiB je Bild, sonst `refused/hash` für das ganze Paket; Geheimnismuster und
+    4-MiB-Grenze gelten auch für Bilder. Die MIME-Liste bleibt wortgleich mit der apphost (`TestCopiedApphostFunctions`); die Ergänzung steht
+    nur in `loadAppPackage`. Header `X-Jnpt-Desktop-App-Bilder: 1` (Vertrag 5, `request()`) meldet die Fähigkeit dem Kern. Tests:
+    `appbilder_test.go`, Mutanten `bild-*`. **Das CSP-Literal setzt der Läufer selbst
     ein** (LEAD c-6637272308): nach der Paketprüfung als erstes Element hinter dem `<head>`-Starttag jeder
     HTML-Datei (`injectCSP`), danach erst versiegeln. HTML mit eigener CSP-Meta oder ohne sauberes `<head>`
     (genau ein Starttag, davor nur Doctype/Kommentar/Leerraum/`<html>`) wird abgewiesen; `Open` prüft zusätzlich
@@ -1244,7 +1248,7 @@ Windows-CI führt die Offline-Adaptertests mit Mutationen aus.
 Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirectory
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
-Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 40 Mutanten, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).
+Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 47 Mutanten, davon 7 `bild-*` für Bilder im App-Paket, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).
 #1391/#1392: neue Mutanten `sync-*` (Pin-/Manifest-Ebene, offline, E1 `LastSync`, E2 Seq-Ausnahme, Log) und `wheel-rein-*`/`pth-site`;
 unter Windows zusätzlich `no-site-kanarienvogel` in probe/mutations-windows.ps1. Das Skript bricht bei einem überlebenden oder
 nicht kompilierenden Mutanten ab: Labels einzeln laufen lassen.

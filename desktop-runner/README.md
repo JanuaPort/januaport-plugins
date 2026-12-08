@@ -61,7 +61,10 @@ prüfbare Grundlage, die K6b-2 an das Fenster hängt. Es gibt keinen lokalen Fen
 - **App-Paket:** `AppStore` holt das Paket (`packages/{commit}?path=apps/<name>`, Quelle
   Speicher), prüft es vollständig (Git-IDs, SHA-1DC/SHA-256, Objektmenge, Namen, Modus
   100644) und danach die apphost-Regeln als markierte Kopie (`copied_apphost.go`:
-  MIME-Liste, Geheimnismuster, keine aktive Markup). Das CSP-Literal `fenster.CSP` setzt der Läufer
+  MIME-Liste, Geheimnismuster, keine aktive Markup). Zusätzlich nimmt der Läufer Bilder an (#1726, `appbilder.go`): Endung genau
+  `.png`, `.jpg` oder `.jpeg`, Inhalt beginnt mit der PNG- bzw. JPEG-Signatur (wie `appmanifest.ImageType` im Kern), höchstens
+  512 KiB je Bild; jede Abweichung weist das ganze Paket ab (`refused/hash`). Header `X-Jnpt-Desktop-App-Bilder: 1` auf jedem
+  Geräte-Request (Vertrag 5) sagt dem Kern, dass dieser Läufer das kann; Läufer bis 0.6.x senden ihn nicht. Das CSP-Literal `fenster.CSP` setzt der Läufer
   selbst als erstes Element in jedes `<head>` ein und versiegelt danach (davor `<meta charset="utf-8">`, SEC-R4 F4); HTML mit eigener CSP-Meta oder
   ohne sauberes `<head>` wird abgewiesen, `Open` prüft das führende Literal erneut. Die apphost-CSP wird
   nicht übernommen. Ablage privat unter `<Zustand>\apps\<name>\<commit>\`, Siegel (Pfad,
