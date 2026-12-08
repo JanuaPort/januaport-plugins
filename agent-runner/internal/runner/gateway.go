@@ -81,11 +81,14 @@ type modelResponse struct {
 	Content    json.RawMessage `json:"content"`
 	StopReason string          `json:"stop_reason"`
 	TokensOut  int             `json:"-"`
+	// Nur bei einem Anbieterfehler gesetzt, siehe modelEnvelope.ProviderStatus.
+	ProviderStatus int `json:"-"`
 }
 
 type openAIResponse struct {
 	openai.Response
-	TokensOut int
+	TokensOut      int
+	ProviderStatus int
 }
 
 type modelEnvelope struct {
@@ -94,9 +97,13 @@ type modelEnvelope struct {
 		TokensOut int `json:"tokens_out"`
 	} `json:"usage"`
 	Error *struct {
-		Class  string `json:"class"`
-		Detail string `json:"detail"`
+		Class          string `json:"class"`
+		Detail         string `json:"detail"`
+		ProviderStatus int    `json:"provider_status"`
 	} `json:"error"`
+	// Der Kern gibt den Text des Anbieters nicht weiter (AG8); nur dessen HTTP-Status
+	// ist eine feste Zahl und taugt für die Container-Zeile (#1650).
+	ProviderStatus int `json:"-"`
 }
 
 func (r *Runner) model(ctx context.Context, c *http.Client, request anthropic.Request) (modelResponse, string, string) {
@@ -107,6 +114,7 @@ func (r *Runner) model(ctx context.Context, c *http.Client, request anthropic.Re
 	}
 	raw, end, detail := r.modelBody(ctx, c, b)
 	if end != "" {
+		response.ProviderStatus = raw.ProviderStatus
 		return response, end, detail
 	}
 	if json.Unmarshal(raw.Response, &response) != nil || anthropic.ValidateContent(response.Content) != nil {
@@ -124,6 +132,7 @@ func (r *Runner) openAIModel(ctx context.Context, c *http.Client, request any) (
 	}
 	raw, end, detail := r.modelBody(ctx, c, b)
 	if end != "" {
+		response.ProviderStatus = raw.ProviderStatus
 		return response, end, detail
 	}
 	response.Response, e = openai.ParseResponse(raw.Response)
@@ -168,8 +177,13 @@ func (r *Runner) modelBody(ctx context.Context, c *http.Client, b []byte) (model
 			return response, "cancelled", ""
 		case "revoked":
 			return response, "revoked", ""
-		case "provider", "rejected":
-			return response, "error", envelope.Error.Class
+		case "provider":
+			if s := envelope.Error.ProviderStatus; s >= 100 && s <= 599 {
+				response.ProviderStatus = s
+			}
+			return response, "error", "provider"
+		case "rejected":
+			return response, "error", "rejected"
 		}
 		return response, "error", "gateway"
 	}

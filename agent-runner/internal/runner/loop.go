@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -14,6 +15,15 @@ import (
 )
 
 var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
+
+const (
+	// Eine leere erste Nutzernachricht beantwortet Anthropic mit 400 (#1650). Das Ende
+	// nutzt das dem Kern bekannte Detail `rejected`: Ein eigenes Detail kennt dessen
+	// geschlossene Menge (internal/agentende) noch nicht und würde dort verworfen. Die
+	// Unterscheidung steht nur im Container-Protokoll.
+	endDetailEmptyInput = "rejected"
+	reasonEmptyInput    = "eingabe_leer"
+)
 
 func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mcp.CallToolResult) {
 	start := time.Now()
@@ -34,6 +44,11 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		return result(end, detail, text, record.Steps)
 	}
 	defer func() { record.DurationMS = time.Since(start).Milliseconds(); r.log.Write(record) }()
+	// Vor Sitzung und Modellaufruf, für beide Protokolle; kein stiller Ersatztext.
+	if strings.TrimSpace(a.Input) == "" {
+		record.Reason = reasonEmptyInput
+		return finish("error", endDetailEmptyInput, "")
+	}
 	client := r.client(token)
 	client.Transport = bearer{token: token, base: r.transport, revoked: &revoked, scope: ctx}
 	mc := mcp.NewClient(&mcp.Implementation{Name: "agent-runner", Version: Version}, nil)
@@ -88,6 +103,7 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		record.Steps++
 		response, end, detail := history.next(ctx, r, client, min(MaxTokensPerAnswer, remainingTokensOut))
 		if end != "" {
+			record.ProviderStatus = response.ProviderStatus
 			return finish(end, detail, "")
 		}
 		// Count the core envelope's usage, including answers that use tools.
