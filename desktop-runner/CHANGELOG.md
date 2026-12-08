@@ -5,6 +5,9 @@
 - **Vertrag 5 festgeschrieben (Läuferseite):** Decoder-Goldens in `contract/golden-v5/antworten/` mit echten Kernantworten (Config, Manifest, Heartbeat,
   Claim, Start; mit und ohne Opt-in-Header). Der Läufer liest sie strikt; ein neues Pflichtfeld oder ein Feld ohne Opt-in-Header macht den Test rot.
   Keine Verhaltensänderung.
+- **Server-Vertrag 2 festgeschrieben (Läuferseite):** `contract/golden-v2/antworten/` mit echten Kernantworten für Config und Heartbeat eines
+  Server-Geräts, mit und ohne die Desktop-Opt-in-Header (byte-gleich). Der Läufer im Server-Modus liest sie strikt. Manifest liegt schon als
+  Kernspiegel vor; Claim mit Container-Auftrag und Start folgen aus dem Kernteil von #1735.
 
 ## Unreleased (JanuaPort/januaport#1726)
 
