@@ -595,6 +595,7 @@ type claimSrv struct {
 	status  int    // 0: 204 oder Auftrag
 	class   string // Klasse im Fehlerkörper bei status != 0
 	hook    func() // läuft vor der Antwort (innerhalb des Claim)
+	onStart func() // läuft in der Anfrage runs/start (zwischen Abholung und Spawn)
 	started atomic.Int32
 }
 
@@ -623,6 +624,12 @@ func (c *claimSrv) handler(t *testing.T) http.HandlerFunc {
 			}
 		case strings.HasSuffix(r.URL.Path, "/runs/start") || strings.HasSuffix(r.URL.Path, "/start"):
 			c.started.Add(1)
+			c.mu.Lock()
+			onStart := c.onStart
+			c.mu.Unlock()
+			if onStart != nil {
+				onStart()
+			}
 			json.NewEncoder(w).Encode(StartReply{"token", time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "/api/device/v1/mcp"})
 		case strings.HasSuffix(r.URL.Path, "/runs/finish") || strings.HasSuffix(r.URL.Path, "/runs/result"):
 			w.WriteHeader(204)
@@ -659,7 +666,7 @@ func (f *folgeSetup) round(t *testing.T) claimOutcome {
 	defer cancel()
 	out := f.bed.engine.claimRound(ctx)
 	if out.Err == nil && out.Job != nil {
-		if err := f.bed.engine.adhocWith(ctx, *out.Job, out.Folgelauf); err != nil {
+		if err := f.bed.engine.adhocWith(ctx, *out.Job, out.Folgelauf, out.Sofort); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -940,7 +947,7 @@ func TestClaimHaltZwischenClaimUndSpawnGiltFuerFolgelauf(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 	mustHalt(t, f.bed.engine, "angehalten", time.Time{})
-	if err := f.bed.engine.adhocWith(ctx, *out.Job, out.Folgelauf); err != nil {
+	if err := f.bed.engine.adhocWith(ctx, *out.Job, out.Folgelauf, out.Sofort); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.bed.launches) != 0 {
@@ -958,7 +965,7 @@ func TestClaimKontoWechselNachAbholungIstAccount(t *testing.T) {
 	defer cancel()
 	out := f.bed.engine.claimRound(ctx)
 	f.bed.session = Session{Active: true, Account: "fremd"}
-	if err := f.bed.engine.adhocWith(ctx, *out.Job, out.Folgelauf); err != nil {
+	if err := f.bed.engine.adhocWith(ctx, *out.Job, out.Folgelauf, out.Sofort); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.lastResult(t); r.End != "refused" || r.Detail != "account" || len(f.bed.launches) != 0 {
@@ -1101,8 +1108,9 @@ func TestLogFolgelaufCodeIstFest(t *testing.T) {
 	if err := l.Write(LogFolgelauf, 1); err != nil {
 		t.Fatal(err)
 	}
-	if l.Write(LogFolgelauf+1, 1) != ErrProtocol {
-		t.Fatal("Logcode über LogFolgelauf angenommen")
+	// Seit #1726 folgt Code 12 (LogSofortstart); über ihn hinaus bleibt die Menge geschlossen.
+	if LogSofortstart != LogFolgelauf+1 || l.Write(LogSofortstart+1, 1) != ErrProtocol {
+		t.Fatal("Logcode über LogSofortstart angenommen")
 	}
 	raw, _ := os.ReadFile(filepath.Join(l.Root, "runner.log"))
 	if string(raw) != "11 1\n" {

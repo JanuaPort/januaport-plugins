@@ -48,6 +48,35 @@ func (h *Questions) Attach() (<-chan Message, func(), error) {
 	return events, detach, nil
 }
 
+// Attached sagt, ob ein Bedienfeld angeschlossen ist, das eine Rückfrage beantworten könnte.
+func (h *Questions) Attached() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.events != nil
+}
+
+// Notify meldet einen Hinweis (nur hinweis) an das angeschlossene Bedienfeld. Es blockiert nie; ohne Bedienfeld oder bei
+// vollem Puffer geht der Hinweis verloren (false). Zwei Plätze bleiben für Rückfrage und frage_weg frei.
+func (h *Questions) Notify(m Message) bool {
+	if m.Type != "hinweis" {
+		return false
+	}
+	if _, err := json.Marshal(m); err != nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.events == nil || len(h.events) >= cap(h.events)-2 {
+		return false
+	}
+	select {
+	case h.events <- m:
+		return true
+	default:
+		return false
+	}
+}
+
 func (h *Questions) Ask(ctx context.Context, q Message) (*int, error) {
 	if q.Type != "frage" {
 		return nil, ErrProtocol

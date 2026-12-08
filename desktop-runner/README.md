@@ -61,7 +61,10 @@ prüfbare Grundlage, die K6b-2 an das Fenster hängt. Es gibt keinen lokalen Fen
 - **App-Paket:** `AppStore` holt das Paket (`packages/{commit}?path=apps/<name>`, Quelle
   Speicher), prüft es vollständig (Git-IDs, SHA-1DC/SHA-256, Objektmenge, Namen, Modus
   100644) und danach die apphost-Regeln als markierte Kopie (`copied_apphost.go`:
-  MIME-Liste, Geheimnismuster, keine aktive Markup). Das CSP-Literal `fenster.CSP` setzt der Läufer
+  MIME-Liste, Geheimnismuster, keine aktive Markup). Zusätzlich nimmt der Läufer Bilder an (#1726, `appbilder.go`): Endung genau
+  `.png`, `.jpg` oder `.jpeg`, Inhalt beginnt mit der PNG- bzw. JPEG-Signatur (wie `appmanifest.ImageType` im Kern), höchstens
+  512 KiB je Bild; jede Abweichung weist das ganze Paket ab (`refused/hash`). Header `X-Jnpt-Desktop-App-Bilder: 1` auf jedem
+  Geräte-Request (Vertrag 5) sagt dem Kern, dass dieser Läufer das kann; Läufer bis 0.6.x senden ihn nicht. Das CSP-Literal `fenster.CSP` setzt der Läufer
   selbst als erstes Element in jedes `<head>` ein und versiegelt danach (davor `<meta charset="utf-8">`, SEC-R4 F4); HTML mit eigener CSP-Meta oder
   ohne sauberes `<head>` wird abgewiesen, `Open` prüft das führende Literal erneut. Die apphost-CSP wird
   nicht übernommen. Ablage privat unter `<Zustand>\apps\<name>\<commit>\`, Siegel (Pfad,
@@ -273,6 +276,38 @@ Bedienfeld (#1354); sie gilt nur für genau den freigegebenen Pin und höchstens
 - **Grenzen:** Sperren und Entsperren zwischen zwei Blicken des Läufers bleibt unbemerkt (der Kern prüft zusätzlich `seit`); das
   Sperrflag der Sitzung ist nur kompiliert, nicht nativ geprüft. Ein Programm desselben Benutzers kann Eingaben einspeisen
   (Vertrauensdomäne, siehe unten). Der Läufer meldet keine Laufart; `geraet_freigegeben` setzt der Kern.
+
+### Sofortstart am Gerät (JanuaPort/januaport#1726)
+
+Ein Sofort-Auftrag (der Kern reiht ihn aus dem Knopf „Jetzt ausführen“, aus `start_desktop_run` oder aus einer Kette mit dem Merkmal
+`Sofort` ein) ist ein gewöhnlicher Auftrag. Ein Arbeitsplatz im Leerlaufmodus holt ihn normalerweise erst ab, wenn der Mensch geht. Mit dem
+Schalter `sofortstart` des Geräts holt der Läufer ihn sofort ab. Der Schalter liegt am Gerät im Kern und kommt über die Config:
+
+| Wert | Wirkung am Arbeitsplatz |
+|---|---|
+| `aus` (oder Feld fehlt) | Wie bisher: Auch ein Sofort-Auftrag wartet auf den Leerlauf. |
+| `bestaetigen` | Der Läufer holt ab und fragt im Bedienfeld („<Pin> soll jetzt auf diesem PC laufen.“, `Starten`/`Ablehnen`). Erst „Starten“ startet. |
+| `fern` | Der Läufer holt ab und startet sofort; je Start eine Blase „JanuaPort startet einen Fernlauf“, dauerhaft die graue Menüzeile „Fernstart an“. |
+
+- **Draht (Opt-in, wie beim Folgelauf):** Der Windows-Läufer sendet ab dieser Fassung auf jedem Geräte-Request den Header
+  `X-Jnpt-Desktop-Sofortstart: 1`; erst damit meldet der Kern `sofortstart` in der Config und nimmt den Claim-Körper an. Der Server-Läufer
+  (Vertrag 2) sendet den Header nie. Läufer bis 0.6.x merken nichts, ihre Sofort-Aufträge warten wie heute auf den Leerlauf.
+- **Claim:** Fehlt dem Gerät **allein der Leerlauf** und steht der Schalter auf `bestaetigen` oder `fern`, long-pollt der Läufer mit dem
+  Körper `{"sofort":"bestaetigen"}` bzw. `{"sofort":"fern"}`: der Modus, den er anwenden wird. Nie gesendet wird er bei Halt, Pause, laufendem
+  eigenem Auftrag, gesperrter oder fremder Sitzung, nicht bereiter Umgebung, scharfer Freigabe des Folgelaufs (sie hat Vorrang, nie beide
+  Körper), ohne angeschlossenes Bedienfeld (beide Modi: bei `fern` sähe der Mensch sonst weder Blase noch Halt-Knopf) und bei einem bereiten Gerät (dann ist der Claim bytegleich wie früher).
+- **400 `sofort_ungueltig`:** Der Kern sieht den Schalter anders. Kein Neuversuch, 60 s keine Sofort-Claims, die Config wird neu geladen,
+  Logcode `12 1`.
+- **Start:** Aktive und ungesperrte Sitzung mit dem erwarteten Konto, sonst `refused/account` (vor jeder Rückfrage). Danach gilt die Startregel
+  ohne Leerlauf; Halt und Pause gelten weiter, die letzte Halt-Prüfung liegt direkt vor dem Spawn.
+- **`bestaetigen`:** Die Rückfrage geht über den vorhandenen Fragenweg des Bedienfelds (mit der Blase „JanuaPort braucht eine Antwort“). Titel ist
+  der Pinname aus dem Manifest (höchstens 40 Zeichen), der Text fest, die Frist der kleinere Wert aus Rest der Startfrist und 10 min (unter 5 s
+  wird sofort abgelehnt). „Ablehnen“, Fristablauf, Halt, Pause und Trennung enden gleich: `refused/nicht_bestaetigt`, ohne Start.
+- **`fern`:** Start ohne Rückfrage, aber nur, wenn der Hinweis beim Bedienfeld ankommt; sonst `refused/nicht_bestaetigt` ohne Start. Halt und Anhalten bleiben jederzeit erreichbar. Der Läufer meldet Laufart und Mail nicht; beides setzt der Kern.
+- **Pipe:** optional `zustand.fernstart: true` (nur wahr, solange die geladene Config `fern` sagt) und die Nachricht `hinweis{code:"fernstart"}`
+  (Läufer → Client, je Start; ohne Pin, ohne Titel).
+- **Grenzen:** Eingespritzte Eingabe desselben Benutzers kann „Starten“ drücken; ein kompromittierter Kern kann auf `fern` stellen (die Config ist nicht
+  signiert); `fern` stört die Eingaben des Menschen am PC (gewollt). Die Rückfrage hält die Schleife bis zu 10 Minuten.
 
 ## Skript-Helfer `jnpt` (seit 0.4.0, L5)
 
@@ -552,7 +587,7 @@ bytegleich. Zulässige Nachrichten:
 | Richtung | Nachrichten |
 |---|---|
 | Client → Läufer | `status`, `pause{minuten:15\|60\|0}`, `weiter`, `anhalten`, `fortsetzen`, `setup_start{pin,setup}`, `folgelauf{app,pin}`, `folgelauf_weg`, `antwort{id,wahl}` |
-| Läufer → Client | `zustand{zustand,bis?,test,netz,beschaeftigt,frist_abgelaufen?,setups:[{pin,setup,label,startbar,braucht_eingabe,zuletzt?,ergebnis?,code?}]} (optional zusätzlich `folgelauf:{app,pin,bis}`, #1649 A)`, `frage{id,titel,text,optionen,frist_s}`, `frage_weg{id}`, `fehler{code}` |
+| Läufer → Client | `zustand{zustand,bis?,test,netz,beschaeftigt,frist_abgelaufen?,setups:[{pin,setup,label,startbar,braucht_eingabe,zuletzt?,ergebnis?,code?}]} (optional zusätzlich `folgelauf:{app,pin,bis}`, #1649 A, und `fernstart:true`, #1726)`, `frage{id,titel,text,optionen,frist_s}`, `frage_weg{id}`, `hinweis{code:"fernstart"}` (#1726), `fehler{code}` |
 
 `zuletzt` (UTC), `ergebnis` (`ok`, `fehler`, `nicht_bereit`, `nie`) und `code` (nur bei `fehler`, fester Laufcode) sind
 optional und nur lesend (#1398); `zuletzt` gehört zu `ok` und `fehler`, sonst steht keines der drei Felder in einer anderen
@@ -841,7 +876,8 @@ Dienstlogs enthalten nur feste numerische Codes/Zähler, fünf Dateien zu je
 verworfen (Zähler), 6 Rest eines Lauf-Verzeichnisses blieb liegen,
 7 Offline-Start verweigert (K8: Frist oder Werkzeugbindung),
 8 lokale Halt-Störung (Datei unlesbar/ungültig oder Speicherung fehlgeschlagen),
-11 Folgelauf (n=1: der Kern hat die Freigabe im Claim abgelehnt, 400 `folgelauf_ungueltig`).
+11 Folgelauf (n=1: der Kern hat die Freigabe im Claim abgelehnt, 400 `folgelauf_ungueltig`),
+12 Sofortstart (n=1: der Kern hat den Modus im Claim abgelehnt, 400 `sofort_ungueltig`).
 
 **Unter Windows ist ein Gerät eine Vertrauensdomäne (SEC D4 A1).** Ein Skript läuft als
 derselbe Nutzer wie der Läufer. Es kann deshalb den DPAPI-geschützten

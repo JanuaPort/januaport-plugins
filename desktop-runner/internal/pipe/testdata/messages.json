@@ -16,5 +16,7 @@
  {"direction":"server","message":{"type":"frage","id":"q1","titel":"Demo","text":"Fortfahren?","optionen":["Ja","Nein"],"frist_s":5}},
  {"direction":"server","message":{"type":"frage_weg","id":"q1"}},
  {"direction":"server","message":{"type":"fehler","code":"protokoll"}},
- {"direction":"server","message":{"type":"fehler","code":"stoerung"}}
+ {"direction":"server","message":{"type":"fehler","code":"stoerung"}},
+ {"direction":"server","message":{"type":"zustand","zustand":"arbeitet","test":false,"netz":true,"beschaeftigt":false,"setups":[],"fernstart":true}},
+ {"direction":"server","message":{"type":"hinweis","code":"fernstart"}}
 ]

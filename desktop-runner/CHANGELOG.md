@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1726)
+
+Läuferteil von „Sofortstart“ (Stufe 2, #1649 B/C). Setzt einen Kern mit `ClaimSofort` voraus; ohne ihn (oder an einem Kern ohne das Feld) bleibt alles wie bisher.
+Kein Tag, kein Release in diesem Eintrag.
+
+- **Sofort-Aufträge am Arbeitsplatz:** Der Läufer holt einen Sofort-Auftrag auch ab, wenn dem Gerät allein der Leerlauf fehlt, abhängig vom Schalter
+  `sofortstart` des Geräts (`aus`, `bestaetigen`, `fern`; fehlt das Feld, gilt `aus`). Draht: Header `X-Jnpt-Desktop-Sofortstart: 1` auf jedem Geräte-Request
+  (Vertrag 5), Config-Feld `sofortstart` (streng), Claim-Körper `{"sofort":"bestaetigen"|"fern"}` nur in diesem einen Zustand, 400 `sofort_ungueltig` ohne
+  Neuversuch (Config wird neu geladen, 60 s Sperre, Logcode `12 1`). Ohne Sofort bleibt der Claim bytegleich; Läufer bis 0.6.x merken nichts.
+- **`bestaetigen`:** Rückfrage im Bedienfeld über den vorhandenen Fragenweg (Titel Pinname, fester Text „<Pin> soll jetzt auf diesem PC laufen.“,
+  `Starten`/`Ablehnen`, Frist min(Startfrist, 10 min), mindestens 5 s). Ablehnen, Frist, Halt, Pause und Trennung enden `refused/nicht_bestaetigt` ohne Start
+  (neues Detail, der Kern muss es kennen).
+- **`fern`:** Start ohne Rückfrage, nur mit angeschlossenem Bedienfeld (SEC R4 B1); kommt der Hinweis nicht an, endet der Auftrag `refused/nicht_bestaetigt`
+  ohne Start. Je Start eine Blase „JanuaPort startet einen Fernlauf“ (fester Text) und dauerhaft die graue Menüzeile „Fernstart an“.
+  Pipe: optional `zustand.fernstart` (nur `true`) und die Nachricht `hinweis{code:"fernstart"}`. Halt und Anhalten bleiben erreichbar.
+- **Startregel:** Das Merkmal `sofortRunKey` (nur `adhocWith`, nur im Arbeitsspeicher) nimmt allein die Leerlaufbedingung aus; aktive, ungesperrte Sitzung und
+  Konto bleiben Pflicht (`refused/account`), die Halt-Prüfung liegt direkt vor dem Spawn. Wächter und 42 Mutanten (`probe/sofort_mutations.py`).
+- **Wächter angepasst:** `TestHinweisNurAnEinerStelle` erlaubt jetzt genau zwei feste Hinweistexte (je Rückfrage und je Fernstart), beide nur über `notify` in `render`;
+  kein Fenster, kein Fokus. Logcode-Grenze von 11 auf 12.
+- **Bilder im PC-App-Paket (#1723):** `.png`, `.jpg`, `.jpeg` werden angenommen, wenn der Inhalt mit der PNG- bzw. JPEG-Signatur beginnt und
+  höchstens 512 KiB groß ist (`appbilder.go`); sonst bleibt das ganze Paket `refused/hash`. Header `X-Jnpt-Desktop-App-Bilder: 1` auf jedem
+  Geräte-Request (Vertrag 5); erst damit darf der Kern Bilder an PC-Apps ausliefern. Die MIME-Liste der apphost-Kopie bleibt wortgleich;
+  die Ergänzung steht in `loadAppPackage` (der angepassten Funktion). 7 Mutanten `bild-*`.
+- **Offen:** Native Probe am Testgerät (Blase, gesperrte Sitzung, Rückfrage mit echtem Bedienfeld) steht aus; Modulvertrag Invariante 32.
+
 ## Unreleased (JanuaPort/januaport#1682)
 
 Nur Release-Betrieb im Repo, kein Eintrag in den Exe: Bau, Signatur, Provenance und Inhalt der Releases sind unverändert.

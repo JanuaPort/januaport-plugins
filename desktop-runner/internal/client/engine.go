@@ -67,6 +67,8 @@ type Engine struct {
 	uhr             func() time.Time   // nur Tests: Uhr der Freigabe (nil: time.Now)
 	folge           *folgelaufFreigabe // guarded by mu; die eine Freigabe am Gerät (#1649 A), nur im Arbeitsspeicher
 	eigenEnde       time.Time          // guarded by mu; Ende des letzten eigenen Laufs (Schonzeit der Freigabe)
+	sofortCancel    context.CancelFunc // guarded by mu; schließt die offene Rückfrage eines Sofortstarts bei Halt oder Pause (#1726)
+	sofortBis       time.Time          // guarded by mu; bis dahin kein Sofort-Claim nach 400 sofort_ungueltig (#1726)
 }
 
 func envKey(p Pin) string      { return p.Commit + "-" + sum([]byte(p.Path)) }
@@ -359,6 +361,8 @@ func refused(r Result, err error) Result {
 		detail = "idle"
 	case errors.Is(err, ErrFolgelauf):
 		detail = "folgelauf"
+	case errors.Is(err, ErrNichtBestaetigt):
+		detail = "nicht_bestaetigt"
 	case errors.Is(err, ErrManifest):
 		detail = "manifest"
 	case errors.Is(err, ErrOffline):
@@ -390,9 +394,9 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 	// Nur der Pipe-Weg setzt das Merkmal im Kontext (nie im Draht oder Zustand); Zeitplan, Ad hoc
 	// und jeder Lauf nach einem Neustart bleiben unter der vollen Startregel einschließlich idle.
 	var why error
-	if isPanelRun(ctx) || isFolgelaufRun(ctx) {
+	if isPanelRun(ctx) || isFolgelaufRun(ctx) || isSofortRun(ctx) {
 		why = localStartRefusal(s, config)
-		if why == nil && s.Locked && isFolgelaufRun(ctx) {
+		if why == nil && s.Locked && (isFolgelaufRun(ctx) || isSofortRun(ctx)) {
 			why = ErrAccount
 		}
 	} else {
@@ -454,7 +458,7 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 		e.mu.Unlock()
 		return finish(r, "cancelled", "")
 	}
-	if !e.panelPermitValidLocked(ctx) || !e.folgelaufPermitValidLocked(ctx) {
+	if !e.panelPermitValidLocked(ctx) || !e.folgelaufPermitValidLocked(ctx) || !e.sofortPermitValidLocked(ctx) {
 		e.mu.Unlock()
 		return finish(r, "cancelled", "")
 	}
@@ -853,12 +857,14 @@ func resolveSlot(m Manifest, pin, name string, slot time.Time) (Pin, Schedule, e
 	}
 	return Pin{}, Schedule{}, ErrManifest
 }
-func (e *Engine) adhoc(ctx context.Context, j Job) error { return e.adhocWith(ctx, j, nil) }
+func (e *Engine) adhoc(ctx context.Context, j Job) error { return e.adhocWith(ctx, j, nil, nil) }
 
 // adhocWith führt einen abgeholten Auftrag aus. Kam er über die verbrauchte Freigabe des Folgelaufs (f), gilt für den
 // Start die Regel ohne Leerlauf (localStartRefusal) und nur für den freigegebenen Pin; jeder andere endet
-// refused/folgelauf, ohne zu starten.
-func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe) error {
+// refused/folgelauf, ohne zu starten. Kam er über den Sofort-Claim (s, #1726), gilt dieselbe Regel (mit Sperre der
+// Sitzung) für jeden Pin, den der Kern ausgegeben hat; bei „bestaetigen“ geht eine Rückfrage voraus, bei „fern“ ein
+// Hinweis am Gerät (sofortFreigeben). f und s gibt es nie zugleich.
+func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *sofortClaim) error {
 	if e.Container == nil {
 		if !e.admission.TryLock() {
 			return nil
@@ -880,6 +886,9 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe) err
 			return e.report(refused(r, ErrFolgelauf))
 		}
 		ctx = context.WithValue(ctx, folgelaufRunKey{}, folgelaufPermit{haltVersion: f.haltAt})
+	}
+	if s != nil {
+		ctx = context.WithValue(ctx, sofortRunKey{}, sofortPermit{modus: s.Modus, haltVersion: s.haltAt})
 	}
 	deadline, _ := time.Parse(time.RFC3339, j.StartBy)
 	if !time.Now().Before(deadline) {
@@ -908,6 +917,14 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe) err
 	pin := findJobPin(m, j)
 	if pin == nil || m.Seq < j.ManifestSeq {
 		return e.report(refused(r, ErrManifest))
+	}
+	if s != nil {
+		if err = e.sofortFreigeben(ctx, j, *pin); err != nil {
+			if errors.Is(err, errSofortAbbruch) {
+				return e.report(finish(r, "cancelled", ""))
+			}
+			return e.report(refused(r, err))
+		}
 	}
 	order := NewTestOrder(b.Manifest.Envelope, j)
 	if e.Container == nil && order.verified(e.Credential) {
@@ -1066,8 +1083,11 @@ func (e *Engine) Run(ctx context.Context) error {
 		pollCtx, stop := context.WithTimeout(ctx, wait)
 		out := e.claimRound(pollCtx)
 		stop()
+		if out.SofortUngueltig {
+			e.syncErr = e.Sync(ctx) // #1726: Der Kern sieht den Schalter anders; Konfiguration neu laden
+		}
 		if out.Err == nil && out.Job != nil {
-			if err = e.adhocWith(ctx, *out.Job, out.Folgelauf); err != nil && errors.Is(err, ErrRevoked) {
+			if err = e.adhocWith(ctx, *out.Job, out.Folgelauf, out.Sofort); err != nil && errors.Is(err, ErrRevoked) {
 				return err
 			}
 			continue

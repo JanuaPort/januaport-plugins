@@ -24,10 +24,12 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/engine.go`, `internal/client/halt.go`, `internal/client/bootstrap.py` | Gemeinsamer Laufplatz, Takt, Claim/Start, lokaler Halt und Rahmenkanal/MCP; `Sync`/`pinEnvironment` bereiten jeden Pin einzeln vor und trennen Pinfehler von Manifestfehlern (Invariante 25: unfertige Umgebung ohne Siegel wird ersetzt); `abschluss` schließt nach gesetztem Marker immer ab (Invariante 27). |
 | `internal/client/state.go`, `internal/client/replace_windows.go`, `internal/client/replace_other.go` | Atomare OS-geschützte Dateien, Journal/Marker/Slot-Transaktion, Löschung; `loadLocked`/`saveLocked` für Leser/Schreiber unter `State.Use` |
 | `internal/client/runtemp.go` | Lauf-TEMP: RunID/RunTemps, Anlegen nur neu, Aufräumen/Besen ohne Reparse-Punkte, Kind-Umgebung |
-| `internal/client/log.go` | Geschlossene numerische Codes (1–11; 11 = Folgelauf, n=1 Kern lehnt die Freigabe ab), 5 × 1 MiB; Code 2: n = Klasse 1 hash, 2 runtime, 3 manifest, 4 sonst (Invariante 23); Code 10: n=1 Ablage, n=2 Aufräumen (Invariante 20) |
+| `internal/client/log.go` | Geschlossene numerische Codes (1–12; 11 = Folgelauf, n=1 Kern lehnt die Freigabe ab; 12 = Sofortstart, n=1 Kern lehnt den Modus ab), 5 × 1 MiB; Code 2: n = Klasse 1 hash, 2 runtime, 3 manifest, 4 sonst (Invariante 23); Code 10: n=1 Ablage, n=2 Aufräumen (Invariante 20) |
 | `cmd/bedienfeld/main_windows.go`, `internal/panel/model.go`, `internal/panelio/link.go` | Nativer Tray-Prozess, reines Modell und getrennter Pipe-I/O-Adapter |
-| `internal/pipe/schema.go`, `internal/pipe/security.go`, `internal/pipe/signature_windows.go`, `internal/pipe/transport.go`, `internal/pipe/transport_windows.go`, `internal/pipe/transport_other.go`, `internal/client/pipe.go` | Lokales Schema, Windows-Pipe, Serverprüfung, Setup-Zulassung und interne Rückfragen |
+| `internal/pipe/schema.go`, `internal/pipe/security.go`, `internal/pipe/signature_windows.go`, `internal/pipe/transport.go`, `internal/pipe/transport_windows.go`, `internal/pipe/transport_other.go`, `internal/client/pipe.go` | Lokales Schema, Windows-Pipe, Serverprüfung, Setup-Zulassung und interne Rückfragen; seit #1726 auch das Zustandsfeld `fernstart` und die Nachricht `hinweis` (`Questions.Notify`) |
 | `internal/client/folgelauf.go`, `internal/client/appfolgelauf.go`, `internal/fenster/geste.go`, `internal/fensterio/geste.go`, `internal/fensterio/geste_windows.go`, `internal/platform/inputage*.go`, `internal/platform/sessionflags.go` | Folgelauf am Gerät (#1649 A, Invariante 31): Freigabe im RAM, Scharfschalten, Claim-Runde, App-Feld `folgelauf`, Geste (Vordergrund, Eingabe nach Aktivierung, höchstens 3 s alt), Eingabealter und Sperrflag der Sitzung |
+| `internal/client/sofortstart.go` | Sofortstart am Gerät (#1726, Invariante 32): Schalter `sofortstart` aus der Config, Modus im Claim (`sofortModus`, `claimSofortRound`), Sperre nach 400 `sofort_ungueltig`, Rückfrage bei `bestaetigen` (`sofortBestaetigen`, `sofortFrist`), Hinweis bei `fern` (`sofortFernHinweis`), Merkmal `sofortRunKey` |
+| `probe/sofort_mutations.py` | Mutanten des Sofortstarts (lokal mit Go, ohne Docker; Windows-Kompilierung für Mutanten am Bedienfeld) |
 | `internal/client/lastrun.go`, `internal/panel/lastrun.go` | Zuletzt gelaufen je Setup (#1398): Speicherstand des Läufers (seit Start) und Menüzeile, nur Zeitpunkt und Status |
 | `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess/Job Object, COM/HKCU |
 | `internal/platform/install.go`, `internal/platform/other.go` | Windows-Nähte und Fail-closed-Stubs für andere Systeme |
@@ -39,7 +41,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/edge/chromium.go`, `internal/edge/doc.go`, `internal/edge/upstream-diff.sh` | Nur Windows: geprüfte, angepasste Kopie von go-webview2 v1.0.19 `pkg/edge` (MIT, NOTICE): kein `os.Exit`, kein `log.Fatal`, Start mit `Begin`/`Ready`/`Cancel`/`Close` statt `Embed` |
 | internal/client/reader.go | `Reader`: nur lesender Zugriff des Bedienfelds auf Zugangsdaten, geprüftes Manifest und App-Siegel; `Reader.Hotkeys` liefert Tastenkürzel nur bei gültigem Siegel |
 | internal/client/apphotkeys.go, internal/panel/hotkey.go, cmd/bedienfeld/hotkey_windows.go | Tastenkürzel für Setups (#1240 F-T, Invariante 22): strenges Parsen von `tasten`, Modell (Taste gleich Klick, Warten, Abweisung), Windows-Anmeldung als einzige Stelle für `RegisterHotKey` |
-| `internal/client/apptoken.go`, `internal/client/applogin.go`, `internal/client/appstore.go`, `internal/client/appload.go`, `internal/client/copied_apphost.go` | Vertrag 5 im Client: App-Token, privates Ablegen mit Siegel, Ladeprüfung, markierte apphost-Kopie |
+| `internal/client/apptoken.go`, `internal/client/applogin.go`, `internal/client/appstore.go`, `internal/client/appload.go`, `internal/client/copied_apphost.go`, `internal/client/appbilder.go` | Vertrag 5 im Client: App-Token, privates Ablegen mit Siegel, Ladeprüfung, markierte apphost-Kopie, Bilder PNG/JPEG mit Inhaltsprüfung (#1726) |
 | `internal/client/envprune.go` | Abräumen (#1537): räumt am Ende jedes erfolgreichen `Sync` `envs\<key>`, `packages\<key>` und `env-<key>` ab, deren Schlüssel nicht im geprüften Manifest steht; der Schlüssel des laufenden Jobs bleibt (Invariante 28) |
 | `internal/client/appprune.go` | Entzug (#1342): räumt nach jedem Sync und im Heartbeat-Takt Ablage, WebView-Profil und Siegel nicht mehr zugewiesener Apps gegen das gespeicherte, geprüfte Manifest ab (Invariante 20); liest es von der Platte unter der Zustandssperre (Sperr-Reihenfolge, Invariante 24) |
 | `contract/golden-v5/SHA256SUMS` | Prüfsummen des bytegleichen Kernspiegels von Vertrag 5 (Manifest und Routen). |
@@ -195,6 +197,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     **Zweite Ausnahme (#1649 A, Invariante 31):** Ein vom Menschen am Gerät freigegebener Folgelauf ist ebenfalls von der
     Leerlaufbedingung ausgenommen, mit eigenem Merkmal `folgelaufRunKey` (nur `adhocWith`), zusätzlich ohne gesperrte Sitzung und nur für
     den freigegebenen Pin; sonst `refused/folgelauf`.
+    **Dritte Ausnahme (#1726, Invariante 32):** Ein über den Sofort-Claim geholter Auftrag ist ebenfalls von der Leerlaufbedingung
+    ausgenommen, mit eigenem Merkmal `sofortRunKey` (nur `adhocWith`), zusätzlich ohne gesperrte Sitzung; sonst `refused/account`.
 12. Lauf-TEMP (#1245 L, Befund 6): Je Lauf ein neues, leeres Verzeichnis
     `%LOCALAPPDATA%\JanuaPort\desktop-runner\tmp\<RunID>\` (RunID = SHA-256 des
     Lauf-Schlüssels, genau 64 kleine Hex-Zeichen, vor jedem Pfad geprüft). Es ist
@@ -481,7 +485,11 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Mutant `leistentext-start` (lokal ohne GUI/Container).
     **App-Paket:** `AppStore.Ensure/Prepare/Open`. Erst `decodePackage` (Git-IDs, SHA-1DC/SHA-256,
     exakte Objektmenge, Namen), dann die kopierten apphost-Regeln (Modus nur 100644, ≤ 1000 Dateien,
-    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Das CSP-Literal setzt der Läufer selbst
+    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
+    geschrieben) nur mit passender Inhaltssignatur und ≤ 512 KiB je Bild, sonst `refused/hash` für das ganze Paket; Geheimnismuster und
+    4-MiB-Grenze gelten auch für Bilder. Die MIME-Liste bleibt wortgleich mit der apphost (`TestCopiedApphostFunctions`); die Ergänzung steht
+    nur in `loadAppPackage`. Header `X-Jnpt-Desktop-App-Bilder: 1` (Vertrag 5, `request()`) meldet die Fähigkeit dem Kern. Tests:
+    `appbilder_test.go`, Mutanten `bild-*`. **Das CSP-Literal setzt der Läufer selbst
     ein** (LEAD c-6637272308): nach der Paketprüfung als erstes Element hinter dem `<head>`-Starttag jeder
     HTML-Datei (`injectCSP`), danach erst versiegeln. HTML mit eigener CSP-Meta oder ohne sauberes `<head>`
     (genau ein Starttag, davor nur Doctype/Kommentar/Leerraum/`<html>`) wird abgewiesen; `Open` prüft zusätzlich
@@ -747,6 +755,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     **Hinweis.** Neue Rückfrage (`jnpt.frage`) öffnet kein Fenster. Damit der Mensch sie nicht verpasst, meldet
     `Model.TakeNotice()` genau einmal je angezeigter neuer Rückfrage einen fälligen Hinweis; `render()` setzt ihn
     unter `a.tray && TakeNotice()` als eigenen `NIM_MODIFY` mit `NIF_INFO` (`notify`, `NIIF_INFO|NIIF_NOSOUND`).
+    **Seit #1726 gibt es genau zwei feste Hinweistexte** (Invariante 32): `panel.NoticeText` je neuer Rückfrage und
+    `panel.FernstartNoticeText` „JanuaPort startet einen Fernlauf“ je Fernstart (`Model.TakeFernNotice`); beide gehen nur über
+    `notify(text)`, das nur `render` aufruft, je unter dem eigenen `Take…`.
     Text fest im Code (`panel.NoticeTitle` „JanuaPort“, `panel.NoticeText` „JanuaPort braucht eine Antwort“),
     **nie** Titel, Text oder Pin der Rückfrage, weil der Hinweis sichtbar auf dem Bildschirm steht; der Inhalt
     bleibt in Menü und Dialog. Der Zeiger auf den Dialog, nicht die Frage-ID, trägt die Einmaligkeit (IDs
@@ -754,8 +765,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     gibt es keinen Hinweis; eine zweite, nicht angezeigte Frage meldet nichts. `trayFlags` bleibt
     `1 | 2 | 4`; NIF_INFO steht nur in `notify`. Weiterhin keine Aktivierung, kein `SetForegroundWindow`,
     `WS_EX_NOACTIVATE` bleibt, der Dialog öffnet nur per Klick. Wächter: `TestFokusWaechter`
-    (Flags nur `trayFlags` in `render`, `nifInfo` nur in `notify`), `TestHinweisNurAnEinerStelle` (fester Text,
-    ein `NIM_MODIFY`, `notify` einmal in `render` unter `TakeNotice`), Modelltests `TestHinweis*`; Mutanten
+    (Flags nur `trayFlags` in `render`, `nifInfo` nur in `notify`), `TestHinweisNurAnEinerStelle` (zwei feste Texte,
+    ein `NIM_MODIFY`, `notify` genau zweimal in `render`, je unter `TakeNotice` bzw. `TakeFernNotice`, Titel immer `NoticeTitle`), Modelltests `TestHinweis*`; Mutanten
     `balloon-flag`, `balloon-in-render`, `notice-*` in `probe/l4_mutations.py`. Ob Windows den Hinweis zeigt
     (Fokus-Assistent, Benachrichtigungseinstellungen), ist nur nativ prüfbar.
     **Symbol nach Autostart:** `render()` setzt `a.tray` aus `panel.TrayUpdate(a.tray, …)`: Scheitert die erste
@@ -1050,6 +1061,51 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Tests: `internal/client/folgelauf_test.go`, `internal/fenster/folgelauf_test.go`, `internal/fensterio/folgelauf_test.go`,
     `internal/pipe/folgelauf_test.go`, `internal/panel/folgelauf_test.go`, `internal/platform/*_test.go` (Eingabealter, Sitzungsflags).
 
+32. Sofortstart am Gerät (#1726, nur Windows, Läuferteil; Gegenstück im Kern: `ClaimSofort`): Ein Sofort-Auftrag ist ein gewöhnlicher
+    Auftrag mit einem Merkmal des Kerns (`Job.Sofort`, nie am Draht); neu ist nur, dass ein Arbeitsplatz ihn abholt, obwohl jemand am
+    Rechner arbeitet. Welche Wirkung gilt, sagt der Schalter des Geräts in der Config. **Draht (mit dem Kern vereinbart, nicht ändern):**
+    (1) Header `X-Jnpt-Desktop-Sofortstart: 1` auf jedem Geräte-Request bei Vertrag 5, wie der Folgelauf-Header (`request()`, nie am
+    Server-Läufer); (2) `GET /config` trägt mit ihm optional `sofortstart` = `aus` | `bestaetigen` | `fern` (strikt: `sofortstartValid`, jeder
+    andere Wert, auch leer und `null`, ist ein Config-Fehler; fehlt das Feld, gilt `aus`; am Server-Läufer ist es ein Protokollfehler);
+    (3) Claim-Körper `{"sofort":"fern"}` oder `{"sofort":"bestaetigen"}` (S1: der Läufer nennt den Modus, den er anwenden wird, aus der
+    zuletzt geladenen Config, `API.ClaimSofort`); (4) 400 `sofort_ungueltig`; (5) Ergebnis `refused` mit Detail `nicht_bestaetigt`
+    (`ErrNichtBestaetigt`, S6: ein Detail für alle Ursachen); (6) kein Feld des Auftrags oder Ergebnisses ändert sich. Laufart und Mail setzt der Kern.
+    **Wann der Läufer abholt (`sofortModus`, nur aus `claimSofortRound`, die `claimRound` aufruft, wenn das Gerät nicht bereit ist und
+    keine Freigabe des Folgelaufs gilt):** nur wenn dem Gerät **allein der Leerlauf** fehlt (`readyWith(…, true)` wahr und `readyWith(…, false)`
+    falsch auf demselben Blick), der Schalter `bestaetigen` oder `fern` ist, kein Halt, keine Pause, kein `panelPending`, kein eigener
+    Auftrag (`busy`), die Sitzung aktiv und **ungesperrt** mit dem erwarteten Konto (`folgelaufSitzungOK`), keine Freigabe des Folgelaufs
+    scharf (sie hat Vorrang; nie beide Körper, `claimWith` lehnt es ab) und die Sperre nach einem 400 abgelaufen. In beiden Modi
+    muss zusätzlich ein Bedienfeld angeschlossen sein (`Questions.Attached`): bei `bestaetigen` könnte sonst niemand bestätigen, bei `fern`
+    sähe der Mensch weder Blase noch „Fernstart an“ noch den Halt-Knopf (SEC R4 B1, S3); der Auftrag bleibt in der Schlange (Entscheidung
+    des Läufers, nicht am Draht). Ist das Gerät bereit, bleibt der Claim bytegleich zu früher (kein Körper).
+    **400 `sofort_ungueltig`:** kein Neuversuch in dieser Runde; `sofortBis` sperrt Sofort-Claims 60 s (`sofortSperre`), die Schleife lädt die
+    Config neu (`Sync`), Logcode `12 1`. Andere Fehler sperren nichts. **Start:** Der Auftrag läuft über `adhocWith(ctx, j, f, s)` mit dem
+    unexportierten Kontextmerkmal `sofortRunKey` (Wert `sofortPermit{modus, haltVersion}`, nur dort gesetzt, nie im Draht, Journal oder
+    Zustand; die Halt-Version stammt von vor dem Claim). `sofortFreigeben` prüft zuerst die Startregel (aktive, ungesperrte Sitzung, Konto,
+    sonst `refused/account`, vor jeder Rückfrage und jedem Hinweis), `executeReserved` prüft sie beim Spawn erneut
+    (`localStartRefusal`, Sperre der Sitzung ist `account`) und `sofortPermitValidLocked` im Spawn-Abschnitt, dass kein Halt dazwischenkam
+    (sonst `cancelled`). **`bestaetigen`:** Rückfrage über den vorhandenen L3/L4-Fragenweg (`Questions.Ask`): Titel = Pinname aus dem
+    geprüften Manifest (`questionTitle`, höchstens 40 Zeichen, nie Eingabe), Text fest `<Titel> soll jetzt auf diesem PC laufen.`,
+    Optionen `Starten`/`Ablehnen`, Frist = min(Rest der Startfrist des Auftrags, 600 s) abgerundet, mindestens 5 s, sonst sofort
+    `nicht_bestaetigt` (`sofortFrist`). Nur Wahl 0 startet. Wahl 1, Frist, keine Antwort (`wahl` leer), Halt, Pause (`stopForHaltLocked`
+    ruft `sofortCancel`), Trennung des Bedienfelds, Entkoppeln und ein Halt zwischen Abholung und Antwort enden alle `refused/nicht_bestaetigt`
+    ohne Start und ohne `runs/start`; die bestehende Sprechblase bei neuer Rückfrage (Invariante 19) greift von selbst. **`fern`:** Start ohne
+    Rückfrage und ohne Geste; je Start genau ein Hinweis (`Questions.Notify` mit `hinweis{code:fernstart}`, kein Pin, kein Titel; kommt er
+    nicht durch, weil das Bedienfeld zwischen Abholung und Start getrennt wurde oder der Puffer voll ist, endet der Auftrag
+    `refused/nicht_bestaetigt` ohne Start, SEC R4 B1) und das Bedienfeld zeigt dauerhaft die graue Zeile „Fernstart an“, solange die geladene Config `fern` sagt (Zustandsfeld
+    `fernstart`, nur `true`, Golden `internal/pipe/testdata/messages.json`); die Blase „JanuaPort startet einen Fernlauf“ ist fest im Code
+    (`panel.FernstartNoticeText`), Invariante 19. Halt und Anhalten bleiben erreichbar. **Wächter:** `TestWaechterNurAdhocWithSetztSofortMerkmal`
+    (ein Setzer, kein persistierter Typ trägt es), `TestWaechterSofortNurAnZweiStellenAmDraht` (json-Tags mit „sofort“: nur Claim-Body und
+    Config-Feld), `TestWaechterSofortAufrufer` (Aufrufer von `ClaimSofort`, `claimWith`, `Notify`, `isSofortRun`, `readyWith(…, true)`); neue
+    Aufrufer oder Setzer sind ein Gate-Befund. Mutanten: `probe/sofort_mutations.py`. **Restgrenzen:** Eingespritzte Eingabe desselben
+    Benutzers kann „Starten“ drücken (Vertrauensdomäne, Invariante zu SEC D4 A1); ein kompromittierter Kern kann den Schalter auf `fern`
+    stellen (die Config ist nicht signiert, das Manifest schon: Entscheid Plan §4, SEC); `fern` stört die Eingaben des Menschen am PC
+    (gewollt, PO 08.12.); Läufer bis 0.6.x senden den Header nie und merken nichts, ihre Sofort-Aufträge warten wie heute auf den Leerlauf;
+    die Rückfrage hält die Schleife bis zu 10 min (kein Takt, kein Abgleich in dieser Zeit, wie bei jedem laufenden Auftrag); ob Windows die
+    Blase zeigt (Fokus-Assistent), ist nur nativ prüfbar, und eine Sperre zwischen zwei Blicken des Läufers sieht er nicht (der Kern prüft
+    die Laufart beim Claim). Tests: `internal/client/sofortstart_test.go`, `internal/pipe/sofort_test.go`, `internal/pipe/sofort_questions_test.go`,
+    `internal/panel/sofort_test.go`, `internal/panel/hinweis_guard_test.go`.
+
 ## Benannte Grenzen
 
 Widerruf wird offline erst beim Kontakt sichtbar, bis zur Gnadenfrist kann
@@ -1095,6 +1151,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | ZIP-Namen/Typen/Kollisionen/Bomben | TestZIPAbweisungAmEntpacker; Kopien: TestCopiedLibraryFunctions |
 | E3: TLS vor Code, CA/Pin, keine Redirects/Proxys, Pubkey nötig | TestPairTLSUndLeererPubkey, TestCAFingerprintProxyUndURL, TestRedirectUndRemoteHTTPAbgewiesen, TestPairCodeFormat, TestPairLeererPubkey, TestPairRFC8032Pubkey, TestPairLeererPubkeySpeichertNichts, TestPairRFC8032PubkeySpeichertNichts |
 | E1: Gerät/seq/Signatur, alter Sync unverändert | TestManifestAblehnung, TestManifestSyncAtomarUndOfflineAmAdapter, TestVeralteterStartSynchronisiertErneut, TestGleicheSeqAndereHuelleBleibtErrManifest; Kopien: TestCopiedContractFunctions |
+| Sofortstart: Modus im Claim, nur wenn allein der Leerlauf fehlt, Rückfrage, Fernlauf, Halt vor Spawn (#1726, Invariante 32) | client: TestClaimSofortBodyJeZustand, TestClaimBereitesGeraetBleibtBytegleich, TestClaimFolgelaufHatVorrangVorSofort, TestClaim400SofortUngueltigKeinNeuversuch, TestBestaetigenKeinStartOhneBestaetigung, TestBestaetigenFristAblaufEndetOhneStart, TestSofortHaltWaehrendDerStartAnfrageVerhindertDenSpawn, TestFernStartetOhneFrageMitGenauEinemHinweis, TestFernOhneBedienfeldStartetNicht, TestWaechterNurAdhocWithSetztSofortMerkmal, TestWaechterSofortAufrufer; pipe: TestPipeFernstartStreng, TestPipeHinweisStreng; panel: TestFernstartMenuezeile, TestHinweisNurAnEinerStelle; Mutanten: probe/sofort_mutations.py |
 | Konto/Sitzung/idle vor Spawn | TestKontoUndManipulationVorSpawn, TestReadyVerboteneZustaende, TestIdleVorSpawnUndMount, TestIdleWirdNieAlsAccountGemeldet |
 | Rückstau-Grenze abgelehnter Ergebnisse (L2) | TestAbgelehntesErgebnisStautDenRueckstauNicht, TestAltKernLehntIdleAbJournalStautNicht, TestVerwurfWirdLokalGeloggt |
 | Lauf-TEMP (L3–L6) | TestRunIDFormat, TestRunTempsCreateVerlaesstDieBasisNie, TestRunTempsAnlegenNeuUndExklusiv, TestRunTempsRemoveFolgtKeinemVerweis, TestRunTempsSweepRaeumtRestePlusVerweiseOhneEinzusteigen, TestLaufBekommtPrivatesTempAlsArbeitsverzeichnis, TestLaufTempWirdBeiJedemEndeAufgeraeumt, TestKindUmgebungOhneProfil; Windows: TestMkdirPrivateExklusivUndGeprueft, TestRunTempJunctionKanarienvogel, TestWindowsEnvOhneProfilUndTemp, TestWindowsPythonTempProLauf |
@@ -1193,7 +1250,7 @@ Windows-CI führt die Offline-Adaptertests mit Mutationen aus.
 Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirectory
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
-Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py.
+Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 49 Mutanten, davon 7 `bild-*` für Bilder im App-Paket, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).
 #1391/#1392: neue Mutanten `sync-*` (Pin-/Manifest-Ebene, offline, E1 `LastSync`, E2 Seq-Ausnahme, Log) und `wheel-rein-*`/`pth-site`;
 unter Windows zusätzlich `no-site-kanarienvogel` in probe/mutations-windows.ps1. Das Skript bricht bei einem überlebenden oder
 nicht kompilierenden Mutanten ab: Labels einzeln laufen lassen.

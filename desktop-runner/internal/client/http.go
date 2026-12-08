@@ -249,6 +249,8 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	req.Header.Set("X-Jnpt-Desktop-Contract", strconv.Itoa(a.Contract()))
 	if a.Contract() == WindowsContract {
 		req.Header.Set(FolgelaufHeader, "1")
+		req.Header.Set(SofortstartHeader, "1")
+		req.Header.Set(AppBilderHeader, "1")
 	}
 	if endpoint != "pair" {
 		if a.token == "" {
@@ -395,7 +397,7 @@ func (a *API) Config(ctx context.Context) (Config, error) {
 	if e != nil {
 		return out, e
 	}
-	if strict(b, &out) != nil || out.Contract != a.Contract() || out.Device.ID == "" || !a.validDeviceConfig(out) || (out.StartPolicy.Mode != "always" && out.StartPolicy.Mode != "idle") || out.StartPolicy.IdleMinutes < 0 || out.StartPolicy.IdleMinutes > 525600 || out.HeartbeatS != 60 || out.PollHoldS != 25 {
+	if strict(b, &out) != nil || !sofortstartValid(b) || out.Contract != a.Contract() || out.Device.ID == "" || !a.validDeviceConfig(out) || (out.StartPolicy.Mode != "always" && out.StartPolicy.Mode != "idle") || out.StartPolicy.IdleMinutes < 0 || out.StartPolicy.IdleMinutes > 525600 || out.HeartbeatS != 60 || out.PollHoldS != 25 {
 		return out, ErrProtocol
 	}
 	return out, nil
@@ -446,6 +448,25 @@ var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-
 // `folgelauf` in der Konfiguration und nimmt den Claim-Körper an; Läufer vor 0.6.1 senden ihn nie und bekommen das
 // Feld nie, denn ihr strikter Decoder verwarf es (Regression 0.113.0: kein Abgleich mehr).
 const FolgelaufHeader = "X-Jnpt-Desktop-Folgelauf"
+
+// SofortstartHeader fragt den Schalter für Sofort-Aufträge beim Kern an (#1726). Nur mit ihm meldet der Kern `sofortstart`
+// in der Konfiguration und nimmt den Claim-Körper `{"sofort":"<modus>"}` an; Läufer bis 0.6.x senden ihn nie und merken
+// nichts (ihre Sofort-Aufträge warten wie heute auf den Leerlauf).
+const SofortstartHeader = "X-Jnpt-Desktop-Sofortstart"
+
+// ClaimSofort holt den nächsten Auftrag mit dem Körper `{"sofort":"fern"}` oder `{"sofort":"bestaetigen"}` (#1726 S1): Der
+// Läufer nennt den Modus, den er anwenden wird; der Kern gibt nur einen Sofort-Auftrag aus und prüft den Modus gegen den
+// Schalter des Geräts. Ein 400 sofort_ungueltig kommt als *HTTPError zurück.
+func (a *API) ClaimSofort(ctx context.Context, modus string) (*Job, error) {
+	if modus != sofortFern && modus != sofortBestaetigen {
+		return nil, ErrProtocol
+	}
+	return a.claim(ctx, claimSofortBody{Sofort: modus})
+}
+
+type claimSofortBody struct {
+	Sofort string `json:"sofort"`
+}
 
 func (a *API) Claim(ctx context.Context) (*Job, error) { return a.claim(ctx, nil) }
 
@@ -589,7 +610,7 @@ func (a *API) Contract() int {
 }
 func (a *API) validDeviceConfig(c Config) bool {
 	if a.Contract() == 2 {
-		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf
+		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf && c.Sofortstart == ""
 	}
 	return c.ExpectedAccount != "" && (c.Device.Kind == "dedicated" || c.Device.Kind == "workstation")
 }
