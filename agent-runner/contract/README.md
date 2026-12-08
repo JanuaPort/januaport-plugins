@@ -237,5 +237,15 @@ Das Lauf-Log enthält zusätzlich optional `detail`: ausschließlich das feste,
 bereits klassifizierte Ende-Detail, keine Anbietertexte oder unbekannten Werte.
 Bei Erfolg fehlt das Feld; `run_log_ok.json` bleibt byte-identisch.
 
+JanuaPort/januaport#1650: Zwei weitere optionale Felder gibt es nur im Lauf-Log, nie im
+Ergebnis an den Kern. `reason` hat den einzigen Wert `eingabe_leer`: Eine leere oder nur aus
+Leerraum bestehende `input` endet vor MCP-Sitzung und Modellaufruf als `error/rejected`
+mit `steps: 0`. Das Detail bleibt `rejected`, weil die geschlossene Detailmenge des Kerns
+`eingabe_leer` (noch) nicht kennt. `provider_status` ist bei `error/provider` der Zahlenstatus
+aus `error.provider_status` des Kern-Umschlags, nur im Bereich 100 bis 599. Typ und Text
+der Anbieter-Fehlermeldung sieht der Läufer nicht: `model_error_provider.json` trägt nur
+einen festen Satz. Dafür bräuchte der Kern im Umschlag gekürzte, geschwärzte Felder
+`error.provider_type` und `error.provider_message`.
+
 Die sieben Ende-Beispiele sind Vorschläge für den Kern, keine nachträgliche
 Änderung seines gelieferten Vertrags. Eine Live-Abnahme steht aus.
