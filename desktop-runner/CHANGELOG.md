@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1735)
+
+- **Vertrag 5 festgeschrieben (Läuferseite):** Decoder-Goldens in `contract/golden-v5/antworten/` mit echten Kernantworten (Config, Manifest, Heartbeat,
+  Claim, Start; mit und ohne Opt-in-Header). Der Läufer liest sie strikt; ein neues Pflichtfeld oder ein Feld ohne Opt-in-Header macht den Test rot.
+  Keine Verhaltensänderung.
+
 ## Unreleased (JanuaPort/januaport#1726)
 
 Läuferteil von „Sofortstart“ (Stufe 2, #1649 B/C). Setzt einen Kern mit `ClaimSofort` voraus; ohne ihn (oder an einem Kern ohne das Feld) bleibt alles wie bisher.

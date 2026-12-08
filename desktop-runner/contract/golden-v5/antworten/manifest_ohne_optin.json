@@ -1,0 +1,1 @@
+{"manifest":{"apps":[],"contract":5,"device_id":"0123456789abcdef","grace_hours":24,"issued_at":"2026-12-08T18:00:00Z","pins":[{"algo":"sha1","commit":"3333333333333333333333333333333333333333","declared_tools":["ping"],"path":"demo","pin":"demo","schedules":[]}],"seq":2},"sig":"R09MREVO"}
