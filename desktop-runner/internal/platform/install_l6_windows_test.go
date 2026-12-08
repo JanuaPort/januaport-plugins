@@ -242,6 +242,11 @@ func TestWindowsUninstallBeendetNurEigenesBedienfeld(t *testing.T) {
 func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
 	dir := l6WorkDirTemp(t)
 	panel := filepath.Join(dir, "jnpt-bedienfeld.exe")
+	// Wie nach install liegt das Ziel wirklich da: Ohne Datei liefert GetPath auf dem
+	// Windows-Runner einen leeren Pfad (S_FALSE), obwohl die Verknüpfung stimmt.
+	if err := os.WriteFile(panel, []byte("MZ"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	menu := startMenuEntry{dir: filepath.Join(dir, "Programs", StartMenuFolder), link: writeShellLink}
 	for i := 0; i < 2; i++ { // zweiter Lauf überschreibt
 		if err := menu.Create(panel); err != nil {
