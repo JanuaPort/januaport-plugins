@@ -17,11 +17,10 @@ import (
 var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 const (
-	// Eine leere erste Nutzernachricht beantwortet Anthropic mit 400 (#1650). Das Ende
-	// nutzt das dem Kern bekannte Detail `rejected`: Ein eigenes Detail kennt dessen
-	// geschlossene Menge (internal/agentende) noch nicht und würde dort verworfen. Die
-	// Unterscheidung steht nur im Container-Protokoll.
-	endDetailEmptyInput = "rejected"
+	// Eine leere erste Nutzernachricht beantwortet Anthropic mit 400 (#1650). Der Kern
+	// kennt dafür das eigene Detail `eingabe_leer` (internal/agentende); ein Kern ohne es
+	// verwirft das Detail und behält das Ende `error`.
+	endDetailEmptyInput = "eingabe_leer"
 	reasonEmptyInput    = "eingabe_leer"
 )
 

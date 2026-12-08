@@ -78,7 +78,7 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | Eine Versionskonstante; der Release-Tag muss zu ihr passen, sonst bricht der Release ab (#1436) | `TestServerInfoReportsVersion`, `TestClientInfoReportsVersion`, `TestNoVersionLiteralOutsideConstant`, `TestReleaseTagMatchesVersionConstant`, `TestDocsNameVersionConstant` |
 | `agent-runner.yml` läuft bei Push auf `main` und bei Pull Requests auf die Modulpfade (#1438) | `TestCIRunsOnPullRequestWithModulePaths` |
 | AG8: Fehlertext und unbekannte Fehlerdetails gelangen nicht in Antwort/Protokoll | `TestGatewayErrorsFixed`, `TestLogErrorContentAbsent`, `TestRevocationAtBothGateways` |
-| JanuaPort/januaport#1650: Eine leere oder nur aus Leerraum bestehende `input` löst weder MCP-Sitzung noch Modellaufruf aus (null Anfragen an den Kern, beide Protokolle); Ende `error/rejected`, `steps: 0`, im Protokoll `reason: "eingabe_leer"`. Kein Ersatztext | `TestEmptyInputNeverReachesProvider`, `TestNonEmptyInputStillRuns` |
+| JanuaPort/januaport#1650: Eine leere oder nur aus Leerraum bestehende `input` löst weder MCP-Sitzung noch Modellaufruf aus (null Anfragen an den Kern, beide Protokolle); Ende `error/eingabe_leer`, `steps: 0`, im Protokoll `reason: "eingabe_leer"`. Kein Ersatztext | `TestEmptyInputNeverReachesProvider`, `TestNonEmptyInputStillRuns` |
 | JanuaPort/januaport#1650: Die Container-Zeile nennt bei `error/provider` den Zahlenstatus des Anbieters (nur 100 bis 599, sonst fehlt das Feld), nie im Ergebnis an den Kern und nie mit Anbietertext | `TestProviderStatusInLogLineOnly` |
 | Werkzeugaufrufe nur aus tools/list; eindeutige IDs, gültige Namen, begrenzte Liste/Pagination | `TestUnsafeResponseAndUnknownToolAtAdapter`, `TestToolListAndMultiToolGuards`, `TestToolListSizeLimit` |
 | Schritte/Aufrufe lokal begrenzt, Wandzeit = min(Anfrage, Meldung), Standard 300 s; Context-Abbruch beendet laufendes HTTP samt SDK-Cleanup, cancel vor Close | `TestLimitsAtAdapter`, `TestCancellationAndWallAtAdapter`, `TestAdvertisedWallCapEnforcedAtAdapter`, `TestCleanupWithinWallAtAdapter`, `TestCancelBeforeSessionCloseAtAdapter` |
@@ -134,13 +134,12 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 - Anbieterfehler und leere Eingabe (JanuaPort/januaport#1650): Ein Agent-Schritt mit
   leerer Eingabe erzeugte eine leere erste Nutzernachricht, Anthropic antwortete 400.
   `loop.go` prüft `strings.TrimSpace(input) == ""` vor Sitzung und Modellaufruf, für beide
-  Protokolle an einer Stelle. Das Wire-Detail ist `rejected` und nicht ein eigenes
-  `eingabe_leer`, weil die geschlossene Menge des Kerns (`internal/agentende`) nur
-  `provider|rejected|gateway|tools` kennt und ein unbekanntes Detail verwirft (das Audit
-  zeigte dann nur `error`). Die Unterscheidung steht nur in der Container-Zeile
-  (`reason`, Konstante `reasonEmptyInput`; `steps: 0` trennt sie von der Prüfung vor dem
-  Senden mit `steps: 1`). Nimmt der Kern `eingabe_leer` auf, ändert sich allein die
-  Konstante `endDetailEmptyInput`. **Der Text des Anbieters erreicht den Läufer nicht:**
+  Protokolle an einer Stelle. Das Wire-Detail ist `eingabe_leer` (Konstante
+  `endDetailEmptyInput`), seit der Kern es in seine geschlossene Menge
+  (`internal/agentende`) aufgenommen hat; vorher stand dort `rejected`. Ein Kern ohne
+  das Detail verwirft es und behält das Ende `error`, also nie Grün. Die Container-Zeile
+  trägt zusätzlich `reason` (Konstante `reasonEmptyInput`; `steps: 0` trennt sie von der
+  Prüfung vor dem Senden mit `steps: 1`). **Der Text des Anbieters erreicht den Läufer nicht:**
   der Läufer spricht nie mit dem Anbieter, sondern mit dem Modell-Durchgang des Kerns,
   und der setzt bei Anbieterfehlern nur `class`, einen festen `message`-Satz und
   `provider_status` (Golden `model_error_provider.json`). Es gibt im Modul keine

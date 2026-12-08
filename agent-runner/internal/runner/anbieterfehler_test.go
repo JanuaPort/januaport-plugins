@@ -33,14 +33,14 @@ func TestEmptyInputNeverReachesProvider(t *testing.T) {
 				q.Arguments.Input = input
 				_, out := invoke(t, r, context.Background(), q, protocolEdit(protocol))
 				end(t, out, "error", 0)
-				if !strings.Contains(string(out), `"detail":"rejected"`) || !strings.Contains(string(out), `"isError":true`) {
+				if !strings.Contains(string(out), `"detail":"eingabe_leer"`) || !strings.Contains(string(out), `"isError":true`) || !strings.Contains(string(out), emptyInputSentence) {
 					t.Fatalf("fester Fehler fehlt: %s", out)
 				}
 				if got := requests.Load(); got != 0 {
 					t.Fatalf("%d Anfragen an den Kern, erwartet 0", got)
 				}
 				line := logLine(t, logs)
-				if line["end"] != "error" || line["detail"] != "rejected" || line["reason"] != "eingabe_leer" || line["steps"] != float64(0) {
+				if line["end"] != "error" || line["detail"] != "eingabe_leer" || line["reason"] != "eingabe_leer" || line["steps"] != float64(0) {
 					t.Fatalf("Lauf-Protokoll: %v", line)
 				}
 			})
