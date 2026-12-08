@@ -24,6 +24,8 @@ const (
 	LogAppFault       // K6b-2: n=1 App-Paket nicht abgelegt oder geprüft, n=2 (#1342) Aufräumen entzogener Apps unvollständig; Sync läuft weiter
 	// LogFolgelauf (#1649 A): n=1 der Kern lehnte die Freigabe mit 400 folgelauf_ungueltig ab; sie ist verworfen, kein Neuversuch
 	LogFolgelauf
+	// LogSofortstart (#1726): n=1 der Kern lehnte den Sofort-Claim mit 400 sofort_ungueltig ab; kein Neuversuch in dieser Runde, die Konfiguration wird neu geladen
+	LogSofortstart
 )
 
 type Logger struct {
@@ -32,7 +34,7 @@ type Logger struct {
 }
 
 func (l *Logger) Write(code LogCode, n uint64) error {
-	if code < LogStarted || code > LogFolgelauf {
+	if code < LogStarted || code > LogSofortstart {
 		return ErrProtocol
 	}
 	l.mu.Lock()

@@ -18,10 +18,13 @@ var (
 	ErrAccount   = errors.New("refused/account")
 	ErrIdle      = errors.New("refused/idle")
 	ErrFolgelauf = errors.New("refused/folgelauf")
-	ErrOffline   = errors.New("refused/offline")
-	ErrProtocol  = errors.New("protocol")
-	ErrRevoked   = errors.New("revoked")
-	ErrBusy      = errors.New("busy")
+	// ErrNichtBestaetigt (#1726 S6): Ein Sofortstart mit Rückfrage wurde nicht bestätigt (abgelehnt, Frist, Halt, Pause,
+	// Trennung). Ein Detail für alle Ursachen.
+	ErrNichtBestaetigt = errors.New("refused/nicht_bestaetigt")
+	ErrOffline         = errors.New("refused/offline")
+	ErrProtocol        = errors.New("protocol")
+	ErrRevoked         = errors.New("revoked")
+	ErrBusy            = errors.New("busy")
 )
 
 // strict also rejects duplicate keys, null/missing required fields and trailing JSON.
@@ -174,6 +177,9 @@ type Config struct {
 	// Folgelauf ist die Fähigkeit des Kerns, den Claim-Körper `folgelauf` zu verstehen (#1649 A). Fehlt das Feld, gilt
 	// false; ohne die Fähigkeit nimmt der Läufer keine Freigabe an und sendet nie einen Körper.
 	Folgelauf bool `json:"folgelauf,omitempty"`
+	// Sofortstart ist der Schalter des Geräts für Sofort-Aufträge (#1726): aus, bestaetigen oder fern. Fehlt das Feld
+	// (alter Kern oder ohne Header), gilt aus. Der Läufer nennt den Modus im Claim und wendet genau ihn an.
+	Sofortstart string `json:"sofortstart,omitempty"`
 }
 type Heartbeat struct {
 	Contract      int    `json:"contract"`

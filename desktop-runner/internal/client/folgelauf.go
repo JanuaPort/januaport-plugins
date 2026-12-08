@@ -55,8 +55,12 @@ func (e *Engine) folgelaufPermitValidLocked(ctx context.Context) bool {
 type claimOutcome struct {
 	Job       *Job
 	Folgelauf *folgelaufFreigabe
-	Err       error
-	Tried     bool
+	// Sofort: Der Auftrag kam über den Sofort-Claim (#1726). SofortUngueltig: Der Kern lehnte ihn mit 400
+	// sofort_ungueltig ab; die Schleife lädt die Konfiguration neu.
+	Sofort          *sofortClaim
+	SofortUngueltig bool
+	Err             error
+	Tried           bool
 }
 
 func (e *Engine) now() time.Time {
@@ -229,8 +233,9 @@ func (e *Engine) consumeFolge(f folgelaufFreigabe) *folgelaufFreigabe {
 }
 
 // claimRound ist eine Abholrunde der Schleife. Ein bereites Gerät holt wie bisher ab, ohne Körper. Ein Gerät, das nur
-// wegen des Leerlaufs nicht bereit ist, holt nur mit gültiger Freigabe ab, mit genau dem Körper der Freigabe. Ein 400
-// folgelauf_ungueltig verwirft die Freigabe ohne Neuversuch und steht als fester Code im Log.
+// wegen des Leerlaufs nicht bereit ist, holt nur mit gültiger Freigabe ab, mit genau dem Körper der Freigabe, sonst nur
+// über den Sofort-Claim (claimSofortRound, #1726). Ein 400 folgelauf_ungueltig verwirft die Freigabe ohne Neuversuch und
+// steht als fester Code im Log.
 func (e *Engine) claimRound(ctx context.Context) claimOutcome {
 	if e.isReady() {
 		j, err := e.claim(ctx)
@@ -238,9 +243,9 @@ func (e *Engine) claimRound(ctx context.Context) claimOutcome {
 	}
 	f := e.claimBody()
 	if f == nil {
-		return claimOutcome{}
+		return e.claimSofortRound(ctx)
 	}
-	j, err := e.claimWith(ctx, f)
+	j, err := e.claimWith(ctx, f, "")
 	out := claimOutcome{Job: j, Err: err, Tried: true}
 	var he *HTTPError
 	switch {

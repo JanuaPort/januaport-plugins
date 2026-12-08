@@ -53,6 +53,9 @@ func (e *Engine) stopForHaltLocked() {
 	if e.claimCancel != nil {
 		e.claimCancel()
 	}
+	if e.sofortCancel != nil {
+		e.sofortCancel() // Halt und Pause schließen die offene Rückfrage eines Sofortstarts ohne Start (#1726)
+	}
 	if e.halt.State == "angehalten" {
 		if e.activeCancel != nil {
 			e.activeCancel()
@@ -176,11 +179,18 @@ func (e *Engine) workHalted() bool {
 
 // A halt also cancels an already outstanding long poll. A response crossing
 // any transition is discarded, including a rapid halt/resume sequence.
-func (e *Engine) claim(ctx context.Context) (*Job, error) { return e.claimWith(ctx, nil) }
+func (e *Engine) claim(ctx context.Context) (*Job, error) { return e.claimWith(ctx, nil, "") }
 
-// claimWith holt mit dem Körper der Freigabe (f), sonst ohne Körper wie bisher.
-func (e *Engine) claimWith(ctx context.Context, f *folgelaufFreigabe) (*Job, error) {
+// claimWith holt mit dem Körper der Freigabe (f) oder des Sofort-Modus, sonst ohne Körper wie bisher. Beide Körper zugleich
+// gibt es nie (#1726).
+func (e *Engine) claimWith(ctx context.Context, f *folgelaufFreigabe, sofort string) (*Job, error) {
+	if f != nil && sofort != "" {
+		return nil, ErrProtocol
+	}
 	if e.Container != nil {
+		if sofort != "" || f != nil {
+			return nil, ErrProtocol
+		}
 		return e.API.Claim(ctx)
 	}
 	e.mu.Lock()
@@ -198,7 +208,7 @@ func (e *Engine) claimWith(ctx context.Context, f *folgelaufFreigabe) (*Job, err
 	version := e.haltVersion
 	panelVersion := e.panelGeneration
 	e.mu.Unlock()
-	j, err := e.apiClaim(pollCtx, f)
+	j, err := e.apiClaim(pollCtx, f, sofort)
 	cancel()
 	e.mu.Lock()
 	e.claimCancel = nil
@@ -269,10 +279,14 @@ func (e *Engine) runHalt(ctx context.Context) {
 	}
 }
 
-// apiClaim sendet den Körper der Freigabe nur, wenn es eine gibt: Ohne sie ist der Claim bytegleich zu früher.
-func (e *Engine) apiClaim(ctx context.Context, f *folgelaufFreigabe) (*Job, error) {
-	if f == nil {
-		return e.API.Claim(ctx)
+// apiClaim sendet den Körper der Freigabe oder des Sofort-Modus nur, wenn es einen gibt: Ohne sie ist der Claim
+// bytegleich zu früher.
+func (e *Engine) apiClaim(ctx context.Context, f *folgelaufFreigabe, sofort string) (*Job, error) {
+	switch {
+	case f != nil:
+		return e.API.ClaimFolgelauf(ctx, ClaimFolgelauf{App: f.App, Pin: f.Pin, Seit: f.Seit.UTC().Format(time.RFC3339)})
+	case sofort != "":
+		return e.API.ClaimSofort(ctx, sofort)
 	}
-	return e.API.ClaimFolgelauf(ctx, ClaimFolgelauf{App: f.App, Pin: f.Pin, Seit: f.Seit.UTC().Format(time.RFC3339)})
+	return e.API.Claim(ctx)
 }

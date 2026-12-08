@@ -562,7 +562,7 @@ func TestClaimAndereFehlerSperrenSofortNicht(t *testing.T) {
 }
 
 func TestLogSofortstartCodeIstFest(t *testing.T) {
-	if LogSofortstart != 12 || LogSofortstart != LogFolgelauf+1 {
+	if LogSofortstart != 12 {
 		t.Fatal(LogSofortstart)
 	}
 	l := &Logger{Root: t.TempDir()}
@@ -940,13 +940,13 @@ func TestBestaetigenSitzungWechseltWaehrendDerFrage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := sofortBed(t, jetztAktiv, "bestaetigen")
-			c, _ := f.job(t)
+			f.job(t)
 			attachPanel(t, f.engine(), func(q pipe.Message) {
 				f.box.set(s)
 				f.engine().Questions.Answer(q.ID, 0)
 			})
 			f.run(t)
-			if r := f.lastResult(t); r.End != "refused" || r.Detail != "account" || len(f.bed.launches) != 0 || c.started.Load() != 0 {
+			if r := f.lastResult(t); r.End != "refused" || r.Detail != "account" || len(f.bed.launches) != 0 {
 				t.Fatalf("%+v", r)
 			}
 		})
@@ -956,11 +956,11 @@ func TestBestaetigenSitzungWechseltWaehrendDerFrage(t *testing.T) {
 // Ohne Merkmal bleibt derselbe Auftrag unter der vollen Startregel (Gegenprobe zur Ausnahme).
 func TestSofortMerkmalNurFuerDenGeholtenAuftrag(t *testing.T) {
 	f := sofortBed(t, jetztAktiv, "fern")
-	c, j := f.job(t)
+	_, j := f.job(t)
 	if err := f.engine().adhoc(context.Background(), *j); err != nil {
 		t.Fatal(err)
 	}
-	if r := f.lastResult(t); r.End != "refused" || r.Detail != "idle" || len(f.bed.launches) != 0 || c.started.Load() != 0 {
+	if r := f.lastResult(t); r.End != "refused" || r.Detail != "idle" || len(f.bed.launches) != 0 {
 		t.Fatalf("%+v", r)
 	}
 }

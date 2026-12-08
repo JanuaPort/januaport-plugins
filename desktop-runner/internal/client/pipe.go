@@ -29,6 +29,7 @@ func (e *Engine) panelStatus() panel.Message {
 	}
 	e.mu.Unlock()
 	m.Folgelauf = e.folgelaufZustand()
+	m.Fernstart = b.Config.Sofortstart == sofortFern // #1726 S3: Das Bedienfeld zeigt dauerhaft „Fernstart an“
 	if e.runMu.TryLock() {
 		e.runMu.Unlock()
 	} else {
