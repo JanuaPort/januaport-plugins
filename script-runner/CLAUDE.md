@@ -487,7 +487,11 @@ Timeout 1–86400, optional ausschließlich `requirements.lock`, relative
 Windows-kompatible Pfade, unbekannte Felder und weitere YAML-Dokumente.
 YAML-Typen werden ausdrücklich geprüft: Text und Werkzeugnamen als Strings,
 Timeout als Ganzzahl, ohne Bool-/Bruchzahl-Konvertierung durch yaml.v3.
-Fehler bleiben feste Codes/Sätze ohne Echo. Nur bei `ready` werden die
+Fehler bleiben feste Codes/Sätze ohne Echo. Eine Namensabweichung meldet
+`ParseDesktop` als eigenen Grund `manifest_name` (#1555), geprüft direkt nach dem
+YAML-Lesen und vor der Form, wie der Kern beim Speicher-Manifest; ein Name außerhalb
+des Pin-Musters bleibt `manifest_invalid`. Lokale Skript-Pins sind davon nicht berührt.
+Nur bei `ready` werden die
 Manifestwerte in `_meta["januaport.ai/runner"].desktop_pins` veröffentlicht,
 gebunden an die geprüfte Zweigfreigabe. Jeder Eintrag trägt in jedem Zustand
 die Pflichtfelder `name`, `commit`, `path`, `algo` aus `desktop-pins.json`,
@@ -514,7 +518,7 @@ expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 | M5 vor jedem Paket: kein Cache ersetzt Hashprüfung von Commit/Baum/Blob; nur benötigte Objekte, einmal je ID | `TestDesktopPackageRechecksEveryObjectAtHTTP`, `TestDesktopPackageExactObjectSet` |
 | Symlink/Gitlink/falscher Modus, unsichere Windows-Namen, Faltungskollision und mehr als 256 Kanten werden abgewiesen | `TestDesktopPackageNoSymlinkAtHTTP`, `TestDesktopPackageRejectsUnsafeObjects`, `TestDesktopPackageCaseCollisionAndDepth`, `TestDesktopPackageUnicodeCollision` |
 | ≤ 128 MiB einschließlich Kopf/Rahmen, darüber 413, vor Allokation prüfen | `TestDesktopPackageLimitAtHTTP`, `TestDesktopPackageLimitIncludesFraming` (exakt Grenze und Grenze + 1), `TestDesktopPackageSizeCheckedBeforeAllocation` (Allokationszähler) |
-| Ungültiges Manifest/fehlende Pflichtdatei öffnet keinen Paketweg; Fehler ohne Echo | `TestDesktopInvalidManifestAtHTTP`, `TestDesktopMissingRequiredFilesAtHTTP` |
+| Ungültiges Manifest/fehlende Pflichtdatei öffnet keinen Paketweg; Fehler ohne Echo; Namensabweichung meldet `manifest_name` (#1555) | `TestDesktopInvalidManifestAtHTTP`, `TestDesktopMissingRequiredFilesAtHTTP` |
 | Desktop-Pins sind keine MCP-Werkzeuge und senden keinen Sandbox-Job; auch ein gleichnamiger lokaler Pin öffnet keinen Weg | `TestDesktopMetadataAndNoSandboxOrWheelExtraction` (zählender Unix-Adapter: 0 Jobs) |
 | Kein Aufruf des Bibliotheksadapters und kein Entpacken, auch nicht für Windows-Wheels | `TestDesktopWheelPreparationSeamZero` (Windows und `any`, 0 Vorbereitungen, leere Ready-/Staging-Ordner) |
 | HTTP-Clients nur für MCP, Taktgeber, Speicherboten, den ETL-Strom (`internal/mediator/etl.go`) und den privaten Apphost-Gatewayadapter; kein Paketindex | `TestNoDownloadClientInSource` |

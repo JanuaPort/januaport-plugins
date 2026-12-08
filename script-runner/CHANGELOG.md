@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **JanuaPort/januaport#1555: Desktop-Pin mit falschem Manifestnamen nennt den Grund.**
+  Weicht `name` in `jnpt-desktop.yaml` vom Pin-Namen ab, meldet `desktop_pins` jetzt
+  `invalid/manifest_name` statt `invalid/manifest_invalid`; der Kern zeigt dafür einen
+  festen Satz. Ein Name außerhalb des Pin-Musters bleibt `manifest_invalid`, der
+  Manifestname steht nie im Draht. Lokale Skript-Pins unverändert. Vertragskennung bleibt.
+
 ## 0.5.1 — 2026-12-03 (JanuaPort/januaport#1059, #1538)
 
 - **JanuaPort/januaport#1059: Neubau auf frischer Basis, keine HIGH/CRITICAL-Lücke mit Fix.**

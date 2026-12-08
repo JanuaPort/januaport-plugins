@@ -259,6 +259,8 @@ func TestDesktopInvalidManifestAtHTTP(t *testing.T) {
 		"python_escape":       strings.Replace(desktopManifest, "python.zip", "../python.zip", 1),
 		"python_not_zip":      strings.Replace(desktopManifest, "python.zip", "main.py", 1),
 		"name_mismatch":       strings.Replace(desktopManifest, "name: desk", "name: other", 1),
+		"name_mismatch_form":  strings.Replace(strings.Replace(desktopManifest, "name: desk", "name: other", 1), "86400", "0", 1),
+		"name_pattern":        strings.Replace(desktopManifest, "name: desk", "name: KANARIE-Name", 1),
 		"requirements_null":   strings.Replace(desktopManifest, "requirements.lock", "null", 1),
 		"requirements_other":  strings.Replace(desktopManifest, "requirements.lock", "KANARIE", 1),
 		"description_long":    strings.Replace(desktopManifest, "Desktop-Test.", strings.Repeat("x", 1025), 1),
@@ -275,12 +277,26 @@ func TestDesktopInvalidManifestAtHTTP(t *testing.T) {
 			if s, _, b := e.packageGet(e.fx.commit, "desk", testKey); s != 404 || bytes.Contains(b, []byte("KANARIE")) {
 				t.Fatalf("manifest accepted/echoed: status=%d, bytes=%d", s, len(b))
 			}
-			e.waitDesktop("invalid", "")
+			e.waitDesktop("invalid", desktopInvalidReason[name])
 			if strings.Contains(mustJSON(e.desktopMeta()), "KANARIE") || strings.Contains(e.logs.String(), "KANARIE") {
 				t.Fatal("manifest error echoed")
 			}
 		})
 	}
+}
+
+// desktopInvalidReason nennt den erwarteten Grund je Fall, wo er feststeht (#1555).
+// Der Kern zeigt manifest_name nur, wenn der Läufer ihn meldet; ein Name außerhalb des
+// Pin-Musters oder ein fehlender Name bleibt manifest_invalid (kein Echo).
+var desktopInvalidReason = map[string]string{
+	"name_mismatch": contract.ReasonManifestName,
+	// Reihenfolge wie im Kern: erst lesbar, dann Name, dann Form.
+	"name_mismatch_form": contract.ReasonManifestName,
+	"missing_name":       contract.ReasonManifestInvalid,
+	"name_pattern":       contract.ReasonManifestInvalid,
+	"yaml_duplicate":     contract.ReasonManifestInvalid,
+	"unknown":            contract.ReasonManifestInvalid,
+	"timeout_high":       contract.ReasonManifestInvalid,
 }
 
 func TestDesktopMissingRequiredFilesAtHTTP(t *testing.T) {
