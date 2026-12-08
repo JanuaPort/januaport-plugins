@@ -21,11 +21,21 @@ func TestInfobereichSymbolBleibtZustandsfarbe(t *testing.T) {
 		}
 	}
 	// Die Fensterklasse trägt kein Symbol (sonst zeigte die Taskleiste/Alt-Tab-Ansicht eine Klassen-Ikone des Tray-Prozesses).
+	// Das Feld Icon der NOTIFYICONDATA (das Infobereich-Symbol selbst) ist davon nicht betroffen.
 	for _, f := range files {
 		ast.Inspect(f.file, func(n ast.Node) bool {
-			if kv, ok := n.(*ast.KeyValueExpr); ok {
-				if k, ok := kv.Key.(*ast.Ident); ok && (k.Name == "Icon" || k.Name == "SmallIcon") {
-					t.Errorf("%s setzt %s in einer Struktur; das Bedienfeld setzt kein Klassensymbol", f.name, k.Name)
+			cl, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			if id, ok := cl.Type.(*ast.Ident); !ok || id.Name != "windowClass" {
+				return true
+			}
+			for _, e := range cl.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					if k, ok := kv.Key.(*ast.Ident); ok && (k.Name == "Icon" || k.Name == "SmallIcon") {
+						t.Errorf("%s setzt %s in der Fensterklasse; das Bedienfeld setzt kein Klassensymbol", f.name, k.Name)
+					}
 				}
 			}
 			return true
