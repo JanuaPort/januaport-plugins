@@ -21,6 +21,7 @@ type fakeMenu struct {
 func (m *fakeMenu) Create(target string) error {
 	m.created++
 	if m.failCreate {
+		m.target = "halb-geschrieben" // Die Verknüpfung kann vor dem Fehler schon teilweise geschrieben sein.
 		return errors.New("menu_create")
 	}
 	m.target = target
