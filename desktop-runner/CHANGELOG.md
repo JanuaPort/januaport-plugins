@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1653, #1654)
+
+Stufe 1 (Sicher verbinden), Desktop-Läufer: Wiederfinden des Bedienfelds und ein Symbol für beide Exe. Setzt auf dem Stand von `feat/1726-sofortstart` auf;
+keine Änderung an Läufer-Protokoll, Startregel, Kopplung, Pipe-Schema, Fokus- oder Hinweiswächtern. Kein Tag, kein Release in diesem Eintrag.
+
+- **Startmenü-Eintrag „JanuaPort Bedienfeld“ (#1653 Ziel 2):** `install` legt `%APPDATA%\Microsoft\Windows\Start Menu\Programs\JanuaPort\JanuaPort Bedienfeld.lnk`
+  für den Benutzer an (Ziel `jnpt-bedienfeld.exe` im Installationsordner, ohne Argumente); `uninstall` entfernt ihn und den leeren Ordner, auch bei Teilfehlern
+  der Autostartwege. Ein Installationsfehler stellt Startmenü und Autostart wieder her (Rücknahmefehler werden gemeldet). Naht `StartMenu`
+  (`internal/platform/startmenu.go`, unter Linux getestet), nativ nur `IShellLink`/`IPersistFile` über go-ole ohne CGO (`startmenu_windows.go`); Ordner über
+  `SHGetKnownFolderPath(Programs)`. Wer das Bedienfeld über „Bedienfeld schließen“ beendet hat, findet es so wieder.
+- **Einzelinstanz, still (#1653 Ziel 2):** Ein zweites Bedienfeld desselben Benutzers beendet sich sofort und still (benanntes Mutex `Local\JanuaPort-Bedienfeld-<SID>`,
+  erste Anweisung nach der DPI-Erklärung in `main`). **Entscheidung:** kein Nach-vorn-Holen und keine Sprechblase, obwohl das Ticket „bzw. ein laufendes nach vorn holt“ nennt:
+  Beides hieße `SetForegroundWindow` außerhalb des Tray-Menüs (Invariante 16, `TestFokusWaechter`) oder einen dritten Hinweistext (Invariante 19,
+  `TestHinweisNurAnEinerStelle`); die Wächter bleiben unverändert. Nur ein eindeutiges „gibt es schon“ beendet; fehlende API, verweigerter Zugriff oder ein von einem
+  fremden Konto belegter Name lassen das Bedienfeld laufen (es ist die Bedienfläche für Pause und Anhalten). Wächter `TestEinzelinstanzBeendetStill`.
+- **Ordnername (#1653 Ziel 4):** Die Installationsanleitung nennt einen versionsfreien Ordner (`…\Programs\JanuaPort\Laeufer`). Bestände werden nicht umgezogen.
+- **Symbol für beide Exe (#1654):** `desktop-runner.exe` und `jnpt-bedienfeld.exe` tragen das JanuaPort-Zeichen (`Icon_Farbe2500px.png`, Kern-Repo) als Windows-Ressource
+  in 16, 24, 32, 48, 64, 128 und 256 px, eingebaut als eingecheckte `rsrc_windows_amd64.syso` im Läufer- und im Bedienfeld-Ordner. Erzeuger `tools/icon` (eigenes Modul,
+  `tc-hib/winres v0.2.1` gepinnt, CGO-frei, deterministisch, Quelle per SHA-256 gepinnt, Zuschnitt auf die deckende Fläche mit 4 % Rand, nichts neu gezeichnet).
+  Der Dateiname bindet die `.syso` nur im Windows/amd64-Bau ein; Linux-Bau bytegleich zu vorher (belegt), Release-Workflow, Signatur und Provenance unverändert.
+  **Entscheidung:** Das Infobereich-Symbol behält seine Zustandsfarben (grün, gelb, rot, violett, orange tragen Bedeutung); es bleibt ein Pixel-Symbol (`CreateIcon`),
+  das Bedienfeld lädt nie ein Symbol aus der Ressource und setzt kein Klassensymbol (`TestInfobereichSymbolBleibtZustandsfarbe`).
+- **Installtest:** `probe/installtest.ps1` prüft den Startmenü-Eintrag nach `install` und sein Fehlen nach `uninstall`; Offline-Tests und 5 Mutanten (`startmenu_*`).
+- **Wächter und Mutanten:** `probe/startmenue_icon_mutations.py`, 32 Mutanten (Startmenü, Einzelinstanz, Icon), alle kompilieren und werden rot.
+- **Offen:** Sichtprüfung am Testgerät steht aus: Symbol im Explorer, in der Taskleiste und im Startmenü (dunkles Zeichen auf transparentem Grund, Lesbarkeit auf dunkler
+  Taskleiste), Startmenü-Eintrag nach `install`, das stille Ende des zweiten Bedienfelds. Die nativen Tests (`TestWindowsStartmenuVerknuepfungZielOhneArgumente`,
+  `TestWindowsEinzelinstanzZweiteBeendet`) sind hier nur kompiliert; Windows-CI startet der Lead.
+
 ## Unreleased (JanuaPort/januaport#1726)
 
 Läuferteil von „Sofortstart“ (Stufe 2, #1649 B/C). Setzt einen Kern mit `ClaimSofort` voraus; ohne ihn (oder an einem Kern ohne das Feld) bleibt alles wie bisher.

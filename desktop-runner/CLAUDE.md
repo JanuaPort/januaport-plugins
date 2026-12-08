@@ -33,6 +33,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/lastrun.go`, `internal/panel/lastrun.go` | Zuletzt gelaufen je Setup (#1398): Speicherstand des Läufers (seit Start) und Menüzeile, nur Zeitpunkt und Status |
 | `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess/Job Object, COM/HKCU |
 | `internal/platform/install.go`, `internal/platform/other.go` | Windows-Nähte und Fail-closed-Stubs für andere Systeme |
+| `internal/platform/startmenu.go`, `internal/platform/startmenu_windows.go` | Startmenü-Eintrag „JanuaPort Bedienfeld“ (#1653, Invariante 17): Naht `StartMenu`, Dateiteil `startMenuEntry` (Anlegen, Überschreiben, Aufräumen, Rücknahme; Linux-testbar), nativ nur `IShellLink`/`IPersistFile` (`writeShellLink`) und der Ordner `FOLDERID_Programs` |
+| `internal/panel/instance.go`, `cmd/bedienfeld/instance_windows.go` | Einzelinstanz des Bedienfelds (#1653, Invariante 16): reines Urteil `InstanceName`/`Duplicate`, nativ das benannte Mutex (`CreateMutexW`) und die SID aus dem Token |
+| `rsrc_windows_amd64.syso`, `cmd/bedienfeld/rsrc_windows_amd64.syso`, `tools/icon/` | Windows-Icon-Ressource beider Exe (#1654, Invariante 30): eingecheckte `.syso` (nur im Windows/amd64-Bau), Erzeuger als eigenes Modul, siehe [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md) |
+| `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
 | `internal/platform/security_linux.go`, `server_linux.go` | Linux-HMAC/Dateirechte, Sperre und Server-Konfiguration |
 | `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker-CLI, Startwege und Geheimnisgrenze |
 | `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke |
@@ -414,6 +418,23 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `BringWindowToTop`, `SwitchToThisWindow`, `keybd_event` und `SendInput` bleiben verboten. `openDialog` und `dialogExStyle` bleiben
     unverändert (`WS_EX_NOACTIVATE`). Mutantenprobe: `TestFokusWaechterVordergrundMutanten`. Nicht am Bildschirm belegt: dass das Menü
     trotz `WS_EX_NOACTIVATE` des Besitzerfensters beim Klick daneben und mit Esc schließt (Sichtprüfung auf dem Testgerät, SEC).
+    **Einzelinstanz, still (#1653):** Pro Benutzer läuft ein Bedienfeld. `main` ruft nach `dpi.DeclareAwareness()` und vor `LockOSThread`,
+    COM und dem ersten Fenster `if anotherInstance() { return }` (`instance_windows.go`): ein benanntes Mutex `Local\JanuaPort-Bedienfeld-<SID>`
+    (`panel.InstanceName`, `CreateMutexW`, Handle bis Prozessende). **Entscheidung (PO-Auftrag):** Das zweite Bedienfeld holt **kein Fenster nach vorn,
+    zeigt keine Sprechblase, öffnet nichts und fragt das erste nicht**; der Zweig ist ein bloßes `return`. Grund: ein Nach-vorn-Holen wäre ein zweites
+    `SetForegroundWindow` (Ausnahme für das Tray-Menü, siehe oben, Ilkas Auflage 1) und eine Blase ein dritter Hinweistext (Invariante 19); beide Wächter
+    (`TestFokusWaechter`, `TestHinweisNurAnEinerStelle`) bleiben unverändert. Folge für den Menschen: Wer den Startmenü-Eintrag benutzt, während das Bedienfeld
+    läuft, sieht nichts; das Symbol sitzt im Infobereich (gegebenenfalls unter „Ausgeblendete Symbole“). **Fail-open:** Nur ein eindeutiges „gibt es schon“
+    (`panel.Duplicate`: Handle erhalten und Fehler 183) beendet den Prozess; fehlende API (`nativeLoadError`), Anlagefehler oder ein verweigerter Zugriff (Name von einem
+    fremden Konto belegt) lassen das Bedienfeld laufen, denn es ist die Bedienfläche für Pause und Anhalten und ein doppeltes Symbol besser als keines. Wer den Namen
+    vorab belegt, kann also kein Bedienfeld aussperren, nur ein doppeltes Symbol erzwingen. Der Name enthält die SID (zweites Konto in derselben Sitzung behält sein
+    Bedienfeld) und liegt in `Local\` (eine Sitzung); ist die SID nicht lesbar, gilt eine Sperre je Sitzung. Wächter: `TestEinzelinstanzBeendetStill`
+    (`einzelinstanz_guard_test.go`: `CreateMutexW` genau einmal und nur in `instance_windows.go`; die Datei nennt weder Fenster-, Nachrichten-, Hinweis- noch
+    Fokus-API; in `main` steht die Prüfung als `if anotherInstance() { return }` ohne Else, vor `LockOSThread`/COM/Fenster; genau ein Aufrufer), Tabellentests
+    `TestInstanzNameJeBenutzer` und `TestInstanzDuplikatNurBeiEindeutigemBefund`, nativ `TestWindowsEinzelinstanzZweiteBeendet`. Der Autostart hängt am
+    Mutex nicht (Aufgabe `IgnoreNew`, Invariante 17). **Infobereich-Symbol (#1654):** bleibt ein Pixel-Symbol (`makeIcon`, `CreateIcon`) in den fünf Zustandsfarben; es kommt
+    nie aus der Ressource der Exe (kein `LoadIcon`/`LoadImage`/`ExtractIcon`), die Fensterklasse trägt kein Symbol
+    (`TestInfobereichSymbolBleibtZustandsfarbe`, `icon_guard_test.go`). Die Marken-Ressource (Invariante 30) gilt Explorer, Taskleiste und Startmenü-Eintrag.
     Dialog „JanuaPort – <titel>“, statischer Text, 2–4 gewöhnliche Knöpfe,
     `WS_EX_NOACTIVATE`, `SW_SHOWNOACTIVATE`, kein `BS_DEFPUSHBUTTON`, kein
     Anfangsfokus/SetForegroundWindow/SetFocus/SetActiveWindow (für Dialoge ohne Ausnahme; die einzige
@@ -440,6 +461,23 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     passendem Bildpfad und Benutzer-SID. Der Läufer läuft gegebenenfalls weiter.
     Install/Update/Uninstall öffnen keinen DPAPI-Zustand: Halt, Credential und
     unbestätigte Ergebnisse bleiben erhalten. Kein Start der Exe bei Installation.
+    **Startmenü-Eintrag (#1653):** `install` legt nach beiden Autostartwegen für den Benutzer
+    `<Programs>\JanuaPort\JanuaPort Bedienfeld.lnk` an (`<Programs>` = `FOLDERID_Programs`, also
+    `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, auch umgeleitet; kein Admin). Ziel ist `jnpt-bedienfeld.exe` aus dem Ordner der Installation, Arbeitsordner dieser
+    Ordner, **keine Argumente**; ein vorhandener Eintrag wird überschrieben. Der Eintrag hängt nicht am Autostartweg (auch beim HKCU-Run-Rückfall).
+    Reihenfolge in `installPair`: Bedienfeld-Datei prüfen (E1, vor jeder Änderung) → Snapshots von Läufer, Bedienfeld **und Startmenü** (ein Fehler ändert nichts) →
+    Läufer → Bedienfeld → Eintrag; jeder Fehler stellt Startmenü, Bedienfeld und Läufer in dieser Reihenfolge wieder her und meldet Rücknahmefehler mit
+    (`errors.Join`). Die Rücknahme stellt die vorherige Verknüpfung byte-genau wieder her oder entfernt eine halb geschriebene und den dafür angelegten Ordner;
+    ein schon vorhandener Ordner bleibt stehen. `uninstall` (`uninstallPair`) versucht Läufer, Bedienfeld **und Startmenü** unabhängig voneinander und
+    meldet alle Fehler; das Entfernen löscht nur die eigene Verknüpfung und danach den Ordner `JanuaPort` nur, wenn er leer ist (`os.Remove`, nie `RemoveAll`;
+    fremde Dateien darin bleiben). Ein Installationsfehler wegen des Startmenüs lässt `install` scheitern (alles oder nichts, wie die Autostartwege); lässt Windows den
+    Ordner nicht ermitteln, ändert `install` nichts und `uninstall` meldet den Fehler und räumt den Autostart trotzdem ab. `status`/`Installed` zählen den Eintrag nicht
+    (eine Verknüpfung ist kein Autostart). Nativ: nur `IShellLink` und `IPersistFile` über go-ole (`startmenu_windows.go`), COM im STA, Methoden über die Vtable, HRESULT
+    als fester Fehler ohne Pfad. **Ordnername (#1653 Ziel 4):** Nur die README-Anleitung ändert sich (versionsfreier Ordner, z. B. `…\Programs\JanuaPort\Laeufer`); der Code
+    kennt keinen Ordnernamen, vorhandene Bestände werden nicht umgezogen. Tests: `startmenu_test.go` (`TestInstallLegtStartmenuEintragFuerDasBedienfeldAn`,
+    `TestInstallFehlerStelltAutostartUndStartmenuWieder`, `TestUninstallRaeumtStartmenuAuchBeiAutostartFehler`, `TestStartmenu*`), nativ
+    `TestWindowsStartmenuVerknuepfungZielOhneArgumente` und der Installtest (`probe/installtest.ps1`, `Assert-InstalltestStartMenu`); Mutanten
+    `probe/startmenue_icon_mutations.py` (`menu-*`, `eintrag-*`). Nur nativ prüfbar: der Eintrag im Startmenü des Benutzers.
     Release baut beide ohne CGO und mit `-H=windowsgui` (Invariante 19); vorhandene Azure-
     Signatur für beide, je Exe Existenz und `signtool verify /pa` als Pflicht.
     SHA256SUMS und Provenance binden beide finalen signierten Dateien.
@@ -1003,7 +1041,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `TestInstanzsperreFreigabeIstIdempotent`, `TestInstanzsperreIstUnabhaengigVomGlobalenMutexNamen`,
     `TestInstanzsperreDateiImPrivatenWurzelordner`, `TestInstanzsperreBehindertDenWiderrufNicht`, `TestInstanzsperreVerweigertJunctionAlsWurzel`.
 
-30. DPI-Awareness des Bedienfelds (#1628, nur Windows): `jnpt-bedienfeld.exe` hat kein Manifest und kein `.syso`; ohne Erklärung
+30. DPI-Awareness des Bedienfelds (#1628, nur Windows): `jnpt-bedienfeld.exe` hat kein Manifest (seit #1654 trägt sie ein `.syso`, aber nur mit dem Symbol, Invariante 30a); ohne Erklärung
     zog Windows bei Skalierung über 100 % jedes Fenster, auch die WebView der App-Fenster, als Bitmap hoch (unscharf). `main` ruft
     deshalb als erste Zeile `dpi.DeclareAwareness()`, also vor dem ersten Fenster (später ändert Windows die Awareness nicht mehr). Kette
     in fester Reihenfolge, bis ein Weg gelingt: `SetProcessDpiAwarenessContext(-4)` (PER_MONITOR_AWARE_V2, user32), `SetProcessDpiAwareness(2)`
@@ -1027,6 +1065,19 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     (`TestDeclareRueckfallkette`, `TestDeclareArgumente`, `TestScale`, `TestRescale`, `TestBoxScaled`, `TestNormalize`),
     `dpi_windows_test.go` (`TestWindowsDeclareAwareness`, `TestWindowsFontSkaliertUndGecacht`), `internal/fenster` `TestLayoutBar`,
     `internal/fensterio` `TestSurfaceBoundsSkaliertMitDPI`.
+
+    **30a. Symbol der Exe (#1654, nur Windows):** `desktop-runner.exe` und `jnpt-bedienfeld.exe` tragen das JanuaPort-Zeichen als Windows-Ressource
+    (Symbolgruppe `APP`, 16, 24, 32, 48, 64, 128, 256 px) für Explorer, Taskleiste und den Startmenü-Eintrag. Sie kommt als eingecheckte
+    `rsrc_windows_amd64.syso` im Läuferordner und in `cmd/bedienfeld` (zwei Dateien, gleiche Bytes, denn eine `.syso` gilt je Paketordner). Erzeugt von `tools/icon`
+    (eigenes Modul, `tc-hib/winres v0.2.1` gepinnt, CGO-frei, kein Werkzeug im Release; Herkunft, Befehl und Quell-SHA-256 in [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md)); nichts
+    wird neu gezeichnet, nur zugeschnitten und verkleinert. **Nur im Windows/amd64-Bau:** Der Dateiname `*_windows_amd64.syso` ist die Bedingung (Go-Befehl, `go/build`); Linux-Server-Bau,
+    macOS und Windows/arm64 sehen die Datei nicht, ein Linux-Bau ist bytegleich mit und ohne `.syso` (gleiche SHA-256, belegt), `TestIconRessourceNurImWindowsBau`. **Der Release-Bau bleibt
+    unverändert:** `go build` je Paket nimmt die `.syso` selbst auf; Signatur (Azure, nach dem Bau) und Provenance binden die endgültigen Bytes wie bisher. Keine zweite Ressource
+    (weder Manifest noch Versionsinfo; die Version kommt aus `-X`). **Entscheidung (PO-Auftrag): Das Infobereich-Symbol behält seine Zustandsfarben**, denn grün, gelb, rot, violett und orange tragen
+    Bedeutung (Invariante 16). Tests im Hauptmodul: `icon_syso_test.go` (`TestIconRessourceHatAlleGroessen` liest den Ressourcenbaum der `.syso`, `TestIconRessourcenSindBytegleich`,
+    `TestIconRessourceEnthaeltNurSymbole`), im Erzeuger `tools/icon` (`go test`, Determinismus, Zuschnitt, Quellprüfung; mit `JNPT_ICON_QUELLE`/`JNPT_ICON_SYSO` auch der Vergleich der
+    eingecheckten Datei). **Neu erzeugen** nur bei bewusst geändertem Zeichen (MARKETING), dann beide Dateien. Nur nativ prüfbar: wie das Symbol im Explorer, in der Taskleiste und im
+    Startmenü aussieht (dunkles Zeichen auf transparentem Grund auf dunkler Taskleiste).
 
 31. Folgelauf am Gerät freigeben (#1649 A, nur Windows, Läuferteil): Ein Mensch klickt in einer PC-App; das gibt genau EINEN nächsten
     Lauf eines Pins frei, den der Läufer ohne Leerlaufbedingung abholt, längstens zehn Minuten. **Kette:** Brücke `folgelauf {pin}` →
@@ -1163,6 +1214,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | Task ohne Admin und begrenzter Rückfall | TestWindowsAufgabeOhneAdmin, TestAutostartRueckfallNurBeiRichtlinie |
 | Vertrag 4 / Testweg / K8 (#1240 L1) | TestVertragJeGeraeteart, TestGoldenV3AusKern, TestManifestV4StriktAmAdapter, TestTestgeraeteSynchronisieren1298, TestScreenshotNurTestgeraet, TestErgebnisNurTestauftrag, TestTestadapterVerweigernFalscheBindung, TestSetupUndHaltAmHTTPAdapter, TestSetupSchemaAmAdapter, TestSetupStartVerweigertFremdeFreigaben, TestL1WiderrufAmHTTPAdapter, TestOfflineFristJePinUndUhrMarke, TestOfflineNachmeldungAmAdapter, TestK8ArchivLaengsteWirksameFrist, TestErgebnisNachNeustartMitSignierterFreigabe, TestVertrag4ClaimUndErgebnisOhneServerfelder; Windows-CI: TestWindowsK8UhrmarkeDPAPINeustart |
 | Lokaler Halt B3/B6, L2-1/L2-2 (#1240 L2) | TestHaltUeberstehtNeustart, TestHaltDateiFehltOderDefekt, TestHaltZwischenClaimUndSpawn, TestHaltBeiWriteFrameFehler, TestAnhaltenBeendetLaufOhneNetz, TestPauseLaesstLaufendenZuEnde, TestFortsetzenHoltNichtsNach, TestHaltBefehleStartenNie, TestPauseEndetAutomatisch, TestHaltMeldungKoalesziert, TestHaltRunSperrtClaimsUndHaeltHeartbeat, TestHaltSpeicherfehlerSperrt, TestHaltMeldungNeustartUndBestaetigung, TestHaltMeldungOhneDauerhafteBremseGesperrt, TestHaltBrichtOffenenClaimAb, TestHaltDirekteStartwegeGesperrt, TestPauseNeustartUndAblaufOhneNachholen, TestHaltMeldungWiederholtFehler, TestHaltLaesstServerUnveraendert, TestHaltSperrtSlotreservierung; Windows-CI: TestWindowsAnhaltenBeendetEnkel |
+| Startmenü-Eintrag und Einzelinstanz (#1653), Symbol (#1654) | platform: TestInstallLegtStartmenuEintragFuerDasBedienfeldAn, TestInstallMitRichtlinienRueckfallLegtStartmenuEintragAn, TestInstallFehlerStelltAutostartUndStartmenuWieder, TestInstallOhneBedienfeldFasstDasStartmenuNichtAn, TestInstallStartmenuSnapshotFehlerAendertNichts, TestUninstallRaeumtStartmenuAuchBeiAutostartFehler, TestUninstallRaeumtAutostartAuchBeiStartmenuFehler, TestStartmenu*; panel: TestInstanzNameJeBenutzer, TestInstanzDuplikatNurBeiEindeutigemBefund, TestEinzelinstanzBeendetStill, TestInfobereichSymbolBleibtZustandsfarbe; Hauptmodul: TestIconRessourceLiegtInBeidenHauptpaketen, TestIconRessourceNurImWindowsBau, TestIconRessourcenSindBytegleich, TestIconRessourceHatAlleGroessen, TestIconRessourceEnthaeltNurSymbole; tools/icon: TestObjektIstDeterministisch, TestZuschneiden*, TestQuelleMitFalscherSummeWirdAbgewiesen; Windows nativ: TestWindowsStartmenuVerknuepfungZielOhneArgumente, TestWindowsEinzelinstanzZweiteBeendet; Mutanten: probe/startmenue_icon_mutations.py |
 | Installation/Release, Plan 19 | TestInstallBeideOderVorherigerStand, TestInstallOhneBedienfeldAendertNichts, TestInstallBeideMitRichtlinienRueckfall, TestUninstallBeideAuchBeiFehler, TestBedienfeldAufgabeOhneArgumente, TestReleaseUndWindowsCI; Windows: TestWindowsAufgabeOhneAdmin/L6, TestWindowsUninstallBeendetNurEigenesBedienfeld |
 | Hygiene | TestLoggerDeckelUndFesteCodes, TestStriktesJSONAmAdapter, TestFrameGrenzen, TestReleaseUndWindowsCI |
 | Pipe B1/B2, L3-1/L3-2, H1–H3 (#1240 L3) | TestPipeDACLStruktur, TestPipeBesetztStartetOhnePipe, TestClientPrueftServerbild, TestPipeBefehleGeschlossen, TestPipeGolden, TestPipeRoheRahmenAmLaeufer, TestPipeOhneTraeger, TestSetupStartNurAusManifest, TestSetupStartAmPipeHTTPAdapter, TestSetupHaltWaerendHTTP, TestSetupVeralteteFreigabeStartetNicht, TestSetupFreigabeDirektVorSpawn, TestSetupSperrtUndBrichtClaimAb, TestSetupSperrtAndereStartwege, TestSetupDirektesExecuteBleibtGesperrt, TestSetupFehlerNieOfflineNachmelden, TestPipeHaltBefehle, TestSkriptRoheTestfunktionenBleibenGesperrt, TestPipeKindHandleListe; native Windows-Sonden siehe README „Lokale Pipe“ |
@@ -1250,6 +1302,9 @@ Windows-CI führt die Offline-Adaptertests mit Mutationen aus.
 Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirectory
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
+Startmenü, Einzelinstanz, Icon (#1653, #1654): `python3 probe/startmenue_icon_mutations.py [label …]` (lokal mit Go, 32 Mutanten, Bedienfeld-Mutanten zusätzlich für Windows kompiliert, Datei-Mutanten benennen die `.syso` um und stellen sie wieder her).
+Der Icon-Erzeuger ist ein eigenes Modul: `cd tools/icon && go vet ./... && go test ./...` (der Vergleich mit der eingecheckten `.syso` braucht `JNPT_ICON_QUELLE` und `JNPT_ICON_SYSO`).
+Der Installtest ist nur syntaktisch zu prüfen (PowerShell), nie lokal auszuführen.
 Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 49 Mutanten, davon 7 `bild-*` für Bilder im App-Paket, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).
 #1391/#1392: neue Mutanten `sync-*` (Pin-/Manifest-Ebene, offline, E1 `LastSync`, E2 Seq-Ausnahme, Log) und `wheel-rein-*`/`pth-site`;
 unter Windows zusätzlich `no-site-kanarienvogel` in probe/mutations-windows.ps1. Das Skript bricht bei einem überlebenden oder
