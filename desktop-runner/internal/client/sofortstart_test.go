@@ -898,6 +898,61 @@ func TestSofortHaltZwischenAntwortUndSpawnGilt(t *testing.T) {
 	}
 }
 
+// Die letzte Halt-Prüfung liegt direkt vor dem Spawn: Ein Halt mit Weiter, der erst während der Start-Anfrage an den
+// Kern kommt (also nach Rückfrage und Hinweis), verhindert den Start trotzdem.
+func TestSofortHaltWaehrendDerStartAnfrageVerhindertDenSpawn(t *testing.T) {
+	for _, mode := range []string{"bestaetigen", "fern"} {
+		t.Run(mode, func(t *testing.T) {
+			f := sofortBed(t, jetztAktiv, mode)
+			c, _ := f.job(t)
+			c.set(func(c *claimSrv) {
+				c.onStart = func() {
+					mustHalt(t, f.engine(), "angehalten", time.Time{})
+					mustHalt(t, f.engine(), "arbeitet", time.Time{})
+				}
+			})
+			attachPanel(t, f.engine(), antwortet(f.engine, 0))
+			f.run(t)
+			if c.started.Load() != 1 {
+				t.Fatalf("Start-Anfragen: %d", c.started.Load())
+			}
+			if r := f.lastResult(t); r.End != "cancelled" || len(f.bed.launches) != 0 {
+				t.Fatalf("%+v, Starts %d", r, len(f.bed.launches))
+			}
+		})
+	}
+}
+
+// sofortModus gilt nur für ein Gerät, das allein wegen des Leerlaufs nicht bereit ist: nie für ein bereites, nie bei
+// anderen Gründen, auch wenn die Schleife es schon geprüft hat (Sitzung kann sich zwischen den Blicken ändern).
+func TestSofortModusNurWennAlleinDerLeerlaufFehlt(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		s     Session
+		setup func(f *sofortSetup)
+		want  string
+	}{
+		{"nur der Leerlauf fehlt", jetztAktiv, nil, "fern"},
+		{"Gerät bereit", Session{Active: true, Account: "own", Idle: 10 * time.Minute}, nil, ""},
+		{"Umgebung manipuliert", jetztAktiv, func(f *sofortSetup) {
+			if err := os.WriteFile(filepath.Join(f.bed.envDir, "runtime", "python.exe"), []byte("evil"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+		{"Sitzung gesperrt", Session{Active: true, Account: "own", Locked: true}, nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := sofortBed(t, tc.s, "fern")
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			if got, _ := f.engine().sofortModus(); got != tc.want {
+				t.Fatalf("sofortModus = %q, erwartet %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Ohne gültige Sitzung kein Start und keine Rückfrage: nach Abholung gilt localStartRefusal mit Sperre.
 func TestSofortSitzungNachAbholungIstAccount(t *testing.T) {
 	for _, mode := range []string{"bestaetigen", "fern"} {

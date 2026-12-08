@@ -595,6 +595,7 @@ type claimSrv struct {
 	status  int    // 0: 204 oder Auftrag
 	class   string // Klasse im Fehlerkörper bei status != 0
 	hook    func() // läuft vor der Antwort (innerhalb des Claim)
+	onStart func() // läuft in der Anfrage runs/start (zwischen Abholung und Spawn)
 	started atomic.Int32
 }
 
@@ -623,6 +624,12 @@ func (c *claimSrv) handler(t *testing.T) http.HandlerFunc {
 			}
 		case strings.HasSuffix(r.URL.Path, "/runs/start") || strings.HasSuffix(r.URL.Path, "/start"):
 			c.started.Add(1)
+			c.mu.Lock()
+			onStart := c.onStart
+			c.mu.Unlock()
+			if onStart != nil {
+				onStart()
+			}
 			json.NewEncoder(w).Encode(StartReply{"token", time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "/api/device/v1/mcp"})
 		case strings.HasSuffix(r.URL.Path, "/runs/finish") || strings.HasSuffix(r.URL.Path, "/runs/result"):
 			w.WriteHeader(204)
