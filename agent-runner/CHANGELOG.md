@@ -6,7 +6,8 @@ Erste Hauptversion des Agenten-Läufers (PO 03.12., #1656 Frage 1: alle Läufer 
 (Eingang `run_agent`, Lauf-Header, Modell-Durchgang, Ende-Klassen und Ergebnis-`_meta`, Referenzen unter `contract/golden/`)
 ist für 1.x festgeschrieben: Neues nur additiv, Brüche erst in 2.0. Version 1.0.0 (`internal/runner/version.go`).
 
-**Kompatibilität:** Läuft an jedem Kern, an dem 0.2.3 läuft; am Draht ändert sich gegenüber 0.2.3 nichts (Goldens byte-gleich).
+**Kompatibilität:** Läuft an jedem Kern, an dem 0.2.3 läuft; die Goldens sind byte-gleich. Neu am Draht ist nur das
+Ende-Detail `eingabe_leer` (#1650, unten); ein Kern ohne dieses Detail behält das Ende `error`.
 
 ### JanuaPort/januaport#1650: Diagnose beim Anbieterfehler 400 durch leere erste Nutzernachricht
 

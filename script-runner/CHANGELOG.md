@@ -12,7 +12,7 @@ festgeschrieben: Neues nur additiv, Brüche erst in 2.0.
   bestehende `apt-get upgrade` im Bau, kein Code geändert. Die HIGH- und CRITICAL-Funde ohne Upstream-Fix bleiben wie in
   #1059 eingeordnet. Kuratierungs-Nachweis mit Digest folgt aus dem Release-Lauf.
 
-**Kompatibilität:** unverändert zu 0.5.1. Kennung 2 braucht einen Kern ab 0.77.0, der ETL-Strom (Kennung 3) einen Kern
+**Kompatibilität:** wie 0.5.1, dazu der additive Grund `manifest_name` (#1555, unten; das Gateway reicht Gründe als Text durch). Kennung 2 braucht einen Kern ab 0.77.0, der ETL-Strom (Kennung 3) einen Kern
 ab 0.100.0 (`contract.MinCoreVersion`, Rückfall auf 2). Update-Reihenfolge: erst der Kern, dann der Läufer.
 
 - **JanuaPort/januaport#1555: Desktop-Pin mit falschem Manifestnamen nennt den Grund.**
