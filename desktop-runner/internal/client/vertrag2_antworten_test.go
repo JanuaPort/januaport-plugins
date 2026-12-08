@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Decoder-Goldens Server-Vertrag 2 (JanuaPort/januaport#1735, Läuferteil): echte Kernantworten für Config und Heartbeat
+// Decoder-Goldens Server-Vertrag 2 (JanuaPort/januaport#1735, Läuferteil): Kern-Goldens für Config, Heartbeat, Claim und Start
 // eines Server-Geräts. Der Läufer im Server-Modus liest sie strikt über seinen echten API-Weg. Herkunft und Grenzen:
 // contract/golden-v2/antworten/README.md.
 const antwortenV2Dir = "../../contract/golden-v2/antworten"
@@ -53,6 +53,18 @@ func TestVertrag2AntwortenStrikt(t *testing.T) {
 			t.Fatal(datei, err)
 		}
 	}
+	for _, datei := range []string{"server2_claim_ohne_optin.json", "server2_claim_fremde_optin.json"} {
+		j, err := serverAntwortAPI(t, "jobs/claim", datei).Claim(ctx)
+		if err != nil || j == nil || j.Pin != "demo" {
+			t.Fatalf("%s abgelehnt oder falsch gelesen: %v %+v", datei, err, j)
+		}
+	}
+	job := "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"
+	for _, datei := range []string{"server2_start_ohne_optin.json", "server2_start_fremde_optin.json"} {
+		if _, err := serverAntwortAPI(t, "jobs/"+job+"/start", datei).Start(ctx, Result{JobID: job}); err != nil {
+			t.Fatal(datei, err)
+		}
+	}
 }
 
 // Desktop-Opt-in-Header ändern die Antwort an ein Server-Gerät nicht; jede Datei ist durch SHA256SUMS festgehalten.
@@ -60,6 +72,8 @@ func TestVertrag2AntwortenUnveraendertUndOhneDesktopFelder(t *testing.T) {
 	for _, paar := range [][2]string{
 		{"server2_config_ohne_optin.json", "server2_config_fremde_optin.json"},
 		{"server2_heartbeat_ohne_optin.json", "server2_heartbeat_fremde_optin.json"},
+		{"server2_claim_ohne_optin.json", "server2_claim_fremde_optin.json"},
+		{"server2_start_ohne_optin.json", "server2_start_fremde_optin.json"},
 	} {
 		if string(antwortV2(t, paar[0])) != string(antwortV2(t, paar[1])) {
 			t.Fatal("Desktop-Header ändert Server-Antwort:", paar[1])
