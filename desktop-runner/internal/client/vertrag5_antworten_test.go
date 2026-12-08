@@ -83,7 +83,9 @@ func TestVertrag5ConfigOhneOptInByteGleich(t *testing.T) {
 
 func TestVertrag5ManifestHeartbeatStartStrikt(t *testing.T) {
 	ctx := context.Background()
-	for _, datei := range []string{"manifest_ohne_optin.json", "manifest_alle_optin.json"} {
+	for _, datei := range []string{"manifest_ohne_optin.json", "manifest_alle_optin.json",
+		"manifest_bild_app_ohne_optin.json", "manifest_bild_app_app_bilder.json",
+		"manifest_pc_app_ohne_optin.json", "manifest_pc_app_app_bilder.json"} {
 		if _, err := antwortAPI(t, "manifest", 200, datei).Manifest(ctx); err != nil {
 			t.Fatal(datei, err)
 		}
@@ -94,8 +96,10 @@ func TestVertrag5ManifestHeartbeatStartStrikt(t *testing.T) {
 		}
 	}
 	job := "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"
-	if _, err := antwortAPI(t, "jobs/"+job+"/start", 200, "start_alle_optin.json").Start(ctx, Result{JobID: job}); err != nil {
-		t.Fatal("start", err)
+	for _, datei := range []string{"start_ohne_optin.json", "start_alle_optin.json"} {
+		if _, err := antwortAPI(t, "jobs/"+job+"/start", 200, datei).Start(ctx, Result{JobID: job}); err != nil {
+			t.Fatal(datei, err)
+		}
 	}
 }
 
@@ -130,6 +134,32 @@ func TestVertrag5ClaimAntwortenStrikt(t *testing.T) {
 			t.Fatalf("Ablehnung nicht als sofort_ungueltig erkannt: %v", err)
 		}
 	})
+}
+
+// Bild-App ohne App-Bilder-Header: Der Kern lässt die App weg, statt sie einem Läufer ohne Bildannahme zu geben
+// (#1726). Mit Header erscheint sie. Die PC-App ändert sich durch den Header nicht.
+func TestVertrag5BildAppNurMitOptIn(t *testing.T) {
+	ctx := context.Background()
+	apps := func(datei string) int {
+		signed, err := antwortAPI(t, "manifest", 200, datei).Manifest(ctx)
+		if err != nil {
+			t.Fatal(datei, err)
+		}
+		m, err := ParseManifest(signed.Manifest)
+		if err != nil || m.Apps == nil {
+			t.Fatal(datei, "Manifest nicht strikt lesbar:", err)
+		}
+		return len(*m.Apps)
+	}
+	if apps("manifest_bild_app_ohne_optin.json") != 0 || apps("manifest_bild_app_app_bilder.json") != 1 {
+		t.Fatal("Bild-App ohne Opt-in ausgeliefert oder mit Opt-in fehlend")
+	}
+	if string(antwort(t, "manifest_pc_app_ohne_optin.json")) != string(antwort(t, "manifest_pc_app_app_bilder.json")) {
+		t.Fatal("App-Bilder-Header ändert das Manifest einer PC-App ohne Bilder")
+	}
+	if string(antwort(t, "start_ohne_optin.json")) != string(antwort(t, "start_alle_optin.json")) {
+		t.Fatal("Opt-in-Header ändert die Start-Antwort")
+	}
 }
 
 // Die Kernantworten ändern sich nur bewusst: SHA256SUMS deckt jede Datei genau einmal.
