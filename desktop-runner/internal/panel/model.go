@@ -17,6 +17,9 @@ const FaultText = "Störung. Anhalten: abmelden oder über den Admin halten lass
 const (
 	NoticeTitle = "JanuaPort"
 	NoticeText  = "JanuaPort braucht eine Antwort"
+	// FernstartNoticeText (#1726 S3) ist der zweite und letzte feste Hinweistext: je Start eines Fernlaufs, ohne Pin
+	// und ohne Titel.
+	FernstartNoticeText = "JanuaPort startet einen Fernlauf"
 )
 
 type ConnectionState int
@@ -55,8 +58,10 @@ type Model struct {
 	// noticeFor merkt den Dialog, für den der Hinweis noch aussteht. Der Zeiger statt der Frage-ID: Skripte
 	// zählen ihre IDs je Prozess ab "1", eine gleiche ID kann also eine neue Frage sein.
 	noticeFor *Dialog
-	apps      []string
-	hk        hotkeys // Tastenkürzel für Setups (#1240 F-T), siehe hotkey.go
+	// fernNotice steht an, bis das Bedienfeld die Blase für einen Fernstart gezeigt hat (#1726 S3).
+	fernNotice bool
+	apps       []string
+	hk         hotkeys // Tastenkürzel für Setups (#1240 F-T), siehe hotkey.go
 }
 
 func New() *Model { return &Model{fault: true} }
@@ -74,12 +79,14 @@ func (m *Model) disturbance() Effects {
 	m.checked = false
 	m.ready = false
 	m.dialog = nil
+	m.fernNotice = false
 	return Effects{Reconnect: true}
 }
 func (m *Model) Connection(state ConnectionState) Effects {
 	m.connected = state == Connected
 	m.ready = false
 	m.dialog = nil
+	m.fernNotice = false
 	if !m.connected {
 		return m.disturbance()
 	}
@@ -123,6 +130,11 @@ func (m *Model) Receive(raw []byte, now time.Time) Effects {
 		if m.dialog != nil && m.dialog.ID == v.ID {
 			m.dialog = nil
 		}
+	case "hinweis":
+		// Der Code ist im Schema geschlossen (fernstart); ein Hinweis ohne geprüften Zustand zeigt nichts.
+		if m.ready && !m.fault {
+			m.fernNotice = true
+		}
 	}
 	return Effects{}
 }
@@ -132,6 +144,13 @@ func (m *Model) Receive(raw []byte, now time.Time) Effects {
 func (m *Model) TakeNotice() bool {
 	due := m.noticeFor != nil && m.noticeFor == m.dialog
 	m.noticeFor = nil
+	return due
+}
+
+// TakeFernNotice meldet genau einmal je Fernstart, dass die feste Blase fällig ist. Sie öffnet nie ein Fenster.
+func (m *Model) TakeFernNotice() bool {
+	due := m.fernNotice
+	m.fernNotice = false
 	return due
 }
 
@@ -191,6 +210,9 @@ func (m *Model) View() Display {
 		{"weiter", "Weiter", available && paused},
 		{"anhalten", "Anhalten", available && !halted},
 		{"fortsetzen", "Fortsetzen", available && halted},
+	}
+	if m.status.Fernstart && !m.fault {
+		v.Menu = append(v.Menu, Item{"fernstart", "Fernstart an", false})
 	}
 	if f := m.status.Folgelauf; f != nil && !m.fault {
 		if at, err := time.Parse(time.RFC3339Nano, f.Bis); err == nil {

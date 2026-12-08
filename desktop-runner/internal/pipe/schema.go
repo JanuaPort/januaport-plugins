@@ -19,6 +19,10 @@ var ErrProtocol = errors.New("pipe_protocol")
 var ErrDisturbance = errors.New("Störung")
 var ErrOccupied = errors.New("pipe_occupied")
 
+// hinweisFernstart ist der einzige Code der Nachricht hinweis (#1726): Der Läufer startet einen Lauf, den der Kern
+// ohne Rückfrage am Gerät ausgelöst hat. Die Nachricht trägt weder Pin noch Titel.
+const hinweisFernstart = "fernstart"
+
 type Setup struct {
 	Pin            string `json:"pin"`
 	Setup          string `json:"setup"`
@@ -57,6 +61,8 @@ type Message struct {
 	Code            string   `json:"code"`
 	// Folgelauf ist die am Gerät freigegebene Folge (#1649 A); nur im Zustand, nur solange sie gilt.
 	Folgelauf *Folge `json:"folgelauf"`
+	// Fernstart (#1726): Die geladene Konfiguration sagt „fern“; nur im Zustand, nur true (sonst fehlt das Feld).
+	Fernstart bool `json:"fernstart"`
 }
 
 // Folge ist die Freigabe: Die App, der Pin und das Ende (UTC) der Frist. Sie trägt kein Geheimnis und keine Zeitpunkte
@@ -125,7 +131,9 @@ func fields(kind string, server bool) (required, optional string) {
 	} else {
 		switch kind {
 		case "zustand":
-			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf"
+			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart"
+		case "hinweis":
+			return "type code", ""
 		case "frage":
 			return "type id titel text optionen frist_s", ""
 		case "frage_weg":
@@ -249,6 +257,8 @@ func decode(b []byte, server bool) (Message, error) {
 		valid = name(m.ID)
 	case "fehler":
 		valid = m.Code == "protokoll" || m.Code == "stoerung" || m.Code == "abgewiesen"
+	case "hinweis":
+		valid = m.Code == hinweisFernstart
 	case "zustand":
 		valid = m.Zustand == "arbeitet" || m.Zustand == "pausiert" || m.Zustand == "angehalten" || m.Zustand == "stoerung"
 		if m.Bis != "" {
@@ -267,6 +277,10 @@ func decode(b []byte, server bool) (Message, error) {
 		}
 		if _, ok := raw["folgelauf"]; ok {
 			valid = valid && folgeValid(raw["folgelauf"], m.Folgelauf)
+		}
+		// Kanonisch nur true: false oder jeder andere Wert ist ein Protokollfehler, fehlt das Feld, gilt false.
+		if v, ok := raw["fernstart"]; ok {
+			valid = valid && string(bytes.TrimSpace(v)) == "true"
 		}
 	}
 	if !valid {
@@ -366,6 +380,12 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		if m.Folgelauf != nil {
 			v["folgelauf"] = m.Folgelauf
 		}
+		if m.Fernstart {
+			v["fernstart"] = true
+		}
+	case "hinweis":
+		server = true
+		v["code"] = m.Code
 	case "frage":
 		server = true
 		v["id"] = m.ID

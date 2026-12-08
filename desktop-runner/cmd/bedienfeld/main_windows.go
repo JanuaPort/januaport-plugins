@@ -323,7 +323,10 @@ func (a *application) render() {
 	}
 	a.tray = panel.TrayUpdate(a.tray, try)
 	if a.tray && a.model.TakeNotice() {
-		a.notify()
+		a.notify(panel.NoticeText)
+	}
+	if a.tray && a.model.TakeFernNotice() {
+		a.notify(panel.FernstartNoticeText)
 	}
 	if a.dialog != 0 && (v.Dialog == nil || !v.Dialog.Visible || v.Dialog.ID != a.dialogID) {
 		h := a.dialog
@@ -336,11 +339,12 @@ func (a *application) render() {
 	}
 }
 
-// notify setzt den Hinweis am vorhandenen Symbol. Nur NIF_INFO, damit Symbol und Tooltip unberührt bleiben.
-func (a *application) notify() {
+// notify setzt den Hinweis am vorhandenen Symbol. Nur NIF_INFO, damit Symbol und Tooltip unberührt bleiben. Der Text ist
+// immer eine der zwei festen panel-Konstanten (TestHinweisNurAnEinerStelle), der Titel immer panel.NoticeTitle.
+func (a *application) notify(text string) {
 	n := notifyData{Window: a.window, ID: 1, Flags: nifInfo, InfoFlags: noticeInfoFlags}
 	n.Size = uint32(unsafe.Sizeof(n))
-	copy(n.Info[:], syscall.StringToUTF16(panel.NoticeText))
+	copy(n.Info[:], syscall.StringToUTF16(text))
 	copy(n.InfoTitle[:], syscall.StringToUTF16(panel.NoticeTitle))
 	notifyIcon.Call(nimModify, uintptr(unsafe.Pointer(&n)))
 }
