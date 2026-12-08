@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased (JanuaPort/januaport#1650)
+## 1.0.0 (JanuaPort/januaport#1656; Datum und Tag erst mit dem Ja des PO)
 
-Diagnose beim Anbieterfehler 400 durch leere erste Nutzernachricht.
+Erste Hauptversion des Agenten-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Die Sprache mit dem Kern
+(Eingang `run_agent`, Lauf-Header, Modell-Durchgang, Ende-Klassen und Ergebnis-`_meta`, Referenzen unter `contract/golden/`)
+ist für 1.x festgeschrieben: Neues nur additiv, Brüche erst in 2.0. Version 1.0.0 (`internal/runner/version.go`).
+
+**Kompatibilität:** Läuft an jedem Kern, an dem 0.2.3 läuft; die Goldens sind byte-gleich. Neu am Draht ist nur das
+Ende-Detail `eingabe_leer` (#1650, unten); ein Kern ohne dieses Detail behält das Ende `error`.
+
+### JanuaPort/januaport#1650: Diagnose beim Anbieterfehler 400 durch leere erste Nutzernachricht
 
 - **Leere Eingabe geht nie an den Anbieter:** Eine leere oder nur aus Leerraum
   bestehende `input` beendet den Lauf vor MCP-Sitzung und Modellaufruf als

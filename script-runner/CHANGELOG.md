@@ -1,6 +1,19 @@
 # Changelog — script-runner
 
-## Unreleased
+## 1.0.0 (JanuaPort/januaport#1656, #1059; Datum und Tag erst mit dem Ja des PO)
+
+Erste Hauptversion des Skript-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Erscheint statt eines
+Neubaus 0.5.2. Der Draht-Vertrag (Weg A mit Kennung 2 bzw. 3, Lauf-Header, `tools/list`-Meta, Ende-Klassen, Rahmen
+auf Weg C, `pins.json`/`desktop-pins.json`/`schedules.json`, Goldens unter `contract/golden/`) ist für 1.x
+festgeschrieben: Neues nur additiv, Brüche erst in 2.0.
+
+- **JanuaPort/januaport#1059: Neubau gegen sechs HIGH-Funde mit Fix** (Scan Vera 08.12., c-7525547566): openssl,
+  libssl3t64 und openssl-provider-legacy 3.5.9-1~deb13u1 → 3.5.10-1~deb13u1 (CVE-2026-107494, CVE-2026-124709) über das
+  bestehende `apt-get upgrade` im Bau, kein Code geändert. Die HIGH- und CRITICAL-Funde ohne Upstream-Fix bleiben wie in
+  #1059 eingeordnet. Kuratierungs-Nachweis mit Digest folgt aus dem Release-Lauf.
+
+**Kompatibilität:** wie 0.5.1, dazu der additive Grund `manifest_name` (#1555, unten; das Gateway reicht Gründe als Text durch). Kennung 2 braucht einen Kern ab 0.77.0, der ETL-Strom (Kennung 3) einen Kern
+ab 0.100.0 (`contract.MinCoreVersion`, Rückfall auf 2). Update-Reihenfolge: erst der Kern, dann der Läufer.
 
 - **JanuaPort/januaport#1555: Desktop-Pin mit falschem Manifestnamen nennt den Grund.**
   Weicht `name` in `jnpt-desktop.yaml` vom Pin-Namen ab, meldet `desktop_pins` jetzt
