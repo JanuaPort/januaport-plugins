@@ -733,6 +733,7 @@ Gateway-Image:
 | Tunnel-Client | `/opt/jnpt/tunnel/docker-compose.tunnel.yml` | gepinnten Tag hochziehen, `up -d --force-recreate`, Kanäle und `commands_polled` prüfen |
 | Box-Hülle | `/opt/jnpt/box` (Kopie, Stand in `.stand`) | neuen Stand kopieren (`.env`, `secrets/` bleiben), `.stand` fortschreiben, `up -d`; `hardening.sh` erneut (idempotent, Wartungsfenster). ⚠️ Ändert der neue Stand den `networks`-Block: **nicht** so, sondern nach Abschnitt 9 |
 | EBICS-Abholer | `/opt/jnpt/ebics-abholer` | siehe [`../ebics-abholer/`](../ebics-abholer/) |
+| Skript-Läufer-Apphost | Dienst `script-runner-apphost` (Profil `apps`) | Das Aktuator-Update erneuert ihn mit, wenn `script-runner.conf` `PROFILES=apps` und `OPTIONAL_SERVICES=script-runner-apphost` nennt (Aktuator-Fassung ab 6) und er lief. Fehlen die Zeilen, bleibt er auf dem alten Image: einmal `docker compose -f … --profile apps up -d` von Hand |
 
 Vor jedem Nachzug eine Sicherung (Abschnitt 8), danach der Rundlauf aus
 Abschnitt 6.
@@ -1224,6 +1225,13 @@ zusammen:
   Mounts der beiden Ordner, die Importe und die Gateway-Seite (Adresse im
   Apps-Netz, Listener) pflegt der Kern und sind hier noch nicht nachgezogen.
   Ohne sie startet der Apphost, ist aber nicht erreichbar.
+- **Update-Weg mit Apphost.** Sobald der Apps-Weg verdrahtet ist, gehören die
+  zwei Deskriptor-Zeilen `PROFILES=apps` und
+  `OPTIONAL_SERVICES=script-runner-apphost` in `script-runner.conf` auf der Box
+  (Aktuator-Fassung ab 6). Nach jedem Update prüfen:
+  `docker inspect --format '{{.Config.Image}}' <Apphost-Container>` trägt
+  denselben Digest wie `JNPT_SCRIPT_RUNNER_IMAGE` in der `.env`. Das Update
+  prüft den Apphost nur auf „läuft“, nicht auf „bedient“.
 - **Prüfen.** `nft list chain inet filter forward` zeigt die drei Zeilen; ein Pin
   kommt erst an, wenn der Abholer den Git-Server über ssh erreicht (Journal des
   Läufers, nicht „Container läuft").

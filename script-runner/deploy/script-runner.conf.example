@@ -34,3 +34,10 @@ REQUIRE=/opt/jnpt/plugins/script-runner/seccomp/jnpt-sandbox-seccomp.json:/run/j
 # Der Store liegt in einem Volume des eigenen Compose-Projekts; `down -v`
 # entfernt ihn. Keine Host-Ordner.
 #DATA_DIRS=
+
+# Apphost mit erneuern (JanuaPort/januaport#1663, braucht Aktuator-Fassung 6):
+# Nur wo der Apps-Weg verdrahtet ist, beide Zeilen einkommentieren. Ein Update
+# erneuert script-runner-apphost dann mit, wenn er vorher lief; ein Apphost,
+# der aus war, bleibt aus. Ohne die Zeilen bleibt er auf dem alten Image.
+#PROFILES=apps
+#OPTIONAL_SERVICES=script-runner-apphost
