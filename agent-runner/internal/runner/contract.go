@@ -116,6 +116,8 @@ func fixedMessage(end, detail string) string {
 		return "Der Modellanbieter hat den Aufruf mit einem Fehler beantwortet; sein Text wird nicht weitergegeben."
 	case "rejected":
 		return "Der Modell-Durchgang hat die Anfrage des Agenten-Läufers abgewiesen."
+	case endDetailEmptyInput:
+		return "Der Agenten-Lauf wurde beendet, weil seine Eingabe leer war; es ging kein Aufruf an das Modell."
 	default:
 		return "Der Agenten-Lauf ist wegen eines Fehlers beendet."
 	}

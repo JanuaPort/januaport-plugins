@@ -1,15 +1,54 @@
 # Changelog
 
-## Unreleased (JanuaPort/januaport#1735)
+## 1.0.0 (JanuaPort/januaport#1656; Datum und Tag erst mit dem Ja des PO)
+
+Erste Hauptversion des Windows-Läufers. Gerätevertrag 5 ist für 1.x festgeschrieben (#1735): Neues kommt nur additiv hinter einem
+Opt-in-Header, Brüche erst in 2.0. Erscheint wie jedes Läufer-Release zuerst als Pre-Release; Latest erst nach Sichttest und PO-Freigabe.
+
+**Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Sofortstart (`X-Jnpt-Desktop-Sofortstart`) und Bilder in PC-Apps
+(`X-Jnpt-Desktop-App-Bilder`) wirken erst an einem Kern, der die jeweilige Fähigkeit kennt (Kern-Release mit #1726 bzw. #1729); an älteren
+Kernen bleibt das Verhalten wie bei 0.6.x (Sofort-Aufträge warten auf den Leerlauf, PC-Apps ohne Bilder). Folgelauf wie seit 0.6.1.
+
+### JanuaPort/januaport#1653, #1654
+
+Stufe 1 (Sicher verbinden), Desktop-Läufer: Wiederfinden des Bedienfelds und ein Symbol für beide Exe. Setzt auf dem Stand von `feat/1726-sofortstart` auf;
+keine Änderung an Läufer-Protokoll, Startregel, Kopplung, Pipe-Schema, Fokus- oder Hinweiswächtern.
+
+- **Startmenü-Eintrag „JanuaPort Bedienfeld“ (#1653 Ziel 2):** `install` legt `%APPDATA%\Microsoft\Windows\Start Menu\Programs\JanuaPort\JanuaPort Bedienfeld.lnk`
+  für den Benutzer an (Ziel `jnpt-bedienfeld.exe` im Installationsordner, ohne Argumente); `uninstall` entfernt ihn und den leeren Ordner, auch bei Teilfehlern
+  der Autostartwege. Ein Installationsfehler stellt Startmenü und Autostart wieder her (Rücknahmefehler werden gemeldet). Naht `StartMenu`
+  (`internal/platform/startmenu.go`, unter Linux getestet), nativ nur `IShellLink`/`IPersistFile` über go-ole ohne CGO (`startmenu_windows.go`); Ordner über
+  `SHGetKnownFolderPath(Programs)`. Wer das Bedienfeld über „Bedienfeld schließen“ beendet hat, findet es so wieder.
+- **Einzelinstanz, still (#1653 Ziel 2):** Ein zweites Bedienfeld desselben Benutzers beendet sich sofort und still (benanntes Mutex `Local\JanuaPort-Bedienfeld-<SID>`,
+  erste Anweisung nach der DPI-Erklärung in `main`). **Entscheidung:** kein Nach-vorn-Holen und keine Sprechblase, obwohl das Ticket „bzw. ein laufendes nach vorn holt“ nennt:
+  Beides hieße `SetForegroundWindow` außerhalb des Tray-Menüs (Invariante 16, `TestFokusWaechter`) oder einen dritten Hinweistext (Invariante 19,
+  `TestHinweisNurAnEinerStelle`); die Wächter bleiben unverändert. Nur ein eindeutiges „gibt es schon“ beendet; fehlende API, verweigerter Zugriff oder ein von einem
+  fremden Konto belegter Name lassen das Bedienfeld laufen (es ist die Bedienfläche für Pause und Anhalten). Wächter `TestEinzelinstanzBeendetStill`.
+- **Ordnername (#1653 Ziel 4):** Die Installationsanleitung nennt einen versionsfreien Ordner (`…\Programs\JanuaPort\Laeufer`). Bestände werden nicht umgezogen.
+- **Symbol für beide Exe (#1654):** `desktop-runner.exe` und `jnpt-bedienfeld.exe` tragen das JanuaPort-Zeichen (`Icon_Farbe2500px.png`, Kern-Repo) als Windows-Ressource
+  in 16, 24, 32, 48, 64, 128 und 256 px, eingebaut als eingecheckte `rsrc_windows_amd64.syso` im Läufer- und im Bedienfeld-Ordner. Erzeuger `tools/icon` (eigenes Modul,
+  `tc-hib/winres v0.2.1` gepinnt, CGO-frei, deterministisch, Quelle per SHA-256 gepinnt, Zuschnitt auf die deckende Fläche mit 4 % Rand, nichts neu gezeichnet).
+  Der Dateiname bindet die `.syso` nur im Windows/amd64-Bau ein; Linux-Bau bytegleich zu vorher (belegt), Release-Workflow, Signatur und Provenance unverändert.
+  **Entscheidung:** Das Infobereich-Symbol behält seine Zustandsfarben (grün, gelb, rot, violett, orange tragen Bedeutung); es bleibt ein Pixel-Symbol (`CreateIcon`),
+  das Bedienfeld lädt nie ein Symbol aus der Ressource und setzt kein Klassensymbol (`TestInfobereichSymbolBleibtZustandsfarbe`).
+- **Installtest:** `probe/installtest.ps1` prüft den Startmenü-Eintrag nach `install` und sein Fehlen nach `uninstall`; Offline-Tests und 5 Mutanten (`startmenu_*`).
+- **Wächter und Mutanten:** `probe/startmenue_icon_mutations.py`, 32 Mutanten (Startmenü, Einzelinstanz, Icon), alle kompilieren und werden rot.
+- **Offen:** Sichtprüfung am Testgerät steht aus: Symbol im Explorer, in der Taskleiste und im Startmenü (dunkles Zeichen auf transparentem Grund, Lesbarkeit auf dunkler
+  Taskleiste), Startmenü-Eintrag nach `install`, das stille Ende des zweiten Bedienfelds. Die nativen Tests (`TestWindowsStartmenuVerknuepfungZielOhneArgumente`,
+  `TestWindowsEinzelinstanzZweiteBeendet`) sind hier nur kompiliert; Windows-CI startet der Lead.
+
+### JanuaPort/januaport#1735
 
 - **Vertrag 5 festgeschrieben (Läuferseite):** Decoder-Goldens in `contract/golden-v5/antworten/` mit echten Kernantworten (Config, Manifest, Heartbeat,
   Claim, Start; mit und ohne Opt-in-Header). Der Läufer liest sie strikt; ein neues Pflichtfeld oder ein Feld ohne Opt-in-Header macht den Test rot.
   Keine Verhaltensänderung.
+- **Server-Vertrag 2 festgeschrieben (Läuferseite):** `contract/golden-v2/antworten/` mit echten Kernantworten für Config und Heartbeat eines
+  Server-Geräts, mit und ohne die Desktop-Opt-in-Header (byte-gleich). Der Läufer im Server-Modus liest sie strikt. Manifest liegt schon als
+  Kernspiegel vor; Claim mit Container-Auftrag und Start folgen aus dem Kernteil von #1735.
 
-## Unreleased (JanuaPort/januaport#1726)
+### JanuaPort/januaport#1726
 
 Läuferteil von „Sofortstart“ (Stufe 2, #1649 B/C). Setzt einen Kern mit `ClaimSofort` voraus; ohne ihn (oder an einem Kern ohne das Feld) bleibt alles wie bisher.
-Kein Tag, kein Release in diesem Eintrag.
 
 - **Sofort-Aufträge am Arbeitsplatz:** Der Läufer holt einen Sofort-Auftrag auch ab, wenn dem Gerät allein der Leerlauf fehlt, abhängig vom Schalter
   `sofortstart` des Geräts (`aus`, `bestaetigen`, `fern`; fehlt das Feld, gilt `aus`). Draht: Header `X-Jnpt-Desktop-Sofortstart: 1` auf jedem Geräte-Request
@@ -31,7 +70,7 @@ Kein Tag, kein Release in diesem Eintrag.
   die Ergänzung steht in `loadAppPackage` (der angepassten Funktion). 7 Mutanten `bild-*`.
 - **Offen:** Native Probe am Testgerät (Blase, gesperrte Sitzung, Rückfrage mit echtem Bedienfeld) steht aus; Modulvertrag Invariante 32.
 
-## Unreleased (JanuaPort/januaport#1682)
+### JanuaPort/januaport#1682
 
 Nur Release-Betrieb im Repo, kein Eintrag in den Exe: Bau, Signatur, Provenance und Inhalt der Releases sind unverändert.
 
@@ -47,7 +86,7 @@ Nur Release-Betrieb im Repo, kein Eintrag in den Exe: Bau, Signatur, Provenance 
   und prüft, dass `releases/latest` der gehobene Tag ist. `scripts/check-release-latest.sh` erlaubt `make_latest=true` nur dort.
 - **L1-Wächter:** `scripts/check-release-inputs.sh` und `TestReleaseDispatchWeg`/`TestPromoteWorkflow`: Eingaben nur über `env:`.
 
-## Unreleased (JanuaPort/januaport#1653)
+### JanuaPort/januaport#1653
 
 - **Tray-Menü schließt beim Klick daneben:** Das Menü des Bedienfelds schloss bisher nur nach einer Auswahl, weil das Besitzerfenster nicht im
   Vordergrund war. `menu()` setzt es vor `TrackPopupMenu` in den Vordergrund und sendet danach WM_NULL (Microsoft-Doku). Der Fokuswächter

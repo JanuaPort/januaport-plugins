@@ -69,7 +69,7 @@ func TestInstallBeideOderVorherigerStand(t *testing.T) {
 			}
 			a := &pairAutostart{task: "old-runner", run: "old-run"}
 			b := &pairAutostart{task: "old-panel", run: "old-panel-run", fail: failure}
-			_, err := installPair(a, b, exe)
+			_, err := installPair(a, b, &fakeMenu{}, exe)
 			if failure == "" {
 				if err != nil || a.task != exe || b.task != panel || a.run != "" || b.run != "" {
 					t.Fatalf("beide Aufgaben: %+v %+v %v", a, b, err)
@@ -90,7 +90,7 @@ func TestInstallOhneBedienfeldAendertNichts(t *testing.T) {
 			}
 		}
 		a, b := &pairAutostart{}, &pairAutostart{}
-		if _, err := installPair(a, b, filepath.Join(dir, "desktop-runner.exe")); !errors.Is(err, ErrPanelMissing) {
+		if _, err := installPair(a, b, &fakeMenu{}, filepath.Join(dir, "desktop-runner.exe")); !errors.Is(err, ErrPanelMissing) {
 			t.Fatal("fehlende Exe angenommen", err)
 		}
 		if a.registered != 0 || b.registered != 0 {
@@ -102,7 +102,7 @@ func TestInstallOhneBedienfeldAendertNichts(t *testing.T) {
 func TestUninstallBeideAuchBeiFehler(t *testing.T) {
 	a := &pairAutostart{task: "runner", run: "runner", fail: "cleanup"}
 	b := &pairAutostart{task: "panel", run: "panel"}
-	if err := uninstallPair(a, b); err == nil {
+	if err := uninstallPair(a, b, &fakeMenu{}); err == nil {
 		t.Fatal("Fehler verschluckt")
 	}
 	if a.task != "" || a.run != "" || b.task != "" || b.run != "" {
@@ -118,7 +118,7 @@ func TestInstallBeideMitRichtlinienRueckfall(t *testing.T) {
 	}
 	a, b := &pairAutostart{fail: "policy"}, &pairAutostart{fail: "policy"}
 	exe := filepath.Join(dir, "desktop-runner.exe")
-	fallback, err := installPair(a, b, exe)
+	fallback, err := installPair(a, b, &fakeMenu{}, exe)
 	if err != nil || !fallback || a.run != exe || b.run != panel {
 		t.Fatal("beide Run-Einträge", a, b, fallback, err)
 	}

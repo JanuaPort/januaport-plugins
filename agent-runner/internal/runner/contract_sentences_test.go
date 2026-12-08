@@ -10,6 +10,8 @@ import (
 const (
 	genericLimitSentence = "Der Agenten-Lauf hat eine seiner Grenzen erreicht und ist beendet."
 	genericErrorSentence = "Der Agenten-Lauf ist wegen eines Fehlers beendet."
+	// Satz des Kerns zu error/eingabe_leer (internal/agentende, JanuaPort/januaport#1650).
+	emptyInputSentence = "Der Agenten-Lauf wurde beendet, weil seine Eingabe leer war; es ging kein Aufruf an das Modell."
 )
 
 // JanuaPort/januaport#1335: Die Meldung nennt, an welcher Grenze der Lauf endete.
@@ -29,11 +31,13 @@ func TestFixedMessagePerDetail(t *testing.T) {
 		{"error", "tools", toolsSentence},
 		{"error", "provider", "Der Modellanbieter hat den Aufruf mit einem Fehler beantwortet; sein Text wird nicht weitergegeben."},
 		{"error", "rejected", "Der Modell-Durchgang hat die Anfrage des Agenten-Läufers abgewiesen."},
+		{"error", "eingabe_leer", emptyInputSentence},
 		{"error", "gateway", genericErrorSentence},
 		{"error", "", genericErrorSentence},
 		{"error", "erfunden", genericErrorSentence},
 		{"error", "steps", genericErrorSentence},
 		{"error", "content_filter", genericErrorSentence},
+		{"limit", "eingabe_leer", genericLimitSentence},
 		{"cancelled", "wall", "Der Agenten-Lauf wurde abgebrochen."},
 		{"revoked", "tools", "Die Freigabe für den Agenten-Lauf wurde entzogen."},
 	} {

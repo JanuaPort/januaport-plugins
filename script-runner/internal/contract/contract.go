@@ -99,7 +99,10 @@ const (
 	ReasonBadPath            = "bad_path"
 	ReasonManifestMissing    = "manifest_missing"
 	ReasonManifestInvalid    = "manifest_invalid"
-	ReasonToolNotQualified   = "tool_not_qualified"
+	// ReasonManifestName: Name in jnpt-desktop.yaml passt nicht zum Pin (#1555).
+	// Nur für Desktop-Pins; lokale Skript-Pins melden weiter manifest_invalid.
+	ReasonManifestName     = "manifest_name"
+	ReasonToolNotQualified = "tool_not_qualified"
 
 	// Python-Bibliotheken (#1041). Das Gateway reicht Gründe als Text durch,
 	// im Kern ist dafür kein Code nötig.

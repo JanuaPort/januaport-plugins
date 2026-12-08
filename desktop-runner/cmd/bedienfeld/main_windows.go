@@ -149,6 +149,11 @@ func main() {
 	// Vor dem ersten Fenster: sonst zieht Windows bei Skalierung über 100 % alle Fenster als Bitmap hoch (unscharf).
 	// Ein Fehler hier bricht den Start nie ab; das Bedienfeld läuft dann wie bisher unscharf.
 	dpi.DeclareAwareness()
+	// Zweites Bedienfeld desselben Benutzers: sofort und still beenden (#1653). Nichts davor öffnet ein Fenster, und das
+	// erste Bedienfeld wird weder nach vorn geholt noch benachrichtigt (Invariante 16, 19).
+	if anotherInstance() {
+		return
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	// WebView2 verlangt ein COM-STA auf genau diesem Thread; ohne COM öffnet kein App-Fenster (fester Fehler), das Bedienfeld läuft weiter.

@@ -208,7 +208,7 @@ func Install() (bool, error) {
 	if e != nil {
 		return false, e
 	}
-	return installPair(nativeAutostart{name: name, value: runValue}, nativeAutostart{name: panelTaskName(name), value: panelRunValue, panel: true}, exe)
+	return installPair(nativeAutostart{name: name, value: runValue}, nativeAutostart{name: panelTaskName(name), value: panelRunValue, panel: true}, userStartMenu(), exe)
 }
 func panelTaskName(runnerTask string) string {
 	return strings.Replace(runnerTask, "JanuaPort-Desktop-", "JanuaPort-Bedienfeld-", 1)
@@ -218,7 +218,7 @@ func Uninstall() error {
 	if e != nil {
 		return e
 	}
-	removeErr := uninstallPair(nativeAutostart{name: name, value: runValue}, nativeAutostart{name: panelTaskName(name), value: panelRunValue, panel: true})
+	removeErr := uninstallPair(nativeAutostart{name: name, value: runValue}, nativeAutostart{name: panelTaskName(name), value: panelRunValue, panel: true}, userStartMenu())
 	exe, e := os.Executable()
 	if e != nil {
 		return errors.Join(removeErr, e)

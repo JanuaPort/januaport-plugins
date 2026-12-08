@@ -420,6 +420,7 @@ abgewiesenen Tastenkürzel (#1240).
 Menü: Zustand, Pause 15 min / 1 h / bis Weiter, Weiter, Anhalten/Fortsetzen,
 bei gültiger Freigabe „Folgelauf <pin> freigegeben bis HH:MM“ und „Freigabe zurücknehmen“ (#1649 A),
 Manifest-Setups, auf Testgeräten „Test“ als Anzeige, „Bedienfeld schließen (Läufer arbeitet weiter)“ (beendet nur das Bedienfeld).
+Pro Benutzer läuft ein Bedienfeld: Ein zweiter Start (Autostart, Startmenü-Eintrag, Doppelklick) beendet sich sofort und still (#1653).
 Gesperrte Setups sind grau; nur `braucht_eingabe:true` ergänzt „braucht Eingabe“. Ein Setup im Bedienfeld
 braucht keinen Leerlauf (#1354, Invariante 11); Konto, Sitzung, Halt und Pause sperren weiter.
 Unter jedem Setup steht eine graue Zeile „zuletzt gelaufen (seit Start): 17.11.2026 14:05 · ok“, mit dem Ergebnis `ok`,
@@ -677,14 +678,31 @@ mit PASS ohne SKIP. Ein Windows-Build oder ein Hosted-CI-Skip ersetzt das nicht.
 ## Einrichten unter Windows
 
 `desktop-runner.exe` und `jnpt-bedienfeld.exe` aus demselben Release an einen
-dauerhaften Ort im Benutzerprofil in denselben Ordner legen. Die Installation
+dauerhaften Ort im Benutzerprofil in denselben Ordner legen. **Der Ordnername trägt keine
+Versionsnummer**, zum Beispiel `%LOCALAPPDATA%\Programs\JanuaPort\Laeufer`: Ein Update ersetzt die
+beiden Dateien in diesem Ordner und ruft `install` erneut auf, der Ordner bleibt (#1653). Das gilt für neue
+Installationen; ein vorhandener Ordner wie `laeufer-057` wird nicht umgezogen und funktioniert weiter
+(wer ihn umbenennen will, legt die Dateien in den neuen Ordner und ruft dort `install` auf).
+Die Installation
 registriert beide Dateien; Verschieben erfordert erneutes Installieren. Fehlt
 die reguläre Bedienfeld-Exe, scheitert `install` vor jeder Änderung mit dem festen
 Fehlercode E1. Bei weiteren Fehlern stellt es die vorherigen Autostarteinträge
-wieder her und meldet auch Fehler einer Rücknahme. Install/Update erhalten den
+und den vorherigen Startmenü-Eintrag wieder her und meldet auch Fehler einer Rücknahme. Install/Update erhalten den
 lokalen Halt-Zustand. Nach jedem Tausch der Exe-Dateien `install` erneut aufrufen,
-damit beide Autostarteinträge zu den neuen Dateien passen.
+damit beide Autostarteinträge und der Startmenü-Eintrag zu den neuen Dateien passen.
 Eine administrative Konsole ist nicht erforderlich.
+
+**Startmenü (#1653):** `install` legt für den Benutzer den Eintrag „JanuaPort Bedienfeld“ an
+(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\JanuaPort\JanuaPort Bedienfeld.lnk`, kein Admin nötig). Er startet
+`jnpt-bedienfeld.exe` aus dem Installationsordner ohne Argumente. Wer im Tray-Menü „Bedienfeld schließen“ gewählt hat, holt es
+damit zurück; `uninstall` entfernt den Eintrag (und den Ordner `JanuaPort` im Startmenü, wenn er leer ist), auch wenn ein
+Autostartweg beim Entfernen scheitert. **Läuft das Bedienfeld schon, tut ein zweiter Start nichts Sichtbares:** Das zweite
+Bedienfeld desselben Benutzers beendet sich sofort und still, es holt kein Fenster nach vorn und zeigt keine Sprechblase.
+Das erste Symbol sitzt im Infobereich der Taskleiste, unter Umständen hinter dem Pfeil „Ausgeblendete Symbole“.
+
+**Symbol (#1654):** Beide Exe tragen das JanuaPort-Zeichen als Windows-Symbol (16 bis 256 px) für Explorer, Taskleiste und
+Startmenü-Eintrag. Das Infobereich-Symbol des Bedienfelds behält seine Zustandsfarben (grün, gelb, rot, violett, orange): Die
+Farbe trägt die Bedeutung. Herkunft und Erzeugen: [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md).
 
 Beide Exe sind GUI-Programme (`-H=windowsgui`, #1240): Die Benutzeraufgabe öffnet kein
 Terminalfenster. `pair`, `install`, `status` und `uninstall` hängen sich an die Konsole des
@@ -696,7 +714,7 @@ und zeigt den Prompt vor dessen Ausgabe; `| Out-Host` lässt es warten.
 .\desktop-runner.exe install | Out-Host
 .\desktop-runner.exe status | Out-Host
 .\desktop-runner.exe run        # Dauerbetrieb ohne Konsole; Ende: Abmelden oder Stop-Process -Name desktop-runner
-.\desktop-runner.exe uninstall | Out-Host  # entfernt Autostart beider Exe, beendet das Bedienfeld
+.\desktop-runner.exe uninstall | Out-Host  # entfernt Autostart beider Exe und den Startmenü-Eintrag, beendet das Bedienfeld
 ~~~
 
 Den einmaligen, 15 Minuten gültigen Kopplungscode erzeugt die Anlage.
@@ -744,7 +762,7 @@ einer Minute Abstand, IgnoreNew, ohne Akku-Bedingungen. Bei verweigerter
 Registrierung durch Zugriffsschutz/Richtlinie meldet die Installation deutlich
 den Rückfall auf HKCU Run. Dort fehlt die automatische Wiederaufnahme nach
 Absturz. Die HKCU-Run-Werte heißen `JanuaPortDesktopLaeufer` und
-`JanuaPortBedienfeld`. Deinstallation entfernt COM und HKCU Run für beide Exe,
+`JanuaPortBedienfeld`. Deinstallation entfernt COM und HKCU Run für beide Exe und den Startmenü-Eintrag,
 beendet ein laufendes Bedienfeld aus diesem Ordner für den eigenen Benutzer und
 lässt die DPAPI-Dateien einschließlich Halt, Kopplung und unbestätigten Ergebnissen
 liegen. Einen laufenden Läufer nötigenfalls über die Aufgabenplanung beenden.
@@ -1044,9 +1062,12 @@ Auftrags- und Abbruchbelege sind deshalb auf Hosted-CI nicht garantiert und müs
 gegebenenfalls auf einem dafür eingerichteten Test-PC erfolgen. Die CLI sendet
 keinen Kontonamen; GATE muss die Konto-/Sitzungsvoraussetzungen separat herstellen.
 
+Nach `install` prüft die Probe zusätzlich den Startmenü-Eintrag des Testkontos
+(`Assert-InstalltestStartMenu`: Datei da, Ziel gleich der installierten `jnpt-bedienfeld.exe`, keine Argumente, deren Ordner als
+Arbeitsordner, #1653); nach `uninstall` darf er nicht mehr da sein (`Assert-InstalltestStartMenuClean`, auch im Cleanup-Lauf).
 In `finally` laufen `uninstall`, das Beenden des explizit gestarteten Prozesses und
 die Abfrage der Aufgabenplanung über COM sowie von HKCU Run. Jede verbleibende
-eigene Autostartregistrierung macht den Test rot. Ein zweiter Cleanup im Standardkonto
+eigene Autostartregistrierung und jeder verbleibende Startmenü-Eintrag macht den Test rot. Ein zweiter Cleanup im Standardkonto
 deckt auch einen vom Skript zeitlich abgebrochenen Worker ab. Harter Runnerverlust
 kann `finally` verhindern; GATE räumt dann das Showcase-Gerät trotzdem auf.
 GATE entfernt nach dem Lauf das Gerät und belegt, dass es verschwunden ist und

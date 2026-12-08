@@ -25,7 +25,7 @@ CASES = [
     ("#1650 Nur exakt leer, Leerraum durchgelassen", EMPTY, L, GUARD, 'strings.TrimPrefix(a.Input, "") == ""'),
     ("#1650 Sperre nur fuer Anthropic", EMPTY, L, GUARD, 'a.Model.Protocol != "openai" && ' + GUARD),
     ("#1650 Sperre nur fuer OpenAI", EMPTY, L, GUARD, 'a.Model.Protocol == "openai" && ' + GUARD),
-    ("#1650 Falsches Detail", EMPTY, L, 'endDetailEmptyInput = "rejected"', 'endDetailEmptyInput = "gateway"'),
+    ("#1650 Falsches Detail", EMPTY, L, 'endDetailEmptyInput = "eingabe_leer"', 'endDetailEmptyInput = "rejected"'),
     ("#1650 Grund fehlt im Protokoll", EMPTY, L, 'record.Reason = reasonEmptyInput', '_ = reasonEmptyInput'),
     ("#1650 Leerer Lauf zaehlt einen Schritt", EMPTY, L, 'record.Reason = reasonEmptyInput', 'record.Reason = reasonEmptyInput\n\t\trecord.Steps++'),
     ("#1650 Status nicht ins Protokoll", STATUS, L, 'record.ProviderStatus = response.ProviderStatus', '_ = response.ProviderStatus'),

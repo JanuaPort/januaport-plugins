@@ -128,8 +128,9 @@ Anfrage des Agenten-Läufers abgewiesen.“
 
 Eine leere oder nur aus Leerraum bestehende `input` geht nie an den Anbieter
 (Anthropic antwortet darauf mit 400): Der Lauf endet vor MCP-Sitzung und
-Modellaufruf als `error/rejected` mit `steps: 0`; die Zeile trägt
-`reason: "eingabe_leer"`. Es gibt keinen Ersatztext. Den Text einer
+Modellaufruf als `error/eingabe_leer` mit `steps: 0` und dem festen Satz „Der
+Agenten-Lauf wurde beendet, weil seine Eingabe leer war; es ging kein Aufruf an das
+Modell.“; die Zeile trägt `reason: "eingabe_leer"`. Es gibt keinen Ersatztext. Den Text einer
 Anbieterfehlermeldung sieht der Läufer nicht, der Kern gibt ihn nicht weiter.
 
 Ein Werkzeug-Fehler (`isError`, auch ungültiges JSON) geht als Daten an das Modell,

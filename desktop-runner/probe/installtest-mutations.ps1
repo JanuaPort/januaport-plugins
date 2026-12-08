@@ -38,7 +38,12 @@ $mutations = @(
     @('status_invalid', "throw 'status_invalid'", 'return'),
     @('runner_exited', "throw 'runner_exited'", 'return'),
     @('life_timeout', "throw 'life_timeout'", 'return'),
-    @('ci_only', "throw 'ci_only'", 'return')
+    @('ci_only', "throw 'ci_only'", 'return'),
+    @('startmenu_missing', "throw 'startmenu_missing'", 'return'),
+    @('startmenu_target_invalid', "throw 'startmenu_target_invalid'", 'return'),
+    @('startmenu_arguments', "throw 'startmenu_arguments'", 'return'),
+    @('startmenu_workdir_invalid', "throw 'startmenu_workdir_invalid'", 'return'),
+    @('startmenu_remaining', "throw 'startmenu_remaining'", 'return')
 )
 if ($ReleaseDirectory) {
     $mutations += ,@('provenance_invalid', "Invoke-InstalltestCommand 'gh' `$verifyArguments | Out-Null", 'return')

@@ -12,9 +12,11 @@ ist für 1.x festgeschrieben: Neues nur additiv, Brüche erst in 2.0. Version 1.
 
 - **Leere Eingabe geht nie an den Anbieter:** Eine leere oder nur aus Leerraum
   bestehende `input` beendet den Lauf vor MCP-Sitzung und Modellaufruf als
-  `error/rejected` (feste Meldung, beide Protokolle, kein Ersatztext). Das Detail
-  ist das dem Kern bekannte `rejected`; die Unterscheidung steht nur im
-  Container-Protokoll als `reason: "eingabe_leer"`, mit `steps: 0`.
+  `error/eingabe_leer` (feste Meldung, beide Protokolle, kein Ersatztext), im
+  Container-Protokoll zusätzlich `reason: "eingabe_leer"`, mit `steps: 0`.
+  **Kompatibilität:** Das Detail kennt der Kern ab dem Stand mit
+  `internal/agentende` `eingabe_leer` (#1650, Kern-Teil); ein älterer Kern verwirft
+  es und zeigt nur das Ende `error`.
 - **Container-Zeile nennt den Anbieter-Status:** Bei `error/provider` trägt die
   Zeile `provider_status` (HTTP-Status des Anbieters, 100 bis 599) aus dem
   Kern-Umschlag. Ergebnis an den Kern und Contract 1 bleiben unverändert.
