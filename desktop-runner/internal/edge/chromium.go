@@ -172,12 +172,23 @@ func (e *Chromium) Ready() (bool, error) {
 // Cancel macht spätere Rückrufe des Starts wirkungslos (nach Frist oder Fehler).
 func (e *Chromium) Cancel() { atomic.StoreUintptr(&e.cancelled, 1) }
 
-// Close schließt den Controller (beendet die Browserprozesse dieses Fensters). Mehrfach aufrufbar.
+// Close schließt den Controller (beendet die Browserprozesse dieses Fensters) und gibt jede Referenz frei, die der
+// Start mit AddRef genommen hat. Ohne die Freigabe der Umgebung lebte der Browserprozess des Benutzerdatenordners
+// weiter, und das nächste Öffnen derselben App im selben Prozess lief in die Startfrist (#1725). Mehrfach aufrufbar.
 func (e *Chromium) Close() {
 	e.Cancel()
+	if w := e.webview; w != nil {
+		e.webview = nil
+		w.vtbl.Release.Call(uintptr(unsafe.Pointer(w)))
+	}
 	if c := e.controller; c != nil {
 		e.controller = nil
 		c.vtbl.Close.Call(uintptr(unsafe.Pointer(c)))
+		c.vtbl.Release.Call(uintptr(unsafe.Pointer(c)))
+	}
+	if env := e.environment; env != nil {
+		e.environment = nil
+		env.vtbl.Release.Call(uintptr(unsafe.Pointer(env)))
 	}
 }
 

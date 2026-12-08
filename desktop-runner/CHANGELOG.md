@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (JanuaPort/januaport#1725)
+
+- **PC-App öffnet wieder mehrfach im selben Bedienfeld:** `internal/edge` `Chromium.Close` gibt jetzt alle beim Start mit
+  `AddRef` genommenen Referenzen frei (CoreWebView2, Controller nach `Close`, Umgebung). Vorher blieb die Umgebung und damit der
+  Browserprozess des Benutzerdatenordners der App am Leben; auf bigboy (0.6.2) lief jedes zweite Öffnen derselben App in die
+  Startfrist („kann nicht angezeigt werden (WebView2)“), nur ein Neustart des Bedienfelds half. Wächter
+  `TestEdgeCloseGibtAlleReferenzenFrei`; native Sonde `TestWindowsWebViewZweitesOeffnenGleichesProfil` (dreimal dieselbe App mit
+  demselben Profil im selben Prozess). Die Ursache ist eine Hypothese, bis die Sonde auf dem Testgerät vor und nach dem Fix gelaufen ist.
+
 ## Unreleased (JanuaPort/januaport#1682)
 
 Nur Release-Betrieb im Repo, kein Eintrag in den Exe: Bau, Signatur, Provenance und Inhalt der Releases sind unverändert.

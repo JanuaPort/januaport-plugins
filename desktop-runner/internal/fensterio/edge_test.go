@@ -180,3 +180,68 @@ func TestEdgeMethodenPruefenControllerUndWebviewAufNil(t *testing.T) {
 		t.Fatal("keine Methode gefunden, Wächter blind")
 	}
 }
+
+// #1725: Close gibt jede Referenz frei, die der Start mit AddRef genommen hat (Umgebung, Controller, CoreWebView2), und
+// leert das Feld. Die alte Umgebung hielt sonst den Browserprozess desselben Benutzerdatenordners am Leben, und das
+// nächste Öffnen derselben App im selben Bedienfeld lief in die Startfrist (bigboy, Läufer 0.6.2).
+func TestEdgeCloseGibtAlleReferenzenFrei(t *testing.T) {
+	found := false
+	for _, sf := range productive(t, "../edge") {
+		for _, d := range sf.file.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || fn.Body == nil || fn.Name.Name != "Close" {
+				continue
+			}
+			found = true
+			released := map[string]bool{}
+			cleared := map[string]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.CallExpr:
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Call" {
+						if rel, ok := sel.X.(*ast.SelectorExpr); ok && rel.Sel.Name == "Release" {
+							if len(x.Args) == 1 {
+								// uintptr(unsafe.Pointer(x)): der innerste Bezeichner ist die freigegebene Referenz.
+								var arg ast.Expr = x.Args[0]
+								for {
+									u, ok := arg.(*ast.CallExpr)
+									if !ok || len(u.Args) != 1 {
+										break
+									}
+									arg = u.Args[0]
+								}
+								if id, ok := arg.(*ast.Ident); ok {
+									released[id.Name] = true
+								}
+							}
+						}
+					}
+				case *ast.AssignStmt:
+					for i, lhs := range x.Lhs {
+						sel, ok := lhs.(*ast.SelectorExpr)
+						if !ok || i >= len(x.Rhs) {
+							continue
+						}
+						if id, ok := sel.X.(*ast.Ident); ok && id.Name == "e" {
+							if nilID, ok := x.Rhs[i].(*ast.Ident); ok && nilID.Name == "nil" {
+								cleared[sel.Sel.Name] = true
+							}
+						}
+					}
+				}
+				return true
+			})
+			for _, field := range []string{"webview", "controller", "environment"} {
+				if !cleared[field] {
+					t.Errorf("%s: Close leert e.%s nicht", sf.path, field)
+				}
+			}
+			if len(released) < 3 {
+				t.Errorf("%s: Close gibt nur %d von 3 Referenzen frei (%v)", sf.path, len(released), released)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("keine Methode Close gefunden, Wächter blind")
+	}
+}

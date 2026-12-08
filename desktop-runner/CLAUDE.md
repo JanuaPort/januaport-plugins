@@ -682,6 +682,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `credential` wird genullt (`TestStrictUndLoeschenNullt`, `TestReaderIdentityLoeschtDenKlartext`). F6 Das Fenster einer
     App schließt, wenn sie aus der Liste verschwindet (`CloseMissing`, `TestCloseMissingSchliesstNurVerschwundene`; seit #1342 öffnet auch keine mehr, die während des Öffnens verschwand, `StillAssigned`); fehlt
     die Zustandsdatei, wird die Liste sofort leer. Die Mutanten stehen in `probe/k6b_mutations.py`.
+    #1725: `Close` gibt CoreWebView2, Controller (nach `Close`) und Umgebung frei und leert die Felder
+    (`TestEdgeCloseGibtAlleReferenzenFrei`); sonst hielt die alte Umgebung den Browserprozess des Benutzerdatenordners, und das
+    zweite Öffnen derselben App im selben Bedienfeld lief in die Startfrist. Die übrigen Sonden öffnen jedes Fenster mit frischem
+    Ordner; nur `TestWindowsWebViewZweitesOeffnenGleichesProfil` öffnet dieselbe App mehrfach mit demselben Profil.
     Lauf 11: `WM_SETFOCUS` kam während `Close` und traf den geleerten Controller (`Chromium.Focus`); im Bedienfeld hätte das den
     Prozess samt Halt beendet. Jetzt prüft jede Methode der Kopie, die `e.controller` oder `e.webview` aufruft, das Feld
     vorher auf nil (`TestEdgeMethodenPruefenControllerUndWebviewAufNil`); ungenutzte Methoden ohne Prüfung sind entfernt.
