@@ -1,1 +1,4 @@
 linkedin-seite/tests/data/*.json text eol=lf
+# Vorgebaute Windows-Ressourcen (Icon, JanuaPort/januaport#1654): nie umbrechen oder umkodieren.
+desktop-runner/**/*.syso binary
+desktop-runner/*.syso binary

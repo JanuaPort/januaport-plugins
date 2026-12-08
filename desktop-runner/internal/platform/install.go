@@ -44,7 +44,7 @@ type pairedAutostart interface {
 	Snapshot() (func() error, error)
 }
 
-func installPair(runner, panel pairedAutostart, exe string) (bool, error) {
+func installPair(runner, panel pairedAutostart, menu StartMenu, exe string) (bool, error) {
 	panelExe := filepath.Join(filepath.Dir(exe), "jnpt-bedienfeld.exe")
 	info, err := os.Stat(panelExe)
 	if err != nil || !info.Mode().IsRegular() {
@@ -58,20 +58,27 @@ func installPair(runner, panel pairedAutostart, exe string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	restoreMenu, err := menu.Snapshot()
+	if err != nil {
+		return false, err
+	}
 	fallback, err := InstallWith(runner, exe)
 	if err == nil {
 		var panelFallback bool
 		panelFallback, err = InstallWith(panel, panelExe)
 		fallback = fallback || panelFallback
 	}
+	if err == nil {
+		err = menu.Create(panelExe)
+	}
 	if err != nil {
-		return false, errors.Join(err, restorePanel(), restoreRunner())
+		return false, errors.Join(err, restoreMenu(), restorePanel(), restoreRunner())
 	}
 	return fallback, nil
 }
 
-func uninstallPair(runner, panel Autostart) error {
-	return errors.Join(UninstallWith(runner), UninstallWith(panel))
+func uninstallPair(runner, panel Autostart, menu StartMenu) error {
+	return errors.Join(UninstallWith(runner), UninstallWith(panel), menu.Remove())
 }
 
 func escape(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }

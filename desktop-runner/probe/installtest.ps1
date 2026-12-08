@@ -253,6 +253,33 @@ function Assert-InstalltestEntry {
     if (-not $present) { throw 'autostart_missing' }
 }
 
+# Startmenü-Eintrag des Bedienfelds (#1653): <Startmenü des Benutzers>\Programme\JanuaPort\JanuaPort Bedienfeld.lnk.
+function Get-InstalltestStartMenuLink {
+    Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort Bedienfeld.lnk'
+}
+
+# Ziel ist die Bedienfeld-Exe des Installationsordners, ohne Argumente, mit deren Ordner als Arbeitsordner.
+function Assert-InstalltestStartMenu {
+    param([string]$Executable, [string]$LinkPath = (Get-InstalltestStartMenuLink))
+    if (-not (Test-Path -LiteralPath $LinkPath -PathType Leaf)) { throw 'startmenu_missing' }
+    $shell = New-Object -ComObject 'WScript.Shell'
+    $link = $null
+    try {
+        $link = $shell.CreateShortcut($LinkPath)
+        if ($link.TargetPath -ine $Executable) { throw 'startmenu_target_invalid' }
+        if ($link.Arguments -ne '') { throw 'startmenu_arguments' }
+        if ($link.WorkingDirectory -ine [IO.Path]::GetDirectoryName($Executable)) { throw 'startmenu_workdir_invalid' }
+    } finally {
+        foreach ($com in @($link, $shell)) { if ($com) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) | Out-Null } }
+    }
+}
+
+# Nach uninstall bleibt kein Eintrag zurück (der leere Ordner JanuaPort darf fehlen oder stehen).
+function Assert-InstalltestStartMenuClean {
+    param([string]$LinkPath = (Get-InstalltestStartMenuLink))
+    if (Test-Path -LiteralPath $LinkPath) { throw 'startmenu_remaining' }
+}
+
 function Assert-InstalltestClean {
     param([string]$TaskName, [string]$RunValue = 'JanuaPortDesktopLaeufer')
     if (Get-InstalltestAutostart $TaskName $RunValue) { throw 'autostart_remaining' }
@@ -316,9 +343,11 @@ function Invoke-InstalltestWorker {
         if (Test-Path -LiteralPath $executable) { Invoke-InstalltestCommand $executable @('uninstall') -Step 'uninstall' | Out-Null }
         Assert-InstalltestClean $task
         Assert-InstalltestClean $panelTask $panelValue
+        Assert-InstalltestStartMenuClean
         return
     }
     Assert-InstalltestClean $panelTask $panelValue
+    Assert-InstalltestStartMenuClean
     Assert-InstalltestFresh $stateRoot $task
     Assert-InstalltestDigest $Directory
     try { New-Item -ItemType Directory -Force $destination | Out-Null }
@@ -340,6 +369,7 @@ function Invoke-InstalltestWorker {
         Invoke-InstalltestCommand $executable @('install') -Step 'install' | Out-Null
         Assert-InstalltestEntry $task 'JanuaPortDesktopLaeufer' $executable
         Assert-InstalltestEntry $panelTask $panelValue $panelExecutable -Panel
+        Assert-InstalltestStartMenu $panelExecutable
         Write-Host 'Installtest: installiert.'
         try { $runner = Start-InstalltestProcess $executable @('run') } catch { throw 'run_start_failed' }
         # Drain silently; never let a full stdout/stderr pipe block the runner.
@@ -356,6 +386,7 @@ function Invoke-InstalltestWorker {
                 if ($runner) { $runner.Dispose() }
                 Assert-InstalltestClean $task
                 Assert-InstalltestClean $panelTask $panelValue
+                Assert-InstalltestStartMenuClean
             }
         }
     }

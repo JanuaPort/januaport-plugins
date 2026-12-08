@@ -30,6 +30,22 @@ function Assert-Rejected {
     throw 'forbidden_operation_accepted'
 }
 
+# Synthetische Verknüpfung (WScript.Shell), nie ausgeführt: Ziel, Arbeitsordner und Argumente frei wählbar.
+function New-FixtureShortcut {
+    param([string]$Path, [string]$Target, [string]$WorkingDirectory, [string]$Arguments = '')
+    $shell = New-Object -ComObject 'WScript.Shell'
+    $shortcut = $null
+    try {
+        $shortcut = $shell.CreateShortcut($Path)
+        $shortcut.TargetPath = $Target
+        $shortcut.WorkingDirectory = $WorkingDirectory
+        $shortcut.Arguments = $Arguments
+        $shortcut.Save()
+    } finally {
+        foreach ($com in @($shortcut, $shell)) { if ($com) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) | Out-Null } }
+    }
+}
+
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('jnpt-installtest-tests-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $testRoot | Out-Null
 try {
@@ -204,6 +220,43 @@ try {
                 }
             }
             Assert-InstalltestClean $name 'absent-synthetic-value'
+        }
+        startmenu_missing = {
+            $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
+            [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
+            $link = Join-Path $testRoot 'fehlt.lnk'
+            Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_missing'
+            $good = Join-Path $testRoot 'gut.lnk'
+            New-FixtureShortcut $good $panelExe $testRoot
+            Assert-InstalltestStartMenu $panelExe $good
+        }
+        startmenu_target_invalid = {
+            $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
+            [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
+            $link = Join-Path $testRoot 'falsches-ziel.lnk'
+            New-FixtureShortcut $link (Join-Path $PSHOME 'pwsh.exe') $testRoot
+            Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_target_invalid'
+        }
+        startmenu_arguments = {
+            $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
+            [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
+            $link = Join-Path $testRoot 'mit-argument.lnk'
+            New-FixtureShortcut $link $panelExe $testRoot 'run'
+            Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_arguments'
+        }
+        startmenu_workdir_invalid = {
+            $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
+            [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
+            $link = Join-Path $testRoot 'falscher-ordner.lnk'
+            New-FixtureShortcut $link $panelExe (Join-Path $testRoot 'anderswo')
+            Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_workdir_invalid'
+        }
+        startmenu_remaining = {
+            $link = Join-Path $testRoot 'rest.lnk'
+            [IO.File]::WriteAllText($link, 'synthetic')
+            Assert-Rejected { Assert-InstalltestStartMenuClean $link } 'startmenu_remaining'
+            Remove-Item -LiteralPath $link
+            Assert-InstalltestStartMenuClean $link
         }
         pipe_access = {
             $name = 'jnpt-installtest-test-' + [guid]::NewGuid().ToString('N')
