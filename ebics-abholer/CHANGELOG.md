@@ -29,6 +29,13 @@ mit Exit `5`; beide Male wird nichts gespeichert. Zum Ansehen der Werte vor dem 
 dient `hpb.php --pruefen` (zeigt nur an, Exit `0`, kein Schlüsselwechsel-Text). Der Weg mit
 `--uebernehmen` ist unverändert.
 
+**Für Bestandsinstallationen (Betreiber-Hinweis, Pflicht im Release-Text und in der
+Betreiber-Mail):** Wer den Erstabruf mit einer älteren Fassung gemacht hat, hat die
+gespeicherten Bankschlüssel nie maschinell gegen das Schreiben der Bank geprüft. Einmal
+`php /app/hpb.php --pruefen` laufen lassen und die angezeigten Prüfsummen von X002 und
+E002 Zeichen für Zeichen mit dem Schreiben der Bank vergleichen. Bei einer Abweichung:
+keine Auszüge mehr abholen, Bank anrufen.
+
 **Kompatibilität:** Der blanke Aufruf `php /app/hpb.php` ohne Argumente wird abgewiesen.
 Betreiber-Skripte und Runbooks, die ihn für den Erstabruf nutzen, müssen die beiden
 Prüfsummen ergänzen. Die Spiegelkopie `deploy/ebics-abholer` im Kern-Repo (#876) ist
