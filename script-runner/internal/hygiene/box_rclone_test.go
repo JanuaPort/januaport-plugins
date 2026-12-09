@@ -24,6 +24,9 @@ import (
 const (
 	abgleichUnit     = sharepointDir + "jnpt-ablage-abgleich.service"
 	abgleichSkript   = sharepointDir + "jnpt-ablage-abgleich.sh"
+	systemdPruefung  = sharepointDir + "jnpt-abgleich-pruefe-systemd.sh"
+	sicherungSkript  = sharepointDir + "jnpt-sicherung-sharepoint.sh"
+	smbSicherung     = "../../../box/smb/jnpt-backup.sh"
 	installRclone    = sharepointDir + "install-rclone.sh"
 	secretsOrdnerBox = "/opt/jnpt/box/secrets"
 )
@@ -66,7 +69,7 @@ func TestAbgleichUnitSchottetRcloneAb(t *testing.T) {
 	werte := unitWerte(t, abgleichUnit)
 	for _, schluessel := range []string{
 		"PrivateDevices", "ProtectKernelTunables", "ProtectKernelModules",
-		"ProtectKernelLogs", "ProtectControlGroups", "NoNewPrivileges",
+		"ProtectKernelLogs", "ProtectControlGroups", "NoNewPrivileges", "PrivatePIDs",
 	} {
 		t.Run(schluessel, func(t *testing.T) {
 			vs := werte[schluessel]
@@ -223,7 +226,7 @@ func TestRunbookNenntDieAbschottungsprobeMitDenOptionenDerUnit(t *testing.T) {
 	for _, k := range []string{
 		"InaccessiblePaths", "PrivateDevices", "ProtectKernelTunables", "ProtectKernelModules",
 		"ProtectKernelLogs", "ProtectControlGroups", "RestrictAddressFamilies",
-		"CapabilityBoundingSet", "NoNewPrivileges",
+		"CapabilityBoundingSet", "NoNewPrivileges", "PrivatePIDs",
 	} {
 		for _, v := range werte[k] {
 			if !strings.Contains(probe, k+"="+v) {
@@ -383,5 +386,148 @@ func TestInstallRcloneInstalliertBeiPassenderPruefsumme(t *testing.T) {
 	}
 	if !strings.Contains(lauf.ausgabe, "rclone "+version) {
 		t.Errorf("Ausgabe ohne Versionszeile:\n%s", lauf.ausgabe)
+	}
+}
+
+// --- A1: PrivatePIDs und Versionsprüfung (JanuaPort/januaport#1784, SEC c-7551976634) ---
+//
+// rclone läuft als 65532 wie die Gateway-Container. Über /proc/<pid>/root eines
+// Gateway-Prozesses käme es an InaccessiblePaths vorbei an den Master-Key.
+// PrivatePIDs=yes (systemd >= 257) zeigt dem Dienst nur die eigenen Prozesse. Ältere
+// systemd ignorieren die Option mit einer Warnung; deshalb bricht ein ExecStartPre
+// dort mit festem Satz ab, statt still ungeschützt zu laufen.
+
+func TestAbgleichUnitPrueftSystemdVorDemStart(t *testing.T) {
+	werte := unitWerte(t, abgleichUnit)
+	pre := werte["ExecStartPre"]
+	if len(pre) != 1 {
+		t.Fatalf("ExecStartPre = %q, erwartet genau die Versionsprüfung", pre)
+	}
+	ziel := "/usr/local/sbin/" + filepath.Base(systemdPruefung)
+	if strings.Fields(pre[0])[0] != ziel {
+		t.Errorf("ExecStartPre = %q, erwartet %s", pre[0], ziel)
+	}
+	runbook := readFile(t, runbookPfad)
+	if !strings.Contains(runbook, "install -m 0755 jnpt-sicherung-sharepoint.sh jnpt-ablage-abgleich.sh "+filepath.Base(systemdPruefung)+" /usr/local/sbin/") {
+		t.Errorf("RUNBOOK.md installiert %s nicht nach /usr/local/sbin", filepath.Base(systemdPruefung))
+	}
+}
+
+func TestSystemdPruefungVersionstabelle(t *testing.T) {
+	const satz = "systemd < 257: PrivatePIDs fehlt, Abgleich gesperrt"
+	tabelle := []struct {
+		name    string
+		ausgabe string
+		ok      bool
+	}{
+		{"Debian 12", "systemd 252 (252.39-1~deb12u1)\n+PAM +AUDIT", false},
+		{"256", "systemd 256 (256.7-1)\n", false},
+		{"Ubuntu 24.04", "systemd 255 (255.4-1ubuntu8.18)\n", false},
+		{"zweistellig unter Grenze", "systemd 99 (99)\n", false},
+		{"Debian 13", "systemd 257 (257.9-1~deb13u1)\n+PAM", true},
+		{"258", "systemd 258 (258.1-1)\n", true},
+		{"dreistellig", "systemd 1000 (1000)\n", true},
+		{"Vorabfassung", "systemd 257~rc1 (257~rc1-1)\n", true},
+		{"leer", "", false},
+		{"fremde Ausgabe", "kein systemd\n", false},
+		{"Version ohne Zahl", "systemd x (x)\n", false},
+	}
+	for _, tc := range tabelle {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			fake := "#!/bin/sh\nprintf '" + strings.ReplaceAll(tc.ausgabe, "'", "") + "'\n"
+			if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(fake), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			skript, err := filepath.Abs(systemdPruefung)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", skript)
+			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if tc.ok {
+				if err != nil {
+					t.Errorf("erwartet Exit 0, bekam %v:\n%s", err, out)
+				}
+				return
+			}
+			if err == nil {
+				t.Errorf("erwartet Abbruch, bekam Exit 0:\n%s", out)
+			}
+			if !strings.Contains(string(out), satz) {
+				t.Errorf("Ausgabe ohne den festen Satz %q:\n%s", satz, out)
+			}
+		})
+	}
+}
+
+func TestRunbookProbeBeginntMitSystemdVersionUndPrueftProc(t *testing.T) {
+	runbook := readFile(t, runbookPfad)
+	kopf := strings.Index(runbook, "**Abschottung prüfen")
+	if kopf < 0 {
+		t.Fatal("RUNBOOK.md: Abschnitt „Abschottung prüfen“ fehlt")
+	}
+	rest := runbook[kopf:]
+	version := strings.Index(rest, "systemctl --version")
+	probe := strings.Index(rest, "systemd-run")
+	if version < 0 || probe < 0 || version > probe {
+		t.Errorf("RUNBOOK.md: `systemctl --version` muss der erste Prüfschritt vor den systemd-run-Proben sein (%d, %d)", version, probe)
+	}
+	block := rest[probe:]
+	block = block[:strings.Index(block, "```")]
+	for _, will := range []string{"PrivatePIDs=yes", "/proc/[0-9]*/root/", "OFFEN", "ZU"} {
+		if !strings.Contains(block, will) {
+			t.Errorf("Probe ohne %q — die /proc-Probe aus A1 fehlt", will)
+		}
+	}
+	// Die Probe darf nirgends Schlüsselinhalt ausgeben (cat ohne Umleitung, echo des Pfads zählt nicht).
+	for _, z := range strings.Split(block, "\n") {
+		if strings.Contains(z, "cat ") && strings.Contains(z, "jnpt_master_key") && !strings.Contains(z, ">/dev/null") {
+			t.Errorf("Probe gibt den Schlüssel aus: %s", z)
+		}
+	}
+}
+
+// --- Staging der Sicherungs-Units (root, nicht abgeschottet) ------------------
+//
+// Das Backup entsteht im Container als 65532 im Volume und liegt auf dem Host unter
+// /var/lib/docker/... Die Units laufen ohne Abschottung, weil dieses Staging für 65532
+// auf dem Host nicht erreichbar sein muss. Beide Skripte prüfen das jetzt selbst und
+// brechen sonst ab; Dateien, die sie selbst anlegen, sind nur für root lesbar.
+
+func TestSicherungsSkripteErzwingenStagingNurFuerRoot(t *testing.T) {
+	for _, pfad := range []string{sicherungSkript, smbSicherung} {
+		t.Run(filepath.Base(pfad), func(t *testing.T) {
+			zeilen := strings.Split(readFile(t, pfad), "\n")
+			umask, quelle, pruefung := -1, -1, -1
+			for i, z := range zeilen {
+				switch {
+				case z == "umask 077":
+					umask = i
+				case strings.HasPrefix(z, "QUELLE="):
+					quelle = i
+				case strings.Contains(z, "setpriv --reuid=65532 --regid=65532 --clear-groups test -r"):
+					pruefung = i
+				}
+			}
+			if umask < 0 {
+				t.Error("kein `umask 077` — selbst angelegte Dateien wären weltlesbar")
+			}
+			if quelle < 0 || pruefung < 0 || pruefung < quelle {
+				t.Fatalf("Prüfung `setpriv … test -r` (Zeile %d) fehlt oder steht vor QUELLE= (Zeile %d)", pruefung+1, quelle+1)
+			}
+			rest := strings.Join(zeilen[pruefung:min(pruefung+3, len(zeilen))], "\n")
+			if !strings.Contains(rest, "exit 1") || !strings.Contains(rest, "rm -f") {
+				t.Errorf("Prüfung bricht nicht ab und räumt nicht auf:\n%s", rest)
+			}
+		})
+	}
+}
+
+func TestRunbookProbeStagingDerSicherung(t *testing.T) {
+	runbook := readFile(t, runbookPfad)
+	if !strings.Contains(runbook, "setpriv --reuid=65532 --regid=65532 --clear-groups test -r /var/lib/docker/volumes/jnpt_jnpt-data/_data/backups") {
+		t.Error("RUNBOOK.md: Probe `setpriv … test -r …/backups` für das Staging der Sicherung fehlt")
 	}
 }
