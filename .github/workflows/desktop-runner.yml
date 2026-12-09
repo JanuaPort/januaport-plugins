@@ -25,11 +25,11 @@ jobs:
       run:
         working-directory: desktop-runner/contract
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: desktop-runner/contract/go.mod
-          cache-dependency-path: desktop-runner/contract/go.sum
+          cache: false
       - name: go vet
         run: go vet ./...
       - name: go test
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: desktop-runner/go.mod
-          cache-dependency-path: desktop-runner/go.sum
+          cache: false
       - name: Docker für verpflichtende Container-Proben
         run: |
           docker info
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: desktop-runner/go.mod
-          cache-dependency-path: desktop-runner/go.sum
+          cache: false
       - name: Kuratierte Laufzeit für echte Startprobe
         run: |
           New-Item -ItemType Directory -Force .probe | Out-Null

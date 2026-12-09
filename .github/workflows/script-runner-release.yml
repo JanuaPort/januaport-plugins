@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: script-runner/go.mod
-          cache-dependency-path: script-runner/go.sum
+          cache: false
       - name: Tag-Schema script-runner-vX.Y.Z
         run: echo "$GITHUB_REF_NAME" | grep -Eq '^script-runner-v[0-9]+\.[0-9]+\.[0-9]+$'
       - name: go vet

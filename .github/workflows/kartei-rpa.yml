@@ -23,7 +23,7 @@ jobs:
     name: Test (kartei-rpa, Pester, Windows PowerShell 5.1)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Windows PowerShell bringt nur Pester 3.4 mit. Ob ein neueres auf dem
       # Runner-Image liegt, ist eine Zusage des Images, keine des Projekts.
