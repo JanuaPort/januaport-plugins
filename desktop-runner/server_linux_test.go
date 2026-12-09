@@ -13,8 +13,13 @@ import (
 )
 
 func TestLinuxKonfigurationUndDienst(t *testing.T) {
-	good := `{"mode":"container","docker_path":"/usr/bin/docker","state_dir":"/var/lib/jnpt-runner/state","secrets_dir":"/etc/jnpt-runner/secrets"}`
-	for _, raw := range []string{good, strings.Replace(good, `"container"`, `"python"`, 1), strings.Replace(good, `/usr/bin/docker`, `docker`, 1), strings.Replace(good, `/etc/jnpt-runner/secrets`, `/var/lib/jnpt-runner/state/secrets`, 1), strings.Replace(good, `/var/lib/jnpt-runner/state`, `/`, 1), strings.Replace(good, `"mode":`, `"unknown":1,"mode":`, 1), good + `{}`, strings.Replace(good, `/var/lib/jnpt-runner/state`, `/var/..`, 1)} {
+	// Ein echtes Programm im Temp-Ordner statt /usr/bin/docker: die Rechteprüfung (#1785) liest die Datei.
+	docker := filepath.Join(t.TempDir(), "docker")
+	if err := os.WriteFile(docker, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	good := `{"mode":"container","docker_path":"` + docker + `","state_dir":"/var/lib/jnpt-runner/state","secrets_dir":"/etc/jnpt-runner/secrets"}`
+	for _, raw := range []string{good, strings.Replace(good, `"container"`, `"python"`, 1), strings.Replace(good, docker, `docker`, 1), strings.Replace(good, `/etc/jnpt-runner/secrets`, `/var/lib/jnpt-runner/state/secrets`, 1), strings.Replace(good, `/var/lib/jnpt-runner/state`, `/`, 1), strings.Replace(good, `"mode":`, `"unknown":1,"mode":`, 1), good + `{}`, strings.Replace(good, `/var/lib/jnpt-runner/state`, `/var/..`, 1)} {
 		path := filepath.Join(t.TempDir(), "runner.json")
 		os.WriteFile(path, []byte(raw), 0600)
 		_, err := loadServerConfig(path)

@@ -7,6 +7,10 @@
   Läufer-Release: Python-Allowlist“). Die Allowlist selbst (3.12.10, 3.13.9) bleibt unverändert; `TestPythonAllowlistPruefpunktDokumentiert`
   bindet die Stand-Zeile an die Liste. Für dieses Release steht die Prüfung bei python.org noch aus.
 
+- **JanuaPort/januaport#1785: Linux-Server prüft Eigentümer und Rechte von `runner.json` und `docker_path`.** Der Läufer bricht ab, wenn
+  eine der beiden Dateien oder ihr Ordner nicht root oder dem Läufer gehört oder für Gruppe oder andere schreibbar ist. Wirkung beim
+  Betreiber: bestehende Anlagen mit `chmod 664` oder einem fremden Eigentümer brauchen vor dem Update `chmod 644`/`chown`.
+
 ## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656)
 
 Erste Hauptversion des Windows-Läufers. Gerätevertrag 5 ist für 1.x festgeschrieben (#1735): Neues kommt nur additiv hinter einem

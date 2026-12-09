@@ -1415,6 +1415,12 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
   tatsächlichen Sub-UID/Sub-GID-Abbildungen (Beispiel und Rechte im README).
   Ergebnis sendet mounted_secret_names, auch []. Marker meldet für interrupted nur die leere, unbekannte Teilmenge;
   nachgewiesene Starts melden die tatsächlichen Mount-Namen.
+- D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Datei und
+  ihr Ordner gehören root oder dem Läufer (euid) und sind für Gruppe und andere nicht schreibbar
+  (`mode & 022 == 0`); Symlinks werden aufgelöst, ein fehlendes `docker_path` ist ein Fehler.
+  Sonst ließe sich das Programm austauschen, das der Läufer mit seinen Rechten startet.
+  Tests: `TestLinuxKonfigurationRechtepruefung`, `…FremderEigentuemer` (nur als root prüfbar, sonst Skip),
+  `…OrdnerFuerAndereSchreibbar`.
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
   nur in Vertrag 2. Rootful wird ehrlich gemeldet und nicht gesperrt.

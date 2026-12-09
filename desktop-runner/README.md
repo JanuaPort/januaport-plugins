@@ -1123,7 +1123,10 @@ alle Container mit Label `ai.januaport.run`.
 2. [Konfigurationsvorlage](systemd/runner.example.json) nach
    `/etc/jnpt-runner/runner.json` kopieren. `mode` muss `container` sein;
    `docker_path`, `state_dir` und ein gesetztes `secrets_dir` sind absolute Pfade.
-   Zustand und Geheimnisverzeichnis dürfen sich nicht überlappen.
+   Zustand und Geheimnisverzeichnis dürfen sich nicht überlappen. `runner.json`
+   und das `docker_path`-Programm samt ihren Ordnern müssen root oder `jnpt-runner`
+   gehören und dürfen für Gruppe und andere nicht schreibbar sein (zum Beispiel
+   `chmod 644 /etc/jnpt-runner/runner.json`); sonst bricht der Läufer ab.
 3. `/var/lib/jnpt-runner` und `/var/lib/jnpt-runner/state` mit Eigentümer
    `jnpt-runner`, Modus 0700 anlegen. Credential, Integritätsschlüssel, Manifest,
    Journal und Sperrdatei erhalten 0600. Fremde Rechte oder Symlinks werden
