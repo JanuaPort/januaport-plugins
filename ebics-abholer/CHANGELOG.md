@@ -36,6 +36,10 @@ gespeicherten Bankschlüssel nie maschinell gegen das Schreiben der Bank geprüf
 E002 Zeichen für Zeichen mit dem Schreiben der Bank vergleichen. Bei einer Abweichung:
 keine Auszüge mehr abholen, Bank anrufen.
 
+**Basis angehoben auf `php:8.5.13-cli-alpine3.24` (per Digest gepinnt).** Der K-Scan der
+Basis 8.5.12 meldete am 09.12. 19 behebbare HIGH-Befunde (u. a. libxml2, openssl 3.5.9,
+sqlite-libs 3.53.4, busybox `ssl_client`); nach der K-Scan-Regel behebt sie ein Neubau.
+
 **Kompatibilität:** Der blanke Aufruf `php /app/hpb.php` ohne Argumente wird abgewiesen.
 Betreiber-Skripte und Runbooks, die ihn für den Erstabruf nutzen, müssen die beiden
 Prüfsummen ergänzen. Die Spiegelkopie `deploy/ebics-abholer` im Kern-Repo (#876) ist
