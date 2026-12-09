@@ -44,7 +44,9 @@ RUN apk add --no-cache $PHPIZE_DEPS libzip-dev \
 FROM php:8.5.13-cli-alpine3.24@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db
 
 # libzip ist die einzige Laufzeit-Bibliothek, die die zip-Erweiterung braucht.
-RUN apk add --no-cache libzip
+# apk upgrade: Das offizielle php-Image hinkt den Alpine-Sicherheitsfixes hinterher
+# (09.12.: openssl, libxml2, sqlite, busybox); der K-Scan verlangt den Neubau (#1783).
+RUN apk upgrade --no-cache && apk add --no-cache libzip
 
 COPY --from=erweiterungen /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=erweiterungen /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
