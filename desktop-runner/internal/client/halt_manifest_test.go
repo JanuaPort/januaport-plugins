@@ -147,3 +147,25 @@ func TestNotAusHeartbeatCancelBeendetDenLaufendenLauf(t *testing.T) {
 		})
 	}
 }
+
+// Ilka c-7556483242 Bedingung 3: Vor jedem Start prüft der Läufer den Pin gegen das aktuelle Manifest, auch wenn der
+// Aufrufer noch einen älteren Pin in der Hand hält (Zeitplan-Weg).
+func TestNotAusZeitplanPrueftDenPinGegenDasAktuelleManifest(t *testing.T) {
+	b := newSyncBed(t)
+	b.serve(b.manifest(1, nil, b.gut))
+	if err := b.sync(); err != nil {
+		t.Fatal(err)
+	}
+	b.serve(b.manifest(2, nil))
+	if err := b.sync(); err != nil {
+		t.Fatal(err)
+	}
+	b.e.syncErr = &HTTPError{Status: 503}
+	r := b.slot(b.gut) // alter Pin aus Seq 1
+	if r.End != "refused" || r.Detail != "manifest" || r.ManifestSeq != 2 {
+		t.Fatalf("Ergebnis %+v, erwartet refused/manifest mit Seq 2", r)
+	}
+	if b.spawns.Load() != 0 {
+		t.Fatal("angehaltener Pin wurde gestartet")
+	}
+}
