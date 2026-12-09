@@ -166,6 +166,12 @@ services:
     networks:
       default: {}
       plugins: {}
+    # Härtung (JanuaPort/januaport#1785): Der Container ist Non-Root und braucht
+    # keine Capability (Port 8484 liegt über 1024); kein Rechtegewinn per setuid.
+    # read_only folgt mit #373.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     # Grenzen (JanuaPort/januaport#1785): Der Host ist ein Mini-PC, auf dem das
     # Gateway nicht den ganzen Speicher oder die Prozesstabelle fressen darf.
     # 1g ist großzügig für Go + SQLite; pids_limit zählt Threads.

@@ -174,6 +174,14 @@ drei.
     **Offen:** 443 und 8443 hängen weiter an einem Schalter; ein getrenntes `--admin-cidr`
     ist nicht gebaut (Firewall-Ausgabe, eigenes Ticket). Wächter:
     `../script-runner/internal/hygiene/box_hardening_cidr_test.go`.
+17. **Der Gateway-Container der Box lässt keine Capability und keinen Rechtegewinn zu (#1785).**
+    `jnpt` trägt `cap_drop: [ALL]` und `no-new-privileges:true` (Wächter
+    `box_gateway_haertung_test.go`); `read_only` fehlt noch (#373). **Offen:**
+    `JNPT_LICENSE_FETCH_TOKEN` steht weiter als Umgebungswert im Gateway-Dienst (sichtbar in
+    `docker inspect`). Der Kern kennt kein `JNPT_LICENSE_FETCH_TOKEN_FILE`
+    (`cmd/jnpt/doc/konfiguration-env.md`, Stand 09.12.2026), also kein `_FILE`-Secret hier,
+    bis der Kern es liest. Der Wert ist nur ein Default; ein im Tresor gespeicherter Token
+    gewinnt.
 
 ## Bewusste Design-Entscheidungen
 
