@@ -9,6 +9,8 @@ Type=oneshot
 # Gateway-Prozess synchronisierte Dateien spaeter per os.Link verschieben (move_file).
 User=65532
 Group=65532
+# Bricht unter systemd < 257 ab: PrivatePIDs= (unten) wuerde dort still ignoriert (JanuaPort/januaport#1784).
+ExecStartPre=/usr/local/sbin/jnpt-abgleich-pruefe-systemd.sh
 ExecStart=/usr/local/sbin/jnpt-ablage-abgleich.sh
 # Arbeitsverzeichnis von bisync (Listings), lokaler Papierkorb, Lock.
 StateDirectory=jnpt/rclone-bisync
@@ -20,4 +22,26 @@ ReadWritePaths=/srv/jnpt/ablage/beispiel /srv/jnpt/ablage-papierkorb /var/lib/jn
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-NoNewPrivileges=true
+NoNewPrivileges=yes
+# Abschottung (JanuaPort/januaport#1784): rclone verarbeitet alle 5 min fremde Inhalte und
+# laeuft als 65532 - die uid, der auch die Wurzelgeheimnisse der Box gehoeren. Was rclone
+# nicht braucht, sieht es nicht: /opt/jnpt (Master-Key, Box-Huelle, Tunnel), /etc/jnpt/ebics
+# (Bankzugang), /run/jnpt (Plugin-Schluessel). Das `-` laesst den Start gelingen, wenn ein Pfad
+# fehlt (Box ohne EBICS/Plugins). NICHT sperren: /etc/jnpt/rclone (Secret), /var/lib/jnpt
+# (Config, Listings), /srv/jnpt (Ablage). Der Waechter prueft das gegen die Pfade des Skripts.
+InaccessiblePaths=-/opt/jnpt -/etc/jnpt/ebics -/run/jnpt
+PrivateDevices=yes
+# Nur die eigenen Prozesse sichtbar: sonst oeffnet /proc/<pid>/root eines Gateway-Prozesses (gleiche uid)
+# den Weg an InaccessiblePaths vorbei. Braucht systemd >= 257 (Debian 13); siehe ExecStartPre.
+PrivatePIDs=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# Nur IP. Kein AF_UNIX: rclone ist ein statisches Go-Binary mit eigenem Resolver (liest
+# /etc/resolv.conf, spricht UDP/TCP), und das Journal haengt systemd als Dateideskriptor an.
+# Kein lokaler Socket (D-Bus, Docker) soll erreichbar sein. Meldet ein Lauf
+# "address family not supported", ist AF_UNIX die erste Stelle (Begruendung im Runbook).
+RestrictAddressFamilies=AF_INET AF_INET6
+# Keine Capability: Der Prozess ist 65532, die Ablage gehoert 65532.
+CapabilityBoundingSet=

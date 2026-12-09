@@ -19,6 +19,8 @@
 #    jemand restoren will. Deshalb wird der Mount belegt, bevor etwas passiert.
 #    (Zweite, strukturelle Sicherung: der Mountpoint traegt `chattr +i`.)
 set -eu
+# Selbst angelegte Dateien nur fuer root (JanuaPort/januaport#1784).
+umask 077
 
 ABLAGE=/srv/jnpt/sicherung
 MARKER="$ABLAGE/.jnpt-freigabe"
@@ -46,6 +48,11 @@ NAME="jnpt-$(date -u +%Y%m%dT%H%M%SZ).jnpt-bkp"
 $COMPOSE exec -T jnpt /jnpt backup --output "$LOKAL_IM_CONTAINER/$NAME" >/dev/null
 QUELLE="$LOKAL_AUF_HOST/$NAME"
 [ -s "$QUELLE" ] || { echo "jnpt-backup: ABBRUCH — lokale Sicherung fehlt: $NAME" >&2; exit 1; }
+# Staging nur fuer root erreichbar (JanuaPort/januaport#1784): Diese Unit laeuft ohne Abschottung.
+# Kann uid 65532 (Gateway, rclone des Abgleichs) das Artefakt auf dem Host lesen, bricht der Lauf ab.
+if setpriv --reuid=65532 --regid=65532 --clear-groups test -r "$QUELLE"; then
+	rm -f "$QUELLE"; echo "jnpt-backup: ABBRUCH — Staging fuer uid 65532 lesbar (Docker-Verzeichnis nicht 0710 root?), Artefakt entfernt" >&2; exit 1
+fi
 
 # --- 4. Auf die Freigabe legen, erst unter Tarnnamen ------------------------
 # Ein Kopiervorgang ueber das Netz ist nicht atomar: Bricht er ab, laege sonst

@@ -14,6 +14,8 @@
 # Aufbewahrung (Mechanik, NICHT Politik — die legt der Betreiber fest): alles der
 # letzten 14 Tage, dazu je Monat der aelteste Stand der letzten 3 Monate.
 set -eu
+# Selbst angelegte Dateien nur fuer root (JanuaPort/januaport#1784).
+umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 REMOTE=sicherung
 ZIEL=sicherungen
@@ -42,6 +44,11 @@ NAME="jnpt-$(date -u +%Y%m%dT%H%M%SZ).jnpt-bkp"
 $COMPOSE exec -T jnpt /jnpt backup --output "$LOKAL_IM_CONTAINER/$NAME" >/dev/null
 QUELLE="$LOKAL_AUF_HOST/$NAME"
 [ -s "$QUELLE" ] || { echo "jnpt-sicherung: ABBRUCH — lokale Sicherung fehlt: $NAME" >&2; exit 1; }
+# Staging nur fuer root erreichbar (JanuaPort/januaport#1784): Diese Unit laeuft ohne Abschottung.
+# Kann uid 65532 (Gateway, rclone des Abgleichs) das Artefakt auf dem Host lesen, bricht der Lauf ab.
+if setpriv --reuid=65532 --regid=65532 --clear-groups test -r "$QUELLE"; then
+	rm -f "$QUELLE"; echo "jnpt-sicherung: ABBRUCH — Staging fuer uid 65532 lesbar (Docker-Verzeichnis nicht 0710 root?), Artefakt entfernt" >&2; exit 1
+fi
 GROESSE=$(stat -c%s "$QUELLE")
 
 # --- 3. Hochladen unter Tarnnamen, dann umbenennen (serverseitig) -------------

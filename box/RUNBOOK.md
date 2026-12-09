@@ -174,6 +174,11 @@ install -d -m 0755 /opt/jnpt
 # den Ordner box/ dieses Repositorys nach /opt/jnpt/box bringen, z. B.:
 git clone --depth 1 https://github.com/JanuaPort/januaport-plugins.git /tmp/jp
 cp -r /tmp/jp/box /opt/jnpt/box && rm -rf /tmp/jp
+# secrets/ nur für root: cp -r legt den Ordner 0755 an, und dort liegt später der Master-Key.
+# Wer die uid 65532 hat (Gateway, Skript-Läufer, EBICS-Abholer, rclone), kommt dann nicht
+# einmal bis zur Datei. Docker (root) liest sie beim Start und reicht sie als Datei-Secret durch.
+chown root:root /opt/jnpt/box/secrets
+chmod 0700 /opt/jnpt/box/secrets
 # den Stand notieren — die Box trägt eine Kopie, kein Git-Arbeitsverzeichnis
 echo "<commit> $(date -I)" > /opt/jnpt/box/.stand
 ```
@@ -269,7 +274,8 @@ cp .env.example .env && $EDITOR .env
 #   JNPT_SSO_* / JNPT_PUBLIC_URL   Abschnitt 5.1
 #   JNPT_UPDATE_*    Feed-URL und Prüfschlüssel (Abschnitt 7; Pflicht vor Auslieferung)
 
-# Master-Key als Datei-Secret — uid 65532, sonst kann der Container ihn nicht lesen
+# Master-Key als Datei-Secret — Datei uid 65532, sonst kann der Container ihn nicht lesen;
+# der Ordner secrets/ bleibt root 0700 (Abschnitt 2.4)
 # Der Schlüssel kommt per read -rs (ohne Echo, nicht in den Shell-Verlauf), nie als
 # Literal in eine Zeile. Die Zeilen einzeln eingeben, nicht als Block einfügen:
 # read liest sonst die nächste Zeile als Wert.
@@ -293,6 +299,9 @@ docker compose -f docker-compose.box.yml ps
   Volume (`docker volume ls` zeigt zwei `*_jnpt-data`).
 - **Master-Key:** 64 Hex-Zeichen, nicht 32 rohe Bytes — sonst Startabbruch
   („kaputte Key-Datei"). Gehört er nicht uid 65532: „permission denied".
+  Der Ordner `secrets/` gehört root und ist 0700 (JanuaPort/januaport#1784): Die Datei darf
+  65532 gehören, der Weg dorthin nicht. Zeigt `stat -c '%a %U' /opt/jnpt/box/secrets` etwas
+  anderes als `700 root`, Abschnitt 2.4 nachholen.
 
 ### 4.3 Inbetriebnahme — die zwei box-spezifischen Abweichungen
 
@@ -1051,7 +1060,7 @@ des Kunden. Kundenseitig: zwei Sites, zwei App-Registrierungen, nur
 
 ```bash
 cd /opt/jnpt/box/sharepoint
-sh install-rclone.sh v1.75.1            # rclone ≥ 1.69 (Client-Credentials), Release-Prüfsumme
+sh install-rclone.sh v1.75.1            # rclone ≥ 1.69 (Client-Credentials), SHA-256 im Skript gepinnt
 groupadd -g 65532 jnpt; useradd -r -u 65532 -g 65532 -d /nonexistent -s /usr/sbin/nologin jnpt
 
 install -d -o root -g jnpt -m 0750 /etc/jnpt/rclone
@@ -1078,7 +1087,7 @@ install -d -o 65532 -g 65532 -m 0750 /srv/jnpt/ablage/<name> /srv/jnpt/ablage-pa
 chattr +i /srv/jnpt/ablage
 # OBEN/LOKAL in jnpt-ablage-abgleich.sh und ReadWritePaths in der Unit auf <name> anpassen
 
-install -m 0755 jnpt-sicherung-sharepoint.sh jnpt-ablage-abgleich.sh /usr/local/sbin/
+install -m 0755 jnpt-sicherung-sharepoint.sh jnpt-ablage-abgleich.sh jnpt-abgleich-pruefe-systemd.sh /usr/local/sbin/
 install -m 0644 jnpt-*.service jnpt-*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl start jnpt-sicherung-sharepoint.service && journalctl -u jnpt-sicherung-sharepoint -n 5
@@ -1086,6 +1095,63 @@ setpriv --reuid=65532 --regid=65532 --clear-groups /usr/local/sbin/jnpt-ablage-a
 systemctl enable --now jnpt-sicherung-sharepoint.timer jnpt-ablage-abgleich.timer
 ```
 
+**Abschottung prüfen (JanuaPort/januaport#1784)** — nach dem Einrichten und nach jeder Änderung an
+der Unit. rclone verarbeitet alle fünf Minuten fremde Inhalte und läuft als 65532, also als die
+uid, der auch der Master-Key gehört — und als die uid der Gateway-Container. Die Unit sperrt deshalb
+`/opt/jnpt`, `/etc/jnpt/ebics` und `/run/jnpt`, schneidet Geräte, Kernel-Schalter, Capabilities und
+alle Socket-Familien außer IP ab und zeigt dem Prozess **nur seine eigenen Prozesse**
+(`PrivatePIDs=yes`): Sonst öffnete `/proc/<pid>/root` eines Gateway-Prozesses den Weg an der Sperre
+vorbei. `PrivatePIDs` braucht **systemd ≥ 257** (Debian 13; Debian 12 hat 252). Ein älteres systemd
+ignorierte die Option still; deshalb bricht `ExecStartPre` (`jnpt-abgleich-pruefe-systemd.sh`) dort
+mit „systemd < 257: PrivatePIDs fehlt, Abgleich gesperrt – eigene UID nötig“ ab. Die Probe gibt den
+Schlüssel **nie** aus; sie meldet nur `OFFEN` oder `ZU`.
+
+```bash
+systemctl --version | head -1          # erster Schritt: muss systemd 257 oder höher sein, sonst läuft der Abgleich nicht
+# systemd-run-Probe mit denselben Optionen wie jnpt-ablage-abgleich.service (Wächter: box_rclone_test.go).
+ABSCHOTTUNG=(
+  -p "InaccessiblePaths=-/opt/jnpt -/etc/jnpt/ebics -/run/jnpt"
+  -p PrivateDevices=yes
+  -p ProtectKernelTunables=yes
+  -p ProtectKernelModules=yes
+  -p ProtectKernelLogs=yes
+  -p ProtectControlGroups=yes
+  -p "RestrictAddressFamilies=AF_INET AF_INET6"
+  -p CapabilityBoundingSet=
+  -p NoNewPrivileges=yes
+)
+PIDS=(-p PrivatePIDs=yes)
+EINHEIT=("${ABSCHOTTUNG[@]}" "${PIDS[@]}")
+SONDE='cat /opt/jnpt/box/secrets/jnpt_master_key >/dev/null 2>&1 && echo OFFEN || echo ZU'
+# Fremde Prozess-Wurzeln: im Gateway-Container liegt der Schlüssel unter /run/secrets/.
+PROC='for f in /proc/[0-9]*/root/run/secrets/jnpt_master_key /proc/[0-9]*/root/opt/jnpt/box/secrets/jnpt_master_key; do [ -r "$f" ] && { echo OFFEN; exit 0; }; done; echo ZU'
+systemd-run --wait --pipe --collect "${EINHEIT[@]}" /bin/sh -c "$SONDE"                                          # 1: ZU (selbst als root)
+systemd-run --wait --pipe --collect -p User=65532 -p Group=65532 "${EINHEIT[@]}" /bin/sh -c "$SONDE"            # 2: ZU
+systemd-run --wait --pipe --collect -p User=65532 -p Group=65532 "${EINHEIT[@]}" /bin/sh -c "$PROC"             # 3: ZU (/proc fremder Prozesse)
+systemd-run --wait --pipe --collect /bin/sh -c "$SONDE"                                                          # 4: Kontrolle ohne Optionen: OFFEN
+systemd-run --wait --pipe --collect -p User=65532 -p Group=65532 "${ABSCHOTTUNG[@]}" /bin/sh -c "$PROC"         # 5: Kontrolle ohne PrivatePIDs: OFFEN (Stack muss laufen)
+systemd-analyze security jnpt-ablage-abgleich.service | tail -1                                                  # Gesamtwert; offline gemessen 8.3 -> 4.3
+# Staging der Sicherung (Units laufen als root, ohne Abschottung): für 65532 nicht erreichbar.
+setpriv --reuid=65532 --regid=65532 --clear-groups test -r /var/lib/docker/volumes/jnpt_jnpt-data/_data/backups && echo OFFEN || echo ZU   # soll: ZU
+```
+
+Zeile 1 prüft die Unit-Optionen allein (root liest sonst alles), Zeile 2 zusätzlich die 0700-Sperre am
+Ordner, Zeile 3 den Weg über `/proc`. Die Kontrollen 4 und 5 müssen `OFFEN` melden; sonst misst die
+Probe nichts (5 zeigt, warum `PrivatePIDs` nötig ist). Meldet eine der Zeilen 1 bis 3 `OFFEN`, wirkt
+die Abschottung nicht (Tippfehler im Pfad, zu altes systemd) — den Abgleich nicht weiterlaufen lassen,
+bis die Unit stimmt. Die Probe läuft am Gerät und ist kein Teil der Repository-Prüfung. Die letzte Zeile
+muss `ZU` melden: Das Staging der Sicherung (Docker-Verzeichnis, root-eigene Wurzel) darf für 65532 auf
+dem Host nicht erreichbar sein; beide Sicherungs-Skripte prüfen das bei jedem Lauf selbst.
+
+- **Abschottung, was rclone sehen darf:** `/etc/jnpt/rclone/` (nur das eigene Secret), `/var/lib/jnpt/rclone-*`
+  (Config, Listings), die Ablage. Alles andere unter `/opt/jnpt`, `/etc/jnpt/ebics` und `/run/jnpt` ist
+  für den Prozess nicht vorhanden. `InaccessiblePaths` trägt ein `-` je Pfad: fehlt `/etc/jnpt/ebics`
+  (Box ohne EBICS) oder `/run/jnpt`, startet die Unit trotzdem. Kein `AF_UNIX`: rclone ist ein
+  statisches Go-Binary mit eigenem Resolver, das Journal hängt systemd als Dateideskriptor an. Meldet
+  ein Lauf `address family not supported`, `AF_UNIX` in der Unit **und** im Wächter ergänzen, mit
+  Begründung im Ticket — es öffnet D-Bus und Docker-Socket für den Prozess.
+  Ohne `PrivatePIDs` (systemd < 257) gibt es keinen Abgleich: Die Alternative ist eine eigene uid für
+  rclone, die als Folgeticket offen ist (die Ablage gehört 65532, `move_file` verschiebt per Hardlink).
 - **Sicherung:** Sperre → Bibliothek erreichbar? (sonst Abbruch **vor** dem
   Backup) → `jnpt backup` lokal → Upload unter `.teil` → serverseitig
   umbenennen → Größe gegenlesen → lokale Kopie weg → Generationen aufräumen
@@ -1113,6 +1179,15 @@ systemctl enable --now jnpt-sicherung-sharepoint.timer jnpt-ablage-abgleich.time
      Dateien ja.
   6. Das Client-Secret läuft ab (üblich: 12 Monate). Ablaufdatum führen,
      rechtzeitig per `zugang-sp.sh` erneuern.
+  7. `install-rclone.sh` kennt nur Versionen mit gepinnter SHA-256 im Skript und bricht bei jeder
+     anderen Summe vor dem Entpacken ab (kein Vergleich mit der `SHA256SUMS` derselben Release-URL).
+     Eine neue rclone-Version heißt: Skript um eine Zeile ergänzen (Summe selbst rechnen, mit
+     `downloads.rclone.org` abgleichen), nicht den Abbruch umgehen.
+  8. Die Sicherungs-Unit (`jnpt-sicherung-sharepoint.service`) und `jnpt-backup.service` laufen als root
+     und sprechen Docker; sie tragen die Abschottung des Abgleichs bewusst nicht. Ihr Staging
+     (Docker-Volume unter `/var/lib/docker`) ist für 65532 nicht erreichbar; die Skripte prüfen das
+     bei jedem Lauf (`setpriv … test -r`) und brechen sonst ab.
+  9. Debian 12 (systemd 252) startet den Abgleich nicht: `ExecStartPre` bricht ab. Das ist gewollt.
 
 | Symptom | Ursache | Griff |
 |---|---|---|
