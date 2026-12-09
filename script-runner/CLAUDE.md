@@ -554,7 +554,12 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
 2. **M2 — der vermittler misst selbst.** Wandzeit mit eigener Uhr ab dem
    Senden des jobs; `exited` zählt nur für ok/error innerhalb der Wandzeit.
    Der Wächter setzt `PR_SET_DUMPABLE 0` als erste Handlung und bedient nur
-   als PID 1.
+   als PID 1. Gleich danach (`ignoreTermination`) fängt er SIGTERM, SIGINT und
+   SIGHUP ab (#1785): Als PID 1 mit Go-Handler beendete ihn sonst ein `kill(1, 15)` aus
+   dem Skript. Abgefangen per `signal.Notify` mit geleertem Kanal, nie `signal.Ignore`:
+   SIG_IGN erbte das Skript über exec (Ilka A1). Folge: `docker stop` wartet die Frist ab
+   und tötet dann mit SIGKILL; `TestIgnoreTerminationSignals`,
+   `TestTerminationSignalsNotIgnoredInChild`.
 3. **M4 — eine Verbindung = ein Lauf; Größen beim Lesen.** Rahmen ≤ 1 MiB +
    4 KiB je Nachricht (eigenständige Protokollgrenze), Ausgabe und Aufrufe nach
    den Laufgrenzen oben. Der Wächter streamt stdout in 64-KiB-Stücken, ohne
@@ -672,7 +677,13 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    `cgroup` `host` bzw. `container:*`/`service:*`, `ipc` `host`/`shareable`/`container:*`/`service:*`,
    `network_mode` `host`/`container:*`/`service:*`, `devices`, `sysctls`, `extra_hosts`
    (SEC-Zweitprüfung, Bedingung vor dem Merge). Negativproben je Dienst in
-   `TestComposeUnknownAndForbiddenKeysPerService`. Wer der Compose einen
+   `TestComposeUnknownAndForbiddenKeysPerService`. **Ressourcengrenzen (#1785):**
+   Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
+   `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
+   vermittler 512m/256, abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
+   unverändert 512m/128 (Höhe prüft `checkSandbox`). Die Box- und die EBICS-Compose
+   prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
+   Wer der Compose einen
    neuen Schlüssel gibt, nimmt ihn bewusst ins Struct auf — das ist eine
    Vertragsfrage. **Mounts der Sandbox (#1041):** genau der Socket-Ordner und
    **ein** zusätzlicher Mount, Volume `libs` mit `subpath: ready` und

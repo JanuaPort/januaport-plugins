@@ -201,7 +201,7 @@ cd /opt/jnpt/box/scripts
 | Aufruf | Wirkung |
 |---|---|
 | `./hardening.sh` | **Default: alles zu.** Richtig für die Vorbereitung — und ausreichend für den Tunnel und den Funnel-Rückfall, denn beide sind rein ausgehend. |
-| `--https lan --lan-cidr <CIDR>` | 443 (Werkzeug-Fläche) **und** 8443 (Betreiber-Fläche) nur aus dem Kunden-LAN. |
+| `--https lan --lan-cidr <CIDR>` | 443 (Werkzeug-Fläche) **und** 8443 (Betreiber-Fläche) nur aus dem Kunden-LAN. Das Skript nimmt nur ein privates Netz (10/8, 172.16/12, 192.168/16) mit Präfix `/16` bis `/32` an, etwa `192.168.1.0/24`; `0.0.0.0/0` und öffentliche Netze weist es vor jeder Änderung ab. |
 | `--https public` | 443 aus allen Netzen. Für die Box **nicht vorgesehen**; 8443 bleibt auch dann zu. |
 | `--reboot-zeit HH:MM` | Wartungsfenster für den Reboot nach Sicherheitsupdates (Default 03:30). |
 
@@ -1030,8 +1030,10 @@ systemctl start jnpt-backup.service && journalctl -u jnpt-backup -n 5 --no-pager
 
 - `jnpt-backup.sh` prüft `mountpoint -q` **und** den Marker (ein Mount beweist
   nur, dass *etwas* dort hängt), erzeugt lokal, kopiert unter `.teil`, benennt
-  um und liest Größe und SHA-256 gegen. Die Aufbewahrung legt der Betreiber auf
-  dem Server fest.
+  um und liest Größe und SHA-256 gegen. Bricht ein Schritt ab, räumt das Skript
+  die lokale Kopie und das unfertige oder ungeprüfte Artefakt auf der Freigabe
+  weg; der Timer legt am nächsten Tag eine neue Sicherung an. Die Aufbewahrung legt
+  der Betreiber auf dem Server fest.
 - Leerzeichen in `What=` nicht quoten; `\\server\freigabe\ordner` wird zu
   `//server/freigabe/ordner`.
 - Auf CIFS sind die Dateirechte eine **Anzeige** aus den Mount-Optionen

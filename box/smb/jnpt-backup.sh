@@ -29,6 +29,26 @@ LOKAL_IM_CONTAINER=/data/backups
 LOKAL_AUF_HOST=/var/lib/docker/volumes/jnpt_jnpt-data/_data/backups
 COMPOSE="docker compose -f /opt/jnpt/box/docker-compose.box.yml"
 
+# --- 0. Aufraeumen bei jedem Abbruch (JanuaPort/januaport#1785) --------------
+# Nach einem Fehler bleibt weder die lokale Zwischenkopie noch ein halbes oder
+# ungeprueftes Artefakt auf der Freigabe liegen: ein Artefakt unter dem richtigen
+# Namen, das nicht gegengelesen wurde, ist schlimmer als keines. NAME ist
+# sekundengenau und gehoert diesem Lauf; die Aufbewahrung frueherer Laeufe bleibt
+# unberuehrt. Der Exit-Code bleibt der des Fehlers.
+NAME=""
+QUELLE=""
+ERFOLG=0
+aufraeumen() {
+	[ "$ERFOLG" = 1 ] && return 0
+	[ -n "$QUELLE" ] && { rm -f "$QUELLE" || true; }
+	if [ -n "$NAME" ]; then
+		rm -f "$ZIEL_AUF_FREIGABE/$NAME.teil" "$ZIEL_AUF_FREIGABE/$NAME" || true
+	fi
+	return 0
+}
+trap aufraeumen EXIT
+trap 'exit 1' HUP INT TERM
+
 # --- 1. Ist ueberhaupt etwas gemountet? -------------------------------------
 if ! mountpoint -q "$ABLAGE"; then
 	echo "jnpt-backup: ABBRUCH — $ABLAGE ist nicht gemountet. Es wird NICHT lokal ausgewichen." >&2
@@ -45,8 +65,8 @@ fi
 
 # --- 3. Lokal erzeugen (siehe Grund 1) --------------------------------------
 NAME="jnpt-$(date -u +%Y%m%dT%H%M%SZ).jnpt-bkp"
-$COMPOSE exec -T jnpt /jnpt backup --output "$LOKAL_IM_CONTAINER/$NAME" >/dev/null
 QUELLE="$LOKAL_AUF_HOST/$NAME"
+$COMPOSE exec -T jnpt /jnpt backup --output "$LOKAL_IM_CONTAINER/$NAME" >/dev/null
 [ -s "$QUELLE" ] || { echo "jnpt-backup: ABBRUCH — lokale Sicherung fehlt: $NAME" >&2; exit 1; }
 # Staging nur fuer root erreichbar (JanuaPort/januaport#1784): Diese Unit laeuft ohne Abschottung.
 # Kann uid 65532 (Gateway, rclone des Abgleichs) das Artefakt auf dem Host lesen, bricht der Lauf ab.
@@ -74,6 +94,7 @@ if [ "$(sha256sum < "$QUELLE" | cut -d' ' -f1)" != "$(sha256sum < "$ZIEL_AUF_FRE
 fi
 
 # --- 6. Lokale Zwischenkopie entfernen --------------------------------------
+ERFOLG=1
 # Die Aufbewahrung auf der Freigabe ist NICHT Sache dieses Skripts — sie legt der
 # Betreiber auf dem Server fest.
 rm -f "$QUELLE"

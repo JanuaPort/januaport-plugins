@@ -571,7 +571,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Fenster nicht** (`RunSteps`, fester Fehler `webview_nicht_nutzbar`): `NavigationStarting` und
     `FrameNavigationStarting` (Abbruch der Navigation, auch Redirect und meta refresh; nur `.html`-Seiten der
     eigenen App laufen; die Anfrage verhindert erst Schicht 1 und 2), `NewWindowRequested` (immer `Handled`, nie ein Fenster; externe https-Links nur über
-    den nativen Ja-Dialog mit Host, dann `ShellExecuteW`), `DownloadStarting` (Cancel und Handled),
+    den nativen Ja-Dialog mit Host sowie den Längen von Pfad und Abfrage (nie deren Inhalt; Hinweis ab 128 Zeichen, `LinkPromptText`, #1785), dann `ShellExecuteW`), `DownloadStarting` (Cancel und Handled),
     `WebMessageReceived` mit Quelle (`MessageSource` → `MessageAllowed`), `PermissionRequested` (global
     Deny), `ProcessFailed` (Fenster schließen, Host abbrechen). Dazu `Settings()` vollständig,
     `ClearBrowsingData` (A5, ICoreWebView2_13/Profile2), virtueller Host je App mit Zugriff `DENY`,
@@ -1185,6 +1185,14 @@ Prüfpunkt je Läufer-Release: `TestWindowsWebViewWebRTCNull` samt Kontrolle lä
 WebView2-Runtime. Die Kommandozeilenprüfung sieht nur das Argument, nicht seine Wirkung, und die Runtime aktualisiert
 sich selbst; ein Bestehen gilt deshalb nur für die gemessene Fassung.
 
+Prüfpunkt je Läufer-Release: Python-Allowlist (#1785). Vor jedem Release prüft der Releasende, ob python.org für 3.12
+und 3.13 ein neueres Embeddable-ZIP (`python-<version>-embed-amd64.zip`) mit Sicherheitsfixes bereitstellt; das Ergebnis
+(„unverändert“ oder „angehoben auf …“) steht im Release-Eintrag. Ein neuer Eintrag ändert `internal/client/python-allowlist.json`,
+`contract/python-allowlist.json`, die `known`-Tabelle in `contract/contract_test.go` und die Stand-Zeile unten gemeinsam.
+Ein Alterstest ist bewusst nicht gebaut: 3.12.10 ist nach unserem Kenntnisstand die letzte 3.12 mit Windows-Binärpaket
+(spätere 3.12.x nur als Quelle), er wäre dauerhaft rot. `TestPythonAllowlistPruefpunktDokumentiert` bindet diese Zeile an die Liste.
+Stand der Allowlist: 3.12.10, 3.13.9
+
 G-L3: Vor dem ersten Geräte-Rollout müssen die nativen Opt-in-Proben mit
 `JNPT_NATIVE_TOKEN_PROBES=1` und die Bedienfeld-Prozesssonde auf dem Testgerät
 mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
@@ -1407,6 +1415,12 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
   tatsächlichen Sub-UID/Sub-GID-Abbildungen (Beispiel und Rechte im README).
   Ergebnis sendet mounted_secret_names, auch []. Marker meldet für interrupted nur die leere, unbekannte Teilmenge;
   nachgewiesene Starts melden die tatsächlichen Mount-Namen.
+- D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Datei und
+  ihr Ordner gehören root oder dem Läufer (euid) und sind für Gruppe und andere nicht schreibbar
+  (`mode & 022 == 0`); Symlinks werden aufgelöst, ein fehlendes `docker_path` ist ein Fehler.
+  Sonst ließe sich das Programm austauschen, das der Läufer mit seinen Rechten startet.
+  Tests: `TestLinuxKonfigurationRechtepruefung`, `…FremderEigentuemer` (nur als root prüfbar, sonst Skip),
+  `…OrdnerFuerAndereSchreibbar`.
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
   nur in Vertrag 2. Rootful wird ehrlich gemeldet und nicht gesperrt.

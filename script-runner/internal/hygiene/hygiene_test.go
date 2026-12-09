@@ -136,7 +136,8 @@ func TestNoServiceButFetcherHasEgress(t *testing.T) {
 	helper := "  script-runner-helper:\n" +
 		"    image: ${JNPT_SCRIPT_RUNNER_IMAGE:?x}\n" +
 		"    security_opt:\n      - no-new-privileges:true\n" +
-		"    read_only: true\n    cap_drop: [ALL]\n"
+		"    read_only: true\n    cap_drop: [ALL]\n" +
+		"    mem_limit: 64m\n    pids_limit: 32\n"
 	insert := func(netz string) string {
 		return strings.Replace(base, "  script-runner-sandbox:\n", helper+netz+"\n  script-runner-sandbox:\n", 1)
 	}
@@ -362,7 +363,7 @@ func TestComposeUnknownAndForbiddenKeysPerService(t *testing.T) {
 // Die ausdrücklichen Verbote greifen auch ohne KnownFields: checkCommon
 // bekommt einen Dienst, der die Schlüssel im Struct trägt.
 func TestForbiddenFieldsExplicit(t *testing.T) {
-	base := service{Image: "${JNPT_SCRIPT_RUNNER_IMAGE:?x}", SecurityOpt: []string{"no-new-privileges:true"}, CapDrop: []string{"ALL"}, ReadOnly: true}
+	base := service{Image: "${JNPT_SCRIPT_RUNNER_IMAGE:?x}", SecurityOpt: []string{"no-new-privileges:true"}, CapDrop: []string{"ALL"}, ReadOnly: true, MemLimit: "64m", PidsLimit: 32}
 	tests := []struct {
 		name string
 		mod  func(*service)

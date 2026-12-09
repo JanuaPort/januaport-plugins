@@ -28,6 +28,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     user: "65532:65532"
+    # Grenzen (JanuaPort/januaport#1785): Go-Dienst ohne eigenen Speicher außer
+    # Zustand, Wheel-Entpacken und Strom-Stücken (je 256 KiB); pids_limit zählt
+    # Threads.
+    mem_limit: 512m
+    pids_limit: 256
     environment:
       JNPT_GATEWAY_URL: ${JNPT_GATEWAY_URL:-http://jnpt:8484}
       JNPT_SCRIPT_RUNNER_MAX_WALL_S: ${JNPT_SCRIPT_RUNNER_MAX_WALL_S:-86400}
@@ -119,6 +124,10 @@ services:
     read_only: true
     cap_drop: [ALL]
     user: "65532:65532"
+    # Grenzen (#1785): git fetch und ssh als Kindprozesse; Pack-Objekte größerer
+    # Repos brauchen Luft, deshalb 512m.
+    mem_limit: 512m
+    pids_limit: 128
     tmpfs:
       - /tmp:size=1m,noexec,nosuid,nodev,uid=65532,gid=65532,mode=0700
     volumes:
@@ -138,6 +147,9 @@ services:
     security_opt:
       - no-new-privileges:true
     user: "65532:65532"
+    # Grenzen (#1785): legt nur zwei Ordner an.
+    mem_limit: 64m
+    pids_limit: 32
     volumes:
       # Voller Mount nur zum Initialisieren, kein Socket, Store oder Schlüssel.
       - libs:/libs
@@ -152,6 +164,9 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Grenzen (#1785): Go-Listener für statische Apps und das tls-ask-Relay.
+    mem_limit: 256m
+    pids_limit: 128
     networks: [jnpt_apps]
     environment:
       GODEBUG: multipathtcp=0

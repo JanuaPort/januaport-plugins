@@ -35,7 +35,7 @@ prüft, ob die Änderung dort nachgezogen werden muss — und umgekehrt.
 
 | Datei | Verantwortung |
 |---|---|
-| `docker-compose.box.yml`, `.env.example` | Verdrahten Gateway, Proxy-Flächen, Wartungsprofil, Netze, Volumes und Betreiberwerte. |
+| `docker-compose.box.yml`, `.env.example` | Verdrahten Gateway, Proxy-Flächen, Wartungsprofil, Netze, Volumes und Betreiberwerte. Jeder Dienst trägt `mem_limit` und `pids_limit` (Gateway 1g/512, Caddy 256m/256, caddy-admin 256m/128, Tailscale 512m/256; #1785, Wächter `ressourcen_test.go`). |
 | `docker-compose.script-runner.yml` | Bindet Vermittler, Sandbox, Abholer, Bibliotheks-Init und optionalen Apphost an die Box an. Byte-gleich mit `../script-runner/docker-compose.yml` (Wächter `internal/hygiene`), trägt daher keinen festen Bridge-Namen. |
 | `docker-compose.script-runner.box.yml` | Box-Override, setzt nur `networks.egress.driver_opts` mit der festen Bridge `jnpt-fetch0` des Abholers. Auf der Box zusammen mit der Compose oben starten (zwei `-f`). |
 | `Caddyfile`, `Caddyfile.admin` | Konfigurieren Werkzeug- und Betreiber-Fläche des Reverse-Proxys. |
@@ -149,6 +149,12 @@ drei.
     sich nur gemeinsam.
 12. **Die Sicherung hängt nie unter `/ablage`.** Die KI sieht sie per
     Konstruktion nicht.
+    **Ein Abbruch räumt auf (#1785):** Beide Sicherungsskripte (`smb/jnpt-backup.sh`,
+    `sharepoint/jnpt-sicherung-sharepoint.sh`) setzen ein `trap … EXIT`: Nach einem Fehler
+    sind die lokale Kopie, das `.teil` und ein nicht gegengelesenes Artefakt am Ziel weg;
+    Artefakte früherer Läufe und der Exit-Code bleiben. `ERFOLG=1` steht erst nach dem
+    Gegenlesen. Wächter: `script-runner/internal/hygiene/box_sicherung_trap_test.go`
+    (läuft die echten Skripte mit Attrappen unter `sh`).
 13. **Der Master-Key gehört dem Kunden.** Er wird bei der Einrichtung erzeugt,
     geht versiegelt an den Kunden; der Hersteller behält keine Kopie.
 14. **Geheimnisse stehen in `RUNBOOK.md` nie als Literal in einer Zeile.**
@@ -162,6 +168,21 @@ drei.
     deshalb `|| fehler`. Ohne das meldet sie „geändert“, obwohl nichts auf der
     Platte steht. Die Funktion bleibt wortgleich mit `deploy/box/scripts/hardening.sh`
     im Produkt-Repo. Wächter: `../script-runner/internal/hygiene/box_hardening_test.go`.
+16. **`--lan-cidr` ist geprüft (#1785).** `cidr_pruefen` in `hardening.sh` läuft vor jeder
+    Änderung (auch vor der Root-Prüfung) und lässt nur `a.b.c.d/n` zu, mit Präfix
+    `/16` bis `/32` und nur in 10.0.0.0/8, 172.16.0.0/12 oder 192.168.0.0/16; `0.0.0.0/0`,
+    `/8`, öffentliche und Sondernetze (100.64/10, 169.254/16) scheitern mit `FEHLER`.
+    **Offen:** 443 und 8443 hängen weiter an einem Schalter; ein getrenntes `--admin-cidr`
+    ist nicht gebaut (Firewall-Ausgabe, eigenes Ticket). Wächter:
+    `../script-runner/internal/hygiene/box_hardening_cidr_test.go`.
+17. **Der Gateway-Container der Box lässt keine Capability und keinen Rechtegewinn zu (#1785).**
+    `jnpt` trägt `cap_drop: [ALL]` und `no-new-privileges:true` (Wächter
+    `box_gateway_haertung_test.go`); `read_only` fehlt noch (#373). **Offen:**
+    `JNPT_LICENSE_FETCH_TOKEN` steht weiter als Umgebungswert im Gateway-Dienst (sichtbar in
+    `docker inspect`). Der Kern kennt kein `JNPT_LICENSE_FETCH_TOKEN_FILE`
+    (`cmd/jnpt/doc/konfiguration-env.md`, Stand 09.12.2026), also kein `_FILE`-Secret hier,
+    bis der Kern es liest. Der Wert ist nur ein Default; ein im Tresor gespeicherter Token
+    gewinnt.
 
 16. **rclone sieht keine Wurzelgeheimnisse** (JanuaPort/januaport#1784). Der Abgleich
     verarbeitet alle fünf Minuten fremde Inhalte und läuft als 65532, der uid, der auch

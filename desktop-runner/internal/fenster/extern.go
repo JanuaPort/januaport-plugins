@@ -98,9 +98,25 @@ func WindowTitle(app string) string { return "JanuaPort – " + app }
 // TestBarText steht in der nativen Leiste auf Testgeräten.
 const TestBarText = "Test – Testgerät"
 
-// LinkPromptText fragt, ob ein Link im Standardbrowser geöffnet werden soll; sichtbar ist nur der Host.
-func LinkPromptText(host string) string {
-	return "Diesen Link im Browser öffnen?\n\n" + host
+// longLinkPart ist die Länge von Pfad oder Abfrage, ab der der Dialog warnt. Eine Abfrage dieser Größe trägt
+// mehr als einen Suchbegriff und kann Daten aus der App an den Host mitnehmen.
+const longLinkPart = 128
+
+// LinkPromptText fragt, ob ein Link im Standardbrowser geöffnet werden soll. Sichtbar sind der Host und die
+// Längen von Pfad und Abfrage, nie deren Inhalt; ab longLinkPart steht ein Hinweis dabei (#1785). raw ist ein
+// von ExternalLink geprüftes Ziel; lässt es sich nicht zerlegen, bleibt es beim Host.
+func LinkPromptText(host, raw string) string {
+	text := "Diesen Link im Browser öffnen?\n\n" + host
+	u, err := url.Parse(raw)
+	if err != nil {
+		return text
+	}
+	pathLen, queryLen := len(u.EscapedPath()), len(u.RawQuery)
+	text += "\nPfad: " + strconv.Itoa(pathLen) + " Zeichen, Abfrage: " + strconv.Itoa(queryLen) + " Zeichen"
+	if pathLen >= longLinkPart || queryLen >= longLinkPart {
+		text += "\n\nPfad oder Abfrage sind lang und können Daten enthalten."
+	}
+	return text
 }
 
 // BarHeight ist die Höhe der nativen Leiste in Pixeln.

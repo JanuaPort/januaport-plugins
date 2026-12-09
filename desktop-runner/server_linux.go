@@ -26,8 +26,30 @@ type serverConfig struct {
 	SecretsDir string `json:"secrets_dir"`
 }
 
+// trustedFile verlangt, dass die Datei und ihr Ordner nur root oder dem Läufer
+// gehören und für andere nicht schreibbar sind (JanuaPort/januaport#1785):
+// Wer runner.json oder das docker-Programm ersetzen kann, lässt den Läufer ein
+// fremdes Programm mit seinen Rechten starten. Symlinks werden aufgelöst; der
+// Ordner des Eintrags selbst zählt, weil dort ein Ersatz Platz fände.
+func trustedFile(path string) error {
+	for _, p := range []string{path, filepath.Dir(path)} {
+		info, err := os.Stat(p)
+		if err != nil {
+			return err
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || (st.Uid != 0 && int(st.Uid) != os.Geteuid()) || info.Mode().Perm()&0o022 != 0 {
+			return client.ErrProtocol
+		}
+	}
+	return nil
+}
+
 func loadServerConfig(path string) (serverConfig, error) {
 	var c serverConfig
+	if err := trustedFile(path); err != nil {
+		return c, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return c, err
@@ -37,6 +59,9 @@ func loadServerConfig(path string) (serverConfig, error) {
 	d.DisallowUnknownFields()
 	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || c.Mode != "container" || !filepath.IsAbs(c.DockerPath) || !filepath.IsAbs(c.StateDir) || c.StateDir == "/" || strings.ContainsAny(c.DockerPath, "\r\n") {
 		return c, client.ErrProtocol
+	}
+	if err := trustedFile(c.DockerPath); err != nil {
+		return c, err
 	}
 	c.StateDir = filepath.Clean(c.StateDir)
 	if c.StateDir == "/" {

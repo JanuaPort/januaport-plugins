@@ -166,6 +166,17 @@ services:
     networks:
       default: {}
       plugins: {}
+    # Härtung (JanuaPort/januaport#1785): Der Container ist Non-Root und braucht
+    # keine Capability (Port 8484 liegt über 1024); kein Rechtegewinn per setuid.
+    # read_only folgt mit #373.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Grenzen (JanuaPort/januaport#1785): Der Host ist ein Mini-PC, auf dem das
+    # Gateway nicht den ganzen Speicher oder die Prozesstabelle fressen darf.
+    # 1g ist großzügig für Go + SQLite; pids_limit zählt Threads.
+    mem_limit: 1g
+    pids_limit: 512
     restart: unless-stopped
     # Bewusst KEIN docker-healthcheck: Das distroless-Image hat weder Shell noch
     # curl/wget. Liveness wird von außen über /healthz geprüft — und das
@@ -228,6 +239,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Grenzen (#1785): Reverse-Proxy mit HTTP/3; 256m reicht für die Box-Last.
+    mem_limit: 256m
+    pids_limit: 256
     restart: unless-stopped
     networks:
       # Browser-App-Netz (Profil apps des Skript-Laeufers): Caddy ist sein einziges
@@ -275,6 +289,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Grenzen (#1785): wenige Betreiber, eine Fläche.
+    mem_limit: 256m
+    pids_limit: 128
     restart: unless-stopped
     networks:
       default:
@@ -334,6 +351,10 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    # Grenzen (#1785): Userspace-Netz (Netzstapel im Prozess) braucht
+    # mehr als ein Proxy, bleibt aber ein Opt-in; 512m vermeidet einen OOM bei Last.
+    mem_limit: 512m
+    pids_limit: 256
     restart: unless-stopped
     networks:
       default:

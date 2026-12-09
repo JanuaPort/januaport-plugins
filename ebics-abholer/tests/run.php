@@ -845,6 +845,34 @@ pruefe('⚠️ fetch.php gibt bei Exit 4 die eigene Meldung aus, nicht die der B
     wahr(str_contains($code, 'ebicsSchluesselwechselMeldung()'), 'die eigene Meldung wird verwendet');
 });
 
+pruefe('⚠️ Bank-Fehlermeldung traegt nur Code und festen Satz (#1785)', function () {
+    $meldung = ebicsBankFehlerMeldung('061001');
+    wahr(str_contains($meldung, '061001'), 'der EBICS-Code steht drin');
+    wahr(!str_contains($meldung, "\n"), 'eine Zeile fuer das Journal');
+    $r = new ReflectionFunction('ebicsBankFehlerMeldung');
+    gleich(1, $r->getNumberOfParameters(), 'nur der Code, kein Platz fuer Report-Text');
+    gleich('string', (string)$r->getParameters()[0]->getType(), 'der Code ist ein String');
+});
+
+pruefe('⚠️ Ein ungueltiger Code wird nie ins Journal gespiegelt (#1785)', function () {
+    foreach (['', 'Passwort geheim', "090005\nIBAN DE02", '12345', '1234567'] as $roh) {
+        $meldung = ebicsBankFehlerMeldung($roh);
+        wahr(str_contains($meldung, 'unbekannt'), 'Code unbekannt bei: ' . json_encode($roh));
+        wahr(!str_contains($meldung, 'geheim') && !str_contains($meldung, 'IBAN'), 'kein Fremdtext');
+    }
+});
+
+pruefe('⚠️ fetch.php schreibt bei EbicsResponseException nur die feste Meldung (#1785)', function () {
+    $code = skriptCode('fetch.php');
+    wahr(str_contains($code, 'ebicsBankFehlerMeldung('), 'die feste Meldung wird verwendet');
+    // Der Rohtext darf nur auf dem Pfad ohne Bank-Antwort stehen.
+    $bank = strpos($code, 'ebicsBankFehlerMeldung(');
+    $roh = strpos($code, 'fwrite(STDERR, $e->getMessage()');
+    wahr($roh !== false && $bank !== false && $bank < $roh, 'Bank-Pfad steht vor dem Rohtext-Pfad');
+    $zwischen = substr($code, $bank, $roh - $bank);
+    wahr(str_contains($zwischen, 'exit('), 'der Bank-Pfad endet vor dem Rohtext-Pfad');
+});
+
 pruefe('⚠️ Kein Skript nimmt das Schluesselwort von der Kommandozeile', function () use ($alleSkripte) {
     // Ein Schluesselwort als Argument landete in der Prozessliste und im
     // Shell-Verlauf. Es kommt ausschliesslich aus der config.php.

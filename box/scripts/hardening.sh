@@ -20,7 +20,7 @@
 #
 # Aufruf (als root):
 #   ./hardening.sh                                  # Default: alles zu
-#   ./hardening.sh --https lan --lan-cidr 192.0.2.0/24
+#   ./hardening.sh --https lan --lan-cidr 192.168.1.0/24
 #   ./hardening.sh --https public                   # für die Box NICHT vorgesehen
 #
 set -euo pipefail
@@ -51,14 +51,38 @@ usage() {
 hardening.sh — Grundhärtung der JanuaPort Box v1
 
   --https none|lan|public   443-Freigabe in der Host-Firewall (Default: none)
-  --lan-cidr <CIDR>         Pflicht bei --https lan, z. B. 192.0.2.0/24
+  --lan-cidr <CIDR>         Pflicht bei --https lan: privates Netz /16 bis /32, z. B. 192.168.1.0/24
   --reboot-zeit HH:MM       Wartungsfenster für unattended-upgrades (Default 03:30)
   -h, --help                diese Hilfe
 
 Beispiele:
   ./hardening.sh
-  ./hardening.sh --https lan --lan-cidr 192.0.2.0/24
+  ./hardening.sh --https lan --lan-cidr 192.168.1.0/24
 EOF
+}
+
+# ⚠️ --lan-cidr öffnet 443 UND die Betreiber-Fläche 8443 für das ganze Netz
+# (JanuaPort/januaport#1785). Erlaubt ist deshalb nur ein privates Netz (RFC 1918)
+# mit Präfix /16 bis /32; 0.0.0.0/0, /8 oder eine öffentliche Adresse sind ein
+# Tippfehler mit großer Wirkung. Die Prüfung läuft vor jeder Änderung am Host.
+cidr_pruefen() {
+  local cidr="$1" o1 o2 n
+  local zahl='(0|[1-9][0-9]{0,2})'
+  [[ "$cidr" =~ ^${zahl}\.${zahl}\.${zahl}\.${zahl}/(0|[1-9][0-9]?)$ ]] \
+    || fehler "--lan-cidr erwartet a.b.c.d/n, z. B. 192.168.1.0/24 (bekommen: '$cidr')"
+  o1="${BASH_REMATCH[1]}"; o2="${BASH_REMATCH[2]}"; n="${BASH_REMATCH[5]}"
+  local o
+  for o in "${BASH_REMATCH[@]:1:4}"; do
+    [ "$o" -le 255 ] || fehler "--lan-cidr: Adressteil $o liegt über 255 (bekommen: '$cidr')"
+  done
+  { [ "$n" -ge 16 ] && [ "$n" -le 32 ]; } \
+    || fehler "--lan-cidr: Präfix /$n nicht erlaubt, erwartet /16 bis /32 (bekommen: '$cidr')"
+  if [ "$o1" -eq 10 ] \
+    || { [ "$o1" -eq 172 ] && [ "$o2" -ge 16 ] && [ "$o2" -le 31 ]; } \
+    || { [ "$o1" -eq 192 ] && [ "$o2" -eq 168 ]; }; then
+    return 0
+  fi
+  fehler "--lan-cidr: kein privates Netz (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) (bekommen: '$cidr')"
 }
 
 # Ein fehlender Wert soll eine LESBARE Meldung geben, nicht einen stillen
@@ -79,7 +103,8 @@ done
 
 case "$HTTPS_MODE" in
   none|public) ;;
-  lan) [ -n "$LAN_CIDR" ] || fehler "--https lan verlangt --lan-cidr <CIDR>" ;;
+  lan) [ -n "$LAN_CIDR" ] || fehler "--https lan verlangt --lan-cidr <CIDR>"
+       cidr_pruefen "$LAN_CIDR" ;;
   *)   fehler "--https erwartet none|lan|public (bekommen: '$HTTPS_MODE')" ;;
 esac
 

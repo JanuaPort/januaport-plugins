@@ -1,5 +1,20 @@
 # Changelog — script-runner
 
+## Unveröffentlicht
+
+- **JanuaPort/januaport#1785: Speicher- und Prozessgrenzen je Dienst.** `docker-compose.yml` setzt
+  `mem_limit`/`pids_limit` auch für vermittler (512m/256), abholer (512m/128), init (64m/32) und
+  apphost (256m/128); die Sandbox behielt ihre Grenzen. `internal/hygiene` verlangt beide
+  Schlüssel in jedem Dienst (fehlend, `0`, `unlimited` und `-1` sind Verstöße). Wirkung beim
+  Betreiber: ein Dienst, der über seine Grenze wächst, wird vom Kernel beendet und von
+  `restart` neu gestartet, statt dem Host den Speicher zu nehmen.
+- **JanuaPort/januaport#1785: Der Wächter fängt SIGTERM, SIGINT und SIGHUP ab und verwirft sie.** Als PID 1 mit
+  Go-Handler endete der Wächter, wenn ein Skript `kill(1, 15)` schickte; der Lauf war dann als
+  `sandbox_lost` verloren. Jetzt fängt er die drei Signale ab (`signal.Notify`, nicht SIG_IGN: das
+  erbte das Python-Skript über exec, abgefangene Signale fallen dort auf den Standard zurück); beenden tut ihn nur er selbst nach dem
+  Lauf oder SIGKILL. Folge: `docker stop` auf die Sandbox wartet die Docker-Frist (Standard 10 s)
+  ab und beendet sie dann mit SIGKILL. Wirkung beim Betreiber: nur ein etwas langsameres Herunterfahren.
+
 ## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656, #1059)
 
 Erste Hauptversion des Skript-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Erscheint statt eines

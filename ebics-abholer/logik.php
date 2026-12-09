@@ -452,6 +452,22 @@ function ebicsSchluesselwechselMeldung(): string
 }
 
 /**
+ * Was ins Journal kommt, wenn die Bank einen Auftrag mit einem EBICS-Antwortcode
+ * abweist (JanuaPort/januaport#1785).
+ *
+ * ⚠️ Sie nimmt nur den Code entgegen, nie den Text der Bibliothek: Dessen
+ * Report-Text stammt von der Bank und gehoert nicht ins journald. Ein Code, der
+ * keine sechs Ziffern hat, wird nicht gespiegelt.
+ */
+function ebicsBankFehlerMeldung(string $ebicsCode): string
+{
+    $code = preg_match('/^\d{6}$/', $ebicsCode) === 1 ? $ebicsCode : 'unbekannt';
+
+    return "Die Bank hat den Abruf abgewiesen (EBICS-Code $code). "
+        . 'Der Text der Bank steht bewusst nicht im Protokoll; Bedeutung des Codes in der EBICS-Spezifikation oder beim Bankberater nachschlagen.';
+}
+
+/**
  * Eine Pruefsumme auf das reduzieren, was zaehlt: die Hex-Zeichen.
  *
  * Bank-Schreiben drucken sie mal in Paaren, mal mit Doppelpunkten, mal gross,
