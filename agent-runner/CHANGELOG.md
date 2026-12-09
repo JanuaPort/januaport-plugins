@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (JanuaPort/januaport#1656; Datum und Tag erst mit dem Ja des PO)
+## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656)
 
 Erste Hauptversion des Agenten-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Die Sprache mit dem Kern
 (Eingang `run_agent`, Lauf-Header, Modell-Durchgang, Ende-Klassen und Ergebnis-`_meta`, Referenzen unter `contract/golden/`)

@@ -1,6 +1,6 @@
 # Changelog — script-runner
 
-## 1.0.0 (JanuaPort/januaport#1656, #1059; Datum und Tag erst mit dem Ja des PO)
+## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656, #1059)
 
 Erste Hauptversion des Skript-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Erscheint statt eines
 Neubaus 0.5.2. Der Draht-Vertrag (Weg A mit Kennung 2 bzw. 3, Lauf-Header, `tools/list`-Meta, Ende-Klassen, Rahmen
