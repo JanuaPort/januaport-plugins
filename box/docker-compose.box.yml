@@ -13,9 +13,10 @@
 #                  (Opt-in des Kunden, sichtbar und abschaltbar).
 #
 # Die Cloud-KI (ChatGPT) kommt NICHT über diese Datei herein, sondern über den
-# Tunnel-Client, einen eigenen Stack, der dem Netz `jnpt_default` beitritt und
-# jnpt:8484 direkt anspricht (RUNBOOK.md, Anbindung). Es gibt keinen
-# öffentlichen Endpunkt.
+# Tunnel-Client, einen eigenen Stack. Er hängt an dem internen Netz `jnpt_tunnel`
+# (unten), in dem im Standard nur Caddy steht, und spricht https://<Box-Name>/mcp
+# über Caddys Whitelist an — nie jnpt:8484 (RUNBOOK.md, Anbindung; Netztrennung,
+# JanuaPort/januaport#1781). Es gibt keinen öffentlichen Endpunkt.
 #
 # ⚠️ Unterschiede zu einer Cloud-VM — bewusst, nicht vergessen:
 #   1. KEINE Cloud-Firewall davor. Der Host schützt sich selbst:
@@ -161,8 +162,9 @@ services:
     # Plugin-Netz: jnpt hängt zusätzlich am internen Netz jnpt_plugins. Dort
     # hängt sonst nur der vermittler des Skript-Läufers (../script-runner): Er
     # erreicht jnpt:8484, das Gateway ihn unter script-runner:8090, und einen
-    # Weg ins Internet oder ins LAN hat er nicht. default bleibt: Proxys,
-    # Tunnel-Client und Ausgang des Gateways hängen dort.
+    # Weg ins Internet oder ins LAN hat er nicht. default bleibt: Proxys und
+    # Ausgang des Gateways hängen dort. Der Tunnel-Client nicht mehr
+    # (JanuaPort/januaport#1781): Er hängt am Netz tunnel und erreicht jnpt nur über Caddy.
     networks:
       default: {}
       plugins: {}
@@ -243,6 +245,13 @@ services:
           - ${JNPT_DOMAIN}
         # Feste Adresse = vertrauter Proxy (JNPT_TRUSTED_PROXY_CIDR).
         ipv4_address: 10.201.44.10
+      # Tunnel-Netz (JanuaPort/januaport#1781): Der Box-Name löst im Netz jnpt_tunnel
+      # per Alias auf DIESEN Caddy auf. Der Tunnel-Client erreicht das Gateway damit
+      # nur über die Whitelist (https://<Box-Name>/mcp, Caddys interne CA über
+      # CA_BUNDLE), nie über jnpt:8484 und damit nie Admin-GUI, Admin-API oder Erst-Setup.
+      tunnel:
+        aliases:
+          - ${JNPT_DOMAIN}
 
   # ── Betreiber-Fläche: EIGENE Mini-Caddy-Instanz für das Kunden-LAN ─────────
   # Volle Instanz (Admin-GUI, /admin/mcp, Admin-API) auf 8443 — Admin ist nie
@@ -281,6 +290,41 @@ services:
         # Feste Adresse = vertrauter Proxy. Das ist der Login-Pfad der
         # Betreiber — hier zählt die Bremse je Client.
         ipv4_address: 10.201.44.12
+
+  # ── Admin-Kanal über den Tunnel (JanuaPort/januaport#1781) — Ausnahme, AUS ──
+  # Im Standard existiert dieser Dienst nicht: Er gehört zum Compose-Profil
+  # `tunnel-admin` (`COMPOSE_PROFILES=tunnel-admin` in der .env, mit `wartung`
+  # kommagetrennt). Er ist ein eigener Filter-Caddy und NICHT das volle
+  # caddy-admin oben (8443, LAN): Caddyfile.admin-tunnel lässt genau /admin/mcp
+  # durch, alles andere (Admin-GUI, /api/*, Erst-Setup /setup) ergibt 404. Das
+  # volle caddy-admin hängt nie am Tunnel-Netz: Sonst käme das Erst-Setup mit
+  # privater Quelladresse aus der Tunnel-Cloud durch. Im Tunnel-Netz heißt der
+  # Filter `caddy-admin`; das Profil des Admin-Tunnels zeigt auf
+  # http://caddy-admin:8444/admin/mcp. Kein Host-Port.
+  caddy-admin-tunnel:
+    profiles: ["tunnel-admin"]
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      GODEBUG: multipathtcp=0
+    volumes:
+      - ./Caddyfile.admin-tunnel:/etc/caddy/Caddyfile:ro
+    networks:
+      # Dynamische Adresse, NICHT in JNPT_TRUSTED_PROXY_CIDR.
+      default: {}
+      tunnel:
+        aliases:
+          - caddy-admin
+    depends_on:
+      - jnpt
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data
+      - /config
+    restart: unless-stopped
 
   tailscale:
     # ── Fernwartungs-Opt-in ────────────────────────────────────────────────────
@@ -397,6 +441,18 @@ networks:
     internal: true
     driver_opts:
       com.docker.network.bridge.name: jnpt-plug0
+  # Internes Netz des Tunnel-Clients (JanuaPort/januaport#1781). Im Standard hängt
+  # hier nur Caddy, das Gateway nie. `internal: true`: kein Weg hinaus; den Ausgang
+  # ins Internet hat der Tunnel in seinem eigenen Netz (Bridge jnpt-tunnel0). Der
+  # feste Name ist der Vertrag mit der Tunnel-Compose (dort `external`), nie von
+  # Hand anlegen. Fester Bridge-Name jnpt-tun0: Die forward-Kette in
+  # scripts/hardening.sh (policy drop) gibt Verkehr INNERHALB dieser Bridge frei.
+  # Der Name steht VOR dem ersten Anlegen fest; ein späteres Pinnen legte das Netz neu an.
+  tunnel:
+    name: jnpt_tunnel
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: jnpt-tun0
 
 volumes:
   # Der volle Volume-Name ist `<projekt>_<vol>`, hier also `jnpt_jnpt-data`. An

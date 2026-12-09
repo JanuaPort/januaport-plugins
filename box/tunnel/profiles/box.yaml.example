@@ -31,11 +31,16 @@ health:
 mcp:
   server_urls:
     # Ein Kanal je Verbindungspunkt. Jede Endpoint-View wäre ein weiterer Kanal
-    # `<view> → /mcp/v/<view>`. Ziel ist das Gateway DIREKT im Compose-Netz,
-    # nicht über Caddy; der Kanal ist auf /mcp festgenagelt — mehr sieht der
-    # KI-Client nicht.
+    # `<view> → https://<BOX_NAME>/mcp/v/<view>`.
+    # 🚨 Ziel ist der Box-Name über Caddys Whitelist (JanuaPort/januaport#1781), nie
+    # das Gateway selbst: Der Tunnel-Client hängt nur am internen Netz jnpt_tunnel,
+    # in dem allein Caddy steht; dort löst <BOX_NAME> per Alias auf Caddy auf
+    # (docker-compose.box.yml). Zertifikat aus Caddys interner CA, Vertrauen über
+    # CA_BUNDLE in der .env. Caddy lässt nur /mcp, /mcp/v/*, /healthz und die
+    # Anmelde-Metadaten durch; Admin-GUI, Admin-API und Erst-Setup ergeben 404.
+    # Der Admin-Kanal ist eine eigene Ausnahme mit eigenem Stack und steht hier nicht.
     - channel: main
-      url: http://jnpt:8484/mcp
+      url: https://<BOX_NAME>/mcp
 
 harpoon:
   # harpoon = eingebauter Mini-MCP-Server des Clients, der dem Modell einen
@@ -45,8 +50,8 @@ harpoon:
   # Sekundentakt. Die automatische Registrierung greift nur für
   # Loopback/private Adressen — deshalb explizit.
   #
-  # ⛔ NIEMALS http://jnpt:8484 als Ziel: harpoon würde dem Modell die
-  #    Admin-Fläche an Caddys Whitelist vorbei öffnen. Nur Ziele, die
+  # ⛔ NIEMALS das Gateway (Host jnpt, Port 8484) als Ziel: harpoon würde dem
+  #    Modell die Admin-Fläche an Caddys Whitelist vorbei öffnen. Nur Ziele, die
   #    ohnehin über Caddy (Whitelist) oder öffentlich erreichbar sind.
   # ⛔ KEIN Komma in `description`: der Client serialisiert Ziele als
   #    komma-getrennte key=value-Kette → Endlos-Neustart.

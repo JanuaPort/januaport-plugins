@@ -39,6 +39,7 @@ prüft, ob die Änderung dort nachgezogen werden muss — und umgekehrt.
 | `docker-compose.script-runner.yml` | Bindet Vermittler, Sandbox, Abholer, Bibliotheks-Init und optionalen Apphost an die Box an. Byte-gleich mit `../script-runner/docker-compose.yml` (Wächter `internal/hygiene`), trägt daher keinen festen Bridge-Namen. |
 | `docker-compose.script-runner.box.yml` | Box-Override, setzt nur `networks.egress.driver_opts` mit der festen Bridge `jnpt-fetch0` des Abholers. Auf der Box zusammen mit der Compose oben starten (zwei `-f`). |
 | `Caddyfile`, `Caddyfile.admin` | Konfigurieren Werkzeug- und Betreiber-Fläche des Reverse-Proxys. |
+| `Caddyfile.admin-tunnel` | Filter-Caddy des optionalen Admin-Kanals über den Tunnel (Profil `tunnel-admin`): lässt exakt `/admin/mcp` durch, sonst 404, `admin off`. |
 | `apps-global.caddy`, `apps.caddy` | Konfigurieren Zertifikatsfreigabe, Apphost-Proxy und App-Zugriffsprotokoll. |
 | `tailscale-serve.json` | Konfiguriert den TLS-Proxy des Wartungs-Containers zum Gateway. |
 | `tunnel/profiles/box.yaml.example` | Zeigt Tunnel-Kennung, Schlüsselverweis, MCP-Kanal, Harpoon-Ziele und Gesundheitslistener des Box-Profils. |
@@ -63,11 +64,11 @@ Pfad kennen `boot/jnpt-stack-nachstart.service`, `smb/jnpt-backup.sh`,
 `../boot/` relativ zu sich selbst.
 
 **Compose (`docker-compose.box.yml`):** Projekt `jnpt` (Top-Level `name:`),
-Dienste `jnpt`, `caddy`, `caddy-admin`, `tailscale` (Profil `wartung`), Netz
+Dienste `jnpt`, `caddy`, `caddy-admin`, `caddy-admin-tunnel` (Profil `tunnel-admin`, Filter nur `/admin/mcp`), `tailscale` (Profil `wartung`), Netz
 `jnpt_default` mit Bridge `jnpt0`, internes Netz `jnpt_plugins` mit Bridge
 `jnpt-plug0` (nur `jnpt` und der vermittler des Skript-Läufers), internes Netz `jnpt_apps`
 mit Bridge `jnpt-apps0` (Mitglied in dieser Compose nur `caddy`; erwartet vom Apphost des
-Skript-Läufers als `external`), Volumes `jnpt_jnpt-data`, `jnpt_caddy-data`,
+Skript-Läufers als `external`), internes Netz `jnpt_tunnel` mit Bridge `jnpt-tun0` (im Standard nur `caddy`; der Tunnel-Client hängt dort, nie an `jnpt_default`), Volumes `jnpt_jnpt-data`, `jnpt_caddy-data`,
 `jnpt_caddy-admin-data`, `jnpt_tailscale-state` (+ `*-config`), Secrets
 `jnpt_master_key`, `tailscale_authkey`.
 
@@ -114,7 +115,10 @@ drei.
    einen Admin-Pfad aufnehmen. Die Direktiven sind eine Kopie der
    Produkt-Whitelist und werden nicht eigenständig verändert.
 3. **Kein öffentlicher Endpunkt.** Der Cloud-KI-Weg ist ausgehend (Tunnel).
-   harpoon-Ziele zeigen nur auf Caddy (Box-Name), **nie** auf `jnpt:8484`. Im
+   harpoon-Ziele zeigen nur auf Caddy (Box-Name), **nie** auf `jnpt:8484`. Der Tunnel-Client
+   selbst hängt seit JanuaPort/januaport#1781 nur an `jnpt_tunnel` (intern, nur Caddy darin) und
+   erreicht das Gateway nicht; der Admin-Kanal ist ein eigenes Profil `tunnel-admin` mit
+   Filter-Caddy (`Caddyfile.admin-tunnel`, nur `/admin/mcp`). Wächter: `script-runner/internal/hygiene/box_tunnel_netz_test.go`. Im
    Funnel-Rückfall ist der Ingress ausschließlich `/mcp` am Host-Knoten; der
    Wartungs-Container wird nie veröffentlicht.
 4. **Deny-inbound in zwei Schichten:** Compose-Bind default `127.0.0.1`,

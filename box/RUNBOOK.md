@@ -364,8 +364,9 @@ docker compose -f docker-compose.box.yml exec jnpt /jnpt license status   # acti
 
 Ein Beisteller-Container (`ghcr.io/openai/tunnel-client`, **gepinnter Tag**)
 verbindet sich per HTTPS-Long-Polling **ausgehend** mit OpenAI und reicht
-MCP-Aufrufe **direkt im Compose-Netz** an `http://jnpt:8484` weiter — nicht
-über Caddy, ohne veröffentlichten Port, ohne Firewall-Regel. Ein Timeout von
+MCP-Aufrufe über das **interne Netz `jnpt_tunnel`** an Caddy weiter
+(`https://<BOX_NAME>/mcp`, Whitelist) — nie direkt an `jnpt:8484`, ohne veröffentlichten
+Port. Die Firewall kennt nur die Brücken des Tunnels (§5.1b). Ein Timeout von
 außen auf die Box ist der Soll-Zustand.
 
 Der Tunnel-Stack (Compose, systemd-Units für den Schlüsselwechsel,
@@ -377,7 +378,7 @@ tmpfiles-Regel) kommt mit JanuaPort; hier liegt nur das Box-Profil
 
 | Pfad | Inhalt |
 |---|---|
-| `/opt/jnpt/tunnel/docker-compose.tunnel.yml` | eigener Stack, tritt `jnpt_default` bei — Gateway zuerst starten |
+| `/opt/jnpt/tunnel/docker-compose.tunnel.yml` | eigener Stack, hängt an `jnpt_tunnel` und am eigenen Ausgangsnetz, nie an `jnpt_default` — Box-Compose zuerst ausrollen (§5.1b) |
 | `/opt/jnpt/tunnel/profiles/box.yaml` | Profil: Kennung, Log, Health, **ein Kanal je Verbindungspunkt**, harpoon-Ziele. **Kein Secret.** |
 | `/opt/jnpt/tunnel/.env` | `CA_BUNDLE=/usr/local/share/ca-certificates/jnpt-box-caddy-ca.crt` |
 | `/run/jnpt/tunnel/` | tmpfs, 0750, uid 65532 — hier legt das Gateway den Laufzeit-Schlüssel aus dem Tresor ab |
@@ -434,9 +435,9 @@ Let's Encrypt:
 
    Gegenprobe beim Einbau: ein `mcp.server_urls`-Ziel testweise auf
    `https://<BOX_NAME>/mcp` legen — verbindet der Client ohne `x509`, steht die
-   Vertrauensstellung; danach zurück auf `http://jnpt:8484/mcp`.
+   Vertrauensstellung. Seit #1781 ist `https://<BOX_NAME>/mcp` der Dauerzustand von `main`.
 4. **harpoon-Ziele:** `https://<BOX_NAME>` und `https://login.microsoftonline.com`.
-   ⛔ **Nie `http://jnpt:8484` als harpoon-Ziel** — harpoon gibt dem Modell
+   ⛔ **Nie das Gateway (`jnpt:8484`) als harpoon-Ziel** — harpoon gibt dem Modell
    HTTP-Zugriff auf das Ziel; nur Caddys Whitelist hält die Admin-Fläche fern.
 
 **Werte der Anmeldung** (Entra-Tenant des Kunden; der Box-Name steht an drei
@@ -475,6 +476,46 @@ darf und was er darf, entscheidet JanuaPort (deny-by-default).
   verbinden" die alte Verbindung trennen.
 - **Update des Clients** ist ein Handgriff (Abschnitt 7): Tag hochziehen,
   `up -d --force-recreate`, Kanäle im Log und `commands_polled` prüfen.
+
+### 5.1b Tunnel-Netz `jnpt_tunnel`: Umstellung und Probe (JanuaPort/januaport#1781)
+
+**Warum:** Der Tunnel-Client ist ein Dritt-Image. Am Netz `jnpt_default` mit
+`http://jnpt:8484/mcp` erreichte er jede Route des Gateways (Admin-GUI, Admin-API,
+`/admin/mcp`, Erst-Setup); geschützt war das nur durch einen Kommentar im Profil. Jetzt hängt er
+an `jnpt_tunnel` (intern, Bridge `jnpt-tun0`), in dem **nur Caddy** steht, und an einem eigenen
+Ausgangsnetz (`jnpt-tunnel0`, Admin-Tunnel `jnpt-tunadm0`).
+
+**Reihenfolge einer bestehenden Box** (Wartungsfenster, Probelauf und PO-Ja vorher):
+
+1. **Firewall zuerst:** `scripts/hardening.sh` dieser Fassung erneut ausführen (die forward-Kette
+   kennt `jnpt-tun0` sowie `jnpt-tunnel0` und `jnpt-tunadm0` mit tcp/443). Ohne die Zeilen ist der
+   Tunnel nach dem Umstellen stumm tot.
+2. **Box-Compose** neu ausrollen: legt `jnpt_tunnel` an und gibt Caddy den Alias `${JNPT_DOMAIN}`.
+   `jnpt_default` bleibt unberührt; Caddy wird neu erzeugt.
+3. **Tunnel-Profil** (`/opt/jnpt/tunnel/profiles/box.yaml`): Kanal `main` auf
+   `https://<BOX_NAME>/mcp`; `CA_BUNDLE` in der `.env` trägt die Box-CA (wie beim harpoon-Ziel;
+   der Hostname im Zertifikat ist `JNPT_DOMAIN`).
+4. **Neue Tunnel-Compose** ablegen, dann
+   `docker compose -f docker-compose.tunnel.yml up -d --force-recreate`. Kanal-Änderung: Zuordnung in
+   ChatGPT prüfen.
+5. **Probe** (nur lesend, vom Menschen gestartet, Skript `deploy/tunnel/probe-netz.sh` aus dem
+   JanuaPort-Klon): `PROBE_IMAGE=<gepinntes curl-Image> PROBE_HOST=<BOX_NAME> PROBE_CACERT=<Box-CA.pem> probe-netz.sh`.
+   Soll: `jnpt:8484` aus `jnpt_tunnel` nicht erreichbar, `/mcp` antwortet, `/admin/` und `/setup`
+   über Caddy 404, Caddys Verwaltungs-API `:2019` nicht erreichbar.
+
+**Admin-Kanal über den Tunnel — Ausnahme, standardmäßig AUS.** Er braucht zusätzlich das
+Compose-Profil `tunnel-admin` (`COMPOSE_PROFILES=tunnel-admin` in der `.env`, mit `wartung`
+kommagetrennt). Das startet den Filter-Caddy `caddy-admin-tunnel` (Alias `caddy-admin`, Port 8444):
+Er lässt **genau `/admin/mcp`** durch, alles andere (Admin-GUI, `/api/*`, `/setup`) ergibt 404.
+Das volle `caddy-admin` (8443, LAN) hängt nie an `jnpt_tunnel`. Das öffnet aus der Tunnel-Cloud den
+Admin-MCP, geschützt durch den eigenen Admin-Token je Person bzw. Admin-SSO; Empfehlung (keine
+Pflicht): beim Tunnel-Anbieter einen eigenen Hostnamen mit Zugriffsregel. Probe danach mit
+`--profil-admin`. ⚠️ `boot/jnpt-stack-nachstart.service` startet mit `--profile wartung`; eine
+Kommandozeilen-`--profile` verdrängt `COMPOSE_PROFILES`, das Profil müsste dort ebenfalls als
+`--profile tunnel-admin` stehen, sonst fehlt der Filter nach einem Neustart.
+
+**Rückweg:** alte Tunnel-Compose und altes Profil zurücklegen (`up -d --force-recreate`); der Tunnel
+hängt dann wieder an `jnpt_default`. Das Netz `jnpt_tunnel` darf stehen bleiben.
 
 ### 5.2 Zwei Gates beim SSO-Login
 
@@ -846,8 +887,9 @@ trägt die Compose ein festes Netz, und nur die drei eigenen Proxys dürfen
 | `caddy-admin` (8443) | `10.201.44.12` |
 | `JNPT_TRUSTED_PROXY_CIDR` | `10.201.44.10,10.201.44.11,10.201.44.12` — fest, nie das Subnetz |
 
-Der Tunnel-Client bekommt **keine** feste Adresse und steht **nicht** in der
-Liste: Er spricht `jnpt:8484` direkt und darf den Header nicht fälschen können.
+Der Tunnel-Client hängt seit #1781 nicht mehr an diesem Netz (er hängt an
+`jnpt_tunnel`, §5.1b). Beisteller ohne feste Adresse stehen **nicht** in der Liste und
+dürfen den Header nicht fälschen können.
 Der EBICS-Abholer hängt gar nicht an diesem Netz.
 
 > 🚨 **Eine Änderung am `networks`-Block ist ein Wartungsfenster, kein
@@ -1252,7 +1294,7 @@ zusammen:
 | ACME-Fehler im Caddy-Log, 443 ohne TLS | `JNPT_CADDY_TLS` leer → ACME ohne öffentliche Erreichbarkeit | `JNPT_CADDY_TLS="tls internal"`, `up -d caddy` |
 | Caddy antwortet mit leerem 200 | unbekannter `Host`-Header (Aufruf über die IP) | den Box-Namen als Host und SNI setzen (`--resolve`) |
 | Aktuator rollt jedes Update zurück | `DOMAIN` zeigt auf eine Fläche ohne vertrautes Zertifikat | Abschnitt 7 |
-| `/` antwortet unter dem Box-Namen durch den Tunnel | harpoon-Ziel zeigt auf `jnpt:8484` | Profil korrigieren — harpoon sieht nur Caddy |
+| `/` antwortet unter dem Box-Namen durch den Tunnel | harpoon-Ziel zeigt auf das Gateway statt auf Caddy | Profil korrigieren — harpoon sieht nur Caddy |
 | `/` antwortet auf der Funnel-Adresse | Admin-Fläche öffentlich | **sofort** `tailscale funnel reset` |
 | `/admin/mcp` im LAN 404 | die Sicherheitsgrenze | Admin über 8443 oder das Tailnet |
 | Kunde meldet „geht nicht", der Hersteller sieht nichts | kein stehendes Monitoring — gewollt | Kontaktweg steht auf dem Notfall-Einleger |
