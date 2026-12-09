@@ -1,0 +1,48 @@
+# Caddyfile.admin-tunnel — Filter für den Admin-Kanal über den Tunnel (JanuaPort/januaport#1781).
+#
+# Läuft NUR als Dienst caddy-admin-tunnel hinter dem Compose-Profil
+# tunnel-admin (Box-Compose). Im Standard existiert dieser Dienst
+# nicht. Er hängt am internen Netz jnpt_tunnel (Alias caddy-admin) und an
+# default; der Tunnel-Client des Admin-Kanals spricht ihn an:
+#   http://caddy-admin:8444/admin/mcp
+#
+# 🚨 SEC T2 (Ilka): Durch diesen Filter geht EXAKT der Pfad /admin/mcp und, nur
+# lesend (GET/HEAD), dessen OAuth-Metadaten
+# /.well-known/oauth-protected-resource/admin/mcp (Ilka c-7551794383, für den
+# OAuth-Weg des Admin-Plugins, #890), sonst nichts.
+# Admin-GUI, /api/*, /setup und jeder andere Pfad ergeben 404. Grund:
+# Hinter einem Proxy kommt jede Anfrage mit privater Quelladresse am Gateway an;
+# setupSourceAllowed (Kern, #1679) würde das Erst-Setup sonst aus der Tunnel-Cloud
+# öffnen. Kein Wildcard, kein import, kein dritter Pfad.
+#
+# Klartext (HTTP) ist hier gewollt: Das Netz jnpt_tunnel ist intern, nur der
+# Tunnel-Client und dieser Filter hängen darin. Es gibt kein Zertifikat zu
+# vertrauen. Der Admin-MCP verlangt weiterhin einen eigenen Admin-Token bzw. SSO
+# (SEC T3); der Filter ersetzt keine Anmeldung.
+#
+# `admin off`: Caddys Verwaltungs-API (:2019) ist abgeschaltet und von keinem
+# Container erreichbar (SEC T4). Kein Host-Port, kein Log mit Query.
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1
+	}
+}
+
+http://:8444 {
+	@admin_mcp path /admin/mcp
+	handle @admin_mcp {
+		reverse_proxy jnpt:8484
+	}
+	@admin_mcp_metadaten {
+		method GET HEAD
+		path /.well-known/oauth-protected-resource/admin/mcp
+	}
+	handle @admin_mcp_metadaten {
+		reverse_proxy jnpt:8484
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

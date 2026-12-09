@@ -358,6 +358,16 @@ table inet filter {
     # aktiv wird.
     iifname "jnpt-apps0" oifname "jnpt-apps0" accept
 
+    # Tunnel-Clients (JanuaPort/januaport#1781): Sie hängen NICHT mehr an jnpt0
+    # (und erreichen das Gateway damit nicht), sondern an jnpt-tun0 (intern, nur
+    # Verkehr INNERHALB der Bridge: Tunnel <-> Caddy) und je an einer eigenen
+    # Ausgangs-Bridge, die genau eines darf: ausgehendes HTTPS (OpenAI, Entra).
+    # jnpt-tunnel0 ist der Tunnel für Werkzeuge, jnpt-tunadm0 der Admin-Tunnel.
+    # Ohne die Zeilen ist der Ausgang lautlos tot — die Container laufen fehlerfrei.
+    iifname "jnpt-tun0" oifname "jnpt-tun0" accept
+    iifname "jnpt-tunnel0" tcp dport 443 accept
+    iifname "jnpt-tunadm0" tcp dport 443 accept
+
     # Eingehend ZU den Containern gilt dieselbe 443-Politik wie der Modus:
 $https_regeln
 

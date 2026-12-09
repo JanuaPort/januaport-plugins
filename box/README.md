@@ -49,7 +49,7 @@ Die Hülle berührt das Gateway nur an benannten Stellen:
 | Daten | Volume | `jnpt_jnpt-data` → `/data` (SQLite, lokale Sicherungen) |
 | Ablage | Host-Mount → Container | `/srv/jnpt/ablage` → `/ablage`, `propagation: rslave` |
 | Tunnel-Schlüssel | Container → Host (tmpfs) | Das Gateway legt ihn aus dem Tresor nach `/run/jnpt/tunnel/`, der Tunnel-Stack liest ihn |
-| HTTP | Proxy → Container | nur `jnpt:8484` im Netz `jnpt_default` (feste Proxy-Adressen `10.201.44.10–12`) |
+| HTTP | Proxy → Container | nur `jnpt:8484` im Netz `jnpt_default` (feste Proxy-Adressen `10.201.44.10–12`); der Tunnel-Client hängt an `jnpt_tunnel` und erreicht nur Caddy |
 | Sicherung | Host → Container | `docker compose exec jnpt /jnpt backup` — dieselbe Mechanik, die der Update-Aktuator nutzt |
 
 Die Hülle schreibt nie in die Datenbank und liest keine Geheimnisse aus dem

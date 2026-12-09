@@ -13,7 +13,7 @@ ExecStartPre=/bin/sleep 20
 # genau dann, wenn der Kunde den Wartungszugang eingeraeumt hat. So startet der Boot nie
 # einen Zugang, den es nicht geben soll.
 ExecStart=/usr/bin/docker compose -f /opt/jnpt/box/docker-compose.box.yml up -d
-# Tunnel-Stack ebenfalls (eigene Compose, tritt jnpt_default bei); fehlt er, ist das kein Fehler.
+# Tunnel-Stack ebenfalls (eigene Compose, tritt jnpt_tunnel bei); fehlt er, ist das kein Fehler.
 ExecStart=-/bin/sh -c 'cd /opt/jnpt/tunnel && docker compose -f docker-compose.tunnel.yml up -d'
 
 [Install]
