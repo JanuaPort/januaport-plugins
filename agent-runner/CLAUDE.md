@@ -19,7 +19,7 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/runner/timeouts.go` | `ParseWallS` (wirksame Wandzeit aus der Umgebung), `WriteTimeout` (Lese- + Wandzeit + Aufräumfrist) |
 | `internal/runner/contract.go` | Eingang, Lauf-Header, feste Ende-Sätze je Klasse und je Grenz-/Fehlerdetail |
 | `internal/runner/server.go` | MCP, runtime-key, genau `run_agent`, `/healthz` |
-| `internal/runner/loop.go` | Historie, Grenzen, MCP-Sitzung, Werkzeugfreigabe und Wertung des letzten Werkzeug-Schritts |
+| `internal/runner/loop.go` | Historie, Grenzen (auch Summe der Werkzeugergebnisse), MCP-Sitzung, Werkzeugfreigabe und Wertung des letzten Werkzeug-Schritts |
 | `internal/runner/gateway.go` | Modell-Durchgang, Lauf-Token, beschränkter HTTP-Transport |
 | `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie |
 | `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte |
@@ -73,6 +73,7 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | Anthropic-Bilder nur base64 mit image/png, image/jpeg, image/gif oder image/webp; andere MCP-Bilder/URL-Bilder werden fester Platzhalter. OpenAI projiziert alle Nichttext-Blöcke zum Platzhalter | `TestImageMediaTypesAtAdapter`, `TestURLImageToolResultAtAdapter`, `TestToolResultSanitization`, `TestToolResultTextProjection` |
 | error/rejected nennt unabhängig vom Feld die abgewiesene Läuferanfrage | `TestRejectedMessageAtAdapter`, `TestAllResultGoldens` |
 | Antworten auf beiden Gateway-Pfaden höchstens 4 MiB: genau 4 MiB werden angenommen (auch chunked), ein Byte mehr ohne Fristablauf abgewiesen | `TestResponseBody4MiBLimitAtAdapter` |
+| JanuaPort/januaport#1782: Die Summe aller Werkzeugergebnisse eines Laufs, wie sie in die Historie gehen, ist auf 4 MiB (`MaxToolResultBytes`) begrenzt; wer sie überschreitet, beendet den Lauf lokal als `limit/tokens_in`, vor dem nächsten `CallTool` und vor dem nächsten Modellaufruf; genau 4 MiB bleiben erlaubt, das sprengende Ergebnis wird verworfen. Die Heap-Spitze bleibt unter 64 MiB (gemessen 19 bis 27 MiB im Prozess mit Fake-Kern; ohne Grenze 234 MiB bei 10 und 932 MiB bei 40 Aufrufen). Im Protokoll nur der feste Code (AG8) | `TestToolResultSumLimitAtAdapter`, `TestToolResultSumBelowLimitContinuesAtAdapter`, `TestToolResultSumPeakHeapAtAdapter`, `TestFixedMessagePerDetail` |
 | Alle Werkzeugaufrufe einer Antwort (Name, ID) werden geprüft, bevor einer läuft; ein unzulässiger weist die ganze Antwort ab (`error/rejected`), ohne Wirkung vorher (#1438) | `TestInvalidCallRejectsWholeAnswerBeforeAnyExecution`, `TestToolListAndMultiToolGuards`, `TestOpenAIToolAuthorizationAndLimits` |
 | Die HTTP-Schreibfrist folgt aus der wirksamen Wandzeit (0 = Standard 300 s), plus Lesefrist und Aufräumfrist; ungültige Werte scheitern beim Start (#1431) | `TestParseWallS`, `TestWriteTimeoutCoversReadWallAndCleanup`, `TestNewHTTPServerTimeouts` |
 | Eine Versionskonstante; der Release-Tag muss zu ihr passen, sonst bricht der Release ab (#1436) | `TestServerInfoReportsVersion`, `TestClientInfoReportsVersion`, `TestNoVersionLiteralOutsideConstant`, `TestReleaseTagMatchesVersionConstant`, `TestDocsNameVersionConstant` |
@@ -118,6 +119,23 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 - 4 MiB je eingehender HTTP-Anfrage und je HTTP-Antwort auf beiden
   Gateway-Pfaden (Bearer-Transport), 1024 Werkzeugdefinitionen und
   höchstens 1024 unterschiedliche Folgeseiten sind Protokollschutz.
+- Summengrenze für Werkzeugergebnisse (JanuaPort/januaport#1782): Jeder Modellaufruf
+  schickt die ganze Historie neu, der Kern nimmt höchstens 4 MiB Anfrage an
+  (`internal/modelgate/request.go` im Kern-Repo), und der Container hat `mem_limit: 256m`.
+  Ohne Summe sammelte der Lauf 40 Ergebnisse zu je 3,9 MiB (je Antwort auf 4 MiB begrenzt)
+  und überschritt den Speicher. `loop.go` zählt nach jedem `CallTool` die Größe des
+  Ergebnisses in der Historie (`conversation.historyBytes`: Anthropic der ganze
+  `tool_result`-Block, OpenAI der Inhaltstext) und endet bei mehr als `MaxToolResultBytes`
+  (4 << 20, Konstante in `conversation.go`) als `limit/tokens_in`. Das Ergebnis, das die
+  Summe sprengt, wird nicht angehängt. Bewusst hingenommen: Ein einzelner Aufruf läuft
+  noch, um seine Größe zu kennen (höchstens ein Ergebnis über der Grenze, durch die
+  4-MiB-Antwortgrenze beschränkt). Die Grenze deckt nur Werkzeugergebnisse, nicht Eingabe,
+  Werkzeugliste und Modellantworten; die Anfrage an den Kern kann deshalb knapp darüber
+  liegen, der Kern weist sie dann selbst ab. Das Detail `tokens_in` ist die einzige
+  passende feste Grenze in Contract 1 (der Satz sagt „Eingabe-Tokens“, gemeint ist die
+  Eingabegröße); ein neues Detail braucht den Kern. Nicht Teil davon: Anthropic hängt
+  `structuredContent` zusätzlich zum Text an (`internal/anthropic/adapter.go`), das
+  verdoppelt ein Ergebnis in der Historie.
 - Die Erfolgsausgabe besteht aus finalem Text; Anthropic-Thinking steht nur in
   der Modellhistorie. Fehler-Antworten verwenden die feste Satzliste.
 - Werkzeug-Fehler (JanuaPort/januaport#1338): Sie gehen weiter als Daten an das
