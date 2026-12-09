@@ -9,6 +9,8 @@ Type=oneshot
 # Gateway-Prozess synchronisierte Dateien spaeter per os.Link verschieben (move_file).
 User=65532
 Group=65532
+# Bricht unter systemd < 257 ab: PrivatePIDs= (unten) wuerde dort still ignoriert (JanuaPort/januaport#1784).
+ExecStartPre=/usr/local/sbin/jnpt-abgleich-pruefe-systemd.sh
 ExecStart=/usr/local/sbin/jnpt-ablage-abgleich.sh
 # Arbeitsverzeichnis von bisync (Listings), lokaler Papierkorb, Lock.
 StateDirectory=jnpt/rclone-bisync
@@ -29,6 +31,9 @@ NoNewPrivileges=yes
 # (Config, Listings), /srv/jnpt (Ablage). Der Waechter prueft das gegen die Pfade des Skripts.
 InaccessiblePaths=-/opt/jnpt -/etc/jnpt/ebics -/run/jnpt
 PrivateDevices=yes
+# Nur die eigenen Prozesse sichtbar: sonst oeffnet /proc/<pid>/root eines Gateway-Prozesses (gleiche uid)
+# den Weg an InaccessiblePaths vorbei. Braucht systemd >= 257 (Debian 13); siehe ExecStartPre.
+PrivatePIDs=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
