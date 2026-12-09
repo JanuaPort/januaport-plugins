@@ -1,5 +1,12 @@
 # Changelog
 
+## Unveröffentlicht
+
+- **JanuaPort/januaport#1785: Prüfpunkt Python-Allowlist je Läufer-Release.** Vor jedem Release ist zu prüfen, ob python.org ein neueres
+  Embeddable-ZIP für 3.12/3.13 mit Sicherheitsfixes bietet; das Ergebnis steht im Release-Eintrag (`CLAUDE.md`, „Prüfpunkt je
+  Läufer-Release: Python-Allowlist“). Die Allowlist selbst (3.12.10, 3.13.9) bleibt unverändert; `TestPythonAllowlistPruefpunktDokumentiert`
+  bindet die Stand-Zeile an die Liste. Für dieses Release steht die Prüfung bei python.org noch aus.
+
 ## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656)
 
 Erste Hauptversion des Windows-Läufers. Gerätevertrag 5 ist für 1.x festgeschrieben (#1735): Neues kommt nur additiv hinter einem

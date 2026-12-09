@@ -1185,6 +1185,14 @@ Prüfpunkt je Läufer-Release: `TestWindowsWebViewWebRTCNull` samt Kontrolle lä
 WebView2-Runtime. Die Kommandozeilenprüfung sieht nur das Argument, nicht seine Wirkung, und die Runtime aktualisiert
 sich selbst; ein Bestehen gilt deshalb nur für die gemessene Fassung.
 
+Prüfpunkt je Läufer-Release: Python-Allowlist (#1785). Vor jedem Release prüft der Releasende, ob python.org für 3.12
+und 3.13 ein neueres Embeddable-ZIP (`python-<version>-embed-amd64.zip`) mit Sicherheitsfixes bereitstellt; das Ergebnis
+(„unverändert“ oder „angehoben auf …“) steht im Release-Eintrag. Ein neuer Eintrag ändert `internal/client/python-allowlist.json`,
+`contract/python-allowlist.json`, die `known`-Tabelle in `contract/contract_test.go` und die Stand-Zeile unten gemeinsam.
+Ein Alterstest ist bewusst nicht gebaut: 3.12.10 ist nach unserem Kenntnisstand die letzte 3.12 mit Windows-Binärpaket
+(spätere 3.12.x nur als Quelle), er wäre dauerhaft rot. `TestPythonAllowlistPruefpunktDokumentiert` bindet diese Zeile an die Liste.
+Stand der Allowlist: 3.12.10, 3.13.9
+
 G-L3: Vor dem ersten Geräte-Rollout müssen die nativen Opt-in-Proben mit
 `JNPT_NATIVE_TOKEN_PROBES=1` und die Bedienfeld-Prozesssonde auf dem Testgerät
 mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
