@@ -18,7 +18,7 @@ Release seit JanuaPort/januaport#1005.
 | Datei | Verantwortung |
 |---|---|
 | `fetch.php` | Führt camt.053-Abruf, Dateiaufbereitung, Ablage und anschließende Bankquittung aus. |
-| `logik.php` | Entscheidet Konfigurationsprüfung, Zeitfenster, Dateinamen, Prüfsummenvergleich, Speicherfreigabe der Bankschlüssel und Exit-Codes. |
+| `logik.php` | Entscheidet Konfigurationsprüfung, Zeitfenster, Dateinamen, Prüfsummenvergleich, Speicherfreigabe der Bankschlüssel, Exit-Codes und die feste Bank-Fehlermeldung fürs Journal. |
 | `start.php` | Lädt Konfiguration und Schlüsseldatei und baut Bank- sowie Teilnehmerobjekte. |
 | `version.php` | Wendet die H004-/H005-spezifischen Bibliothekseinstellungen an. |
 | `init.php` | Erzeugt Teilnehmerschlüssel, sendet INI/HIA und erstellt das Initialisierungsprotokoll. |
@@ -75,7 +75,12 @@ Release seit JanuaPort/januaport#1005.
    steht in `ebicsAuszuegeAblegen` (`logik.php`), die die Quittungs-Closure in
    `fetch.php` ruft — deshalb ohne Bank und ohne `vendor/` testbar. Leere Rohdaten und
    Nicht-ZIP (H004) sind kein Befund und bleiben unverändert.
-3. **Nie ein Kontoumsatz, eine IBAN oder ein Schlüsselwort im Protokoll.**
+3. **Nie ein Kontoumsatz, eine IBAN oder ein Schlüsselwort im Protokoll.** Das gilt auch für
+   den Fehlertext der Bank (#1785): Bei jeder `EbicsResponseException` gibt `fetch.php`
+   nur `ebicsBankFehlerMeldung()` aus (EBICS-Code, wenn er sechs Ziffern hat, sonst
+   „unbekannt", plus fester Satz); die Funktion nimmt strukturell nur den Code entgegen.
+   Exit 4 behält seine eigene Meldung. Andere Ausnahmen (Konfiguration, Ablage, Netz) tragen
+   weiter ihren eigenen Text.
 4. **Geheimnisse nie im Image, nie im Repo:** `config.php`, `keyring.json`,
    Sicherungen und das Initialisierungsprotokoll sind über `.gitignore` gesperrt;
    ins Image kommt nur `config.example.php`.

@@ -260,6 +260,12 @@ try {
         exit(4);
     }
 
+    if ($ebicsCode !== null) {
+        // ⚠️ Auch hier nicht $e->getMessage(): Es traegt den Report-Text der Bank.
+        fwrite(STDERR, ebicsBankFehlerMeldung($ebicsCode) . "\n");
+        exit($exitCode);
+    }
+
     fwrite(STDERR, $e->getMessage() . "\n");
     exit($exitCode);
 }
