@@ -136,7 +136,8 @@ func TestNoServiceButFetcherHasEgress(t *testing.T) {
 	helper := "  script-runner-helper:\n" +
 		"    image: ${JNPT_SCRIPT_RUNNER_IMAGE:?x}\n" +
 		"    security_opt:\n      - no-new-privileges:true\n" +
-		"    read_only: true\n    cap_drop: [ALL]\n"
+		"    read_only: true\n    cap_drop: [ALL]\n" +
+		"    mem_limit: 64m\n    pids_limit: 32\n"
 	insert := func(netz string) string {
 		return strings.Replace(base, "  script-runner-sandbox:\n", helper+netz+"\n  script-runner-sandbox:\n", 1)
 	}
