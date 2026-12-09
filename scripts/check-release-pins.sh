@@ -5,7 +5,10 @@
 # Warum: Ein beweglicher Tag läuft im Release vor dem Bau und könnte einen Actions-Cache
 # unter dem Schlüssel des Bau-Jobs ablegen; setup-go stellte ihn ungeprüft wieder her und
 # die Signatur bezeugte Fremdbytes.
-# Release-erreichbar: *release*/*promote* und jeder Workflow, den sie per uses: ./… aufrufen.
+# Release-erreichbar: *release*/*promote*, jeder Workflow mit Tag-Auslöser unter on: oder mit
+# Schreibrecht (contents/packages/attestations/id-token: write) — auch wenn der Release-Job
+# in einer CI-Datei steckt (ebics-abholer.yml) — und jeder Workflow, den einer davon per
+# uses: ./… aufruft.
 # Aufruf: sh scripts/check-release-pins.sh [workflow-ordner]
 set -eu
 
@@ -50,9 +53,23 @@ cache_aus() {
     ' "$1"
 }
 
+release_inhalt() {
+    awk '
+        /^on:/ { o = 1; next }
+        /^[^[:space:]#]/ { o = 0 }
+        o && /^[[:space:]]+tags:/ { found = 1 }
+        /^[[:space:]]*(contents|packages|attestations|id-token):[[:space:]]*write/ { found = 1 }
+        END { exit found ? 0 : 1 }
+    ' "$1"
+}
+
 erreichbar=""
-for f in "$dir"/*release*.yml "$dir"/*release*.yaml "$dir"/*promote*.yml "$dir"/*promote*.yaml; do
+for f in "$dir"/*.yml "$dir"/*.yaml; do
     [ -f "$f" ] || continue
+    case "$(basename "$f")" in
+        *release*|*promote*) ;;
+        *) release_inhalt "$f" || continue ;;
+    esac
     erreichbar="$erreichbar $f"
     for ziel in $(sed -n 's/^[[:space:]]*\(- \)\{0,1\}uses:[[:space:]]*\.\/\.github\/workflows\/\([^[:space:]#]*\).*/\2/p' "$f"); do
         [ -f "$dir/$ziel" ] && erreichbar="$erreichbar $dir/$ziel"

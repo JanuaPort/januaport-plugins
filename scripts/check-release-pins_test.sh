@@ -86,4 +86,41 @@ case_ zweiter_setup_go_ohne_cache_aus 1 "x-release.yml=    steps:
         with:
           go-version: '1.26'"
 
+# Ilka W1 (#1779): Release-Job in einer CI-Datei ohne release im Namen.
+case_ tag_ausloeser_ohne_namen 1 "ci.yml=on:
+  push:
+    tags:
+      - 'x/v*'
+jobs:
+  b:
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0
+        with:
+          go-version: '1.26'"
+case_ tag_ausloeser_cache_aus 0 "ci.yml=on:
+  push:
+    tags:
+      - 'x/v*'
+jobs:
+  b:
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0
+        with:
+          cache: false"
+case_ schreibrecht_ohne_namen 1 "ci.yml=on: push
+jobs:
+  b:
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0"
+case_ docker_tags_kein_ausloeser 0 "ci.yml=on: push
+jobs:
+  b:
+    steps:
+      - uses: docker/build-push-action@$sha
+        with:
+          tags: x:lokal
+      - uses: actions/setup-go@$sha # v5.6.0"
+
 exit $fails
