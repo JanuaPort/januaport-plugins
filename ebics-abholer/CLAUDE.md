@@ -26,7 +26,7 @@ Release seit JanuaPort/januaport#1005.
 | `letter.php` | Erzeugt Text- und PDF-Initialisierungsprotokolle aus der vorhandenen Schlüsseldatei. |
 | `config.example.php` | Zeigt die Betreiberkonfiguration für Bank, Teilnehmer, Abruf und Ablage. |
 | `Dockerfile`, `composer.json`, `composer.lock` | Definieren PHP-Imagebau, Erweiterungen und Bibliotheksabhängigkeiten. |
-| `docker-compose.ebics-abholer.yml` | Verdrahtet Abholer-Image, Nutzer und Ablage-/Geheimnis-Mounts. |
+| `docker-compose.ebics-abholer.yml` | Verdrahtet Abholer-Image, Nutzer und Ablage-/Geheimnis-Mounts; `mem_limit: 512m` und `pids_limit: 64` sind Pflicht (#1785, Wächter `script-runner/internal/hygiene/ressourcen_test.go`). |
 | `ebics-abholer.service`, `ebics-abholer.timer` | Starten den einmaligen Compose-Lauf an drei täglichen Terminen mit Nachholen. |
 | `tests/run.php` | Führt die PHP-Teststrecke mit Bibliotheks-Stubs und echtem Dateisystem aus. |
 | `tests/image.sh` | Prüft Quelldateien, Imagehülle und optional das gebaute Image. |

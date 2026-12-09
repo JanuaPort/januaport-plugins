@@ -66,6 +66,12 @@ services:
     security_opt:
       - no-new-privileges:true
 
+    # Grenzen (JanuaPort/januaport#1785): ein einzelner PHP-Prozess. 512m trägt auch
+    # die tmpfs oben (sie zählt zum Speicher des Containers) und ein camt.053-ZIP im
+    # Speicher; 64 Prozesse sind weit mehr, als ein Lauf braucht.
+    mem_limit: 512m
+    pids_limit: 64
+
     # Der Normalfall: der taegliche Abruf. Die Initialisierungs-Skripte laufen
     # NICHT per `docker compose run` (ein -v dort uebersteuert das :ro oben
     # nicht), sondern per `docker run` mit eigenem Mount — siehe README.

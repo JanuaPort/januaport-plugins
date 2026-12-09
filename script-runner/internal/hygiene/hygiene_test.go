@@ -363,7 +363,7 @@ func TestComposeUnknownAndForbiddenKeysPerService(t *testing.T) {
 // Die ausdrücklichen Verbote greifen auch ohne KnownFields: checkCommon
 // bekommt einen Dienst, der die Schlüssel im Struct trägt.
 func TestForbiddenFieldsExplicit(t *testing.T) {
-	base := service{Image: "${JNPT_SCRIPT_RUNNER_IMAGE:?x}", SecurityOpt: []string{"no-new-privileges:true"}, CapDrop: []string{"ALL"}, ReadOnly: true}
+	base := service{Image: "${JNPT_SCRIPT_RUNNER_IMAGE:?x}", SecurityOpt: []string{"no-new-privileges:true"}, CapDrop: []string{"ALL"}, ReadOnly: true, MemLimit: "64m", PidsLimit: 32}
 	tests := []struct {
 		name string
 		mod  func(*service)

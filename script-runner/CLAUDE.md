@@ -675,7 +675,13 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    `cgroup` `host` bzw. `container:*`/`service:*`, `ipc` `host`/`shareable`/`container:*`/`service:*`,
    `network_mode` `host`/`container:*`/`service:*`, `devices`, `sysctls`, `extra_hosts`
    (SEC-Zweitprüfung, Bedingung vor dem Merge). Negativproben je Dienst in
-   `TestComposeUnknownAndForbiddenKeysPerService`. Wer der Compose einen
+   `TestComposeUnknownAndForbiddenKeysPerService`. **Ressourcengrenzen (#1785):**
+   Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
+   `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
+   vermittler 512m/256, abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
+   unverändert 512m/128 (Höhe prüft `checkSandbox`). Die Box- und die EBICS-Compose
+   prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
+   Wer der Compose einen
    neuen Schlüssel gibt, nimmt ihn bewusst ins Struct auf — das ist eine
    Vertragsfrage. **Mounts der Sandbox (#1041):** genau der Socket-Ordner und
    **ein** zusätzlicher Mount, Volume `libs` mit `subpath: ready` und

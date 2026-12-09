@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#1785: Speicher- und Prozessgrenzen je Dienst.** `docker-compose.yml` setzt
+  `mem_limit`/`pids_limit` auch für vermittler (512m/256), abholer (512m/128), init (64m/32) und
+  apphost (256m/128); die Sandbox behielt ihre Grenzen. `internal/hygiene` verlangt beide
+  Schlüssel in jedem Dienst (fehlend, `0`, `unlimited` und `-1` sind Verstöße). Wirkung beim
+  Betreiber: ein Dienst, der über seine Grenze wächst, wird vom Kernel beendet und von
+  `restart` neu gestartet, statt dem Host den Speicher zu nehmen.
 - **JanuaPort/januaport#1785: Der Wächter ignoriert SIGTERM, SIGINT und SIGHUP.** Als PID 1 mit
   Go-Handler endete der Wächter, wenn ein Skript `kill(1, 15)` schickte; der Lauf war dann als
   `sandbox_lost` verloren. Jetzt ignoriert er die drei Signale; beenden tut ihn nur er selbst nach dem

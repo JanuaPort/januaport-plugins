@@ -17,6 +17,10 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 
 ## Unveröffentlicht
 
+**Betrieb — Speicher- und Prozessgrenze in der Compose (JanuaPort/januaport#1785).**
+`docker-compose.ebics-abholer.yml` setzt `mem_limit: 512m` und `pids_limit: 64`. Das Image
+bleibt unverändert; die Grenze wirkt mit der Compose, nicht im Image.
+
 **Sicherheit — der Fehlertext der Bank landet nicht im Journal
 (JanuaPort/januaport#1785).** Bei einer `EbicsResponseException` schrieb `fetch.php` den
 Bibliothekstext nach `stderr`, und der führt den Report-Text der Bank mit. Jetzt steht nur

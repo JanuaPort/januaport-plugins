@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -290,6 +291,30 @@ func checkNoEgress(name string, s service, nets map[string]network) []string {
 	return v
 }
 
+// memLimitForm lässt nur eine Zahl mit m oder g zu: "0", "unlimited" oder eine
+// Zahl ohne Einheit begrenzen nichts oder etwas anderes als gedacht.
+var memLimitForm = regexp.MustCompile(`^[1-9][0-9]*[mg]$`)
+
+// checkResourceLimits verlangt für jeden Dienst Speicher- und Prozessgrenze
+// (JanuaPort/januaport#1785). Die Höhe prüft nur die Sandbox (checkSandbox);
+// die Werte der anderen Dienste begründet die Compose.
+func checkResourceLimits(name string, s service) []string {
+	var v []string
+	switch {
+	case s.MemLimit == "":
+		v = append(v, name+": mem_limit fehlt")
+	case !memLimitForm.MatchString(s.MemLimit):
+		v = append(v, fmt.Sprintf("%s: mem_limit %q ist keine Zahl mit m oder g", name, s.MemLimit))
+	}
+	switch {
+	case s.PidsLimit == 0:
+		v = append(v, name+": pids_limit fehlt")
+	case s.PidsLimit < 0:
+		v = append(v, fmt.Sprintf("%s: pids_limit %d ist unbegrenzt", name, s.PidsLimit))
+	}
+	return v
+}
+
 // checkCommon gilt für jeden Dienst (SEC-Zeile 3, #885-Hygiene).
 func checkCommon(name string, s service) []string {
 	var v []string
@@ -328,6 +353,7 @@ func checkCommon(name string, s service) []string {
 	if len(s.VolumesFrom) > 0 {
 		add("volumes_from")
 	}
+	v = append(v, checkResourceLimits(name, s)...)
 	if len(s.Devices) > 0 {
 		add("devices")
 	}
