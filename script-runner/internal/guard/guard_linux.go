@@ -26,13 +26,20 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/runlog"
 )
 
-// ignoreTermination lässt den Wächter die Beendigungssignale ignorieren. Als
+// ignoreTermination fängt die Beendigungssignale ab und verwirft sie. Als
 // PID 1 wirft der Kernel Signale ohne Handler aus dem eigenen Namespace weg;
 // Go installiert aber einen Handler und beendete den Wächter bei SIGTERM, den
-// ein Skript per kill(1, 15) selbst schicken kann. Beenden tut den Container
-// danach nur noch der Wächter selbst (Exit nach dem Lauf) oder SIGKILL.
+// ein Skript per kill(1, 15) selbst schicken kann. signal.Notify statt
+// signal.Ignore: SIG_IGN erbte das Skript über exec, ein abgefangenes Signal
+// fällt dort auf den Standard zurück (#1785, Ilka A1). Beenden tut den
+// Container danach nur noch der Wächter selbst (Exit nach dem Lauf) oder SIGKILL.
 func ignoreTermination() {
-	signal.Ignore(syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	c := make(chan os.Signal, 8)
+	signal.Notify(c, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	go func() {
+		for range c {
+		}
+	}()
 }
 
 // Run ist der Wächter als PID 1. Rückgabe ist der Exit-Code des Containers.

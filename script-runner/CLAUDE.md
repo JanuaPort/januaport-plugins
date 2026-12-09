@@ -554,10 +554,12 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
 2. **M2 — der vermittler misst selbst.** Wandzeit mit eigener Uhr ab dem
    Senden des jobs; `exited` zählt nur für ok/error innerhalb der Wandzeit.
    Der Wächter setzt `PR_SET_DUMPABLE 0` als erste Handlung und bedient nur
-   als PID 1. Gleich danach (`ignoreTermination`) ignoriert er SIGTERM, SIGINT und
-   SIGHUP (#1785): Als PID 1 mit Go-Handler beendete ihn sonst ein `kill(1, 15)` aus
-   dem Skript. Folge: `docker stop` wartet die Frist ab und tötet dann mit SIGKILL;
-   `TestIgnoreTerminationSignals`.
+   als PID 1. Gleich danach (`ignoreTermination`) fängt er SIGTERM, SIGINT und
+   SIGHUP ab (#1785): Als PID 1 mit Go-Handler beendete ihn sonst ein `kill(1, 15)` aus
+   dem Skript. Abgefangen per `signal.Notify` mit geleertem Kanal, nie `signal.Ignore`:
+   SIG_IGN erbte das Skript über exec (Ilka A1). Folge: `docker stop` wartet die Frist ab
+   und tötet dann mit SIGKILL; `TestIgnoreTerminationSignals`,
+   `TestTerminationSignalsNotIgnoredInChild`.
 3. **M4 — eine Verbindung = ein Lauf; Größen beim Lesen.** Rahmen ≤ 1 MiB +
    4 KiB je Nachricht (eigenständige Protokollgrenze), Ausgabe und Aufrufe nach
    den Laufgrenzen oben. Der Wächter streamt stdout in 64-KiB-Stücken, ohne
