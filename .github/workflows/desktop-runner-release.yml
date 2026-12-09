@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: desktop-runner/go.mod
-          cache-dependency-path: desktop-runner/go.sum
+          cache: false
       - name: Tag prüfen und einmal bauen
         shell: pwsh
         working-directory: desktop-runner

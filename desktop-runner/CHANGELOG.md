@@ -9,6 +9,9 @@ Opt-in-Header, Brüche erst in 2.0. Erscheint wie jedes Läufer-Release zuerst a
 (`X-Jnpt-Desktop-App-Bilder`) wirken erst an einem Kern, der die jeweilige Fähigkeit kennt (Kern-Release mit #1726 bzw. #1729); an älteren
 Kernen bleibt das Verhalten wie bei 0.6.x (Sofort-Aufträge warten auf den Leerlauf, PC-Apps ohne Bilder). Folgelauf wie seit 0.6.1.
 
+- **Release-Strecke (JanuaPort/januaport#1779):** Alle Actions der Workflows auf Commit-SHA gepinnt; `setup-go` im Bau- und
+  Testweg des Releases ohne Cache (`cache: false`). Wächter `scripts/check-release-pins.sh` im Workflow `release-latest`.
+
 ### JanuaPort/januaport#1653, #1654
 
 Stufe 1 (Sicher verbinden), Desktop-Läufer: Wiederfinden des Bedienfelds und ein Symbol für beide Exe. Setzt auf dem Stand von `feat/1726-sofortstart` auf;

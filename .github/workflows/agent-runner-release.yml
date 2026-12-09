@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: agent-runner/go.mod
-          cache-dependency-path: agent-runner/go.sum
+          cache: false
       - name: Tag-Schema agent-runner-vX.Y.Z
         run: echo "$GITHUB_REF_NAME" | grep -Eq '^agent-runner-v[0-9]+\.[0-9]+\.[0-9]+$'
       # JanuaPort/januaport#1436: Der Tag muss zur Versionskonstante passen,

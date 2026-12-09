@@ -37,3 +37,7 @@ jobs:
         run: sh scripts/check-release-inputs_test.sh
       - name: Keine Eingaben in run-Zeilen der Release-Workflows (L1)
         run: sh scripts/check-release-inputs.sh
+      - name: Tabellentest des Pin-Wächters (#1779)
+        run: sh scripts/check-release-pins_test.sh
+      - name: Actions auf Commit-SHA gepinnt, kein setup-go-Cache im Release (#1779)
+        run: sh scripts/check-release-pins.sh
