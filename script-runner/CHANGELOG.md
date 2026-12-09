@@ -1,5 +1,13 @@
 # Changelog — script-runner
 
+## Unveröffentlicht
+
+- **JanuaPort/januaport#1785: Der Wächter ignoriert SIGTERM, SIGINT und SIGHUP.** Als PID 1 mit
+  Go-Handler endete der Wächter, wenn ein Skript `kill(1, 15)` schickte; der Lauf war dann als
+  `sandbox_lost` verloren. Jetzt ignoriert er die drei Signale; beenden tut ihn nur er selbst nach dem
+  Lauf oder SIGKILL. Folge: `docker stop` auf die Sandbox wartet die Docker-Frist (Standard 10 s)
+  ab und beendet sie dann mit SIGKILL. Wirkung beim Betreiber: nur ein etwas langsameres Herunterfahren.
+
 ## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656, #1059)
 
 Erste Hauptversion des Skript-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Erscheint statt eines

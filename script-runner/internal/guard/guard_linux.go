@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -25,9 +26,19 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/runlog"
 )
 
+// ignoreTermination lässt den Wächter die Beendigungssignale ignorieren. Als
+// PID 1 wirft der Kernel Signale ohne Handler aus dem eigenen Namespace weg;
+// Go installiert aber einen Handler und beendete den Wächter bei SIGTERM, den
+// ein Skript per kill(1, 15) selbst schicken kann. Beenden tut den Container
+// danach nur noch der Wächter selbst (Exit nach dem Lauf) oder SIGKILL.
+func ignoreTermination() {
+	signal.Ignore(syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+}
+
 // Run ist der Wächter als PID 1. Rückgabe ist der Exit-Code des Containers.
 func Run(cfg Config) int {
 	start := time.Now()
+	ignoreTermination()
 	// M2: vor allem anderen — das Skript läuft mit derselben UID und darf
 	// weder /proc/1/environ noch /proc/1/fd noch /proc/1/mem öffnen.
 	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_SET_DUMPABLE, 0, 0); errno != 0 {
