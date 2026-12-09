@@ -6,7 +6,7 @@ Zwei **Bringer** auf dem Host, kein Produktcode. Die KI arbeitet auf der lokalen
 
 | Datei | Zweck |
 |---|---|
-| `install-rclone.sh` | rclone als statisches Binary aus dem GitHub-Release, SHA256 geprüft (Debian-apt ist zu alt für `client_credentials`) |
+| `install-rclone.sh` | rclone als statisches Binary aus dem GitHub-Release, SHA-256 je Version im Skript gepinnt (Debian-apt ist zu alt für `client_credentials`) |
 | `sicherung.app.example`, `ablage.app.example` | Kennungen je App (Client-/Tenant-ID) → `/etc/jnpt/rclone/<name>.app` |
 | `zugang-sp.sh` | **tippt der Mensch**: Secrets (ohne Echo) + Site-URLs → `<name>.secret` (0600), `<name>.site` |
 | `sp-token-probe.py` | Messung ohne Site-URL: Token, Rollen, 403-Gegenproben |
@@ -24,6 +24,12 @@ Vor dem Einsatz anpassen: `OBEN`/`LOKAL` in `jnpt-ablage-abgleich.sh` und
 `/var/lib/jnpt/rclone-ablage` in `ReadWritePaths`, damit rclone sein erneuertes
 Zugriffs-Token speichern kann; das Verzeichnis und `/var/lib/jnpt/rclone-bisync`
 gehören 65532 (0700) und werden vor dem Erstlauf angelegt (RUNBOOK).
+
+Die Abgleich-Unit schottet rclone ab (JanuaPort/januaport#1784): `InaccessiblePaths` für `/opt/jnpt`,
+`/etc/jnpt/ebics`, `/run/jnpt`, dazu `PrivateDevices`, `ProtectKernel*`, `ProtectControlGroups`,
+nur `AF_INET`/`AF_INET6` und leeres `CapabilityBoundingSet`. Änderungen an Pfaden, die der Abgleich
+braucht, nie unter diese Sperren legen (Wächter `box_rclone_test.go`). Probe am Gerät: RUNBOOK,
+Abschnitt „Ablage und Sicherung über SharePoint“.
 
 ⚠️ **Der Abgleich muss als uid 65532 laufen** — `fs.protected_hardlinks=1`: Was root
 anlegt, kann der Gateway-Prozess nicht per Hardlink verschieben (`move_file` scheitert).

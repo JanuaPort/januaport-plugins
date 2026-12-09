@@ -45,7 +45,7 @@ Die Hülle berührt das Gateway nur an benannten Stellen:
 |---|---|---|
 | Image | Box → GHCR | `JANUAPORT_IMAGE`, gepinnter Tag, kein `:latest`; `caddy` und `tailscale` mit Version und Digest |
 | Umgebung | `.env` → Container | `JNPT_*`-Variablen, Durchreiche nach dem Muster `${VAR:-}` (leer = aus) |
-| Master-Key | Host → Container | Docker-Secret `jnpt_master_key` (64 Hex-Zeichen, uid 65532, 0400) |
+| Master-Key | Host → Container | Docker-Secret `jnpt_master_key` (64 Hex-Zeichen, uid 65532, 0400); der Ordner `secrets/` gehört root und ist 0700 (RUNBOOK 2.4) |
 | Daten | Volume | `jnpt_jnpt-data` → `/data` (SQLite, lokale Sicherungen) |
 | Ablage | Host-Mount → Container | `/srv/jnpt/ablage` → `/ablage`, `propagation: rslave` |
 | Tunnel-Schlüssel | Container → Host (tmpfs) | Das Gateway legt ihn aus dem Tresor nach `/run/jnpt/tunnel/`, der Tunnel-Stack liest ihn |
