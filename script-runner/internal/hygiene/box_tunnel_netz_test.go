@@ -136,12 +136,21 @@ func TestBoxAdminTunnelFilterLaesstNurAdminMcpDurch(t *testing.T) {
 			t.Errorf("Filter-Caddyfile: %s fehlt", name)
 		}
 	}
-	pfade := regexp.MustCompile(`(?m)\bpath(?:_regexp)?\s+(\S+)`).FindAllStringSubmatch(text, -1)
-	if len(pfade) != 1 || pfade[0][1] != "/admin/mcp" {
-		t.Errorf("Pfad-Matcher = %v, erwartet genau einen: /admin/mcp", pfade)
+	// Genau zwei Pfade: der Admin-MCP und, nur lesend, seine OAuth-Metadaten
+	// (Ilka c-7551794383, für den OAuth-Weg des Admin-Plugins).
+	want := []string{"/admin/mcp", "/.well-known/oauth-protected-resource/admin/mcp"}
+	var pfade []string
+	for _, m := range regexp.MustCompile(`(?m)\bpath(?:_regexp)?\s+(.+)$`).FindAllStringSubmatch(text, -1) {
+		pfade = append(pfade, strings.Fields(m[1])...)
 	}
-	if n := strings.Count(text, "reverse_proxy"); n != 1 {
-		t.Errorf("reverse_proxy kommt %d-mal vor, erwartet genau einmal", n)
+	if strings.Join(pfade, " ") != strings.Join(want, " ") {
+		t.Errorf("Pfad-Matcher = %v, erwartet genau %v", pfade, want)
+	}
+	if n := strings.Count(text, "reverse_proxy"); n != len(want) {
+		t.Errorf("reverse_proxy kommt %d-mal vor, erwartet %d", n, len(want))
+	}
+	if !regexp.MustCompile(`(?s)\{\s*method\s+GET\s+HEAD\s+path\s+/\.well-known/oauth-protected-resource/admin/mcp\s*\}`).MatchString(text) {
+		t.Error("die OAuth-Metadaten gehen nicht ausschließlich lesend (method GET HEAD) durch")
 	}
 	for _, verboten := range []string{"setup", "/api", "/admin/*", "import ", "0.0.0.0", "2019"} {
 		if strings.Contains(text, verboten) {
