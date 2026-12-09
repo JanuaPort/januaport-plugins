@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (JanuaPort/januaport#1656; Datum und Tag erst mit dem Ja des PO)
+## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656)
 
 Erste Hauptversion des Windows-Läufers. Gerätevertrag 5 ist für 1.x festgeschrieben (#1735): Neues kommt nur additiv hinter einem
 Opt-in-Header, Brüche erst in 2.0. Erscheint wie jedes Läufer-Release zuerst als Pre-Release; Latest erst nach Sichttest und PO-Freigabe.
@@ -11,6 +11,11 @@ Kernen bleibt das Verhalten wie bei 0.6.x (Sofort-Aufträge warten auf den Leerl
 
 - **Release-Strecke (JanuaPort/januaport#1779):** Alle Actions der Workflows auf Commit-SHA gepinnt; `setup-go` im Bau- und
   Testweg des Releases ohne Cache (`cache: false`). Wächter `scripts/check-release-pins.sh` im Workflow `release-latest`.
+- **Release-Punkte (SEC, BOX 09.12., #1656 c-7551372003):** `TestWindowsWebViewWebRTCNull` 4/4 und Kontrolle 4/4 auf dem Testgerät gegen
+  WebView2-Runtime 158.0.4370.61; native L3/L4 alle PASS ohne SKIP (auch `TestWindowsPipeFremdesKonto` erhöht); 17 von 17 nativen Mutanten rot;
+  geprüft am Kopf f6b14e9, bis zum Tag-Kopf nur Doku unter `desktop-runner/`. `wailsapp/go-webview2` v1.0.19 unverändert (Upstream v1.0.23,
+  kein Commit seit 13.11.2025), 0 Advisories im Repo, in der GitHub-Advisory-Datenbank und zum WebView2-SDK; die Absturzkorrekturen
+  7f3bc71 und 9a5551d sind übernommen; Herkunft per `upstream-diff.sh` bestätigt (Commit 11c6e56).
 
 ### JanuaPort/januaport#1653, #1654
 
