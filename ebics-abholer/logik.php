@@ -508,6 +508,22 @@ function ebicsPruefsummenLage(array $alt, array $neu): array
     ];
 }
 
+/**
+ * Stehen in dieser Aufstellung ueberhaupt Bankschluessel?
+ *
+ * @param array<string, array{schluessel: string}> $lage
+ */
+function ebicsHatBankschluessel(array $lage): bool
+{
+    foreach ($lage as $eintrag) {
+        if ($eintrag['schluessel'] !== '') {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 /** Die drei Betriebsarten von `hpb.php`. */
 const EBICS_HPB_ERSTABRUF = 'erstabruf';
 const EBICS_HPB_PRUEFEN = 'pruefen';
@@ -553,7 +569,7 @@ function ebicsUebernahmeArgumente(array $argumente): array
 
         throw new EbicsKonfigFehler(
             "Unbekanntes Argument '$argument'. hpb.php kennt nur:\n"
-            . "  (ohne Argument)                              Erstabruf nach der Freischaltung\n"
+            . "  --x002=<hex> --e002=<hex>                    Erstabruf nach der Freischaltung, mit Abgleich\n"
             . "  --pruefen                                    vergleichen, nichts speichern\n"
             . '  --uebernehmen --x002=<hex> --e002=<hex>      neue Bankschluessel uebernehmen'
         );
@@ -567,14 +583,58 @@ function ebicsUebernahmeArgumente(array $argumente): array
         );
     }
 
-    if ($modus !== EBICS_HPB_UEBERNEHMEN && ($x002 !== '' || $e002 !== '')) {
+    if ($modus === EBICS_HPB_ERSTABRUF && ($x002 === '' || $e002 === '')) {
+        throw new EbicsKonfigFehler(ebicsErstabrufOhnePruefsummenMeldung());
+    }
+
+    if ($modus === EBICS_HPB_PRUEFEN && ($x002 !== '' || $e002 !== '')) {
         throw new EbicsKonfigFehler(
-            '--x002/--e002 gehoeren zu --uebernehmen — allein bewirken sie nichts, und still zu '
-            . 'ignorieren waere hier die falsche Freundlichkeit.'
+            '--x002/--e002 gehoeren zum Erstabruf und zu --uebernehmen — mit --pruefen bewirken sie '
+            . 'nichts, und still zu ignorieren waere hier die falsche Freundlichkeit.'
         );
     }
 
     return ['modus' => $modus, 'x002' => $x002, 'e002' => $e002];
+}
+
+/**
+ * Der feste Satz, wenn der Erstabruf ohne beide Pruefsummen aufgerufen wird.
+ *
+ * ⚠️ Ohne Abgleich waere der Erstabruf die offene Tuer: Steht `host_url` bei der
+ * Ersteinrichtung falsch, speicherte er fremde Bankschluessel, und gefaelschte
+ * Auszuege wuerden danach als echt durchgehen (#1783). Der Lauf endet vor dem
+ * ersten Netzzugriff.
+ */
+function ebicsErstabrufOhnePruefsummenMeldung(): string
+{
+    return "ERSTABRUF ABGELEHNT — es wurde NICHTS gespeichert.\n"
+        . "Der Erstabruf braucht BEIDE Pruefsummen aus dem Schreiben der Bank:\n\n"
+        . "  php /app/hpb.php --x002=<hex> --e002=<hex>\n\n"
+        . "Die Werte zuerst ansehen, ohne etwas zu speichern: php /app/hpb.php --pruefen\n"
+        . "Diese Anzeige ist KEINE Bestaetigung — eingegeben wird, was im Schreiben der Bank steht.";
+}
+
+/**
+ * Speichert die geholten Bankschluessel — und zwar erst NACH dem Abgleich.
+ *
+ * Erstabruf und `--uebernehmen` gehen denselben Weg: Der Abgleich laeuft vor
+ * jedem Schreiben, und es gibt hier keinen Zweig, der ohne ihn speichert. Das
+ * Speichern selbst kommt als Schliessung herein, damit die Entscheidung ohne
+ * Bank und ohne Dateisystem pruefbar bleibt.
+ *
+ * @param array{x002: string, e002: string} $aufruf
+ * @param array<string, array{schluessel: string}> $neu was die Bank soeben geschickt hat
+ * @param callable(): void $speichern
+ * @throws EbicsUebernahmeFehler wenn der Abgleich anschlaegt — dann wurde nichts gespeichert
+ */
+function ebicsHpbUebernehmen(array $aufruf, array $neu, callable $speichern): void
+{
+    ebicsUebernahmePruefen(
+        ['X002' => $aufruf['x002'], 'E002' => $aufruf['e002']],
+        ['X002' => $neu['X002']['schluessel'] ?? '', 'E002' => $neu['E002']['schluessel'] ?? '']
+    );
+
+    $speichern();
 }
 
 /**
@@ -639,11 +699,11 @@ function ebicsSicherungsPfad(string $keyringPfad, callable $existiert): string
 }
 
 /**
- * Der blanke Aufruf von `hpb.php` ist der ERSTABRUF nach der Freischaltung —
- * und nur der.
+ * Der Aufruf von `hpb.php` ohne `--pruefen` und ohne `--uebernehmen` ist der
+ * ERSTABRUF nach der Freischaltung — und nur der.
  *
  * ⚠️ Stehen schon Bankschluessel in der Schluesseldatei, holte er neue und
- * schriebe sie UNGEPRUEFT darueber. Genau auf diesem Weg kaeme ein
+ * schriebe sie darueber, ohne dass der Wechsel als solcher bestaetigt waere. Genau auf diesem Weg kaeme ein
  * untergeschobener Gegenueber herein. Deshalb: verweigert, mit dem Verweis auf
  * die beiden Handgriffe, die den Abgleich erzwingen.
  */
@@ -654,9 +714,9 @@ function ebicsErstabrufPruefen(bool $hatBankschluessel): void
     }
 
     throw new EbicsKonfigFehler(
-        "In der Schluesseldatei stehen bereits Bankschluessel — der blanke Aufruf ist der\n"
-        . "Erstabruf nach der Freischaltung und wird hier VERWEIGERT: Er holte neue Schluessel\n"
-        . "und schriebe sie ungeprueft ueber die alten.\n\n"
+        "In der Schluesseldatei stehen bereits Bankschluessel — der Aufruf ohne --pruefen und\n"
+        . "ohne --uebernehmen ist der Erstabruf nach der Freischaltung und wird hier VERWEIGERT:\n"
+        . "Er holte neue Schluessel und schriebe sie ueber die alten.\n\n"
         . "  php /app/hpb.php --pruefen                              vergleichen, aendert nichts\n"
         . "  php /app/hpb.php --uebernehmen --x002=<hex> --e002=<hex>  uebernehmen, mit Abgleich\n\n"
         . 'Die Pruefsummen stammen aus dem NEUEN Schreiben der Bank (docs/ebics-abholer.md).'

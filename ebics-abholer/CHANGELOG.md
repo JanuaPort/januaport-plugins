@@ -17,6 +17,36 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 
 ## Unveröffentlicht
 
+**Sicherheit — der Erstabruf speichert Bankschlüssel nur nach Prüfsummen-Abgleich
+(JanuaPort/januaport#1783).** `hpb.php` speicherte beim Erstabruf die Bankschlüssel und
+zeigte die Prüfsummen erst danach; der Abgleich war nur ein Texthinweis. Stand `host_url`
+bei der Ersteinrichtung falsch, landeten fremde Schlüssel in der Schlüsseldatei, und
+gefälschte camt.053 wären als echt durchgegangen. Jetzt verlangt der Erstabruf wie
+`--uebernehmen` beide Prüfsummen aus dem Schreiben der Bank
+(`php /app/hpb.php --x002=… --e002=…`) und prüft sie vor dem Schreiben mit demselben
+Abgleich. Ohne Prüfsummen endet der Lauf vor dem Netzzugriff mit Exit `1`, bei Abweichung
+mit Exit `5`; beide Male wird nichts gespeichert. Zum Ansehen der Werte vor dem Erstabruf
+dient `hpb.php --pruefen` (zeigt nur an, Exit `0`, kein Schlüsselwechsel-Text). Der Weg mit
+`--uebernehmen` ist unverändert.
+
+**Für Bestandsinstallationen (Betreiber-Hinweis, Pflicht im Release-Text und in der
+Betreiber-Mail):** Wer den Erstabruf mit einer älteren Fassung gemacht hat, hat die
+gespeicherten Bankschlüssel nie maschinell gegen das Schreiben der Bank geprüft. Einmal
+`php /app/hpb.php --pruefen` laufen lassen und die angezeigten Prüfsummen von X002 und
+E002 Zeichen für Zeichen mit dem Schreiben der Bank vergleichen. Bei einer Abweichung:
+keine Auszüge mehr abholen, Bank anrufen.
+
+**Basis angehoben auf `php:8.5.13-cli-alpine3.24` (per Digest gepinnt).** Der K-Scan der
+Basis 8.5.12 meldete am 09.12. 19 behebbare HIGH-Befunde (u. a. libxml2, openssl 3.5.9,
+sqlite-libs 3.53.4, busybox `ssl_client`); nach der K-Scan-Regel behebt sie ein Neubau.
+Da auch 8.5.13 die Alpine-Fixes noch nicht enthält, zieht die Laufzeit-Stufe sie per
+`apk upgrade --no-cache` nach.
+
+**Kompatibilität:** Der blanke Aufruf `php /app/hpb.php` ohne Argumente wird abgewiesen.
+Betreiber-Skripte und Runbooks, die ihn für den Erstabruf nutzen, müssen die beiden
+Prüfsummen ergänzen. Die Spiegelkopie `deploy/ebics-abholer` im Kern-Repo (#876) ist
+nachzuziehen.
+
 ## 1.0.1 — 2026-11-18
 
 | Feld | Wert |

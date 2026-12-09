@@ -564,8 +564,34 @@ pruefe('⚠️ Gleiche Schluessel, neues Zertifikat gilt als geaendert', functio
     gleich(['X002'], $lage['nur_zertifikat'], 'aber das Zertifikat nicht');
 });
 
-pruefe('Ohne Argumente ist es der Erstabruf', function () {
-    gleich(EBICS_HPB_ERSTABRUF, ebicsUebernahmeArgumente([])['modus']);
+pruefe('Der Erstabruf nimmt beide Pruefsummen entgegen (#1783)', function () {
+    $aufruf = ebicsUebernahmeArgumente(['--x002=AA BB', '--e002=CC DD']);
+    gleich(EBICS_HPB_ERSTABRUF, $aufruf['modus']);
+    gleich('AA BB', $aufruf['x002']);
+    gleich('CC DD', $aufruf['e002']);
+});
+
+pruefe('⚠️ Der Erstabruf ohne beide Pruefsummen wird abgewiesen (#1783)', function () {
+    // Sonst speicherte der Erstabruf, was ein falsch eingetragener host_url
+    // liefert, ungeprueft als Bankschluessel — und spaetere Auszuege wuerden
+    // gegen fremde Schluessel „geprueft". Auch ein halber Abgleich ist keiner.
+    $fest = null;
+    foreach (
+        [
+            [],
+            ['--x002=AA'],
+            ['--e002=AA'],
+            ['--x002=AA', '--e002='],
+            ['--x002=', '--e002=BB'],
+        ] as $argumente
+    ) {
+        $fehler = wirft(EbicsKonfigFehler::class, fn() => ebicsUebernahmeArgumente($argumente));
+        $fest ??= $fehler->getMessage();
+        gleich($fest, $fehler->getMessage(), 'immer derselbe feste Satz');
+    }
+    wahr(str_contains($fest, 'NICHTS gespeichert'), 'der Satz sagt, dass nichts gespeichert wurde');
+    wahr(str_contains($fest, '--x002') && str_contains($fest, '--e002'), 'er nennt den Weg mit Pruefsummen');
+    wahr(str_contains($fest, '--pruefen'), 'und den Weg, die Werte erst anzusehen');
 });
 
 pruefe('--pruefen wird erkannt', function () {
@@ -588,8 +614,7 @@ pruefe('⚠️ --uebernehmen ohne beide Pruefsummen wird abgewiesen', function (
     wirft(EbicsKonfigFehler::class, fn() => ebicsUebernahmeArgumente(['--uebernehmen', '--x002=AA', '--e002=']));
 });
 
-pruefe('Pruefsummen ohne --uebernehmen bewirken nichts und werden abgewiesen', function () {
-    wirft(EbicsKonfigFehler::class, fn() => ebicsUebernahmeArgumente(['--x002=AA', '--e002=BB']));
+pruefe('Pruefsummen zusammen mit --pruefen bewirken nichts und werden abgewiesen', function () {
     wirft(EbicsKonfigFehler::class, fn() => ebicsUebernahmeArgumente(['--pruefen', '--x002=AA']));
 });
 
@@ -644,6 +669,73 @@ pruefe('Die Meldung nennt gelieferte UND eingegebene Pruefsumme', function () {
     wahr(str_contains($fehler->getMessage(), 'AABBCC'), 'die gelieferte Pruefsumme steht drin');
     wahr(str_contains($fehler->getMessage(), 'FFFFFF'), 'die eingegebene Pruefsumme steht drin');
     wahr(str_contains($fehler->getMessage(), 'X002'), 'und welcher Schluessel gemeint ist');
+});
+
+pruefe('⚠️ Der Erstabruf ohne Pruefsummen speichert nichts (#1783)', function () {
+    $gespeichert = false;
+    $fehler = wirft(EbicsUebernahmeFehler::class, function () use (&$gespeichert) {
+        ebicsHpbUebernehmen(
+            ['modus' => EBICS_HPB_ERSTABRUF, 'x002' => '', 'e002' => ''],
+            ['X002' => ['schluessel' => 'AA BB CC'], 'E002' => ['schluessel' => '11 22 33']],
+            function () use (&$gespeichert) {
+                $gespeichert = true;
+            }
+        );
+    });
+    gleich(false, $gespeichert, 'es wurde nicht gespeichert');
+    wahr(str_contains($fehler->getMessage(), 'AABBCC'), 'die abgerufene Pruefsumme steht zum Abgleich da');
+});
+
+pruefe('⚠️ Der Erstabruf mit falschen Pruefsummen speichert nichts (#1783)', function () {
+    $neu = ['X002' => ['schluessel' => 'AA BB CC'], 'E002' => ['schluessel' => '11 22 33']];
+    foreach ([['FF FF FF', '11 22 33'], ['AA BB CC', 'FF FF FF'], ['11 22 33', 'AA BB CC']] as [$x, $e]) {
+        $gespeichert = false;
+        wirft(EbicsUebernahmeFehler::class, function () use ($neu, $x, $e, &$gespeichert) {
+            ebicsHpbUebernehmen(
+                ['modus' => EBICS_HPB_ERSTABRUF, 'x002' => $x, 'e002' => $e],
+                $neu,
+                function () use (&$gespeichert) {
+                    $gespeichert = true;
+                }
+            );
+        });
+        gleich(false, $gespeichert, "nichts gespeichert bei $x / $e");
+    }
+});
+
+pruefe('Der Erstabruf mit richtigen Pruefsummen speichert (#1783)', function () {
+    $gespeichert = 0;
+    ebicsHpbUebernehmen(
+        ['modus' => EBICS_HPB_ERSTABRUF, 'x002' => 'aa:bb:cc', 'e002' => '112233'],
+        ['X002' => ['schluessel' => 'AA BB CC'], 'E002' => ['schluessel' => '11 22 33']],
+        function () use (&$gespeichert) {
+            $gespeichert++;
+        }
+    );
+    gleich(1, $gespeichert, 'genau einmal gespeichert');
+});
+
+pruefe('--uebernehmen geht denselben Weg: falsch = nichts, richtig = gespeichert', function () {
+    $neu = ['X002' => ['schluessel' => 'AA BB CC'], 'E002' => ['schluessel' => '11 22 33']];
+    $gespeichert = 0;
+    $speichern = function () use (&$gespeichert) {
+        $gespeichert++;
+    };
+    wirft(
+        EbicsUebernahmeFehler::class,
+        fn() => ebicsHpbUebernehmen(
+            ['modus' => EBICS_HPB_UEBERNEHMEN, 'x002' => 'FF', 'e002' => '11 22 33'],
+            $neu,
+            $speichern
+        )
+    );
+    gleich(0, $gespeichert, 'falsch: nichts gespeichert');
+    ebicsHpbUebernehmen(
+        ['modus' => EBICS_HPB_UEBERNEHMEN, 'x002' => 'AA BB CC', 'e002' => '11 22 33'],
+        $neu,
+        $speichern
+    );
+    gleich(1, $gespeichert, 'richtig: gespeichert');
 });
 
 pruefe('Die Sicherung liegt neben der Schluesseldatei', function () {
@@ -732,6 +824,18 @@ pruefe('⚠️ hpb.php speichert nur ueber den einen, gesicherten Weg', function
     wahr(str_contains($code, 'rename('), 'geschrieben wird ueber Zwischendatei + rename');
     wahr(!str_contains($code, 'file_put_contents'), 'die Schluesseldatei wird nie roh geschrieben');
     wahr(!str_contains($code, 'unlink($ziel'), 'die alte Datei wird nie geloescht');
+});
+
+pruefe('⚠️ hpb.php speichert nur nach dem Abgleich (#1783)', function () {
+    // Es gibt genau EINEN Aufruf von ebicsHpbSpeichern() (neben der Definition),
+    // und er ist die Schliessung, die ebicsHpbUebernehmen() erst nach dem
+    // Abgleich ruft. Der Erstabruf hat keinen eigenen Schreibweg mehr.
+    $code = skriptCode('hpb.php');
+    gleich(2, substr_count($code, 'ebicsHpbSpeichern('), 'Definition plus ein Aufruf');
+    $uebernehmen = strpos($code, 'ebicsHpbUebernehmen(');
+    $speichern = strrpos($code, 'ebicsHpbSpeichern(');
+    wahr($uebernehmen !== false && $speichern !== false && $uebernehmen < $speichern, 'Abgleich steht vor dem Speichern');
+    wahr(!str_contains($code, 'ebicsHpbAbgleichHinweis'), 'der Speichern-dann-Anzeigen-Hinweis ist weg');
 });
 
 pruefe('⚠️ fetch.php gibt bei Exit 4 die eigene Meldung aus, nicht die der Bank', function () {
@@ -974,6 +1078,24 @@ if (!is_file(__DIR__ . '/../vendor/autoload.php')) {
             'die erste Sicherung ist unveraendert'
         );
         wahr(is_file($dir . '/sicherung-01.keyring-2.json'), 'die zweite Sicherung liegt daneben');
+    });
+
+    pruefe('--pruefen ohne gespeicherte Bankschluessel zeigt nur an und sagt es (#1783)', function () {
+        $leer = ['X002' => ['bezeichnung' => 'X002', 'schluessel' => '', 'zertifikat' => null],
+                 'E002' => ['bezeichnung' => 'E002', 'schluessel' => '', 'zertifikat' => null]];
+        $geholt = ['X002' => ['bezeichnung' => 'X002', 'schluessel' => 'AA BB CC', 'zertifikat' => null],
+                   'E002' => ['bezeichnung' => 'E002', 'schluessel' => '11 22 33', 'zertifikat' => null]];
+
+        ob_start();
+        $exit = ebicsHpbPruefen($leer, $geholt);
+        $ausgabe = (string)ob_get_clean();
+
+        gleich(0, $exit, 'die Anzeige ist gelungen');
+        wahr(!str_contains($ausgabe, 'GEAENDERT'), 'es ist kein Schluesselwechsel');
+        wahr(str_contains($ausgabe, 'Erstabruf'), 'der Text spricht vom Erstabruf');
+        wahr(str_contains($ausgabe, 'NICHTS gespeichert'), 'er sagt, dass nichts gespeichert wurde');
+        wahr(str_contains($ausgabe, 'AA BB CC') && str_contains($ausgabe, '11 22 33'), 'die Werte stehen da');
+        wahr(str_contains($ausgabe, 'KEINE BESTAETIGUNG'), 'er warnt, dass der Bildschirm nicht bestaetigt');
     });
 
     pruefe('⚠️ --pruefen kann strukturell nicht speichern', function () {

@@ -18,11 +18,11 @@ Release seit JanuaPort/januaport#1005.
 | Datei | Verantwortung |
 |---|---|
 | `fetch.php` | Führt camt.053-Abruf, Dateiaufbereitung, Ablage und anschließende Bankquittung aus. |
-| `logik.php` | Entscheidet Konfigurationsprüfung, Zeitfenster, Dateinamen, Prüfsummenvergleich und Exit-Codes. |
+| `logik.php` | Entscheidet Konfigurationsprüfung, Zeitfenster, Dateinamen, Prüfsummenvergleich, Speicherfreigabe der Bankschlüssel und Exit-Codes. |
 | `start.php` | Lädt Konfiguration und Schlüsseldatei und baut Bank- sowie Teilnehmerobjekte. |
 | `version.php` | Wendet die H004-/H005-spezifischen Bibliothekseinstellungen an. |
 | `init.php` | Erzeugt Teilnehmerschlüssel, sendet INI/HIA und erstellt das Initialisierungsprotokoll. |
-| `hpb.php` | Holt Bankschlüssel und führt Erstübernahme, Vergleich oder bestätigten Austausch mit Dateisicherung aus. |
+| `hpb.php` | Holt Bankschlüssel; speichert beim Erstabruf und beim Wechsel nur nach Prüfsummen-Abgleich (mit Dateisicherung), `--pruefen` zeigt und vergleicht ohne Schreiben. |
 | `letter.php` | Erzeugt Text- und PDF-Initialisierungsprotokolle aus der vorhandenen Schlüsseldatei. |
 | `config.example.php` | Zeigt die Betreiberkonfiguration für Bank, Teilnehmer, Abruf und Ablage. |
 | `Dockerfile`, `composer.json`, `composer.lock` | Definieren PHP-Imagebau, Erweiterungen und Bibliotheksabhängigkeiten. |
@@ -36,7 +36,7 @@ Release seit JanuaPort/januaport#1005.
 | Teil | Vertrag |
 |---|---|
 | Image | `ghcr.io/januaport/ebics`, bezogen **per Digest** (`JNPT_EBICS_IMAGE` in der `.env`) |
-| Befehle | `php /app/fetch.php` (Default-CMD, `--von/--bis` für Nachzug), `php /app/init.php`, `php /app/hpb.php [--pruefen \| --uebernehmen --x002=… --e002=…]`, `php /app/letter.php` |
+| Befehle | `php /app/fetch.php` (Default-CMD, `--von/--bis` für Nachzug), `php /app/init.php`, `php /app/hpb.php [--x002=… --e002=… \| --pruefen \| --uebernehmen --x002=… --e002=…]`, `php /app/letter.php` |
 | Exit-Codes `fetch.php` | 0 abgeholt/nichts Neues · 1 Konfiguration · 2 Bank/Netz · 3 nicht abgelegt · 4 Bankschlüssel geändert (README) |
 | Mounts | `/ablage` (schreibend, das kontrollierte Verzeichnis) · `/geheim` (lesend; schreibend nur für init/hpb per `docker run`) |
 | Nutzer | UID 65532 — dieselbe wie das distroless-Gateway; die Host-Verzeichnisse müssen ihr gehören |
@@ -82,9 +82,24 @@ Release seit JanuaPort/januaport#1005.
 5. **Kein Composer zur Laufzeit.** `composer.json`/`.lock` liegen im Image, weil
    `tests/run.php` sie prüft — das Werkzeug nicht.
 6. **Die Teststrecke spricht nie mit dem Netz.** Im Image läuft sie mit
-   `--network none` vollständig (104 Fälle).
+   `--network none` vollständig (111 Fälle).
+7. **Bankschlüssel nur nach Abgleich (#1783).** Erstabruf und `--uebernehmen` speichern
+   über `ebicsHpbUebernehmen` (`logik.php`): erst `ebicsUebernahmePruefen` gegen
+   `--x002/--e002`, dann die Schließung mit `ebicsHpbSpeichern`, dem einzigen Schreibweg.
+   Ohne beide Werte endet der Erstabruf in `ebicsUebernahmeArgumente` mit Exit 1 vor dem
+   Netz, bei Abweichung mit Exit 5 (`EbicsUebernahmeFehler`); beide Male bleibt
+   `/geheim` unverändert. Einen eigenen Schreibzweig für den Erstabruf gibt es nicht
+   (`tests/run.php` zählt die Aufrufe). Die Bildschirmwerte von `--pruefen` sind nie die
+   Quelle der Eingabe — der Wert stammt aus dem Schreiben der Bank.
+8. **Reine Anzeige gibt es schon: `--pruefen`.** Vor dem Erstabruf (keine Bankschlüssel
+   gespeichert) zeigt `ebicsHpbPruefen` die geholten Prüfsummen an, ohne
+   „GEAENDERT“-Text, Exit 0. Es gibt deshalb kein zweites Argument wie `--nur-anzeigen`.
 
 ## Stolperfallen
+
+- **Der blanke Aufruf `php /app/hpb.php` ist seit #1783 abgewiesen.** Wer ihn in
+  Runbooks oder Skripten für den Erstabruf führt, ergänzt `--x002/--e002`. Die Kopie
+  `deploy/ebics-abholer` im Kern-Repo (Spiegel, #876) wird getrennt nachgezogen.
 
 - **`--ignore-platform-reqs` in der vendor-Stufe ist Absicht** (anderes PHP als zur
   Laufzeit); die Laufzeit-Stufe prüft die Erweiterungen der Bibliothek beim Bau.

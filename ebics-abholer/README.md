@@ -93,17 +93,29 @@ Die einzige Naht ist ein **gemeinsames Verzeichnis**:
    unterschriebene Protokoll bei der Bank vorliegen muss.
 5. Schlüsseldatei **und** Schlüsselwort sofort sichern, beide zusammen im
    Passwortmanager — ohne das Wort ist die Datei wertlos.
-6. Nach Freischaltung durch die Bank: `hpb.php` (Erstabruf) holt die
-   Bankschlüssel. **Pflicht-Handgriff:** die ausgegebenen Prüfsummen von Hand
-   mit dem Schreiben Ihrer Bank vergleichen. Stimmen sie nicht überein: **nicht
-   weitermachen**, bei der Bank melden — das ist der einzige Schutz gegen einen
-   untergeschobenen Gegenüber.
+6. Nach Freischaltung durch die Bank: `hpb.php` holt die Bankschlüssel — und
+   speichert sie **nur**, wenn Sie beide Prüfsummen aus dem **Schreiben Ihrer
+   Bank** mitgeben. Das ist der einzige Schutz gegen einen untergeschobenen
+   Gegenüber, etwa wenn `host_url` bei der Einrichtung falsch steht: Fremde
+   Schlüssel würden sonst gespeichert, und gefälschte Kontoauszüge gälten danach
+   als echt.
+   - Ohne Prüfsummen bricht `php /app/hpb.php` ab (Exit `1`, „ERSTABRUF
+     ABGELEHNT“) — noch bevor es die Bank anspricht. Nichts wird gespeichert.
+   - Wollen Sie die Werte zuerst sehen, um sie mit dem Schreiben der Bank zu
+     vergleichen: `php /app/hpb.php --pruefen` holt die Schlüssel, zeigt die
+     Prüfsummen an und speichert **nichts** (Exit `0`). Die Anzeige ist **keine
+     Bestätigung**: Eingegeben wird, was im Schreiben der Bank steht, nie das,
+     was der Bildschirm zeigt.
+   - Dann der Erstabruf: `php /app/hpb.php --x002=<hex> --e002=<hex>`. Passen
+     beide Werte (Groß-/Kleinschreibung und Gruppierung sind egal), werden die
+     Schlüssel gespeichert. Passt auch nur einer nicht: Exit `5`, nichts
+     gespeichert — **nicht weitermachen**, bei der Bank melden.
 7. Ersten Abruf von Hand ausführen und beobachten, danach den Zeitgeber
    scharf schalten (siehe Betrieb).
 
 > ⚠️ Ein `-v`-Mount an `docker compose run` übersteuert das `:ro` der
 > Compose-Datei **nicht**. Für die schreibenden Schritte (`init.php`,
-> Erstabruf mit `hpb.php`, Schlüsselübernahme mit `--uebernehmen`) braucht es
+> Erstabruf mit `hpb.php --x002=… --e002=…`, Schlüsselübernahme mit `--uebernehmen`) braucht es
 > **`docker run`** mit eigenem Mount statt `docker compose run`, zum Beispiel:
 >
 > ```sh
@@ -112,8 +124,9 @@ Die einzige Naht ist ein **gemeinsames Verzeichnis**:
 >   -v /etc/jnpt/ebics:/geheim "$JNPT_EBICS_IMAGE" php /app/init.php
 > ```
 >
-> Für den Erstabruf und die Übernahme steht dort `php /app/hpb.php` bzw.
-> `php /app/hpb.php --uebernehmen …`. Der tägliche Abruf bleibt bei Compose.
+> Für den Erstabruf und die Übernahme steht dort `php /app/hpb.php --x002=… --e002=…`
+> bzw. `php /app/hpb.php --uebernehmen --x002=… --e002=…`; die reine Anzeige
+> `php /app/hpb.php --pruefen` schreibt nichts und läuft mit `/geheim` nur lesend. Der tägliche Abruf bleibt bei Compose.
 
 ## Betrieb
 
@@ -146,7 +159,7 @@ Die einzige Naht ist ein **gemeinsames Verzeichnis**:
 - **Schlüsselwechsel der Bank:** Banken erneuern ihre EBICS-Schlüssel
   gelegentlich; das zeigt sich als Exit `4`. `hpb.php --pruefen` (read-only)
   vergleicht die aktuellen Bankschlüssel gegen die gespeicherten, ohne zu
-  schreiben. `hpb.php --uebernehmen --x002=… --e002=…` übernimmt neue
+  schreiben (vor dem Erstabruf zeigt es sie nur an). `hpb.php --uebernehmen --x002=… --e002=…` übernimmt neue
   Schlüssel — **nur**, wenn beide übergebenen Prüfsummen zum **neuen**
   Schreiben der Bank passen (aus dem Schreiben abschreiben, nie von der
   `--pruefen`-Bildschirmausgabe zurückspielen). Vor jedem Schreiben wandert die
