@@ -341,6 +341,9 @@ services:
       - /tmp
       - /data
       - /config
+    # Grenzen (#1785): ein Pfad, ein Betreiber-Kanal, wie caddy-admin.
+    mem_limit: 256m
+    pids_limit: 128
     restart: unless-stopped
 
   tailscale:
