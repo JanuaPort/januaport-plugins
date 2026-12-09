@@ -53,6 +53,7 @@ prüft, ob die Änderung dort nachgezogen werden muss — und umgekehrt.
 | `sharepoint/sp-token-probe.py` | Prüft Tokenbezug, Rollen und Zugriff auf Wurzel-Site sowie Site-Suche. |
 | `sharepoint/sp-einrichten.py`, `sharepoint/rclone-probe.sh` | Richten den Site-Remote ein und prüfen die rclone-Dateioperationen. |
 | `sharepoint/jnpt-ablage-abgleich.sh`, `sharepoint/jnpt-ablage-abgleich.service`, `sharepoint/jnpt-ablage-abgleich.timer` | Führen den periodischen Zwei-Wege-Abgleich der Ablage mit SharePoint aus. Die Unit führt `/var/lib/jnpt/rclone-ablage` in `ReadWritePaths`; `rclone-bisync` und `rclone-ablage` gehören 65532 (0700), das Runbook legt sie vor dem Erstlauf an, `sp-einrichten.py` setzt auch das Verzeichnis (JanuaPort/januaport#1430, Wächter `box_sharepoint_test.go`). Die Unit schottet rclone ab (Invariante 16, Wächter `box_rclone_test.go`). |
+| `sharepoint/jnpt-abgleich-pruefe-systemd.sh` | `ExecStartPre` der Abgleich-Unit: bricht mit festem Satz ab, wenn systemd < 257 ist oder die Version nicht lesbar ist (`PrivatePIDs` fehlte sonst still). |
 | `sharepoint/jnpt-sicherung-sharepoint.sh`, `sharepoint/jnpt-sicherung-sharepoint.service`, `sharepoint/jnpt-sicherung-sharepoint.timer` | Erzeugen und übertragen die periodische Box-Sicherung nach SharePoint. |
 
 ## Öffentliche Schnittstelle
@@ -167,16 +168,22 @@ drei.
     Master-Key, EBICS-Zugang und Plugin-Schlüssel gehören. Die Unit sperrt per
     `InaccessiblePaths=-/opt/jnpt -/etc/jnpt/ebics -/run/jnpt` (das `-` lässt den Start
     gelingen, wenn ein Pfad fehlt), setzt `PrivateDevices`, `ProtectKernelTunables/Modules/Logs`,
-    `ProtectControlGroups`, `RestrictAddressFamilies=AF_INET AF_INET6` und ein leeres
-    `CapabilityBoundingSet`. Was der Abgleich braucht (`/etc/jnpt/rclone`, `/var/lib/jnpt`,
+    `ProtectControlGroups`, `RestrictAddressFamilies=AF_INET AF_INET6`, ein leeres
+    `CapabilityBoundingSet` und `PrivatePIDs=yes`: rclone läuft als 65532 wie die Gateway-Container
+    und käme sonst über `/proc/<pid>/root` an den Sperren vorbei an den Master-Key. `PrivatePIDs`
+    braucht systemd ≥ 257 (Debian 13, nicht 12); `ExecStartPre` bricht darunter ab, die Option wird
+    nie still ignoriert. Die Prüfung steht in der Unit, nicht im Abgleich-Skript, weil die Option eine
+    Eigenschaft der Unit ist und der Handlauf `resync` ohne Unit läuft. Was der Abgleich braucht (`/etc/jnpt/rclone`, `/var/lib/jnpt`,
     `/srv/jnpt`, `/usr/local/{bin,sbin}`) liegt nie unter diesen Sperren; der Wächter prüft es
     gegen die Pfade des Skripts. **Kein AF_UNIX** mit Absicht: rclone ist ein statisches
     Go-Binary mit eigenem Resolver, das Journal hängt systemd als Dateideskriptor an; AF_UNIX
     öffnete D-Bus und Docker-Socket. `secrets/` ist root 0700 (RUNBOOK 2.4): `cp -r` legt den
-    Ordner sonst 0755 an. Die Sicherungs-Unit läuft als root, spricht Docker und verarbeitet
-    nur selbst erzeugte Artefakte; sie ist nicht abgeschottet. Eine eigene uid für rclone
-    ist offen (Gateway, Skript-Läufer, EBICS, agent-runner und rclone teilen 65532); für den
-    Abgleich ist 65532 aber Pflicht, weil die Ablage 65532 gehört (`fs.protected_hardlinks`).
+    Ordner sonst 0755 an. Die Sicherungs-Units (`jnpt-sicherung-sharepoint`, `jnpt-backup`) laufen als root, sprechen Docker und
+    verarbeiten nur selbst erzeugte Artefakte; sie sind nicht abgeschottet, ihr Staging (Docker-Volume
+    unter `/var/lib/docker`) ist für 65532 auf dem Host unerreichbar, was beide Skripte je Lauf
+    prüfen (`setpriv … test -r`, sonst Abbruch). Eine eigene uid für rclone
+    ist als Folgeticket offen (Gateway, Skript-Läufer, EBICS, agent-runner und rclone teilen 65532);
+    für den Abgleich ist 65532 bisher Pflicht, weil die Ablage 65532 gehört (`fs.protected_hardlinks`).
 
 ## Bewusste Design-Entscheidungen
 
@@ -296,7 +303,9 @@ drei.
 - `box_hardening_test.go` fährt `schreibe_datei` aus dem echten Skript ohne root
   (Ziel unter einer Datei, Zwischendatei auf `/dev/full`); `box_runbook_test.go` prüft die
   Geheimnis-Zeilen und das EBICS-Drop-in des Runbooks (#1539).
-- `box_rclone_test.go` (#1784) prüft die Unit-Optionen als Pflicht, dass keine gesperrte Pfadgruppe
+- `box_rclone_test.go` (#1784) prüft die Unit-Optionen als Pflicht (auch `PrivatePIDs`), die Versionsprüfung als
+  Tabellentest mit einem Schein-`systemctl` (252/255/256 Abbruch, 257/258 ok, unlesbar Abbruch), die Staging-Prüfung
+  der beiden Sicherungs-Skripte, dass keine gesperrte Pfadgruppe
   einen Pfad des Abgleichs enthält, `systemd-analyze security --offline` (übersprungen, wo das
   Werkzeug fehlt), `secrets/` 0700 im Runbook samt Probe-Rezept, und fährt `install-rclone.sh`
   netzfrei: falsche Summe, leere oder fremde Datei und unbekannte Version brechen ohne

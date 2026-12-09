@@ -13,6 +13,7 @@ Zwei **Bringer** auf dem Host, kein Produktcode. Die KI arbeitet auf der lokalen
 | `sp-einrichten.py` | Messung mit Site: 200/403/404, Bibliotheken, Schreibprobe, Wurzel-403; schreibt den rclone-Remote (ohne Secret) |
 | `rclone-probe.sh` | lsd / copyto / moveto / purge mit neutraler Datei |
 | `jnpt-sicherung-sharepoint.{sh,service,timer}` | Sicherung: `jnpt backup` lokal → `.teil` → moveto → Größe gegenlesen → Generationen (root, 02:30) |
+| `jnpt-abgleich-pruefe-systemd.sh` | `ExecStartPre` der Abgleich-Unit: bricht unter systemd < 257 ab (kein `PrivatePIDs`) |
 | `jnpt-ablage-abgleich.{sh,service,timer}` | Zwei-Wege-Abgleich mit `rclone bisync` (**uid 65532**, alle 5 min) |
 
 Reihenfolge, Stolperfallen und die Prüfschritte: [`../RUNBOOK.md`](../RUNBOOK.md),
@@ -27,7 +28,8 @@ gehören 65532 (0700) und werden vor dem Erstlauf angelegt (RUNBOOK).
 
 Die Abgleich-Unit schottet rclone ab (JanuaPort/januaport#1784): `InaccessiblePaths` für `/opt/jnpt`,
 `/etc/jnpt/ebics`, `/run/jnpt`, dazu `PrivateDevices`, `ProtectKernel*`, `ProtectControlGroups`,
-nur `AF_INET`/`AF_INET6` und leeres `CapabilityBoundingSet`. Änderungen an Pfaden, die der Abgleich
+nur `AF_INET`/`AF_INET6`, leeres `CapabilityBoundingSet` und `PrivatePIDs=yes` (systemd ≥ 257; darunter
+bricht der Abgleich ab, `jnpt-abgleich-pruefe-systemd.sh`). Änderungen an Pfaden, die der Abgleich
 braucht, nie unter diese Sperren legen (Wächter `box_rclone_test.go`). Probe am Gerät: RUNBOOK,
 Abschnitt „Ablage und Sicherung über SharePoint“.
 
