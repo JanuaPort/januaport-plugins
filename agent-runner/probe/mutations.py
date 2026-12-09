@@ -113,6 +113,10 @@ CASES = [
     ("#1436 Release ohne Versionspruefung", "TestReleaseTagMatchesVersionConstant", [(W, '[ "agent-runner-v${const}" = "$GITHUB_REF_NAME" ] ||', '[ true ] ||')]),
     ("#1438 Grenze exklusiv", "TestResponseBody4MiBLimitAtAdapter", [(G, 'if n > 0 {', 'if n >= 0 {')]),
     ("#1438 Vorabpruefung entfernt", "TestInvalidCallRejectsWholeAnswerBeforeAnyExecution", [(L, 'if !allowed[b.Name] || ids[b.ID] {', 'if false {')]),
+    ("#1782 Summengrenze entfernt", "TestToolResultSumLimitAtAdapter", [(L, 'if toolResultBytes > MaxToolResultBytes {', 'if false {')]),
+    ("#1782 Summengrenze exklusiv", "TestToolResultSumLimitAtAdapter/[a-z]+/Summe_genau", [(L, 'if toolResultBytes > MaxToolResultBytes {', 'if toolResultBytes >= MaxToolResultBytes {')]),
+    ("#1782 Summengrenze verdoppelt", "TestToolResultSumLimitAtAdapter", [("internal/runner/conversation.go", 'const MaxToolResultBytes = 4 << 20', 'const MaxToolResultBytes = 8 << 20')]),
+    ("#1782 Summe zaehlt nicht je Ergebnis", "TestToolResultSumLimitAtAdapter", [(L, 'toolResultBytes += history.historyBytes(result)', 'toolResultBytes = history.historyBytes(result)')]),
     ("#1438 CI ohne pull_request", "TestCIRunsOnPullRequestWithModulePaths", [(CI, '  pull_request:' + chr(10), '  merge_group:' + chr(10))]),
 ]
 

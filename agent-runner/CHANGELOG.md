@@ -1,5 +1,21 @@
 # Changelog
 
+## Unveröffentlicht
+
+### JanuaPort/januaport#1782: Summengrenze für Werkzeugergebnisse (SEC-Audit)
+
+- **Die Summe aller Werkzeugergebnisse eines Laufs ist auf 4 MiB begrenzt**
+  (`MaxToolResultBytes`, gezählt wie sie in die Historie gehen). Wer sie überschreitet,
+  beendet den Lauf lokal als `limit/tokens_in`, vor dem nächsten Werkzeugaufruf und vor dem
+  nächsten Modellaufruf. Zuvor sammelte der Lauf beliebig viele Ergebnisse (je Antwort
+  höchstens 4 MiB) und schickte die Historie bei jedem Modellaufruf neu: Gemessen ergaben
+  10 Aufrufe zu je 3,9 MiB 295 MiB und 40 Aufrufe 1164 MiB Heap-Spitze; der Container hat
+  `mem_limit: 256m`. Jetzt bleibt die Spitze unter 64 MiB (im Test gemessen 19 bis 27 MiB).
+- **Kompatibilität:** Kein neues Detail und kein neuer Satz; Contract 1 und die Goldens bleiben
+  byte-gleich. Läufe mit mehr als 4 MiB Werkzeugergebnissen enden jetzt `limit/tokens_in`
+  statt später am Kern oder am Speicher; der feste Satz nennt „Eingabe-Tokens“.
+- `probe/mutations.py`: vier Mutationen mit rotem Zieltest.
+
 ## 1.0.0 — 2026-12-09 (JanuaPort/januaport#1656)
 
 Erste Hauptversion des Agenten-Läufers (PO 03.12., #1656 Frage 1: alle Läufer auf 1.0.0). Die Sprache mit dem Kern
