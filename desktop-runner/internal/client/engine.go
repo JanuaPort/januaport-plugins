@@ -758,6 +758,11 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 	if err != nil || !ok {
 		return err
 	}
+	// #1792 (Ilka c-7556483242, Bedingung 3): Der Not-Aus nimmt einen Pin aus dem Manifest. Gestartet wird nur, was
+	// das aktuelle, geprüfte Manifest für diesen Slot trägt, auch wenn der Aufrufer einen älteren Pin in der Hand hält.
+	if !pinCurrent(m, p) {
+		return e.report(refused(r, ErrManifest))
+	}
 	if e.syncErr != nil {
 		if !IsOffline(e.syncErr) {
 			return e.report(refused(r, e.syncErr))
@@ -837,6 +842,12 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 		token = start.RunToken
 	}
 	return e.report(e.Execute(ctx, r, env, s.Input, token, env.Timeout, 10000))
+}
+
+// pinCurrent sagt, ob das geprüfte Manifest denselben Pin (Name, Commit, Pfad) trägt (#1792). Den Zeitplan und den
+// Slot bindet der Takt, der die Pins aus genau diesem Manifest liest.
+func pinCurrent(m Manifest, p Pin) bool {
+	return slices.ContainsFunc(m.Pins, func(q Pin) bool { return q.Pin == p.Pin && q.Commit == p.Commit && q.Path == p.Path })
 }
 
 func resolveSlot(m Manifest, pin, name string, slot time.Time) (Pin, Schedule, error) {
