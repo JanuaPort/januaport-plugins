@@ -1162,7 +1162,15 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 ## Benannte Grenzen
 
 Widerruf wird offline erst beim Kontakt sichtbar, bis zur Gnadenfrist kann
-das Gerät weiterlaufen. Ed25519-Rotation v1 nur neue Kopplung. Workstation-
+das Gerät weiterlaufen.
+
+Not-Aus des Kerns (#1563 P2, #1792 Variante M, Noa 09.12.): Der Kern hält Pin oder Gerät über das signierte Manifest an
+(Pin fehlt, Gerät bekommt ein Manifest ohne Pins und Apps); ein laufender Lauf endet über `cancel` im Heartbeat. Der
+Läufer braucht dafür keinen neuen Draht: Ein Pin, der im geprüften Manifest fehlt, startet nie, auch offline und nach
+einem Neustart nicht (der gespeicherte Stand ist der neue); eine alte, gültig signierte Hülle hebt den Halt nicht auf
+(Seq-Regel, Invariante 3). Quittung ist `manifest_seq` im Heartbeat. **Grenze wie beim Widerruf:** Ein Gerät, das den
+Halt-Abgleich nie erreicht hat, startet Pins ohne `declared_tools` offline weiter bis zum Ablauf der Kulanz
+(`grace_hours`); Pins mit Werkzeugen brauchen ohnehin den Kern. Tests: `halt_manifest_test.go` (`TestNotAus*`). Ed25519-Rotation v1 nur neue Kopplung. Workstation-
 Skripte handeln mit den Rechten der Person. DPAPI CurrentUser schützt nicht
 gegen jemanden mit Zugriff auf diese Sitzung (C4).
 
