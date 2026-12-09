@@ -37,3 +37,79 @@ func TestLinuxKonfigurationUndDienst(t *testing.T) {
 		}
 	}
 }
+
+// runner.json und docker_path bestimmen, welches Programm der Läufer mit seinen
+// Rechten startet (JanuaPort/januaport#1785): Sind sie für andere schreibbar oder
+// gehören sie anderen als root oder dem Läufer, ist die Konfiguration abzuweisen.
+func rechteKonfig(t *testing.T, dockerMode, configMode os.FileMode) (config, docker string) {
+	t.Helper()
+	dir := t.TempDir()
+	docker = filepath.Join(dir, "docker")
+	if err := os.WriteFile(docker, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(docker, dockerMode); err != nil {
+		t.Fatal(err)
+	}
+	config = filepath.Join(dir, "runner.json")
+	raw := `{"mode":"container","docker_path":"` + docker + `","state_dir":"/var/lib/jnpt-runner/state","secrets_dir":"/etc/jnpt-runner/secrets"}`
+	if err := os.WriteFile(config, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(config, configMode); err != nil {
+		t.Fatal(err)
+	}
+	return config, docker
+}
+
+func TestLinuxKonfigurationRechtepruefung(t *testing.T) {
+	tests := []struct {
+		name         string
+		docker, conf os.FileMode
+		wantErr      bool
+	}{
+		{"privat", 0o700, 0o600, false},
+		{"lesbar für andere", 0o755, 0o644, false},
+		{"runner.json gruppenschreibbar", 0o755, 0o620, true},
+		{"runner.json weltschreibbar", 0o755, 0o666, true},
+		{"docker gruppenschreibbar", 0o775, 0o600, true},
+		{"docker weltschreibbar", 0o757, 0o600, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf, _ := rechteKonfig(t, tt.docker, tt.conf)
+			_, err := loadServerConfig(conf)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestLinuxKonfigurationFremderEigentuemer(t *testing.T) {
+	for _, welche := range []string{"runner.json", "docker"} {
+		t.Run(welche, func(t *testing.T) {
+			conf, docker := rechteKonfig(t, 0o755, 0o644)
+			ziel := conf
+			if welche == "docker" {
+				ziel = docker
+			}
+			if err := os.Chown(ziel, os.Geteuid()+12345, -1); err != nil {
+				t.Skipf("chown nicht möglich: %v", err)
+			}
+			if _, err := loadServerConfig(conf); err == nil {
+				t.Fatal("fremder Eigentümer akzeptiert")
+			}
+		})
+	}
+}
+
+func TestLinuxKonfigurationOrdnerFuerAndereSchreibbar(t *testing.T) {
+	conf, _ := rechteKonfig(t, 0o755, 0o644)
+	if err := os.Chmod(filepath.Dir(conf), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadServerConfig(conf); err == nil {
+		t.Fatal("schreibbarer Ordner akzeptiert: die Datei ließe sich ersetzen")
+	}
+}
