@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -198,7 +199,8 @@ func TestToolResultSumBelowLimitContinuesAtAdapter(t *testing.T) {
 
 // Messtest: Die Heap-Spitze bleibt auch bei vielen großen Ergebnissen klein.
 // Zuvor (ohne Summengrenze) gemessen: 10 Aufrufe 295 MiB, 40 Aufrufe 1164 MiB;
-// der Container hat mem_limit 256m.
+// der Container hat mem_limit 256m. Mit dem Prozess des Fake-Kerns und knappem GC gemessen: ohne Grenze
+// 234 bis 210 MiB bei 10 und 932 bis 839 MiB bei 40 Aufrufen.
 func TestToolResultSumPeakHeapAtAdapter(t *testing.T) {
 	const heapCap = 64 << 20
 	for _, protocol := range []string{"anthropic", "openai"} {
@@ -227,6 +229,8 @@ func TestToolResultSumPeakHeapAtAdapter(t *testing.T) {
 // measurePeakHeap führt fn aus und liefert den größten beobachteten Zuwachs
 // des belegten Heaps gegenüber dem Stand davor (wie im script-runner).
 func measurePeakHeap(fn func()) uint64 {
+	// Ein knapper GC-Prozentsatz hält HeapInuse nahe am lebenden Heap, nicht am Müll.
+	defer debug.SetGCPercent(debug.SetGCPercent(20))
 	runtime.GC()
 	var base runtime.MemStats
 	runtime.ReadMemStats(&base)
