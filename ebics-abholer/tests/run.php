@@ -683,7 +683,7 @@ pruefe('⚠️ Der Erstabruf ohne Pruefsummen speichert nichts (#1783)', functio
         );
     });
     gleich(false, $gespeichert, 'es wurde nicht gespeichert');
-    wahr(str_contains($fehler->getMessage(), 'AA BB CC'), 'die abgerufene Pruefsumme steht zum Abgleich da');
+    wahr(str_contains($fehler->getMessage(), 'AABBCC'), 'die abgerufene Pruefsumme steht zum Abgleich da');
 });
 
 pruefe('⚠️ Der Erstabruf mit falschen Pruefsummen speichert nichts (#1783)', function () {

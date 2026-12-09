@@ -13,13 +13,17 @@
 //
 // Drei Betriebsarten:
 //
-//   php /app/hpb.php
-//       Erstabruf nach der Freischaltung. Verweigert, sobald bereits
-//       Bankschluessel in der Schluesseldatei stehen.
+//   php /app/hpb.php --x002=<hex> --e002=<hex>
+//       Erstabruf nach der Freischaltung — nur, wenn BEIDE Pruefsummen aus dem
+//       Schreiben der Bank zu den geholten Schluesseln passen (#1783). Ohne
+//       beide Werte endet der Lauf vor dem Netzzugriff, nichts wird
+//       gespeichert. Verweigert, sobald bereits Bankschluessel in der
+//       Schluesseldatei stehen.
 //
 //   php /app/hpb.php --pruefen
 //       Bankschluessel holen, NICHT speichern, mit den gespeicherten
-//       vergleichen. Laeuft mit `/geheim` schreibgeschuetzt.
+//       vergleichen — oder, vor dem Erstabruf, nur anzeigen. Laeuft mit
+//       `/geheim` schreibgeschuetzt.
 //
 //   php /app/hpb.php --uebernehmen --x002=<hex> --e002=<hex>
 //       Neue Bankschluessel uebernehmen — nur, wenn BEIDE Pruefsummen aus dem
@@ -27,11 +31,13 @@
 //       nummerierte Sicherung liegen.
 //
 // Exit-Codes:
-//   0  in Ordnung (Erstabruf gelaufen · gepruefte Lage unveraendert · uebernommen)
+//   0  in Ordnung (Erstabruf gelaufen · gepruefte Lage unveraendert · Anzeige
+//      vor dem Erstabruf · uebernommen)
 //   1  Konfiguration oder Aufruf unbrauchbar — es wurde nichts gespeichert
 //   2  echter Fehler (Bank, Netz, Protokoll)
 //   4  --pruefen: die Bankschluessel haben sich GEAENDERT (nichts gespeichert)
-//   5  --uebernehmen: die eingegebenen Pruefsummen passen nicht — NICHTS gespeichert
+//   5  Erstabruf/--uebernehmen: die eingegebenen Pruefsummen passen nicht —
+//      NICHTS gespeichert
 
 declare(strict_types=1);
 
@@ -220,6 +226,10 @@ function ebicsHpbSpeichern(FileKeyringManager $manager, Keyring $keyring, string
  */
 function ebicsHpbPruefen(array $alt, array $neu): int
 {
+    if (!ebicsHatBankschluessel($alt)) {
+        return ebicsHpbErstlageAnzeigen($neu);
+    }
+
     $lage = ebicsPruefsummenLage($alt, $neu);
 
     if (!$lage['geaendert']) {
@@ -263,17 +273,29 @@ function ebicsHpbPruefen(array $alt, array $neu): int
     return 4;
 }
 
-/** Der Hinweis nach jedem Schreiben der Schluesseldatei. */
-function ebicsHpbAbgleichHinweis(): void
+/**
+ * Vor dem Erstabruf gibt es nichts zu vergleichen: Die Lage wird nur gezeigt.
+ *
+ * @param array<string, array{bezeichnung: string, schluessel: string, zertifikat: ?string}> $neu
+ */
+function ebicsHpbErstlageAnzeigen(array $neu): int
 {
+    echo "In der Schluesseldatei stehen noch keine Bankschluessel (vor dem Erstabruf).\n";
+    echo "Es wurde NICHTS gespeichert.\n\n";
+    echo "Was die Bank gerade geliefert hat:\n\n";
+    ebicsBankPruefsummenAusgeben($neu);
+
     echo "\n";
     echo "════════════════════════════════════════════════════════════════════\n";
-    echo "PFLICHT: Diese Werte gegen das Schreiben der Bank vergleichen.\n";
-    echo "Verglichen werden die HEX-ZEICHEN — Gross-/Kleinschreibung und die\n";
-    echo "Gruppierung in Paaren sind reine Darstellung und duerfen abweichen.\n";
-    echo "Bei einer Abweichung in den Zeichen: STOPP — nichts abrufen, bei der\n";
-    echo "Bank melden.\n";
+    echo "⚠️ DIESE AUSGABE IST KEINE BESTAETIGUNG.\n";
+    echo "Die Werte fuer den Erstabruf stehen im SCHREIBEN DER BANK, niemals auf\n";
+    echo "diesem Bildschirm. Wer hier abschreibt, bestaetigt genau den Gegenueber,\n";
+    echo "den er pruefen wollte — etwa einen falsch eingetragenen host_url.\n";
+    echo "Weichen die Zeichen vom Schreiben der Bank ab: STOPP, bei der Bank melden.\n\n";
+    echo "  php /app/hpb.php --x002=<hex> --e002=<hex>\n";
     echo "════════════════════════════════════════════════════════════════════\n";
+
+    return 0;
 }
 
 function ebicsHpbLauf(array $argumente): int
@@ -291,10 +313,9 @@ function ebicsHpbLauf(array $argumente): int
     // Bankschluessel im Speicher auf genau diesem Keyring-Objekt. Danach
     // gaebe es nichts mehr zu vergleichen.
     $alt = ebicsBankPruefsummen($keyring);
-    $hatBankschluessel = $alt['X002']['schluessel'] !== '' || $alt['E002']['schluessel'] !== '';
 
     if ($aufruf['modus'] === EBICS_HPB_ERSTABRUF) {
-        ebicsErstabrufPruefen($hatBankschluessel);
+        ebicsErstabrufPruefen(ebicsHatBankschluessel($alt));
     }
 
     $client = new EbicsClient($bank, $teilnehmer, $keyring);
@@ -313,35 +334,28 @@ function ebicsHpbLauf(array $argumente): int
 
     $ziel = ebicsKeyringPfad(getenv());
 
-    if ($aufruf['modus'] === EBICS_HPB_UEBERNEHMEN) {
-        // ⚠️ ZUERST der Abgleich, DANN das Schreiben. Schlaegt er an, ist die
-        // alte Schluesseldatei unberuehrt und es gibt nicht einmal eine
-        // Sicherung, die jemand aufraeumen muesste.
-        ebicsUebernahmePruefen(
-            ['X002' => $aufruf['x002'], 'E002' => $aufruf['e002']],
-            ['X002' => $neu['X002']['schluessel'], 'E002' => $neu['E002']['schluessel']]
-        );
-
+    // ⚠️ Erstabruf und --uebernehmen: ZUERST der Abgleich, DANN das Schreiben.
+    // Schlaegt er an, ist die alte Schluesseldatei unberuehrt und es gibt nicht
+    // einmal eine Sicherung, die jemand aufraeumen muesste.
+    ebicsHpbUebernehmen($aufruf, $neu, function () use ($manager, $client, $ziel): void {
         echo "Abgleich in Ordnung — beide Pruefsummen stimmen mit der Eingabe ueberein.\n";
         ebicsHpbSpeichern($manager, $client->getKeyring(), $ziel);
-        echo "Neue Bankschluessel gespeichert in $ziel.\n\n";
-        echo "Uebernommene Pruefsummen:\n\n";
+    });
+
+    if ($aufruf['modus'] === EBICS_HPB_ERSTABRUF) {
+        echo "Bankschluessel gespeichert in $ziel.\n\n";
+        echo "Gespeicherte Pruefsummen:\n\n";
         ebicsBankPruefsummenAusgeben($neu);
-        echo "\nDanach: php /app/fetch.php — der naechste Abruf sollte wieder durchlaufen.\n";
+        echo "\nDanach: HAA/HTD als Selbstauskunft der Bank (siehe Runbook),\n";
+        echo "dann der erste echte Abruf mit php /app/fetch.php.\n";
 
         return 0;
     }
 
-    // Erstabruf: Zuerst sichern, dann anzeigen. Ein Fehler in der Anzeige darf
-    // nicht dazu fuehren, dass die gerade geholten Bankschluessel verloren
-    // gehen.
-    ebicsHpbSpeichern($manager, $client->getKeyring(), $ziel);
-    echo "Bankschluessel gespeichert in $ziel.\n\n";
-    echo "Pruefsummen der Bankschluessel, wie unser Werkzeug sie sieht:\n\n";
+    echo "Neue Bankschluessel gespeichert in $ziel.\n\n";
+    echo "Uebernommene Pruefsummen:\n\n";
     ebicsBankPruefsummenAusgeben($neu);
-    ebicsHpbAbgleichHinweis();
-    echo "Danach: HAA/HTD als Selbstauskunft der Bank (siehe Runbook),\n";
-    echo "dann der erste echte Abruf mit php /app/fetch.php.\n";
+    echo "\nDanach: php /app/fetch.php — der naechste Abruf sollte wieder durchlaufen.\n";
 
     return 0;
 }
