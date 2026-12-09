@@ -167,6 +167,13 @@ drei.
     deshalb `|| fehler`. Ohne das meldet sie „geändert“, obwohl nichts auf der
     Platte steht. Die Funktion bleibt wortgleich mit `deploy/box/scripts/hardening.sh`
     im Produkt-Repo. Wächter: `../script-runner/internal/hygiene/box_hardening_test.go`.
+16. **`--lan-cidr` ist geprüft (#1785).** `cidr_pruefen` in `hardening.sh` läuft vor jeder
+    Änderung (auch vor der Root-Prüfung) und lässt nur `a.b.c.d/n` zu, mit Präfix
+    `/16` bis `/32` und nur in 10.0.0.0/8, 172.16.0.0/12 oder 192.168.0.0/16; `0.0.0.0/0`,
+    `/8`, öffentliche und Sondernetze (100.64/10, 169.254/16) scheitern mit `FEHLER`.
+    **Offen:** 443 und 8443 hängen weiter an einem Schalter; ein getrenntes `--admin-cidr`
+    ist nicht gebaut (Firewall-Ausgabe, eigenes Ticket). Wächter:
+    `../script-runner/internal/hygiene/box_hardening_cidr_test.go`.
 
 ## Bewusste Design-Entscheidungen
 

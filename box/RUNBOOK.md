@@ -196,7 +196,7 @@ cd /opt/jnpt/box/scripts
 | Aufruf | Wirkung |
 |---|---|
 | `./hardening.sh` | **Default: alles zu.** Richtig für die Vorbereitung — und ausreichend für den Tunnel und den Funnel-Rückfall, denn beide sind rein ausgehend. |
-| `--https lan --lan-cidr <CIDR>` | 443 (Werkzeug-Fläche) **und** 8443 (Betreiber-Fläche) nur aus dem Kunden-LAN. |
+| `--https lan --lan-cidr <CIDR>` | 443 (Werkzeug-Fläche) **und** 8443 (Betreiber-Fläche) nur aus dem Kunden-LAN. Das Skript nimmt nur ein privates Netz (10/8, 172.16/12, 192.168/16) mit Präfix `/16` bis `/32` an, etwa `192.168.1.0/24`; `0.0.0.0/0` und öffentliche Netze weist es vor jeder Änderung ab. |
 | `--https public` | 443 aus allen Netzen. Für die Box **nicht vorgesehen**; 8443 bleibt auch dann zu. |
 | `--reboot-zeit HH:MM` | Wartungsfenster für den Reboot nach Sicherheitsupdates (Default 03:30). |
 
