@@ -92,6 +92,7 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 	// Nur der letzte Werkzeug-Schritt zählt: Ein Fehler, nach dem ein Schritt ohne
 	// Fehler folgt, ist Erholung. Das Merkmal ist isError, nie ein Inhalt.
 	lastStepFailed := false
+	toolResultBytes := 0
 	for record.Steps < a.Limits.Steps {
 		if ctx.Err() != nil {
 			return finish("cancelled", "", "")
@@ -158,7 +159,14 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 					return finish("error", "gateway", "")
 				}
 			}
-			results = append(results, toolResult{ID: b.ID, Raw: raw})
+			result := toolResult{ID: b.ID, Raw: raw}
+			// Vor dem nächsten Aufruf und vor dem nächsten Modellaufruf: Das Ergebnis, das die
+			// Summe sprengt, wird verworfen, nicht angehängt (#1782).
+			toolResultBytes += history.historyBytes(result)
+			if toolResultBytes > MaxToolResultBytes {
+				return finish("limit", "tokens_in", "")
+			}
+			results = append(results, result)
 		}
 		lastStepFailed = stepFailed
 		history.appendResults(results)

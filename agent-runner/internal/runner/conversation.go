@@ -14,6 +14,11 @@ import (
 // the loop also caps every request at the run's remaining output-token budget.
 const MaxTokensPerAnswer = 8192
 
+// MaxToolResultBytes begrenzt die Summe aller Werkzeugergebnisse eines Laufs, so wie sie in
+// die Historie gehen (JanuaPort/januaport#1782). Jeder Modellaufruf schickt die ganze Historie
+// neu, und der Kern nimmt höchstens 4 MiB Anfrage an (internal/modelgate/request.go im Kern-Repo).
+const MaxToolResultBytes = 4 << 20
+
 type toolCall struct {
 	ID, Name string
 	Input    json.RawMessage
@@ -36,6 +41,8 @@ type toolResult struct {
 type conversation interface {
 	next(context.Context, *Runner, *http.Client, int) (turn, string, string)
 	appendResults([]toolResult)
+	// historyBytes ist die Größe des Ergebnisses in der Historie dieses Protokolls.
+	historyBytes(toolResult) int
 }
 
 func newConversation(a Arguments, tools []anthropic.Tool) conversation {
@@ -89,6 +96,10 @@ func (c *anthropicConversation) appendResults(results []toolResult) {
 	c.request.Messages = append(c.request.Messages, anthropic.Message{Role: "user", Content: raw})
 }
 
+func (c *anthropicConversation) historyBytes(res toolResult) int {
+	return len(anthropic.ToolResult(res.ID, res.Raw))
+}
+
 type openAIConversation struct{ request openai.Request }
 
 func (c *openAIConversation) next(ctx context.Context, r *Runner, client *http.Client, maxTokens int) (turn, string, string) {
@@ -121,4 +132,8 @@ func (c *openAIConversation) appendResults(results []toolResult) {
 	for _, res := range results {
 		c.request.Messages = append(c.request.Messages, openai.ToolResult(res.ID, res.Raw))
 	}
+}
+
+func (c *openAIConversation) historyBytes(res toolResult) int {
+	return len(openai.ToolResult(res.ID, res.Raw).Content)
 }
