@@ -144,7 +144,42 @@ func TestFensterTexte(t *testing.T) {
 	if TestBarText != "Test – Testgerät" {
 		t.Fatal(TestBarText)
 	}
-	if got := LinkPromptText("example.org"); !strings.Contains(got, "example.org") || !strings.Contains(got, "Browser") {
+	if got := LinkPromptText("example.org", "https://example.org/"); !strings.Contains(got, "example.org") || !strings.Contains(got, "Browser") {
 		t.Fatal(got)
+	}
+}
+
+// Der Dialog nannte nur den Host; ein langer Pfad oder eine lange Abfrage hätte Daten aus der App an
+// diesen Host tragen können, ohne dass der Mensch es sah (JanuaPort/januaport#1785). Jetzt stehen die
+// Längen im Dialog, nie der Inhalt, und eine lange Abfrage trägt einen Hinweis.
+func TestLinkPromptTextZeigtLaengen(t *testing.T) {
+	long := strings.Repeat("a", 300)
+	for _, tc := range []struct {
+		name, raw string
+		want      []string
+		hint      bool
+	}{
+		{"nurHost", "https://example.org", []string{"example.org", "Pfad: 0 Zeichen", "Abfrage: 0 Zeichen"}, false},
+		{"pfadUndKurzeAbfrage", "https://example.org/a/b?x=1", []string{"Pfad: 4 Zeichen", "Abfrage: 3 Zeichen"}, false},
+		{"fragmentZaehltNicht", "https://example.org/a#" + long, []string{"Pfad: 2 Zeichen", "Abfrage: 0 Zeichen"}, false},
+		{"langeAbfrage", "https://example.org/?q=" + long, []string{"Pfad: 1 Zeichen", "Abfrage: 302 Zeichen"}, true},
+		{"grenzeAbfrageGenau128", "https://example.org/?" + strings.Repeat("b", 128), []string{"Abfrage: 128 Zeichen"}, true},
+		{"unterGrenze127", "https://example.org/?" + strings.Repeat("b", 127), []string{"Abfrage: 127 Zeichen"}, false},
+		{"langerPfad", "https://example.org/" + long, []string{"Pfad: 301 Zeichen"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := LinkPromptText("example.org", tc.raw)
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("%q fehlt in %q", w, got)
+				}
+			}
+			if hint := strings.Contains(got, "lang"); hint != tc.hint {
+				t.Errorf("Hinweis = %v, want %v: %q", hint, tc.hint, got)
+			}
+			if strings.Contains(got, "?q=") || strings.Contains(got, "aaaa") || strings.Contains(got, "bbbb") {
+				t.Errorf("Inhalt von Pfad oder Abfrage im Dialog: %q", got)
+			}
+		})
 	}
 }
