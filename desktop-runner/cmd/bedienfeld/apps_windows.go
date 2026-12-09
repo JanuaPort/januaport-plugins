@@ -132,7 +132,7 @@ func (a *application) askLink(l fensterio.Link) {
 		return
 	}
 	a.auxLink = &l
-	a.openAux("JanuaPort – Link", fenster.LinkPromptText(l.Host), []string{"Öffnen", "Abbrechen"})
+	a.openAux("JanuaPort – Link", fenster.LinkPromptText(l.Host, l.URL), []string{"Öffnen", "Abbrechen"})
 }
 
 func (a *application) notice(title, text string) {

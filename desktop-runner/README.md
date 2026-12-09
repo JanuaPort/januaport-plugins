@@ -179,7 +179,7 @@ nötige Schnittstelle, öffnet das Fenster nicht und das Bedienfeld meldet das n
   (nur `.html`-Seiten der eigenen App; Abbruch der Navigation, auch Redirect und meta refresh; die Anfrage selbst sperren Ressourcenfilter und Netzsperre),
   NewWindowRequested (nie ein Fenster), DownloadStarting (Abbruch), WebMessageReceived mit Quelle,
   PermissionRequested (Deny), ProcessFailed. Externe `https`-Links öffnen nur nach einem nativen
-  Ja-Dialog mit Host im Standardbrowser. Auf Testgeräten zeigt eine native Leiste „Test – Testgerät“.
+  Ja-Dialog mit Host und den Längen von Pfad und Abfrage im Standardbrowser (ab 128 Zeichen mit Hinweis). Auf Testgeräten zeigt eine native Leiste „Test – Testgerät“.
 - **Benutzerdatenverzeichnis:** `%LOCALAPPDATA%\JanuaPort\desktop-runner\webview\<app>` mit privater DACL;
   der Widerruf des Läufers und der Entzug der App (siehe „App-Entzug“) löschen es, ohne Verweisen zu folgen.
 - **Restgrenzen:** Die ACL der Pipe schützt nicht gegen den WebView2-Hauptprozess (gleiches Konto, mittlere
