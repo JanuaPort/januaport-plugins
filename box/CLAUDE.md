@@ -148,6 +148,12 @@ drei.
     sich nur gemeinsam.
 12. **Die Sicherung hängt nie unter `/ablage`.** Die KI sieht sie per
     Konstruktion nicht.
+    **Ein Abbruch räumt auf (#1785):** Beide Sicherungsskripte (`smb/jnpt-backup.sh`,
+    `sharepoint/jnpt-sicherung-sharepoint.sh`) setzen ein `trap … EXIT`: Nach einem Fehler
+    sind die lokale Kopie, das `.teil` und ein nicht gegengelesenes Artefakt am Ziel weg;
+    Artefakte früherer Läufe und der Exit-Code bleiben. `ERFOLG=1` steht erst nach dem
+    Gegenlesen. Wächter: `script-runner/internal/hygiene/box_sicherung_trap_test.go`
+    (läuft die echten Skripte mit Attrappen unter `sh`).
 13. **Der Master-Key gehört dem Kunden.** Er wird bei der Einrichtung erzeugt,
     geht versiegelt an den Kunden; der Hersteller behält keine Kopie.
 14. **Geheimnisse stehen in `RUNBOOK.md` nie als Literal in einer Zeile.**

@@ -26,6 +26,25 @@ LOCK=/run/lock/jnpt-sicherung-sharepoint.lock
 TAGE_TAEGLICH=14
 MONATE=3
 
+# Aufraeumen bei jedem Abbruch (JanuaPort/januaport#1785): Nach einem Fehler bleibt
+# weder die lokale Kopie noch ein halbes (`.teil`) oder ungegengelesenes Artefakt
+# oben liegen. NAME ist sekundengenau und gehoert diesem Lauf; fruehere Staende
+# bleiben unberuehrt. Der Exit-Code bleibt der des Fehlers.
+NAME=""
+QUELLE=""
+ERFOLG=0
+aufraeumen() {
+	[ "$ERFOLG" = 1 ] && return 0
+	[ -n "$QUELLE" ] && { rm -f "$QUELLE" || true; }
+	if [ -n "$NAME" ]; then
+		$RC deletefile "$REMOTE:$ZIEL/$NAME.teil" 2>/dev/null || true
+		$RC deletefile "$REMOTE:$ZIEL/$NAME" 2>/dev/null || true
+	fi
+	return 0
+}
+trap aufraeumen EXIT
+trap 'exit 1' HUP INT TERM
+
 exec 9>"$LOCK"
 flock -n 9 || { echo "jnpt-sicherung: laeuft bereits — Abbruch" >&2; exit 1; }
 [ -s "$SECRET" ] || { echo "jnpt-sicherung: ABBRUCH — $SECRET fehlt" >&2; exit 1; }
@@ -39,18 +58,19 @@ $RC mkdir "$REMOTE:$ZIEL"
 
 # --- 2. Lokal erzeugen ------------------------------------------------------
 NAME="jnpt-$(date -u +%Y%m%dT%H%M%SZ).jnpt-bkp"
-$COMPOSE exec -T jnpt /jnpt backup --output "$LOKAL_IM_CONTAINER/$NAME" >/dev/null
 QUELLE="$LOKAL_AUF_HOST/$NAME"
+$COMPOSE exec -T jnpt /jnpt backup --output "$LOKAL_IM_CONTAINER/$NAME" >/dev/null
 [ -s "$QUELLE" ] || { echo "jnpt-sicherung: ABBRUCH — lokale Sicherung fehlt: $NAME" >&2; exit 1; }
 GROESSE=$(stat -c%s "$QUELLE")
 
 # --- 3. Hochladen unter Tarnnamen, dann umbenennen (serverseitig) -------------
-$RC copyto "$QUELLE" "$REMOTE:$ZIEL/$NAME.teil" || { echo "jnpt-sicherung: ABBRUCH — Upload fehlgeschlagen" >&2; $RC deletefile "$REMOTE:$ZIEL/$NAME.teil" 2>/dev/null || true; exit 1; }
+$RC copyto "$QUELLE" "$REMOTE:$ZIEL/$NAME.teil" || { echo "jnpt-sicherung: ABBRUCH — Upload fehlgeschlagen" >&2; exit 1; }
 $RC moveto "$REMOTE:$ZIEL/$NAME.teil" "$REMOTE:$ZIEL/$NAME"
 
 # --- 4. Gegenlesen: Groesse auf der Gegenseite ----------------------------------
 OBEN=$($RC lsjson "$REMOTE:$ZIEL/$NAME" | python3 -c 'import json,sys; print((json.load(sys.stdin) or [{}])[0].get("Size", -1))')
 [ "$OBEN" = "$GROESSE" ] || { echo "jnpt-sicherung: ABBRUCH — Groesse weicht ab (lokal $GROESSE, oben $OBEN)" >&2; exit 1; }
+ERFOLG=1
 rm -f "$QUELLE"
 echo "jnpt-sicherung: $NAME hochgeladen ($GROESSE Bytes), lokale Kopie entfernt."
 

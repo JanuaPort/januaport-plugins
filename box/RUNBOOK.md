@@ -1021,8 +1021,10 @@ systemctl start jnpt-backup.service && journalctl -u jnpt-backup -n 5 --no-pager
 
 - `jnpt-backup.sh` prüft `mountpoint -q` **und** den Marker (ein Mount beweist
   nur, dass *etwas* dort hängt), erzeugt lokal, kopiert unter `.teil`, benennt
-  um und liest Größe und SHA-256 gegen. Die Aufbewahrung legt der Betreiber auf
-  dem Server fest.
+  um und liest Größe und SHA-256 gegen. Bricht ein Schritt ab, räumt das Skript
+  die lokale Kopie und das unfertige oder ungeprüfte Artefakt auf der Freigabe
+  weg; der Timer legt am nächsten Tag eine neue Sicherung an. Die Aufbewahrung legt
+  der Betreiber auf dem Server fest.
 - Leerzeichen in `What=` nicht quoten; `\\server\freigabe\ordner` wird zu
   `//server/freigabe/ordner`.
 - Auf CIFS sind die Dateirechte eine **Anzeige** aus den Mount-Optionen
