@@ -186,3 +186,66 @@ func TestOptionalTimeout(t *testing.T) {
 		})
 	}
 }
+
+// #1826 (Unteraufgabe von JanuaPort/januaport#1661): title und use_case sind
+// optionale Beschreibungsfelder des Kerns. Der Läufer nimmt sie an wie der
+// Kern (Text) und lässt sie ohne Wirkung; ohne sie bleibt alles wie bisher.
+func TestTitleUndUseCaseOptionalOhneWirkung(t *testing.T) {
+	ohne, err := Parse([]byte(valid), "invoice_check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, zusatz := range []string{
+		"title: Rechnungsprüfung\n",
+		"use_case: uc-zahlungsabgleich\n",
+		"title: Rechnungsprüfung\nuse_case: uc-zahlungsabgleich\n",
+		"title: ''\nuse_case: ''\n",
+	} {
+		m, err := Parse([]byte(valid+zusatz), "invoice_check")
+		if err != nil {
+			t.Fatalf("%q: %v", zusatz, err)
+		}
+		if m.Name != ohne.Name || m.Entry != ohne.Entry || m.TimeoutS != ohne.TimeoutS ||
+			m.HasTimeout != ohne.HasTimeout || len(m.Tools) != len(ohne.Tools) || m.UsesLibs() != ohne.UsesLibs() {
+			t.Fatalf("%q ändert das Manifest: %+v", zusatz, m)
+		}
+	}
+}
+
+func TestTitleUndUseCaseKeinFreibriefFuerAndereFelder(t *testing.T) {
+	for _, zusatz := range []string{
+		"title: [a, b]\n",
+		"use_case: {id: x}\n",
+		"title: x\ntitel: y\n",
+		"title: x\nnetwork: true\n",
+	} {
+		_, err := Parse([]byte(valid+zusatz), "invoice_check")
+		var inv *Invalid
+		if !errors.As(err, &inv) || inv.Reason != contract.ReasonManifestInvalid {
+			t.Fatalf("%q: err = %v, erwartet manifest_invalid", zusatz, err)
+		}
+	}
+}
+
+func TestDesktopManifestBleibtStrengOhneTitle(t *testing.T) {
+	for _, feld := range []string{"title: x\n", "use_case: x\n"} {
+		_, err := ParseDesktop([]byte(validDesktopForTitle+feld), "desk_tool")
+		var inv *Invalid
+		if !errors.As(err, &inv) || inv.Reason != contract.ReasonManifestInvalid {
+			t.Fatalf("%q: err = %v, erwartet manifest_invalid", feld, err)
+		}
+	}
+	if _, err := ParseDesktop([]byte(validDesktopForTitle), "desk_tool"); err != nil {
+		t.Fatalf("Gegenprobe ohne Zusatzfeld: %v", err)
+	}
+}
+
+const validDesktopForTitle = `name: desk_tool
+description: Desktop-Werkzeug.
+entry: main.py
+input_schema:
+  type: object
+tools: []
+timeout_s: 60
+python: runtime/python-3.12.10-embed-amd64.zip
+`

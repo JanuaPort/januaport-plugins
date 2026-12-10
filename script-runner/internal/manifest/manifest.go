@@ -69,6 +69,11 @@ func Parse(data []byte, pinName string) (Manifest, error) {
 	var raw struct {
 		Manifest `yaml:",inline"`
 		Timeout  yaml.Node `yaml:"timeout_s"`
+		// title und use_case beschreiben das Skript im Kern (JanuaPort/januaport#1661,
+		// #1826). Der Läufer nimmt sie wie der Kern als Text an und verwirft sie:
+		// keine Wirkung auf Lauf, Pinprüfung, tools/list oder Draht.
+		Title   string `yaml:"title"`
+		UseCase string `yaml:"use_case"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
