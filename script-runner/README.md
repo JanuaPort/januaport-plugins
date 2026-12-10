@@ -130,6 +130,8 @@ tools:                          # abschließend: nur diese Werkzeuge
   - kartei_find
 timeout_s: 20                   # optionaler Vorschlag: 1 bis 86400 ganze Sekunden
 # requirements: requirements.lock   # optional: Python-Bibliotheken als Wheels, siehe unten
+# title: Rechnungsprüfung      # optional ab 1.1.0, nur Beschreibung für den Kern
+# use_case: <Use-Case-ID>       # optional ab 1.1.0, nur Beschreibung für den Kern
 ```
 
 ```python

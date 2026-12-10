@@ -215,6 +215,7 @@ Belege: `TestParseRunLimits`, `TestRunHeadersGoldenV1AndV2`,
 | `input_schema` | ja | JSON-Schema als YAML, `type: object` |
 | `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
 | `timeout_s` | nein | Vorschlag in 1–86400 ganzen Sekunden; fehlt er, entscheidet die Kopfzeile (ohne Kopfzeile 25 s) |
+| `title`, `use_case` | nein (JanuaPort/januaport#1826, #1661) | Text; Beschreibung für den Kern (Skript-Verlauf, Use Case). Der Läufer nimmt sie an und verwirft sie: keine Wirkung auf Lauf, Pinprüfung, `tools/list` oder Draht. Ab script-runner 1.1.0; ein älterer Läufer weist sie als unbekannt ab (`manifest_invalid`). Nur `jnpt-script.yaml`: `jnpt-desktop.yaml` (`ParseDesktop`) bleibt ohne diese Felder streng |
 | `requirements` | nein (#1041) | nur der Wert `requirements.lock`: der Pin-Ordner bringt dann Lock und `wheels/*.whl` mit (siehe „Python-Bibliotheken“). Ein anderer Inhalt (auch leer, `null`, Liste) ist `manifest_invalid`; ohne das Feld verhält sich der Pin byte-gleich wie bisher. Ein alter Läufer weist das Feld als unbekannt ab (`manifest_invalid`), also fail-closed |
 
 Unbekannte Felder machen das Manifest ungültig (`manifest_invalid`). Ob ein

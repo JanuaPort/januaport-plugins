@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#1826 (zu #1661): `jnpt-script.yaml` nimmt `title` und `use_case` an.** Beide Felder
+  sind optional, Text und ohne Wirkung im Läufer (kein Einfluss auf Lauf, Pinprüfung, `tools/list` oder Draht);
+  sie beschreiben das Skript im Kern. Bisher machte jedes der beiden Felder einen lokalen Skript-Pin
+  `invalid/manifest_invalid`. Andere unbekannte Felder bleiben `manifest_invalid`; `jnpt-desktop.yaml` bleibt
+  unverändert streng. Wirkung beim Betreiber: Skripte mit diesen Feldern laufen erst ab dieser Version.
+
 - **JanuaPort/januaport#1785: Speicher- und Prozessgrenzen je Dienst.** `docker-compose.yml` setzt
   `mem_limit`/`pids_limit` auch für vermittler (512m/256), abholer (512m/128), init (64m/32) und
   apphost (256m/128); die Sandbox behielt ihre Grenzen. `internal/hygiene` verlangt beide
