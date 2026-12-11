@@ -336,6 +336,27 @@ func TestResponsesHistoryCapCountsReasoningItemsAtAdapter(t *testing.T) {
 	}
 }
 
+// Ein Werkzeugergebnis, das die Summe erst zusammen mit den Modell-Antworten sprengt, endet den Lauf
+// vor dem nächsten Modellaufruf; das Ergebnis wird nicht angehängt.
+func TestResponsesHistoryCapAfterToolResultsAtAdapter(t *testing.T) {
+	reasoning := `{"id":"rs_big","type":"reasoning","summary":[],"encrypted_content":"` + strings.Repeat("A", 3500<<10) + `","status":"completed"}`
+	f := &fakeCore{
+		tool: json.RawMessage(`{"content":[{"type":"text","text":"` + strings.Repeat("B", 700<<10) + `"}]}`),
+		model: func(w http.ResponseWriter, r *http.Request, n int) {
+			responsesReply(w, "completed", "null", reasoning+","+respCall(n, `{"q":"`+secret+`"}`), 1)
+		},
+	}
+	r, _, logs := setup(t, f)
+	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
+	end(t, out, "limit", 1)
+	if !strings.Contains(string(out), `"detail":"tokens_in"`) || len(f.requests) != 1 || f.calls != 1 {
+		t.Fatalf("requests=%d calls=%d: %s", len(f.requests), f.calls, out)
+	}
+	if strings.Contains(string(out)+logs.String(), "BBBB") {
+		t.Fatal("Ergebnis in Ausgabe oder Protokoll")
+	}
+}
+
 func TestResponsesHistoryBelowCapContinuesAtAdapter(t *testing.T) {
 	blob := strings.Repeat("A", 1000<<10)
 	reasoning := `{"id":"rs_big","type":"reasoning","summary":[],"encrypted_content":"` + blob + `","status":"completed"}`

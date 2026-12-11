@@ -338,15 +338,19 @@ func TestParseResponseUnknownOrUnsafeItem(t *testing.T) {
 
 func TestParseResponseMalformedEnvelope(t *testing.T) {
 	for name, body := range map[string]string{
-		"kein JSON":         `nope`,
-		"kein Objekt":       `[]`,
-		"Status fehlt":      `{"output":[]}`,
-		"Status unbekannt":  `{"status":"cancelled","output":[]}`,
-		"in_progress":       `{"status":"in_progress","output":[]}`,
-		"queued":            `{"status":"queued","output":[]}`,
-		"output fehlt":      `{"status":"completed"}`,
-		"output kein Array": `{"status":"completed","output":{}}`,
-		"completed leer":    `{"status":"completed","output":[]}`,
+		"kein JSON":                `nope`,
+		"kein Objekt":              `[]`,
+		"Status fehlt":             `{"output":[]}`,
+		"Status unbekannt":         `{"status":"cancelled","output":[]}`,
+		"in_progress":              `{"status":"in_progress","output":[]}`,
+		"queued":                   `{"status":"queued","output":[]}`,
+		"output fehlt":             `{"status":"completed"}`,
+		"output kein Array":        `{"status":"completed","output":{}}`,
+		"completed leer":           `{"status":"completed","output":[]}`,
+		"Status fehlt mit Inhalt":  `{"output":[` + msgItem + `]}`,
+		"cancelled mit Inhalt":     `{"status":"cancelled","output":[` + msgItem + `]}`,
+		"in_progress mit Inhalt":   `{"status":"in_progress","output":[` + msgItem + `]}`,
+		"Status in Großschreibung": `{"status":"Completed","output":[` + msgItem + `]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseResponse([]byte(body))

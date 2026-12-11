@@ -172,10 +172,13 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 			// Vor dem nächsten Aufruf und vor dem nächsten Modellaufruf: Das Ergebnis, das die
 			// Summe sprengt, wird verworfen, nicht angehängt (#1782).
 			toolResultBytes += history.historyBytes(result)
-			if toolResultBytes+history.modelBytes() > MaxToolResultBytes {
+			if toolResultBytes > MaxToolResultBytes {
 				return finish("limit", "tokens_in", "")
 			}
 			results = append(results, result)
+		}
+		if toolResultBytes+history.modelBytes() > MaxToolResultBytes {
+			return finish("limit", "tokens_in", "")
 		}
 		lastStepFailed = stepFailed
 		history.appendResults(results)
