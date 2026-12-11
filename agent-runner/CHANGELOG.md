@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+## 1.0.1 — 2026-12-11 (JanuaPort/januaport#1782, #1835)
+
+- **Sicherheit:** Neubau mit Go 1.26.12 und `golang.org/x/net` v0.64.0 (#1835); Bau-Images per Digest.
+
 ### JanuaPort/januaport#1782: Summengrenze für Werkzeugergebnisse (SEC-Audit)
 
 - **Die Summe aller Werkzeugergebnisse eines Laufs ist auf 4 MiB begrenzt**

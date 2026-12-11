@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+## 1.1.0 — 2026-12-11 (JanuaPort/januaport#1826, #1785, #1835, #1837)
+
+- **Sicherheit:** Go 1.27.5 (GO-2026-7038, #1837) und aktuelle `golang.org/x`-Abhängigkeiten (#1835); Bau-Images per Digest.
+
 - **JanuaPort/januaport#1826 (zu #1661): `jnpt-script.yaml` nimmt `title` und `use_case` an.** Beide Felder
   sind optional, Text und ohne Wirkung im Läufer (kein Einfluss auf Lauf, Pinprüfung, `tools/list` oder Draht);
   sie beschreiben das Skript im Kern. Bisher machte jedes der beiden Felder einen lokalen Skript-Pin

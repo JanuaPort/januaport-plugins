@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+## 1.0.1 — 2026-12-11 (JanuaPort/januaport#1792, #1785, #1835)
+
+- **Sicherheit:** Neubau mit Go 1.26.12 und `golang.org/x/net` v0.64.0 (#1835). Erscheint zuerst als Pre-Release; Latest erst nach Sichtprobe und PO-Freigabe.
+
 - **JanuaPort/januaport#1792: Zeitplanstart prüft den Pin gegen das aktuelle Manifest (Not-Aus #1563, Variante M).** Der Not-Aus des Kerns
   nimmt einen angehaltenen Pin aus dem signierten Manifest, ein angehaltenes Gerät bekommt eines ohne Pins und Apps. Vor jedem geplanten
   Start prüft der Läufer jetzt, dass das aktuelle, geprüfte Manifest denselben Pin (Name, Commit, Pfad) trägt, sonst `refused/manifest`.
