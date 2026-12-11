@@ -80,8 +80,30 @@ func ParseDesktop(b []byte, name string) (Desktop, error) {
 	if m.Tools == nil || !gitref.DesktopPath(m.Entry) || !gitref.DesktopPath(m.Python) || path.Ext(m.Python) != ".zip" {
 		return Desktop{}, invalid("Desktop-Pflichtfeld oder Pfad ungültig")
 	}
-	if _, err := json.Marshal(m.InputSchema); err != nil {
+	if _, err := json.Marshal(m.InputSchema); err != nil || !stringKeys(m.InputSchema) {
 		return Desktop{}, invalid("input_schema ist kein JSON-Schema")
 	}
 	return m, nil
+}
+
+// stringKeys verlangt String-Schlüssel auf jeder Ebene. Seit Go 1.27 serialisiert
+// json.Marshal auch map[any]any und wandelt Schlüssel still in Strings (#1837).
+func stringKeys(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, e := range x {
+			if !stringKeys(e) {
+				return false
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if !stringKeys(e) {
+				return false
+			}
+		}
+	case map[any]any:
+		return false
+	}
+	return true
 }

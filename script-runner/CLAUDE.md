@@ -488,6 +488,8 @@ Timeout 1–86400, optional ausschließlich `requirements.lock`, relative
 Windows-kompatible Pfade, unbekannte Felder und weitere YAML-Dokumente.
 YAML-Typen werden ausdrücklich geprüft: Text und Werkzeugnamen als Strings,
 Timeout als Ganzzahl, ohne Bool-/Bruchzahl-Konvertierung durch yaml.v3.
+`input_schema` verlangt String-Schlüssel auf jeder Ebene (`stringKeys`): Seit Go 1.27
+serialisiert `json.Marshal` auch `map[any]any`, der Fehler trägt die Prüfung nicht mehr (#1837).
 Fehler bleiben feste Codes/Sätze ohne Echo. Eine Namensabweichung meldet
 `ParseDesktop` als eigenen Grund `manifest_name` (#1555), geprüft direkt nach dem
 YAML-Lesen und vor der Form, wie der Kern beim Speicher-Manifest; ein Name außerhalb
@@ -1330,12 +1332,12 @@ unterscheidet sich nicht auffällig vom Median.
 ```sh
 # Unit-Tests (in einem Linux-Container; auf Windows hängt lokales go test)
 # aus dem Repo-Root: der Release-Wächter liest .github/workflows/
-docker run --rm -v "$PWD":/repo -w /repo/script-runner golang:1.26.11 go test ./...
+docker run --rm -v "$PWD":/repo -w /repo/script-runner golang:1.27.5 go test ./...
 python3 script-runner/seccomp/derive.py --check
 # Messung P0 (Python-Bibliotheken); P0_RUNTIME=runsc-jnpt auf einem Host mit gVisor
 sh script-runner/probe/measure-libs.sh
 # Fuzz am Lock-Parser (Seeds laufen schon in go test)
-docker run --rm -v "$PWD":/repo -w /repo/script-runner golang:1.26.11 go test -run xxx -fuzz FuzzParseLock -fuzztime 60s ./internal/libs/
+docker run --rm -v "$PWD":/repo -w /repo/script-runner golang:1.27.5 go test -run xxx -fuzz FuzzParseLock -fuzztime 60s ./internal/libs/
 # Docker-Sonden gegen den echten Stack (P2_PREFIX, Standard p2-928, räumt Stacks auf)
 sh script-runner/probe/run.sh   # lädt numpy/pandas als Wheels per pip in einem Hilfscontainer; P2_WHEELS_DIR=<Ordner> nimmt vorab geladene Wheels
 # mit eigenen Container- und Netznamen für parallele Prüfaufträge

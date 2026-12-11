@@ -5,7 +5,7 @@
 # Beide Basis-Images sind per Digest gepinnt (Index-Digest, gültig für jede
 # Architektur). Ein Wechsel ist eine bewusste Änderung mit Changelog-Eintrag.
 
-FROM golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f AS build
+FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
