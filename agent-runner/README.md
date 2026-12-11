@@ -1,6 +1,6 @@
-# Agenten-Läufer 1.0.0
+# Agenten-Läufer 1.0.1
 
-Tag `agent-runner-v1.0.0` (vorbereitet, erst mit dem Ja des PO). Seit 0.2.3 meldet `serverInfo` die richtige Version
+Tag `agent-runner-v1.0.1`. Seit 0.2.3 meldet `serverInfo` die richtige Version
 (JanuaPort/januaport#1436); 0.2.2 meldete noch 0.2.1.
 
 **Gebaut, Live-Durchstich ausstehend.** Der Beisteller führt ein vom Kern
@@ -31,8 +31,8 @@ für UID/GID 65532 lesbar sein; der Schlüsselordner wird nur lesend gemountet.
 Der Ordner-Mount unterstützt atomare Schlüsselrotation.
 
 ```sh
-docker build -t agent-runner:1.0.0 .
-export JNPT_AGENT_RUNNER_IMAGE=agent-runner:1.0.0
+docker build -t agent-runner:1.0.1 .
+export JNPT_AGENT_RUNNER_IMAGE=agent-runner:1.0.1
 docker compose -f docker-compose.yml up -d
 docker compose -f docker-compose.yml ps
 ```
