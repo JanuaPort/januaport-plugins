@@ -5,7 +5,9 @@
 Beisteller für die Schleife Modell ↔ Werkzeuge, JanuaPort/januaport#1099 B1,
 Apache 2.0 wie das Repository. Ein statisches Go-Binary, ein Dienst.
 Anthropic Messages und OpenAI Chat Completions sind die implementierten
-Adapter seit 0.2.0, aktuell 1.0.1 (Tag `agent-runner-v1.0.1`), JanuaPort/januaport#1193, Epic #1191.
+Adapter seit 0.2.0 (JanuaPort/januaport#1193, Epic #1191); OpenAI Responses (`/v1/responses`) kommt mit 1.1.0
+(JanuaPort/januaport#1846). Aktuell 1.1.0 im Quelltext, gesetzter Tag bisher `agent-runner-v1.0.1`
+(`agent-runner-v1.1.0` setzt GATE).
 Zeitpläne/Ticker gehören zu Release B. Betreiberanleitung: `README.md`.
 
 OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älterer Kern schickt kein Protokoll, dann gilt Anthropic.
@@ -21,14 +23,15 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/runner/server.go` | MCP, runtime-key, genau `run_agent`, `/healthz` |
 | `internal/runner/loop.go` | Historie, Grenzen (auch Summe der Werkzeugergebnisse), MCP-Sitzung, Werkzeugfreigabe und Wertung des letzten Werkzeug-Schritts |
 | `internal/runner/gateway.go` | Modell-Durchgang, Lauf-Token, beschränkter HTTP-Transport |
-| `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie |
+| `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie (`anthropicConversation`, `openAIConversation`, `responsesConversation`); je Protokoll `minOutputTokens` und `modelBytes` |
 | `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte |
+| `internal/openairesponses/adapter.go` | Responses-Projektion (#1846): Anfrage, Positivliste je Item (`Validate`), `ParseResponse` (`ErrItem` für unbekannte Items), `ToolResult`, `MinOutputTokens` |
 | `internal/anthropic/adapter.go` | Messages-Projektion, Prüfung, Cache, Werkzeugergebnisse |
 | `internal/runlog/log.go` | Inhaltfreies JSON-Protokoll auf stdout (feste Codes und Zahlen: `detail`, `reason`, `provider_status`) |
 | `internal/hygiene/hygiene_test.go` | Strenge Compose-Prüfung und Dockerfile-Gegenproben |
 | `contract/golden/SHA256SUMS` | Prüfsummen der byte-identischen Referenzdateien des Kerns. |
 | `contract/proposed/run_agent_response_tools.json`, `contract/proposed/run_log_ok.json` | Zeigen das Ende bei Werkzeugfehler und das Lauf-Protokoll zur Kernübernahme. |
-| `probe/mutations.py`, `probe/openai_mutations.py`, `probe/anbieterfehler_mutations.py` | Reproduzierbare Mutationen mit Wiederherstellung |
+| `probe/mutations.py`, `probe/openai_mutations.py`, `probe/responses_mutations.py`, `probe/anbieterfehler_mutations.py` | Reproduzierbare Mutationen mit Wiederherstellung |
 | `internal/hygiene/release_test.go` | Release-Auslöser, Rechte, SHA-Pins und Digest-Bindung |
 | `Dockerfile`, `docker-compose.yml` | Definieren statisches Laufzeitimage und Dienstverdrahtung. |
 
@@ -44,10 +47,12 @@ Details: `contract/README.md`.
 Weg A: `POST /mcp`, Bearer runtime-key. `tools/call run_agent` trägt
 `X-Jnpt-Run-Token` und `X-Jnpt-Run-Id`; die ID stimmt mit `arguments.run.id`
 überein. Der Token steht nicht in arguments. `model.protocol` ist optional: fehlt es,
-gilt Anthropic; angegeben sind nur `anthropic` und `openai` zulässig. Leere,
+gilt Anthropic; angegeben sind nur `anthropic`, `openai` und (ab 1.1.0) `openai-responses` zulässig. Leere,
 null und unbekannte Werte scheitern vor dem Lauf mit festem Fehler.
 `tools/list` meldet Contract 1, max_wall_s und
-`protocols: ["anthropic","openai"]`. MCP-SDK 1.7.0, zustandslos,
+`protocols: ["anthropic","openai"]` sowie (ab 1.1.0) `protocols_ext: ["openai-responses"]`. Das Responses-Protokoll
+steht bewusst nur im neuen Schlüssel: Ein älterer Kern ignoriert ihn, während ein unbekannter Wert in `protocols`
+dort die ganze Meldung ungültig machte und jedes Chat-Profil träfe (Plan #1846, Aushandlung versionsfest). MCP-SDK 1.7.0, zustandslos,
 JSON-Antworten, `PropagateRequestCancellation: true`. Aktueller Kern und Tests
 sprechen MCP 2026-07-28 samt den SDK-Metadaten und Mcp-Method/Mcp-Name.
 
@@ -67,6 +72,11 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | OpenAI nur messages/tools/max_completion_tokens; max_tokens allein und zusammen mit dem neuen Feld wird abgewiesen, Rollen system/user/assistant/tool, keine developer-Rolle, keine benannten Nachrichten oder Inhaltsteile; nur Funktionswerkzeuge und Text, tool-Ergebnisse mit tool_call_id; ungültige arguments werden lokaler Fehlertext | `TestRequestAndGolden`, `TestForbiddenRequests`, `TestRunnerVocabularyRejected`, `TestOpenAIOutgoingGuardsAtAdapter`, `TestCompletionTokenField`, `TestOpenAILoopTable` |
 | Je Modellaufruf min(MaxTokensPerAnswer = 8192, Restbudget tokens_out); Verbrauch aus dem äußeren usage.tokens_out wird über alle Antworten summiert, bei Restbudget ≤ 0 kein weiterer Modellaufruf. OpenAI max_completion_tokens, Anthropic max_tokens; auch nach Werkzeugergebnissen. Kein automatischer Feldwechsel oder Wiederholungsaufruf bei HTTP 400 | `TestTokenBudgetAtAdapter`, `TestOpenAIUnknownCompletionTokensNoRetryAtAdapter` |
 | Anthropic max_tokens und OpenAI length beenden auch bei positivem Restbudget als limit/tokens_out; gekürzte Inhalte und Werkzeugaufrufe werden verworfen. Der bestehende Vertrag hat nur feste Ende-Sätze, keinen zusätzlichen Freitext-Grund | `TestAnswerLimitStopAtAdapter`, `TestOpenAIFinishDetailsAtAdapter` |
+| JanuaPort/januaport#1846: `openai-responses` sendet nur `input`, `instructions`, `tools` (flach), `tool_choice: "auto"` (nur mit Werkzeugen) und `max_output_tokens`; nie `store`, `include`, `reasoning`, `model`, `stream`, `previous_response_id`, `conversation`, `background`, `prompt`; `input` nur Items der Positivliste (message mit `input_text`/leerem `output_text`/`refusal`, `function_call` ohne `namespace`/`async`/Programm-`caller`, `function_call_output` als Text, `reasoning`), kein `item_reference`, keine Bilder/Dateien/`file_id`; Werkzeuge ohne `strict`/`defer_loading`/`allowed_callers`/`output_schema`, `tool_choice` nur `"auto"` | `TestRequestFormMatchesGolden`, `TestRequestNeverCarriesCoreOwnedOrStateFields`, `TestToolsAreFlat`, `TestValidateAcceptsTheRunnerVocabulary`, `TestValidateRejects`, `TestResponsesRequestShapeAtAdapter` |
+| #1846: Alle `output`-Items einer Antwort (auch Reasoning mit `encrypted_content`, `id`, `status`) gehen unverändert und in Reihenfolge zurück an `input`; jedes `function_call` läuft als Werkzeug (alle Aufrufe vorab geprüft, #1438), das Ergebnis geht als `function_call_output`; ein unbekannter oder unzulässiger Item-Typ endet `error/rejected` ohne Ausführung | `TestEncryptedReasoningSurvivesRoundTrip`, `TestParseResponseKeepsItemsUnchanged`, `TestParseResponseUnknownOrUnsafeItem`, `TestResponsesLoopReasoningReturnsUnchangedAtAdapter`, `TestResponsesMultipleCallsInOneAnswerAtAdapter`, `TestResponsesInvalidCallRejectsWholeAnswerAtAdapter`, `TestResponsesUnknownItemTypeRejectedAtAdapter` |
+| #1846: `incomplete` ist immer ein Ende ohne Wiederholung und ohne Ausführung gekürzter Aufrufe (`max_output_tokens` → `limit/tokens_out`, `content_filter` → `limit/content_filter`, anderer oder fehlender Grund → `error/gateway`); `failed` → `error/provider` ohne Anbietertext; Status außer `completed`/`incomplete`/`failed` und leeres `output` → `error/gateway`; Restbudget unter 16 (`MinOutputTokens`, vermutet) → vorab `limit/tokens_out`, null Anfragen | `TestParseResponse`, `TestParseResponseMalformedEnvelope`, `TestResponsesIncompleteAndFailedEndWithoutRetryAtAdapter`, `TestResponsesFailedAnswerTextNeverLeavesAtAdapter`, `TestResponsesMalformedAnswerIsGatewayErrorAtAdapter`, `TestResponsesRemainingBudgetBelowMinimumSendsNothingAtAdapter`, `TestResponsesUsageComesFromCoreEnvelopeAtAdapter` |
+| #1846 (SEC S5): Die Summe aus Werkzeugergebnissen und angehängten Modell-Antworten (Reasoning-Items zählen mit, `modelBytes`) ist auf 4 MiB begrenzt und endet `limit/tokens_in`; der Läufer verwirft Reasoning nie still. Kein Inhalt (Reasoning-Blob, Argumente, Texte) in Ergebnis oder Protokoll | `TestResponsesHistoryCapCountsReasoningItemsAtAdapter`, `TestResponsesHistoryBelowCapContinuesAtAdapter`, `TestResponsesLogContainsNoContentAtAdapter` |
+| #1846: `protocols_ext: ["openai-responses"]` in `tools/list`, `protocols` unverändert; `contract.go` nimmt `openai-responses` an und weist weiter jeden anderen Wert ab | `TestAdvertisesResponsesOnlyInProtocolsExt`, `TestResponsesProtocolAcceptedAndOthersStillRejected`, `TestProtocolDefaultAndUnknownAtAdapter` |
 | Fehlendes Protokoll erhält byte-identische Anthropic-Anfrage; unbekannte/ungültige Werte scheitern vor dem Lauf ohne Echo | `TestLegacyAnthropicRequestBytes`, `TestRunRequestGoldenRoundTrip`, `TestProtocolDefaultAndUnknownAtAdapter`, `TestInvalidProtocolValuesAtAdapter` |
 | tool_use darf `caller` nur als `{"type":"direct"}` tragen (Anthropic seit 10/2026); jeder andere caller (Code-Ausführung) oder jedes weitere Feld scheitert; der Block bleibt unverändert in der Historie | `TestToolUseCaller`, `TestLoopToolUseCaller`, `TestLoopProgrammaticCallerRejected` |
 | Thinking und redacted_thinking bleiben in der angehängten Historie erhalten | `TestLoopGoldenThinkingAndLog`, `TestThinkingAndCache` |
@@ -129,13 +139,29 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   (4 << 20, Konstante in `conversation.go`) als `limit/tokens_in`. Das Ergebnis, das die
   Summe sprengt, wird nicht angehängt. Bewusst hingenommen: Ein einzelner Aufruf läuft
   noch, um seine Größe zu kennen (höchstens ein Ergebnis über der Grenze, durch die
-  4-MiB-Antwortgrenze beschränkt). Die Grenze deckt nur Werkzeugergebnisse, nicht Eingabe,
-  Werkzeugliste und Modellantworten; die Anfrage an den Kern kann deshalb knapp darüber
+  4-MiB-Antwortgrenze beschränkt). Die Grenze deckt nur Werkzeugergebnisse (bei OpenAI Responses ab 1.1.0 zählen die angehängten
+  Modell-Antworten mit, `modelBytes`, wegen des Reasoning), nicht Eingabe,
+  Werkzeugliste und, bei den anderen Protokollen, Modellantworten; die Anfrage an den Kern kann deshalb knapp darüber
   liegen, der Kern weist sie dann selbst ab. Das Detail `tokens_in` ist die einzige
   passende feste Grenze in Contract 1 (der Satz sagt „Eingabe-Tokens“, gemeint ist die
   Eingabegröße); ein neues Detail braucht den Kern. Nicht Teil davon: Anthropic hängt
   `structuredContent` zusätzlich zum Text an (`internal/anthropic/adapter.go`), das
   verdoppelt ein Ergebnis in der Historie.
+- OpenAI Responses (JanuaPort/januaport#1846, 1.1.0): Der Läufer ist die weniger vertraute Seite und sendet nur fünf
+  Felder; `store:false` und `include:["reasoning.encrypted_content"]` setzt der Kern fest (wie `model` und `stream`), ein
+  Läufer, der sie sendet, wird abgewiesen. Ohne gespeicherten Zustand kennt der Anbieter das Reasoning der Vorrunde nur,
+  wenn der Läufer es zurückgibt: Darum gehen die `output`-Items byte-gleich zurück (`json.RawMessage`, nach der
+  Prüfung nicht neu kodiert; `json.Marshal` kann Zeichen wie `<` als `\u003c` schreiben, was dieselben Daten sind).
+  Die Positivliste je Item folgt SEC S1/S2 und gilt für Anfrage **und** Antwort (`validateItem`): So wird das, was
+  der Anbieter ausgibt, vor dem Zurücksenden geprüft; ein Feld, das das Modell neu einführt (z. B. `phase`), endet
+  `error/rejected`, bis die Liste bewusst erweitert wird. **Die Feldlisten stammen aus den SDK-Typen, nicht aus einer
+  Live-Antwort**; ein Golden aus einer echten Antwort (Live-Beleg am Showcase) steht aus und ist die Gegenprobe gegen
+  ein zu enges Tor in Runde 2. Nicht geprüft wird bei `incomplete` und `failed` der Inhalt: Der Lauf endet, der
+  Anbietertext (`error.message`) wird nie gelesen. `tool_choice` und `tools` stehen nur bei vorhandenen Werkzeugen in
+  der Anfrage. `MinOutputTokens = 16` ist vermutet (Plan #1846), nicht belegt; der Kern prüft denselben Mindestwert
+  (SEC S4), die Prüfung im Läufer ist nur Komfort. Das Protokoll gilt ab Laufbeginn; wechselt der Admin die Variante
+  mitten im Lauf, entscheidet der Kern (Plan G2), nicht der Läufer. Nicht Teil von 1.1.0: Reasoning-Effort je Profil,
+  Azure/Ollama-Responses (Pfad nicht belegt), Streaming, Server-Zustand.
 - Die Erfolgsausgabe besteht aus finalem Text; Anthropic-Thinking steht nur in
   der Modellhistorie. Fehler-Antworten verwenden die feste Satzliste.
 - Werkzeug-Fehler (JanuaPort/januaport#1338): Sie gehen weiter als Daten an das

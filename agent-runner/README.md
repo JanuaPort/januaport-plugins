@@ -1,6 +1,6 @@
-# Agenten-Läufer 1.0.1
+# Agenten-Läufer 1.1.0
 
-Tag `agent-runner-v1.0.1`. Seit 0.2.3 meldet `serverInfo` die richtige Version
+Tag `agent-runner-v1.1.0` (setzt GATE; 1.0.1 ist der letzte gesetzte Tag). Seit 0.2.3 meldet `serverInfo` die richtige Version
 (JanuaPort/januaport#1436); 0.2.2 meldete noch 0.2.1.
 
 **Gebaut, Live-Durchstich ausstehend.** Der Beisteller führt ein vom Kern
@@ -21,6 +21,17 @@ stehen im [Draht-Vertrag](contract/README.md#openai-chat-completions).
 
 OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älterer Kern schickt kein Protokoll, dann gilt Anthropic.
 
+**Neu in 1.1.0: OpenAI Responses (`/v1/responses`, JanuaPort/januaport#1846).** Neuere OpenAI-Modelle bieten Werkzeuge
+nur über die Responses-API an. Dafür wählt der Kern die Variante „OpenAI (Responses-API)“ der Vorlage
+`openai-kompatibel` und übergibt `model.protocol: "openai-responses"`. Der Läufer meldet es in `tools/list` im
+neuen Schlüssel `protocols_ext: ["openai-responses"]`; `protocols` bleibt `["anthropic","openai"]`.
+**Reihenfolge beim Einspielen: erst der Kern (mit #1846, Version folgt beim Release), dann der Läufer.** Ein älterer
+Kern ignoriert `protocols_ext`, alle bisherigen Profile laufen weiter; nur die Responses-Variante ist dann nicht
+nutzbar. Der Läufer sendet nur `input`, `instructions`, `tools`, `tool_choice` und `max_output_tokens`; `store:false` und
+`include` setzt der Kern. Die Antwort-Items (auch das verschlüsselte Reasoning) gehen unverändert in die nächste Runde.
+`incomplete` und `failed` enden den Lauf ohne Wiederholung. Details und Grenzen: [Draht-Vertrag](contract/README.md#openai-responses).
+**Nicht live belegt:** Die Formen stammen aus den SDK-Typen von openai-python; der Live-Beleg am Showcase steht aus.
+
 ## Start
 
 Voraussetzung: ein Kern mit Agenten-Relay und Modell-Durchgang aus
@@ -31,8 +42,8 @@ für UID/GID 65532 lesbar sein; der Schlüsselordner wird nur lesend gemountet.
 Der Ordner-Mount unterstützt atomare Schlüsselrotation.
 
 ```sh
-docker build -t agent-runner:1.0.1 .
-export JNPT_AGENT_RUNNER_IMAGE=agent-runner:1.0.1
+docker build -t agent-runner:1.1.0 .
+export JNPT_AGENT_RUNNER_IMAGE=agent-runner:1.1.0
 docker compose -f docker-compose.yml up -d
 docker compose -f docker-compose.yml ps
 ```
@@ -142,7 +153,7 @@ feste Satz die Grenze (Schritte, Werkzeug-Aufrufe, Tokens, Laufzeit, Anbieterfil
 
 Vertrag und neue Ende-Beispiele: [contract/README.md](contract/README.md).
 Die Tests benutzen ausschließlich einen lokalen Fake-Kern, keine Live-Modellaufrufe.
-Mutationsproben: `probe/mutations.py`, `probe/openai_mutations.py` und `probe/anbieterfehler_mutations.py`
+Mutationsproben: `probe/mutations.py`, `probe/openai_mutations.py`, `probe/responses_mutations.py` und `probe/anbieterfehler_mutations.py`
 (jeweils mit dem Namen eines laufenden Go-Prüfcontainers als Argument;
 Berichte nach `<tmp>/agent-runner-mutations/`).
 Die Release-Strecke verwendet die vorhandene `probe/smoke.ps1` mit `pwsh`
