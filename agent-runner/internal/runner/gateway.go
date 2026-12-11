@@ -11,6 +11,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/agent-runner/internal/anthropic"
 	"github.com/januaport/januaport-plugins/agent-runner/internal/openai"
+	"github.com/januaport/januaport-plugins/agent-runner/internal/openairesponses"
 )
 
 type bearer struct {
@@ -91,6 +92,12 @@ type openAIResponse struct {
 	ProviderStatus int
 }
 
+type responsesResponse struct {
+	openairesponses.Response
+	TokensOut      int
+	ProviderStatus int
+}
+
 type modelEnvelope struct {
 	Response json.RawMessage `json:"response"`
 	Usage    struct {
@@ -143,7 +150,29 @@ func (r *Runner) openAIModel(ctx context.Context, c *http.Client, request any) (
 	return response, "", ""
 }
 
-// Both adapters use the same envelope, transport and fixed error classification.
+func (r *Runner) responsesModel(ctx context.Context, c *http.Client, request openairesponses.Request) (responsesResponse, string, string) {
+	var response responsesResponse
+	b, e := json.Marshal(request)
+	if e != nil || openairesponses.Validate(b) != nil {
+		return response, "error", "rejected"
+	}
+	raw, end, detail := r.modelBody(ctx, c, b)
+	if end != "" {
+		response.ProviderStatus = raw.ProviderStatus
+		return response, end, detail
+	}
+	response.Response, e = openairesponses.ParseResponse(raw.Response)
+	if errors.Is(e, openairesponses.ErrItem) {
+		return response, "error", "rejected"
+	}
+	if e != nil {
+		return response, "error", "gateway"
+	}
+	response.TokensOut = raw.Usage.TokensOut
+	return response, "", ""
+}
+
+// All adapters use the same envelope, transport and fixed error classification.
 func (r *Runner) modelBody(ctx context.Context, c *http.Client, b []byte) (modelEnvelope, string, string) {
 	var response modelEnvelope
 	req, e := http.NewRequestWithContext(ctx, "POST", r.cfg.GatewayURL+ModelPath, bytes.NewReader(b))

@@ -401,9 +401,10 @@ func TestResponsesLogContainsNoContentAtAdapter(t *testing.T) {
 	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
 	end(t, out, "ok", 2)
 	var record struct {
-		End              string
-		Steps, ToolCalls int
-		Tools            []string
+		End       string
+		Steps     int
+		ToolCalls int `json:"tool_calls"`
+		Tools     []string
 	}
 	if json.Unmarshal(logs.Bytes(), &record) != nil || record.End != "ok" || record.Steps != 2 || record.ToolCalls != 1 || !reflect.DeepEqual(record.Tools, []string{"erp_list_things"}) {
 		t.Fatal(logs.String())
@@ -431,11 +432,12 @@ func TestResponsesProtocolAcceptedAndOthersStillRejected(t *testing.T) {
 	} {
 		t.Run(fmt.Sprint(tc.value), func(t *testing.T) {
 			f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
-				if tc.value == "openai-responses" {
+				switch tc.value {
+				case "openai-responses":
 					responsesReply(w, "completed", "null", respMessage, 1)
-				} else if tc.value == "openai" {
+				case "openai":
 					openAIReply(w, `{"role":"assistant","content":"fertig"}`, "stop")
-				} else {
+				default:
 					modelReply(w, `[{"type":"text","text":"fertig"}]`, "end_turn")
 				}
 			}}
