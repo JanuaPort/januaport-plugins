@@ -1,0 +1,46 @@
+{
+  "_quelle": "aus SDK-Typ abgeleitet (openai-python types/responses), nicht live; Live-Golden folgt mit dem Beleg am Showcase (JanuaPort/januaport#1846)",
+  "body": {
+    "response": {
+      "id": "resp_0001",
+      "object": "response",
+      "status": "completed",
+      "incomplete_details": null,
+      "error": null,
+      "output": [
+        {
+          "id": "rs_0001",
+          "type": "reasoning",
+          "summary": [],
+          "encrypted_content": "gAAAAABp-SDK-abgeleitet-nicht-live_AAAA==",
+          "status": "completed"
+        },
+        {
+          "id": "fc_0001",
+          "type": "function_call",
+          "call_id": "call_0001",
+          "name": "erp_list_things",
+          "arguments": "{\"q\":\"offen\"}",
+          "status": "completed"
+        }
+      ],
+      "usage": {
+        "input_tokens": 120,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "output_tokens": 45,
+        "output_tokens_details": {
+          "reasoning_tokens": 30
+        },
+        "total_tokens": 165
+      }
+    },
+    "usage": {
+      "tokens_in": 120,
+      "tokens_out": 45
+    }
+  },
+  "status": 200
+}

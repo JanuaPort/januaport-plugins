@@ -1,0 +1,56 @@
+{
+  "_quelle": "aus SDK-Typ abgeleitet (openai-python types/responses), nicht live; Live-Golden folgt mit dem Beleg am Showcase (JanuaPort/januaport#1846)",
+  "body": {
+    "input": [
+      {
+        "type": "message",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "Prüfe die Rechnungen von heute."
+          }
+        ]
+      },
+      {
+        "id": "rs_0001",
+        "type": "reasoning",
+        "summary": [],
+        "encrypted_content": "gAAAAABp-SDK-abgeleitet-nicht-live_AAAA==",
+        "status": "completed"
+      },
+      {
+        "id": "fc_0001",
+        "type": "function_call",
+        "call_id": "call_0001",
+        "name": "erp_list_things",
+        "arguments": "{\"q\":\"offen\"}",
+        "status": "completed"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "call_0001",
+        "output": "CANARY-content-1099"
+      }
+    ],
+    "instructions": "Prüfe Rechnungen.",
+    "tool_choice": "auto",
+    "tools": [
+      {
+        "type": "function",
+        "name": "erp_list_things",
+        "description": "Lists things.",
+        "parameters": {
+          "type": "object"
+        }
+      }
+    ],
+    "max_output_tokens": 8147
+  },
+  "headers": {
+    "Authorization": "Bearer <lauf-token>",
+    "Content-Type": "application/json"
+  },
+  "method": "POST",
+  "path": "/api/plugin/agent-runner/model"
+}
