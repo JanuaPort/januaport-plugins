@@ -227,7 +227,7 @@ func TestDockerfile(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^FROM python:3\.[0-9]+-slim@sha256:[0-9a-f]{64}`).MatchString(s) {
 		t.Error("Python-Basis nicht per Digest gepinnt")
 	}
-	builder := regexp.MustCompile(`(?m)^FROM golang:(1\.26\.[0-9]+)@sha256:[0-9a-f]{64} AS build`).FindStringSubmatch(s)
+	builder := regexp.MustCompile(`(?m)^FROM golang:(1\.27\.[0-9]+)@sha256:[0-9a-f]{64} AS build`).FindStringSubmatch(s)
 	if builder == nil {
 		t.Fatal("Go-Builder nicht per Digest gepinnt")
 	}

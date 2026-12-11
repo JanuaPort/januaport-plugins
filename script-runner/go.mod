@@ -1,6 +1,6 @@
 module github.com/januaport/januaport-plugins/script-runner
 
-go 1.26.12
+go 1.27.5
 
 require (
 	filippo.io/edwards25519 v1.1.1
