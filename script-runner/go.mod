@@ -1,13 +1,13 @@
 module github.com/januaport/januaport-plugins/script-runner
 
-go 1.26.11
+go 1.26.12
 
 require (
 	filippo.io/edwards25519 v1.1.1
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	github.com/robfig/cron/v3 v3.0.1
-	golang.org/x/net v0.62.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sys v0.50.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
