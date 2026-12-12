@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Bau-Werkzeug `tools/icon`: `golang.org/x/image` v0.12.0 → v0.41.0 (GO-2026-5031 und weitere, Fund des Update-Wächters, JanuaPort/januaport#1847).**
+  Nur das Werkzeug, das die Icon-Ressource erzeugt; Läufer und Bedienfeld sind nicht betroffen. Neu erzeugte `.syso` bytegleich zur eingecheckten.
+
 ## 1.0.1 — 2026-12-11 (JanuaPort/januaport#1792, #1785, #1835)
 
 - **Sicherheit:** Neubau mit Go 1.26.12 und `golang.org/x/net` v0.64.0 (#1835). Erscheint zuerst als Pre-Release; Latest erst nach Sichtprobe und PO-Freigabe.
