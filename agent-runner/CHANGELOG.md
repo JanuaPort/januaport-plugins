@@ -2,9 +2,9 @@
 
 ## Unveröffentlicht
 
-## 1.1.0 — noch nicht veröffentlicht (JanuaPort/januaport#1846; den Tag `agent-runner-v1.1.0` setzt GATE)
+## 1.1.0 — 2026-12-12 (JanuaPort/januaport#1846)
 
-**Mindest-Kern:** Kern mit #1846, Version folgt beim Release. Reihenfolge beim Einspielen: **erst der Kern, dann der
+**Mindest-Kern:** Kern mit #1846 (ab Kern 1.2.0). Reihenfolge beim Einspielen: **erst der Kern, dann der
 Läufer.** Läuft der neue Läufer an einem älteren Kern, ignoriert dieser den neuen Meta-Schlüssel `protocols_ext`;
 jedes Anthropic- und OpenAI-Chat-Profil läuft unverändert weiter, nur die neue Responses-Variante ist dann nicht nutzbar.
 

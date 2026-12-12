@@ -1,6 +1,6 @@
 # Agenten-Läufer 1.1.0
 
-Tag `agent-runner-v1.1.0` (setzt GATE; 1.0.1 ist der letzte gesetzte Tag). Seit 0.2.3 meldet `serverInfo` die richtige Version
+Tag `agent-runner-v1.1.0`, braucht Kern ab 1.2.0. Seit 0.2.3 meldet `serverInfo` die richtige Version
 (JanuaPort/januaport#1436); 0.2.2 meldete noch 0.2.1.
 
 **Gebaut, Live-Durchstich ausstehend.** Der Beisteller führt ein vom Kern
