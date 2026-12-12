@@ -1,0 +1,44 @@
+{
+  "_quelle": "aus SDK-Typ abgeleitet (openai-python types/responses), nicht live; Live-Golden folgt mit dem Beleg am Showcase (JanuaPort/januaport#1846)",
+  "body": {
+    "response": {
+      "id": "resp_0001",
+      "object": "response",
+      "status": "completed",
+      "incomplete_details": null,
+      "error": null,
+      "output": [
+        {
+          "id": "msg_0001",
+          "type": "message",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Drei Rechnungen geprüft.",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 210,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "output_tokens": 40,
+        "output_tokens_details": {
+          "reasoning_tokens": 25
+        },
+        "total_tokens": 250
+      }
+    },
+    "usage": {
+      "tokens_in": 210,
+      "tokens_out": 40
+    }
+  },
+  "status": 200
+}

@@ -39,7 +39,7 @@ CASES = [
     ("stream in Anfrage", "TestRequestAndGolden", A, 'type Request struct {', 'type Request struct {\n Stream bool `json:"stream"`'),
     ("tool_call_id fehlt", "TestOpenAILoopTable", A, 'ToolCallID: id', 'ToolCallID: ""'),
     ("Default openai statt anthropic", "TestProtocolDefaultAndUnknownAtAdapter|TestLegacyAnthropicRequestBytes", H, 'a.Model.Protocol == "openai"', 'a.Model.Protocol == "" || a.Model.Protocol == "openai"'),
-    ("Unbekanntes Protokoll still anthropic", "TestProtocolDefaultAndUnknownAtAdapter|TestInvalidProtocolValuesAtAdapter", C, '(value != "anthropic" && value != "openai")', 'false'),
+    ("Unbekanntes Protokoll still anthropic", "TestProtocolDefaultAndUnknownAtAdapter|TestInvalidProtocolValuesAtAdapter", C, '(value != "anthropic" && value != "openai" && value != protocolOpenAIResponses)', 'false'),
     ("Senderpruefung entfernt", "TestOpenAIOutgoingGuardsAtAdapter", G, 'e != nil || openai.Validate(b) != nil', 'e != nil'),
     ("Antwortpruefung entfernt", "TestOpenAIUnsafeResponsesAtAdapter", A, 'if validateMessage(b) != nil {', 'if false {'),
     ("Leere choices ungeprueft", "TestResponseTable", A, 'len(envelope.Choices) == 0', 'false'),

@@ -100,6 +100,10 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		if remainingTokensOut <= 0 {
 			return finish("limit", "tokens_out", "")
 		}
+		// Unter dem Mindestwert des Protokolls ginge die Anfrage an den Anbieter verloren (400, abgebucht).
+		if remainingTokensOut < history.minOutputTokens() {
+			return finish("limit", "tokens_out", "")
+		}
 		record.Steps++
 		response, end, detail := history.next(ctx, r, client, min(MaxTokensPerAnswer, remainingTokensOut))
 		if end != "" {
@@ -129,6 +133,11 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 				return finish("error", "rejected", "")
 			}
 			ids[b.ID] = true
+		}
+		// Die Antworten des Modells (Reasoning, Aufrufe) wachsen mit in die Historie; wer die
+		// Grenze erreicht, endet als Limit, der Läufer verwirft nie still (#1846, SEC S5).
+		if toolResultBytes+history.modelBytes() > MaxToolResultBytes {
+			return finish("limit", "tokens_in", "")
 		}
 		results := []toolResult{}
 		stepFailed := false
@@ -167,6 +176,9 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 				return finish("limit", "tokens_in", "")
 			}
 			results = append(results, result)
+		}
+		if toolResultBytes+history.modelBytes() > MaxToolResultBytes {
+			return finish("limit", "tokens_in", "")
 		}
 		lastStepFailed = stepFailed
 		history.appendResults(results)

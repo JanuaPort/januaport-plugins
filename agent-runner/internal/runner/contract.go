@@ -52,7 +52,7 @@ type modelProtocol string
 // Only omission selects the legacy default; a supplied value must be known.
 func (p *modelProtocol) UnmarshalJSON(raw []byte) error {
 	var value string
-	if json.Unmarshal(raw, &value) != nil || (value != "anthropic" && value != "openai") {
+	if json.Unmarshal(raw, &value) != nil || (value != "anthropic" && value != "openai" && value != protocolOpenAIResponses) {
 		return errRequest
 	}
 	*p = modelProtocol(value)

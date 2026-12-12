@@ -2,6 +2,39 @@
 
 ## Unveröffentlicht
 
+## 1.1.0 — noch nicht veröffentlicht (JanuaPort/januaport#1846; den Tag `agent-runner-v1.1.0` setzt GATE)
+
+**Mindest-Kern:** Kern mit #1846, Version folgt beim Release. Reihenfolge beim Einspielen: **erst der Kern, dann der
+Läufer.** Läuft der neue Läufer an einem älteren Kern, ignoriert dieser den neuen Meta-Schlüssel `protocols_ext`;
+jedes Anthropic- und OpenAI-Chat-Profil läuft unverändert weiter, nur die neue Responses-Variante ist dann nicht nutzbar.
+
+### JanuaPort/januaport#1846: Protokoll `openai-responses` (OpenAI `/v1/responses`)
+
+- **Neues Protokoll `openai-responses`.** Neuere OpenAI-Modelle bieten Werkzeuge nur über die Responses-API an. Der Kern
+  übergibt `arguments.model.protocol: "openai-responses"` (Variante „OpenAI (Responses-API)“ der Vorlage
+  `openai-kompatibel`); `contract.go` nimmt den Wert an, alle anderen unbekannten Werte scheitern weiter vor dem Lauf.
+- **Meldung nur in `protocols_ext`:** `tools/list` meldet `protocols_ext: ["openai-responses"]`; `protocols` bleibt
+  `["anthropic","openai"]`. Contract bleibt 1.
+- **Anfrage:** `input` (Items), `instructions`, `tools` flach (`{type:"function", name, description, parameters}`),
+  `tool_choice: "auto"` (nur mit Werkzeugen) und `max_output_tokens` = min(8192, Restbudget). Kein `store`, kein
+  `include`, kein `reasoning`, kein `previous_response_id`: `store:false` und `include` setzt der Kern fest.
+- **Schleife:** Alle `output`-Items einer Antwort gehen unverändert und in Reihenfolge an `input` zurück, auch das
+  Reasoning mit `encrypted_content`, mit `id` und `status`. Jedes `function_call` läuft als Werkzeug (alle Aufrufe
+  einer Antwort werden vorab geprüft, wie #1438); das Ergebnis geht als `function_call_output` zurück.
+- **Ende:** `completed` ohne Aufruf ist `ok`; `incomplete` ist immer ein Ende ohne Wiederholung
+  (`max_output_tokens` → `limit/tokens_out`, `content_filter` → `limit/content_filter`, jeder andere oder fehlende Grund
+  → `error/gateway`); `failed` → `error/provider`; ein unbekannter oder nicht zurückgebbarer Item-Typ →
+  `error/rejected`. Ein Restbudget unter 16 Tokens (`MinOutputTokens`, vermutet, nicht belegt) endet vorab als
+  `limit/tokens_out`, ohne Anfrage.
+- **Größendeckel:** Die Summe aus Werkzeugergebnissen und angehängten Modell-Antworten (Reasoning-Items zählen mit)
+  ist auf 4 MiB begrenzt und endet als `limit/tokens_in` (#1782); der Läufer verwirft Reasoning nie still.
+- **Prüfung je Item (SEC S1/S2):** nur die Felder, die die API selbst ausgibt; `item_reference`, `namespace`, `async`,
+  Programm-`caller`, Annotationen, Bild-/Datei-Teile und `file_id` werden abgewiesen.
+- **Nicht live belegt:** Die Feldlisten und Goldens (`contract/proposed/model_*_openai_responses*.json`) stammen aus
+  den SDK-Typen von openai-python, nicht aus einer Live-Antwort. Ein Golden aus einer echten Antwort folgt mit dem
+  Live-Beleg am Showcase.
+- `probe/responses_mutations.py`: Mutationen mit rotem Zieltest.
+
 ## 1.0.1 — 2026-12-11 (JanuaPort/januaport#1782, #1835)
 
 - **Sicherheit:** Neubau mit Go 1.26.12 und `golang.org/x/net` v0.64.0 (#1835); Bau-Images per Digest.

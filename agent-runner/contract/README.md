@@ -11,7 +11,9 @@ die sieben ursprünglichen JSON-Dateien bleiben unverändert.
 ## Eingang und Meldung
 
 MCP `tools/list`: genau ein Werkzeug `run_agent`; Ergebnis-Metadaten
-`_meta["januaport.ai/runner"] = {contract: 1, max_wall_s: 300, protocols: ["anthropic","openai"]}` im Standard.
+`_meta["januaport.ai/runner"] = {contract: 1, max_wall_s: 300, protocols: ["anthropic","openai"], protocols_ext: ["openai-responses"]}` im Standard.
+`protocols_ext` (ab 1.1.0, #1846) trägt die Protokolle, die ein älterer Kern nicht kennt: Er ignoriert den Schlüssel,
+während ein unbekannter Wert in `protocols` die ganze Meldung ungültig machte.
 Die gemeldete ganzzahlige Wandzeit wird selbst eingehalten, der Kern nimmt
 `min(Meldung, Freigabe)`. Die Kennung 1 ist unabhängig vom script-runner 2.
 
@@ -29,7 +31,7 @@ festen Protokollfehler vor dem Lauf. Werkzeugaufrufe können auf 0 begrenzt
 sein, Schritte, Wandzeit und Token-Budgets sind positiv. Körpergrenze 4 MiB.
 
 `arguments.model.protocol` ist optional. Fehlt das Feld, gilt `anthropic`;
-angegeben sind genau `anthropic` und `openai` erlaubt. Unbekannte, leere,
+angegeben sind genau `anthropic`, `openai` und `openai-responses` erlaubt. Unbekannte, leere,
 null oder anders typisierte Werte ergeben denselben festen Protokollfehler
 vor jedem Lauf und Modellaufruf, ohne Echo des Werts. `protocol` wird bei
 fehlendem Feld auch beim Enkodieren ausgelassen: das alte Golden bleibt gleich.
@@ -249,3 +251,33 @@ einen festen Satz. Dafür bräuchte der Kern im Umschlag gekürzte, geschwärzte
 
 Die sieben Ende-Beispiele sind Vorschläge für den Kern, keine nachträgliche
 Änderung seines gelieferten Vertrags. Eine Live-Abnahme steht aus.
+
+### OpenAI Responses
+
+Seit 1.1.0 (JanuaPort/januaport#1846), Protokoll `openai-responses`, Pfad beim Anbieter `/v1/responses`. **Aus den
+SDK-Typen von openai-python (`types/responses`) abgeleitet, nicht live belegt**; die Beispiele unter `proposed/`
+tragen das in `_quelle`: `model_request_openai_responses.json` (erste Runde),
+`model_response_openai_responses_tools.json` (Reasoning und `function_call`),
+`model_request_openai_responses_round2.json` (zweite Runde, Items unverändert zurück) und
+`model_response_openai_responses_ok.json` (Endantwort).
+
+- **Anfrage:** genau `input`, `instructions`, `tools`, `tool_choice` (nur `"auto"`, nur mit Werkzeugen),
+  `max_output_tokens` (ganzzahlig, mindestens 1, je Modellaufruf `min(MaxTokensPerAnswer, Restbudget)`). **Nie**
+  `store`, `include`, `reasoning`, `model`, `stream`, `previous_response_id`, `conversation`, `background`,
+  `prompt`, `parallel_tool_calls`: `store:false` und `include` setzt der Kern fest. Werkzeuge flach:
+  `{type:"function", name, description, parameters}`, ohne `strict`, `defer_loading`, `allowed_callers`, `output_schema`.
+- **Items in `input`** (Positivliste, SEC S1/S2): `message` (Nutzer: `input_text`; Assistent: `output_text` nur mit
+  leeren `annotations`/`logprobs`, oder `refusal`), `function_call` (`id`, `call_id`, `name`, `arguments` als String,
+  `status`, `caller` nur `{type:"direct"}`; `namespace`/`async` abgewiesen), `function_call_output` (`call_id`,
+  `output` als Text), `reasoning` (`id`, `status`, `encrypted_content`, `summary`, `content`). `item_reference`, jeder
+  unbekannte Typ, Bilder, Dateien und `file_id` werden abgewiesen. Das Werkzeugergebnis hat dieselbe
+  Text-Projektion wie bei Chat Completions (Platzhalter für Nichttext).
+- **Antwort** im Umschlag des Kerns (`response`, `usage.tokens_in/tokens_out`): gelesen werden `status`,
+  `incomplete_details.reason` und `output`. Nur bei `completed` werden die Items geprüft und unverändert in
+  Reihenfolge angehängt. Ein unbekannter oder unzulässiger Item-Typ ergibt `error/rejected`. Eine andere
+  Status-Angabe (`in_progress`, `queued`, `cancelled`, fehlend) oder ein leeres `output` ergibt `error/gateway`.
+- **Ende:** `completed` ohne Aufruf `ok`, mit Aufrufen weiter; `incomplete` + `max_output_tokens` →
+  `limit/tokens_out`, `incomplete` + `content_filter` → `limit/content_filter`, jeder andere oder fehlende Grund →
+  `error/gateway`, nie Wiederholung, nie Ausführung gekürzter Aufrufe; `failed` → `error/provider`; Restbudget
+  unter 16 (`MinOutputTokens`, vermutet) → vorab `limit/tokens_out` ohne Anfrage; Summe aus Werkzeugergebnissen und
+  Modell-Antworten über 4 MiB → `limit/tokens_in`. Der Verbrauch kommt aus dem äußeren `usage.tokens_out` des Kerns.
