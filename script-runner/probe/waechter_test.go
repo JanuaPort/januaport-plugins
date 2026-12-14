@@ -37,8 +37,21 @@ const (
 	waechterPlatzFrei = l1PlatzFrei
 )
 
+// waechterBereit wartet, bis der Stack wieder vollständig bedient: vermittler
+// erreichbar, Sandbox registriert, alle Pins ready (waitAllReady). Die Sonden
+// dürfen nicht von der Reihenfolge der Alt-Sonden abhängen: Die letzte davon
+// (TestStorageReadyRunAndRevocationWithStoppedFetcher) stoppt vermittler und
+// Abholer und startet sie im Cleanup nur an, ohne zu warten.
+func waechterBereit(t *testing.T) {
+	t.Helper()
+	if err := waitAllReady(3 * time.Minute); err != nil {
+		t.Fatalf("Stack nicht bereit: %v", err)
+	}
+}
+
 // W1: genau die Dateideskriptoren 0, 1, 2 und 3.
 func TestWaechterW1OffeneDateideskriptoren(t *testing.T) {
+	waechterBereit(t)
 	out := okJSON(t, "waechter_fds", nil)
 	if fmt.Sprint(out["offen"]) != "[0 1 2 3]" {
 		t.Errorf("offene fds = %v, want [0 1 2 3]", out["offen"])
@@ -55,6 +68,7 @@ func TestWaechterW1OffeneDateideskriptoren(t *testing.T) {
 
 // W2: Signalmaske leer, nichts vom Wächter ignoriert oder gefangen.
 func TestWaechterW2SignaleImKind(t *testing.T) {
+	waechterBereit(t)
 	out := okJSON(t, "waechter_signale", nil)
 	selbst, _ := out["selbst"].(map[string]any)
 	kind, _ := out["kind"].(map[string]any)
@@ -77,6 +91,7 @@ func TestWaechterW2SignaleImKind(t *testing.T) {
 
 // W3: Umgebung genau gleich der Tabelle.
 func TestWaechterW3Umgebung(t *testing.T) {
+	waechterBereit(t)
 	out := okJSON(t, "waechter_env", nil)
 	got := map[string]string{}
 	for k, v := range out {
@@ -91,6 +106,7 @@ func TestWaechterW3Umgebung(t *testing.T) {
 // protokolliert (SEC F1: Ernten erst am Ende ist annehmbar); danach sieht die
 // nächste Instanz weder Zombies noch fremde Prozesse.
 func TestWaechterW4VerwaisteZombies(t *testing.T) {
+	waechterBereit(t)
 	out := okJSON(t, "waechter_zombies", map[string]any{"modus": "erzeugen"})
 	t.Logf("W4: Zombies während des Laufs (nur Messwert, kein Soll): %v von %v", out["zombies_waehrend"], out["erzeugt"])
 	next := okJSON(t, "waechter_zombies", map[string]any{"modus": "pruefen"})
@@ -104,6 +120,7 @@ func TestWaechterW4VerwaisteZombies(t *testing.T) {
 
 // W5: Ende-Klassen. Ausgabe der Tabelle in contract/waechter.md, A.3.
 func TestWaechterW5EndeKlassen(t *testing.T) {
+	waechterBereit(t)
 	for _, tc := range []struct{ modus, end, detail string }{
 		{"exit0", "ok", ""},
 		{"exit1", "error", "exit"},
@@ -124,6 +141,7 @@ func TestWaechterW5EndeKlassen(t *testing.T) {
 // W6: abgeschnittener Rahmen auf fd 3. Der Lauf endet mit fester Klasse, die
 // Instanz endet fristgerecht, der nächste Lauf ist grün.
 func TestWaechterW6AbgeschnittenerRahmen(t *testing.T) {
+	waechterBereit(t)
 	for _, modus := range []string{"kopf", "koerper"} {
 		t.Run(modus, func(t *testing.T) {
 			regs := len(instanceRegistrations(t))
@@ -160,6 +178,7 @@ func neueInstanzBinnen(t *testing.T, vorher int, frist time.Duration) {
 // Dauer wird nur nach oben begrenzt: ein Wächter, der früher endet, ist
 // ebenso gültig.
 func TestWaechterW7DockerStopWaehrendLauf(t *testing.T) {
+	waechterBereit(t)
 	const frist = 3 // Sekunden, docker stop -t
 	name := project + sandboxContainer
 	ctx, cancel := context.WithCancel(context.Background())
@@ -183,8 +202,8 @@ func TestWaechterW7DockerStopWaehrendLauf(t *testing.T) {
 	}
 	select {
 	case res := <-ende:
-		if res != "limit/sandbox_lost" {
-			t.Errorf("Ende des unterbrochenen Laufs: %s, want limit/sandbox_lost", res)
+		if res.err != nil || res.end != "limit/sandbox_lost" {
+			t.Errorf("Ende des unterbrochenen Laufs: %q (Fehler %v), want limit/sandbox_lost", res.end, res.err)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("der unterbrochene Lauf endet nicht")
@@ -195,37 +214,44 @@ func TestWaechterW7DockerStopWaehrendLauf(t *testing.T) {
 	}
 }
 
+// laufEnde ist das Ergebnis eines Laufs: "end/detail" oder ein Fehler des Aufrufs.
+type laufEnde struct {
+	end string
+	err error
+}
+
 // starteLangenLauf startet waechter_halten und kehrt zurück, sobald das
-// Skript läuft (sein innerer Aufruf erreichte das Gateway). Das Ende kommt
-// als "end/detail" über den Kanal.
-func starteLangenLauf(t *testing.T, ctx context.Context) <-chan string {
+// Skript läuft (sein innerer Aufruf erreichte das Gateway). Ein busy wird wie
+// bei callReady wiederholt; jeder andere Ausgang vor dem inneren Aufruf, auch
+// ein Fehler des Aufrufs selbst, bricht den Test sofort ab. Das Ende des
+// Laufs kommt über den Kanal.
+func starteLangenLauf(t *testing.T, ctx context.Context) <-chan laufEnde {
 	t.Helper()
 	deadline := time.Now().Add(l1WartenAufLauf)
 	for time.Now().Before(deadline) {
 		for len(gw.entered) > 0 {
 			<-gw.entered
 		}
-		ende := make(chan string, 1)
-		busy := make(chan bool, 1)
+		ende := make(chan laufEnde, 1)
+		vorzeitig := make(chan laufEnde, 1)
 		go func() {
 			_, m, err := tryCallCtx(ctx, project, "waechter_halten", map[string]any{})
-			if err != nil {
-				ende <- "fehler: " + err.Error()
-				return
+			res := laufEnde{err: err}
+			if err == nil {
+				res.end = fmt.Sprint(m["end"])
+				if m["detail"] != nil {
+					res.end += "/" + fmt.Sprint(m["detail"])
+				}
 			}
-			s := fmt.Sprintf("%v/%v", m["end"], m["detail"])
-			if m["detail"] == nil {
-				s = fmt.Sprint(m["end"])
-			}
-			busy <- m["end"] == "busy"
-			ende <- s
+			ende <- res
+			vorzeitig <- res
 		}()
 		select {
 		case <-gw.entered:
 			return ende
-		case b := <-busy:
-			if !b {
-				t.Fatal("Lauf endete vor seinem inneren Aufruf")
+		case res := <-vorzeitig:
+			if res.err != nil || res.end != "busy" {
+				t.Fatalf("Lauf endete vor seinem inneren Aufruf: %q, Fehler %v", res.end, res.err)
 			}
 			time.Sleep(500 * time.Millisecond)
 		case <-time.After(l1WartenAufLauf):
@@ -243,6 +269,7 @@ func starteLangenLauf(t *testing.T, ctx context.Context) <-chan string {
 // binnen Frist, eine neue Instanz und ein grüner Folgelauf; die gemessene
 // Klasse steht in contract/waechter.md.
 func TestWaechterW8PidsErschoepft(t *testing.T) {
+	waechterBereit(t)
 	for _, modus := range []string{"lebend", "zombie"} {
 		t.Run(modus, func(t *testing.T) {
 			regs := len(instanceRegistrations(t))
