@@ -1,0 +1,7 @@
+name: waechter_rahmen
+description: Sonde W6 Wächter, abgeschnittener Rahmen auf fd 3 (JanuaPort/januaport#1922).
+entry: main.py
+input_schema:
+  type: object
+tools: []
+timeout_s: 10

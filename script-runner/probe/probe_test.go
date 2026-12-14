@@ -260,7 +260,9 @@ func setup() error {
 
 var pinNames = []string{"ok_echo", "proc_probe", "sleeper", "residue", "seccomp_probe", "net_probe",
 	"socket_dir", "second_conn", "forkbomb", "raise_canary", "memhog", "quick", "abbruch",
-	"numpy_ok", "libs_readonly", "no_pip", "log_canary", "etl_probe"}
+	"numpy_ok", "libs_readonly", "no_pip", "log_canary", "etl_probe",
+	"waechter_fds", "waechter_signale", "waechter_env", "waechter_zombies", "waechter_ende",
+	"waechter_rahmen", "waechter_halten", "waechter_pids"}
 
 // invalidPinNames sind Pins, die ungültig bleiben müssen (#1041).
 var invalidPinNames = []string{"libs_tampered", "libs_tampered_shared"}

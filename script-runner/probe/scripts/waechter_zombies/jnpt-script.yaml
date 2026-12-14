@@ -1,0 +1,7 @@
+name: waechter_zombies
+description: Sonde W4 Wächter, verwaiste Zombies (JanuaPort/januaport#1922).
+entry: main.py
+input_schema:
+  type: object
+tools: []
+timeout_s: 15

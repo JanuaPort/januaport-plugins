@@ -1,0 +1,7 @@
+name: waechter_pids
+description: Sonde W8 Wächter, pids-Grenze erschöpfen (JanuaPort/januaport#1922).
+entry: main.py
+input_schema:
+  type: object
+tools: []
+timeout_s: 30
