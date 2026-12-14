@@ -72,8 +72,16 @@ func TestR2WaechterProbesRunInCI(t *testing.T) {
 		t.Error("waechter_test.go ohne Build-Tag docker")
 	}
 	for _, name := range []string{"W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"} {
-		if !regexp.MustCompile(`(?m)^func TestWaechter` + name + `\w+\(t \*testing\.T\)`).MatchString(src) {
+		re := regexp.MustCompile(`(?m)^func TestWaechter` + name + `\w+\(t \*testing\.T\) \{\n((?:.*\n)*?)\}\n`)
+		m := re.FindStringSubmatch(src)
+		if m == nil {
 			t.Errorf("Sonde TestWaechter%s… fehlt", name)
+			continue
+		}
+		// Die Sonden dürfen nicht von der Reihenfolge der Alt-Sonden abhängen:
+		// Die letzte Alt-Sonde startet vermittler und Abholer neu (CI-Lauf 49252340536).
+		if !strings.HasPrefix(m[1], "\twaechterBereit(t)\n") {
+			t.Errorf("TestWaechter%s… wartet nicht zuerst mit waechterBereit(t) auf den Stack", name)
 		}
 	}
 }
