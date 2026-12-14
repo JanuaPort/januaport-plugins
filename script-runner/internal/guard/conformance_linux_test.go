@@ -713,6 +713,8 @@ func TestConformanceProbeScripts(t *testing.T) {
 		{"W5_exit0", "waechter_ende", `{"modus":"exit0"}`, exitedIs(0, 0)},
 		{"W5_exit1", "waechter_ende", `{"modus":"exit1"}`, exitedIs(1, 0)},
 		{"W5_exit3", "waechter_ende", `{"modus":"exit3"}`, exitedIs(3, 0)},
+		// H1 (Ilka, #1923): Waisen beim Wächter dürfen den Status des direkten Kindes nicht verschlucken.
+		{"W5_exit3_waisen", "waechter_ende", `{"modus":"exit3_waisen"}`, exitedIs(3, 0)},
 		{"W5_sigkill", "waechter_ende", `{"modus":"sigkill"}`, exitedIs(-1, 9)},
 		{"W5_sigsegv", "waechter_ende", `{"modus":"sigsegv"}`, exitedIs(-1, 11)},
 		// Der Kanal bricht mitten im Rahmen ab, das Skript endet regulär: der

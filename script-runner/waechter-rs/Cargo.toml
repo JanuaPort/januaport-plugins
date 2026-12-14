@@ -1,14 +1,25 @@
 [package]
 name = "waechter-rs"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
 license = "Apache-2.0"
 publish = false
-description = "Gerüst für den Rust-Wächter des Skript-Läufers (JanuaPort/januaport#1922, Umsetzung #1923); noch ohne Funktion"
+description = "Rust-Wächter des Skript-Läufers: PID 1 der Sandbox, verhaltensgleich zum Go-Wächter (Vertrag contract/waechter.md, JanuaPort/januaport#1923)"
 
-# Keine Abhängigkeiten: Jede neue braucht SEC-Abnahme (R4) und einen Eintrag in Cargo.lock.
+[[bin]]
+name = "jnpt-waechter"
+path = "src/main.rs"
+
+# Genau diese drei, jede weitere braucht SEC-Abnahme (R4) und einen Eintrag in
+# Cargo.lock. Keine async-Laufzeit: Threads aus std, wie die Goroutinen im
+# Go-Wächter.
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
 
 [profile.release]
 overflow-checks = true
 panic = "abort"
+strip = "symbols"

@@ -313,7 +313,7 @@ func TestComposeUnknownAndForbiddenKeysPerService(t *testing.T) {
 	base := readCompose(t)
 	anchors := map[string]string{
 		"script-runner":         "    command: [\"mediator\"]\n",
-		"script-runner-sandbox": "    command: [\"guard\"]\n",
+		"script-runner-sandbox": "    command: [\"sandbox\", \"${JNPT_SANDBOX_WAECHTER:-go}\"]\n",
 		"script-runner-fetcher": "    command: [\"fetcher\"]\n",
 		"script-runner-init":    "    command: [\"init-libs\"]\n",
 	}
@@ -419,7 +419,7 @@ func TestServicePrefixForbiddenPerService(t *testing.T) {
 	for _, tt := range []struct{ from, to string }{
 		{"    ipc: none\n", "    ipc: service:script-runner\n"},
 		{"    network_mode: none\n", "    network_mode: service:script-runner\n"},
-		{"    command: [\"guard\"]\n", "    command: [\"guard\"]\n    pid: service:script-runner\n"},
+		{"    command: [\"sandbox\", \"${JNPT_SANDBOX_WAECHTER:-go}\"]\n", "    command: [\"sandbox\", \"${JNPT_SANDBOX_WAECHTER:-go}\"]\n    pid: service:script-runner\n"},
 	} {
 		t.Run("script-runner-sandbox/"+strings.Fields(tt.to)[len(strings.Fields(tt.to))-2], func(t *testing.T) {
 			if v := CheckCompose([]byte(strings.Replace(base, tt.from, tt.to, 1))); len(v) == 0 {

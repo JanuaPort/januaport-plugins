@@ -40,6 +40,7 @@ docker create --rm --name "$prefix-probe-runner" --network "$prefix-out" \
   -v "$src":/src -w /src \
   -v "$prefix-gomod":/go/pkg/mod \
   -e P2_PREFIX="$prefix" -e P2_IMAGE="$img" -e P2_SSHD_IMAGE="$prefix-sshd:test" \
+  -e JNPT_SANDBOX_WAECHTER="${JNPT_SANDBOX_WAECHTER:-go}" \
   "$prefix-probe-runner:test" \
   go test -tags docker -count=1 -v -timeout 30m "$@" ./probe/ >/dev/null
 docker network connect --alias jnpt "$prefix-plugins" "$prefix-probe-runner"
