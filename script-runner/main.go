@@ -3,6 +3,7 @@
 //
 //	script-runner mediator   vermittler: MCP-Server für das Gateway, Senke, Slot
 //	script-runner guard      Wächter: PID 1 der Sandbox, genau ein Lauf je Instanz
+//	script-runner sandbox go|rs  Wächter der Sandbox nach Schalter: go = guard, rs = Rust-Wächter (#1923)
 //	script-runner fetcher    abholer: prüft Pins gegen den Standard-Zweig und holt Objekte per ssh in den Store
 //
 //	script-runner init-libs  bereitet das Bibliotheks-Volume vor dem Sandbox-Start vor
@@ -52,8 +53,12 @@ func main() {
 		}
 		os.Exit(runApphost())
 	}
+	// Vor jeder weiteren Prüfung: Als Sandbox-Befehl der Compose ist es die erste Handlung.
+	if len(os.Args) >= 2 && os.Args[1] == "sandbox" {
+		os.Exit(runSandbox(os.Args[2:], defaultSandboxStart()))
+	}
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "Aufruf: script-runner mediator|guard|fetcher|init-libs|apphost")
+		fmt.Fprintln(os.Stderr, "Aufruf: script-runner mediator|guard|sandbox|fetcher|init-libs|apphost")
 		os.Exit(2)
 	}
 	switch os.Args[1] {

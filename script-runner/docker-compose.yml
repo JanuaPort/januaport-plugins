@@ -64,7 +64,10 @@ services:
 
   script-runner-sandbox:
     image: ${JNPT_SCRIPT_RUNNER_IMAGE:?JNPT_SCRIPT_RUNNER_IMAGE fehlt in /opt/jnpt/plugins/script-runner/.env}
-    command: ["guard"]
+    # Der Wächter der Sandbox, Standard go. rs ist der Rust-Wächter (Vorschau bis zur
+    # SEC-Abnahme, JanuaPort/januaport#1923); `sandbox` nimmt nur go oder rs, jeder
+    # andere Wert aus der .env endet mit Exit 1 (fail-closed).
+    command: ["sandbox", "${JNPT_SANDBOX_WAECHTER:-go}"]
     # Ein subpath-Mount setzt einen vorhandenen Ordner voraus. Auch beim ersten
     # `up -d script-runner` muss Init vollständig erfolgreich beendet sein.
     depends_on:
