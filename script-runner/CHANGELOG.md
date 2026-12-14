@@ -2,11 +2,20 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#1923 (S1, Epic #1921): zweiter Wächter in Rust, wählbar über `JNPT_SANDBOX_WAECHTER`. Standard bleibt `go`.**
+  Das Image trägt ein zweites Binary, `/usr/local/bin/jnpt-waechter` (statisch gegen musl, nur `serde`, `serde_json` und `libc`,
+  eigener Build-Stage mit gepinntem `rust:1.97.0`). Der Sandbox-Dienst startet jetzt `["sandbox", "${JNPT_SANDBOX_WAECHTER:-go}"]`:
+  `go` ist der bisherige Wächter, `rs` ersetzt sich per `exec` durch den Rust-Wächter; jeder andere Wert beendet den Start mit Exit 1.
+  `rs` ist eine **Vorschau bis zur SEC-Abnahme**, nicht für den Betrieb empfohlen. Ohne Einstellung ändert sich nichts. CI und Release
+  fahren Protokolltest und Docker-Sonden gegen beide Wächter, die Release-Strecke zusätzlich `cargo fmt`, `clippy`, `cargo test` und
+  `cargo deny` (SEC T4). Wirkung beim Betreiber: keine, solange `JNPT_SANDBOX_WAECHTER` ungesetzt bleibt; die Compose-Datei ändert sich
+  (neuer Befehl), Image und Compose gemeinsam aktualisieren.
+
 - **JanuaPort/januaport#1922 (S0, Epic #1921): Wächter-Vertrag, Sonden und leeres Rust-Gerüst. Kein Laufzeitverhalten geändert.**
   Nur Tests, Doku und CI: `contract/waechter.md` hält den Wächter als austauschbares Bauteil fest (Draht, Prozess, Ende, gemessene
   Ende-Klassen); Docker-Sonden W1–W8 (`probe/waechter_test.go`) und ein Protokolltest ohne Docker
   (`internal/guard/conformance_linux_test.go`, Binary aus `JNPT_GUARD_BIN`) halten das heutige Verhalten fest; `waechter-rs/` ist ein
-  leeres Gerüst (nicht im Image, `.dockerignore`) mit eigenem CI-Job `rust` (exakt gepinnte Toolchain, `cargo deny`).
+  leeres Gerüst (damals nicht im Image) mit eigenem CI-Job `rust` (exakt gepinnte Toolchain, `cargo deny`).
   Wirkung beim Betreiber: keine.
 
 ## 1.1.0 — 2026-12-11 (JanuaPort/januaport#1826, #1785, #1835, #1837)

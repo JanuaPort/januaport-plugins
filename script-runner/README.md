@@ -343,6 +343,13 @@ fertige Verzeichnis einmal gegen sein Manifest und verwirft Abweichungen.
 - **Umgebung:** `JNPT_SCRIPT_RUNNER_IMAGE` (Pflicht), `JNPT_SCRIPT_RUNNER_RUNTIME`
   (Standard `runc`, mit gVisor `runsc-jnpt`), `JNPT_GATEWAY_URL` (Standard
   `http://jnpt:8484`).
+- **Wächter der Sandbox (`JNPT_SANDBOX_WAECHTER`):** Das Image enthält zwei Wächter mit
+  demselben Vertrag, den Go-Wächter und einen Rust-Wächter (`jnpt-waechter`). Ohne
+  Einstellung läuft der Go-Wächter (`go`); ändern Sie nichts, ändert sich nichts.
+  `JNPT_SANDBOX_WAECHTER=rs` in der `.env` wählt den Rust-Wächter. **`rs` ist eine Vorschau
+  bis zur SEC-Abnahme und für den Betrieb nicht empfohlen.** Andere Werte starten keine
+  Sandbox (Läufer meldet `isolation: invalid`). Rückweg: Zeile entfernen und
+  `docker compose up -d` — der nächste Lauf nutzt wieder den Go-Wächter.
 - **Schlüssel und Pins:** JanuaPort legt sie selbst ab — `runtime-key`, `pins.json` und gegebenenfalls `desktop-pins.json` in
   `/run/jnpt/plugins/script-runner/`, den Deploy-Key in
   `/run/jnpt/plugins/script-runner-git/`. Die Ordner entstehen über

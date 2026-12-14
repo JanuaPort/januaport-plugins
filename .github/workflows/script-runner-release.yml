@@ -2,12 +2,15 @@
 #
 # Auslöser ist ausschließlich der Tag script-runner-vX.Y.Z, den das Quality
 # Gate setzt. Ablauf:
-#   unit     Go-Tests, go vet, Seccomp-Profil = Herleitung
+#   unit     Go-Tests, go vet, Seccomp-Profil = Herleitung; als Matrix über beide
+#            Wächter (Go und Rust, #1923), in der Zelle rs zusätzlich fmt, clippy,
+#            test und cargo-deny des Rust-Wächters (SEC T4)
 #   build    EIN Build, nur linux/amd64, mit SBOM und Provenance, per Digest
 #            nach GHCR gepusht — ohne Tag
 #   probes   zieht genau diesen Digest, vergleicht den Config-Digest des
 #            geprüften Images mit dem der amd64-Plattform des gepushten
-#            (SEC C1) und fährt die Docker-Sonden dagegen (R12, sha1dc, B2 …)
+#            (SEC C1) und fährt die Docker-Sonden dagegen (R12, sha1dc, B2 …),
+#            je einmal mit dem Go- und dem Rust-Wächter (JNPT_SANDBOX_WAECHTER)
 #   scan     Trivy-Bericht als Artefakt — kein Gate, entschieden wird im
 #            Kuratierungs-Nachweis (script-runner/CHANGELOG.md)
 #   publish  erst nach grünen Sonden: Tag X.Y.Z auf denselben Digest
@@ -36,8 +39,18 @@ env:
 
 jobs:
   unit:
-    name: Unit-Tests (script-runner)
+    name: Unit-Tests (script-runner, Wächter ${{ matrix.waechter }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - waechter: go
+            bin: script-runner
+            args: guard
+          - waechter: rs
+            bin: jnpt-waechter
+            args: ""
     permissions:
       contents: read
     defaults:
@@ -53,15 +66,45 @@ jobs:
         run: echo "$GITHUB_REF_NAME" | grep -Eq '^script-runner-v[0-9]+\.[0-9]+\.[0-9]+$'
       - name: go vet
         run: go vet ./... && go vet -tags docker ./probe/
-      # Der Protokolltest des Wächters braucht das Binary (SEC R1, #1922).
+      # Der Protokolltest des Wächters braucht das Binary der Matrixzelle (SEC R1, #1922).
       - name: Wächter-Binary für den Protokolltest
         run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/script-runner" .
+      # Rust-Wächter (#1923): Toolchain exakt wie in rust-toolchain.toml (kein
+      # Drittanbieter-Action, rustup liegt auf dem Runner), dann als musl-Binary
+      # bauen, wie es im Image ausgeliefert wird.
+      - name: Rust-Toolchain exakt wie in rust-toolchain.toml
+        if: matrix.waechter == 'rs'
+        working-directory: script-runner/waechter-rs
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal --component clippy --component rustfmt --no-self-update
+          rustup target add x86_64-unknown-linux-musl
+          test "$(rustc --version | cut -d' ' -f2)" = "$version"
+      # T4: Dieselben Prüfungen wie die CI-Strecke, auf dem getaggten Stand, mit
+      # exakt gepinnten Werkzeugen. Das ausgelieferte Binary entsteht im Dockerfile
+      # aus denselben Quellen und demselben Cargo.lock.
+      - name: Rust-Prüfungen (fmt, clippy, test, cargo-deny)
+        if: matrix.waechter == 'rs'
+        working-directory: script-runner/waechter-rs
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings -D clippy::undocumented_unsafe_blocks
+          cargo test --locked
+          cargo install cargo-deny --locked --version 0.22.3
+          cargo deny --locked check
+      - name: Rust-Wächter bauen (musl, wie im Image)
+        if: matrix.waechter == 'rs'
+        working-directory: script-runner/waechter-rs
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/jnpt-waechter "$RUNNER_TEMP/jnpt-waechter"
       - name: go test
         env:
-          JNPT_GUARD_BIN: ${{ runner.temp }}/script-runner
-          JNPT_GUARD_ARGS: guard
+          JNPT_GUARD_BIN: ${{ runner.temp }}/${{ matrix.bin }}
+          JNPT_GUARD_ARGS: ${{ matrix.args }}
         run: go test -count=1 ./...
       - name: Seccomp-Profil = Herleitung
+        if: matrix.waechter == 'go'
         run: python3 seccomp/derive.py --check
 
   build:
@@ -100,9 +143,13 @@ jobs:
             org.opencontainers.image.licenses=Apache-2.0
 
   probes:
-    name: Docker-Sonden gegen den gepushten Digest
+    name: Docker-Sonden gegen den gepushten Digest (Wächter ${{ matrix.waechter }})
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        waechter: [go, rs]
     permissions:
       contents: read
       packages: read
@@ -136,14 +183,14 @@ jobs:
           # soll kein Token sehen.
           docker logout ghcr.io
       - name: Sonden
-        run: P2_IMAGE="${IMAGE_REPO}@${DIGEST}" sh script-runner/probe/run.sh
+        run: JNPT_SANDBOX_WAECHTER=${{ matrix.waechter }} P2_IMAGE="${IMAGE_REPO}@${DIGEST}" sh script-runner/probe/run.sh
       # Für den Kuratierungs-Nachweis: welcher Lauf hat welchen Digest geprüft.
       - name: Nachweis
         run: |
           {
             echo "### script-runner ${GITHUB_REF_NAME}"
             echo "- Digest (Index): \`${DIGEST}\`"
-            echo "- Sonden grün in Lauf \`${{ github.run_id }}\` (Versuch ${{ github.run_attempt }})"
+            echo "- Sonden grün in Lauf \`${{ github.run_id }}\` (Versuch ${{ github.run_attempt }}), Wächter \`${{ matrix.waechter }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   scan:

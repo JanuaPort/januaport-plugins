@@ -130,6 +130,14 @@ func (s *sandboxes) handshake(sc *sbConn) bool {
 		return true
 	}
 	sc.isolation = h.Isolation
+	// Eine Instanz, die im Leerlauf starb (docker stop ohne Lauf), steckt
+	// noch im Leerlauf-Platz. Nach V1 ist jeder Eintrag dort jetzt tot: Diese
+	// Verbindung wurde erst nach dem EOF der vorigen angenommen. Ohne das
+	// Leeren fiele die neue Instanz weg und jeder Aufruf bliebe busy (#1923).
+	select {
+	case <-s.idle:
+	default:
+	}
 	select {
 	case s.idle <- sc:
 	default:

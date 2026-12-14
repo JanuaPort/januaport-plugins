@@ -125,6 +125,7 @@ func TestWaechterW5EndeKlassen(t *testing.T) {
 		{"exit0", "ok", ""},
 		{"exit1", "error", "exit"},
 		{"exit3", "error", "exit"},
+		{"exit3_waisen", "error", "exit"},
 		{"sigkill", "limit", "memory"},
 		{"sigsegv", "error", "exit"},
 	} {

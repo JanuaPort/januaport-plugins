@@ -32,7 +32,7 @@ Pin-Speicher, Lauf-Token, Relay, Audit, `scan` (P1/P3, Gateway), Rezept (P5).
 Zeitplan-Verwaltung, Fälligkeit, Eingabe und Identity eines Zeitplans
 (#1039, Kern); hier nur der Taktgeber.
 Kein pip und kein Paketindex-Download (Bibliotheken liegen als Wheels im Paket des Betreibers,
-siehe „Python-Bibliotheken“), Skripte nur Python bis JanuaPort/januaport#1926; Rust nur im Wächter (#1923, Gerüst `waechter-rs/`; Wächter-Vertrag: [contract/waechter.md](contract/waechter.md)), keine Netzfreigabe je Skript, kein
+siehe „Python-Bibliotheken“), Skripte nur Python bis JanuaPort/januaport#1926; Rust nur im Wächter (#1923: `waechter-rs/`, Binary `jnpt-waechter`, im Image hinter dem Schalter `sandbox go|rs` mit Standard go; Wächter-Vertrag samt Schalter und Messwerten: [contract/waechter.md](contract/waechter.md)), keine Netzfreigabe je Skript, kein
 Webhook, keine GUI. Der Git-Anbieter wird ausschließlich mit `ls-remote`
 und `fetch` gelesen.
 
@@ -52,7 +52,7 @@ und `fetch` gelesen.
 | `internal/libs/lock.go`, `internal/libs/wheel.go`, `internal/libs/plan.go`, `internal/libs/extract.go`, `internal/libs/manager.go` | Python-Bibliotheken (#1041): Lock-Parser, Wheel-Tags, 1:1-Plan, gehärtetes Entpacken, `.jnpt-manifest`, Cache `libs/<lockhash>/` (`Manager`); kennt weder Git noch Netz |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Slot/V1, Lauf, Weg B |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Strom-Zustand je Lauf, Pull, Zeilenzähler, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
-| `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter) |
+| `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
 | `internal/apphost/apphost.go`, `internal/apphost/package.go`, `internal/apphost/network.go` | Browser-Listener, tls-ask-Relay, verifizierte statische Apps und Browser-Anmeldung; eigener Gatewayadapter ohne Proxy-Umgebung oder Redirects |
 | `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf |
@@ -554,6 +554,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    Schließen des Fake-Wächters allein bestätigt die Freigabe noch nicht.
    `TestOversizedFrameLimitAndMediatorSurvives` wartet ebenso auf EOF und
    Slot-Freigabe, bevor er nach dem Rahmenfehler die nächste Instanz verbindet.
+   Stirbt eine registrierte Instanz ohne Lauf (docker stop im Leerlauf), steckt
+   sie noch im Leerlauf-Platz; `handshake` leert ihn vor dem Eintragen der
+   neuen Instanz, sonst bliebe jeder Aufruf dauerhaft `busy` (#1923, Sonde T5,
+   `TestIdleInstanceDiesWithoutRunNextInstanceServes`).
 2. **M2 — der vermittler misst selbst.** Wandzeit mit eigener Uhr ab dem
    Senden des jobs; `exited` zählt nur für ok/error innerhalb der Wandzeit.
    Der Wächter setzt `PR_SET_DUMPABLE 0` als erste Handlung und bedient nur

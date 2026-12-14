@@ -2,17 +2,43 @@
 # vermittler, Sandbox (Wächter + Python), abholer, apphost und init-libs. Welcher Dienst läuft,
 # entscheidet der Unterbefehl in docker-compose.yml.
 #
-# Beide Basis-Images sind per Digest gepinnt (Index-Digest, gültig für jede
+# Alle drei Basis-Images sind per Digest gepinnt (Index-Digest, gültig für jede
 # Architektur). Ein Wechsel ist eine bewusste Änderung mit Changelog-Eintrag.
+#
+# Der Rust-Wächter (JanuaPort/januaport#1923) entsteht in einem eigenen Stage und
+# kommt als genau eine Datei ins Image: /usr/local/bin/jnpt-waechter. Welcher
+# Wächter in der Sandbox läuft, entscheidet der Schalter `sandbox go|rs` in
+# docker-compose.yml; ohne Einstellung läuft der Go-Wächter.
 
 FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY main.go ./
+COPY main.go sandbox.go ./
 COPY internal ./internal
 # Statisch, ohne CGO: dasselbe Binary läuft in allen Diensten, auch im Init.
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/script-runner .
+
+# Rust-Wächter: Toolchain und Version stehen in waechter-rs/rust-toolchain.toml und
+# hier (ein Test prüft, dass beide gleich sind). Statisch gegen musl, damit das
+# Binary von der glibc des Laufzeit-Images unabhängig ist; --locked verlangt den
+# eingecheckten Cargo.lock, cargo-deny läuft in der CI und in der Release-Strecke.
+FROM rust:1.97.0@sha256:b92b8c8574f8f3b207fcb0912fb3e2de4041580b5934d90312d53938c9a038a9 AS rust-waechter
+ENV RUSTUP_TOOLCHAIN=1.97.0
+WORKDIR /src
+COPY waechter-rs/Cargo.toml waechter-rs/Cargo.lock waechter-rs/rust-toolchain.toml ./
+COPY waechter-rs/src ./src
+RUN set -eu; \
+    case "$(uname -m)" in \
+      x86_64) target=x86_64-unknown-linux-musl ;; \
+      aarch64) target=aarch64-unknown-linux-musl ;; \
+      *) echo "Architektur nicht unterstützt: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    test "$(rustc --version | cut -d' ' -f2)" = "$RUSTUP_TOOLCHAIN"; \
+    rustup target add "$target"; \
+    RUSTFLAGS="--remap-path-prefix=/src=. --remap-path-prefix=/usr/local/cargo=cargo" \
+      cargo build --release --locked --target "$target"; \
+    install -D -m 0755 "target/$target/release/jnpt-waechter" /out/jnpt-waechter
 
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # git (Debian-Build, SHA-1 über sha1dc) und der ssh-Client für den abholer.
@@ -40,5 +66,6 @@ RUN apt-get update \
  && install -d -o 65532 -g 65532 -m 0755 /run/script-runner /var/lib/script-runner /libs /libs/ready \
  && install -d -o 65532 -g 65532 -m 0700 /libs/staging
 COPY --from=build /out/script-runner /usr/local/bin/script-runner
+COPY --chmod=0755 --from=rust-waechter /out/jnpt-waechter /usr/local/bin/jnpt-waechter
 COPY sandbox/bootstrap.py /usr/local/lib/script-runner/bootstrap.py
 ENTRYPOINT ["/usr/local/bin/script-runner"]

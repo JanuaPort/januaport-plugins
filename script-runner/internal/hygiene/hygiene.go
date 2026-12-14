@@ -30,6 +30,9 @@ const (
 	initializer = "script-runner-init"
 	apphost     = "script-runner-apphost"
 	socketMount = "sockets:/run/script-runner"
+	// sandboxSwitch ist das einzige Argument des Sandbox-Befehls (SEC T1): Der Wert aus der
+	// .env darf nur über den Unterbefehl `sandbox` wirken, der genau go und rs kennt.
+	sandboxSwitch = "${JNPT_SANDBOX_WAECHTER:-go}"
 	// libsMount ist der Volume mit den entpackten Python-Bibliotheken (#1041):
 	// beim vermittler beschreibbar, in der Sandbox read-only — der EINE
 	// zusätzliche Mount der Sandbox. Nur der kurzlebige Init sieht ihn ebenfalls voll.
@@ -463,6 +466,9 @@ func checkMediator(s service, nets map[string]network) []string {
 func checkSandbox(s service) []string {
 	var v []string
 	add := func(f string, a ...any) { v = append(v, sandbox+": "+fmt.Sprintf(f, a...)) }
+	if !slices.Equal(s.Command, []string{"sandbox", sandboxSwitch}) && !slices.Equal(s.Command, []string{"guard"}) {
+		add("Befehl %q: erlaubt ist nur [sandbox %s] oder [guard]", s.Command, sandboxSwitch)
+	}
 	if len(s.DependsOn) != 1 || s.DependsOn[initializer] != "service_completed_successfully" {
 		add("Init muss erfolgreich beendet sein")
 	}

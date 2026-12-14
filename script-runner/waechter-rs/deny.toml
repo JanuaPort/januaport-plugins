@@ -2,7 +2,13 @@
 # Aufruf: cargo deny --locked check (im CI-Job rust, cargo-deny exakt gepinnt).
 
 [graph]
-targets = ["x86_64-unknown-linux-gnu"]
+# Gebaut wird nur für die beiden musl-Ziele des Images; das gnu-Ziel ist das des
+# Entwicklungsrechners und des Unit-Tests.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+]
 
 [advisories]
 # Meldungen aus der RustSec-Datenbank sind Fehler; zurückgezogene Versionen
@@ -11,9 +17,11 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-# Allowlist vereinbar mit Apache-2.0, kein Copyleft. Das Gerüst hat keine
-# Abhängigkeiten; jede Erweiterung der Liste braucht SEC-Abnahme.
-allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0"]
+# Allowlist vereinbar mit Apache-2.0, kein Copyleft, und nur das, was die zwölf
+# Pakete in Cargo.lock tatsächlich tragen (Apache-2.0/MIT; unicode-ident zusätzlich
+# Unicode-3.0). Jede Erweiterung der Liste braucht SEC-Abnahme; es gibt keine
+# Ausnahme je Paket (`exceptions`) und keine ignorierten Meldungen.
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
 confidence-threshold = 0.93
 
 [bans]

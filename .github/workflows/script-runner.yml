@@ -4,12 +4,14 @@
 #         Fake-Wächter, Senke gegen echtes git, abholer, Compose-Hygiene),
 #         go vet und die Prüfung, dass das Seccomp-Profil der Herleitung aus
 #         dem Docker-Standardprofil entspricht, und der Protokolltest des
-#         Wächters (PID 1 per unshare, JanuaPort/januaport#1922, SEC R1).
+#         Wächters (PID 1 per unshare, JanuaPort/januaport#1922, SEC R1) als
+#         Matrix über beide Wächter: Go und Rust (#1923).
 # probes: die Docker-Sonden gegen den echten Stack (Image, Compose, Sandbox,
 #         SSH-Git-Anbieter, Stub-Gateway) — probe/run.sh, darin auch die
-#         Wächter-Sonden TestWaechter* (SEC R2).
-# rust:   Gerüst des Rust-Wächters (waechter-rs, #1922/#1923): fmt, clippy,
-#         test, cargo-deny; Toolchain und cargo-deny exakt gepinnt (SEC R4).
+#         Wächter-Sonden TestWaechter* (SEC R2); als Matrix über beide Wächter.
+# rust:   Rust-Wächter (waechter-rs, #1922/#1923): fmt, clippy (mit
+#         undocumented_unsafe_blocks, SEC T6), test, cargo-deny; Toolchain und
+#         cargo-deny exakt gepinnt (SEC R4).
 name: script-runner
 
 on:
@@ -28,8 +30,18 @@ permissions:
 
 jobs:
   unit:
-    name: Test (script-runner, Go)
+    name: Test (script-runner, Wächter ${{ matrix.waechter }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - waechter: go
+            bin: script-runner
+            args: guard
+          - waechter: rs
+            bin: jnpt-waechter
+            args: ""
     defaults:
       run:
         working-directory: script-runner
@@ -41,17 +53,37 @@ jobs:
           cache-dependency-path: script-runner/go.sum
       - name: go vet
         run: go vet ./... && go vet -tags docker ./probe/
-      # Der Protokolltest (internal/guard/conformance_linux_test.go) startet dieses
-      # Binary als PID 1 per unshare, mit sudo. Bei CI=true schlägt er fehl, statt
-      # zu überspringen, wenn Binary oder Rechte fehlen (SEC R1).
+      # Der Protokolltest (internal/guard/conformance_linux_test.go) startet das
+      # Wächter-Binary der Matrixzelle als PID 1 per unshare, mit sudo: den Go-Wächter
+      # (`script-runner guard`) und den Rust-Wächter (`jnpt-waechter`) mit demselben
+      # Test. Bei CI=true schlägt er fehl, statt zu überspringen, wenn Binary oder
+      # Rechte fehlen (SEC R1).
       - name: Wächter-Binary für den Protokolltest
         run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/script-runner" .
+      # Rust-Wächter (#1923): Toolchain exakt wie in rust-toolchain.toml (kein
+      # Drittanbieter-Action, rustup liegt auf dem Runner), dann als musl-Binary
+      # bauen, wie es im Image ausgeliefert wird.
+      - name: Rust-Toolchain exakt wie in rust-toolchain.toml
+        if: matrix.waechter == 'rs'
+        working-directory: script-runner/waechter-rs
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal --component clippy --component rustfmt --no-self-update
+          rustup target add x86_64-unknown-linux-musl
+          test "$(rustc --version | cut -d' ' -f2)" = "$version"
+      - name: Rust-Wächter bauen (musl, wie im Image)
+        if: matrix.waechter == 'rs'
+        working-directory: script-runner/waechter-rs
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/jnpt-waechter "$RUNNER_TEMP/jnpt-waechter"
       - name: go test
         env:
-          JNPT_GUARD_BIN: ${{ runner.temp }}/script-runner
-          JNPT_GUARD_ARGS: guard
+          JNPT_GUARD_BIN: ${{ runner.temp }}/${{ matrix.bin }}
+          JNPT_GUARD_ARGS: ${{ matrix.args }}
         run: go test -count=1 ./...
       - name: govulncheck auf dem ausgelieferten Binary
+        if: matrix.waechter == 'go'
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           docker build -t k4-script-runner-vulncheck .
@@ -60,19 +92,26 @@ jobs:
           docker cp k4-script-runner-vulncheck:/usr/local/bin/script-runner "$RUNNER_TEMP/script-runner"
           govulncheck -mode binary "$RUNNER_TEMP/script-runner"
       - name: Seccomp-Profil = Herleitung
+        if: matrix.waechter == 'go'
         run: python3 seccomp/derive.py --check
 
+  # Beide Wächter gegen denselben Stack: JNPT_SANDBOX_WAECHTER wählt im Compose
+  # den Wächter (Schalter `sandbox go|rs`, SEC T1). Standard im Betrieb bleibt go.
   probes:
-    name: Docker-Sonden (script-runner)
+    name: Docker-Sonden (script-runner, Wächter ${{ matrix.waechter }})
     runs-on: ubuntu-latest
     needs: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        waechter: [go, rs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Sonden
-        run: sh script-runner/probe/run.sh
+        run: JNPT_SANDBOX_WAECHTER=${{ matrix.waechter }} sh script-runner/probe/run.sh
 
   rust:
-    name: Rust-Gerüst (waechter-rs)
+    name: Rust-Wächter (waechter-rs)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -89,7 +128,7 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --check
       - name: cargo clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings -D clippy::undocumented_unsafe_blocks
       - name: cargo test
         run: cargo test --locked
       - name: cargo-deny (exakt gepinnt)

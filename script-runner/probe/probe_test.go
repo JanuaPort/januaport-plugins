@@ -753,39 +753,13 @@ func TestB2UnconfinedFailsClosed(t *testing.T) {
 
 func b2FailsClosed(t *testing.T, proj string, files []string) {
 	t.Helper()
-	if out, err := compose(proj, files, "up", "-d", "script-runner", "script-runner-sandbox"); err != nil {
-		t.Fatalf("compose up: %v %s", err, out)
+	st := starteEigenenStack(t, proj, files, 60*time.Second, 0)
+	t.Logf("Registrierung: %s", st.registrierung)
+	if !strings.Contains(st.logs, "profile=other usable=false") {
+		t.Fatalf("Wächter meldet nicht profile=other:\n%s", st.logs)
 	}
-	defer func() { _, _ = compose(proj, files, "down", "-v", "-t", "1") }()
-	if err := seed(proj+"_probe-keys", "runtime-key", runtimeKey+"\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := seed(proj+"_probe-keys", "pins.json", pinsJSON()); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(60 * time.Second)
-	var meta string
-	var tools int
-	for time.Now().Before(deadline) {
-		out, _ := run("docker", "logs", proj+"-script-runner-1")
-		if res, err := listTools(proj); err == nil && strings.Contains(out, "sandbox registered") {
-			b, _ := json.Marshal(res.Meta)
-			meta, tools = string(b), len(res.Tools)
-			// hello can precede the first pins.json reconciliation. Wait for
-			// the tested pin before expecting refused/state, rather than pin.
-			if strings.Contains(meta, `"name":"quick"`) {
-				break
-			}
-		}
-		time.Sleep(time.Second)
-	}
-	logs, _ := run("docker", "logs", proj+"-script-runner-1")
-	t.Logf("Registrierung: %s", grepLine(logs, "sandbox registered"))
-	if !strings.Contains(logs, "profile=other usable=false") {
-		t.Fatalf("Wächter meldet nicht profile=other:\n%s", logs)
-	}
-	if !strings.Contains(meta, `"isolation":"invalid"`) || tools != 0 || strings.Contains(meta, `"state":"ready"`) {
-		t.Fatalf("nicht fail-closed: tools=%d %s", tools, meta)
+	if !strings.Contains(st.meta, `"isolation":"invalid"`) || st.tools != 0 || strings.Contains(st.meta, `"state":"ready"`) {
+		t.Fatalf("nicht fail-closed: tools=%d %s", st.tools, st.meta)
 	}
 	_, m, err := tryCall(proj, "quick", nil)
 	if err != nil {
@@ -795,6 +769,54 @@ func b2FailsClosed(t *testing.T, proj string, files []string) {
 		t.Fatalf("Aufruf: %v/%v", m["end"], m["detail"])
 	}
 	t.Logf("B2: tools/list isolation invalid, 0 Werkzeuge, Aufruf %v/%v", m["end"], m["detail"])
+}
+
+// stackErgebnis ist, was eine Sonde von einem eigenen Stack (nur vermittler
+// und Sandbox) sieht.
+type stackErgebnis struct {
+	logs          string // Log des vermittlers
+	registrierung string // Zeile „sandbox registered“, leer wenn keine kam
+	meta          string // _meta von tools/list
+	tools         int
+}
+
+// starteEigenenStack startet vermittler und Sandbox unter eigenem Projektnamen
+// (Umgebung wie im Prozess, also mit JNPT_SANDBOX_WAECHTER des Aufrufers),
+// legt Schlüssel und pins.json ab und wartet bis zur Frist, bis der Pin quick
+// samt Registrierung sichtbar ist. beobachte wartet danach noch so lange, damit
+// eine Sandbox, die sofort endet, mehrfach neu starten konnte. Das Aufräumen
+// hängt am Test.
+func starteEigenenStack(t *testing.T, proj string, files []string, frist, beobachte time.Duration) stackErgebnis {
+	t.Helper()
+	if out, err := compose(proj, files, "up", "-d", "script-runner", "script-runner-sandbox"); err != nil {
+		t.Fatalf("compose up: %v %s", err, out)
+	}
+	t.Cleanup(func() { _, _ = compose(proj, files, "down", "-v", "-t", "1") })
+	if err := seed(proj+"_probe-keys", "runtime-key", runtimeKey+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed(proj+"_probe-keys", "pins.json", pinsJSON()); err != nil {
+		t.Fatal(err)
+	}
+	var st stackErgebnis
+	deadline := time.Now().Add(frist)
+	for time.Now().Before(deadline) {
+		out, _ := run("docker", "logs", proj+"-script-runner-1")
+		if res, err := listTools(proj); err == nil && (beobachte > 0 || strings.Contains(out, "sandbox registered")) {
+			b, _ := json.Marshal(res.Meta)
+			st.meta, st.tools = string(b), len(res.Tools)
+			// hello can precede the first pins.json reconciliation. Wait for
+			// the tested pin before expecting refused/state, rather than pin.
+			if strings.Contains(st.meta, `"name":"quick"`) {
+				break
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	time.Sleep(beobachte)
+	st.logs, _ = run("docker", "logs", proj+"-script-runner-1")
+	st.registrierung = grepLine(st.logs, "sandbox registered")
+	return st
 }
 
 // SEC zu /healthz: aus dem Netz erreichbar, Antwort nur „ok“, andere Pfade 404.

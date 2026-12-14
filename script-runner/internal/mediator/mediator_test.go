@@ -756,3 +756,28 @@ func TestSymlinkAsPinPathReportsSymlink(t *testing.T) {
 		t.Fatalf("via_link nicht als symlink gemeldet: %s", meta)
 	}
 }
+
+// V1, Lebendigkeit (#1923, Sonde T5): Stirbt eine registrierte Instanz, ohne
+// je einen job bekommen zu haben (docker stop/start der Sandbox im Leerlauf),
+// steckt sie noch im Leerlauf-Platz. Die nächste Instanz muss trotzdem in den
+// Slot kommen; sonst bliebe jeder weitere Aufruf dauerhaft busy.
+func TestIdleInstanceDiesWithoutRunNextInstanceServes(t *testing.T) {
+	e := newEnv(t, nil)
+	e.writePins(e.quickPin())
+	g1 := dialGuard(t, e.sock, "instance-1", 2)
+	e.waitReady("quick")
+	e.closeGuardAndWaitEOF(g1)
+
+	got := make(chan string, 1)
+	go func() {
+		g2 := dialGuard(t, e.sock, "instance-2", 2)
+		g2.job()
+		got <- g2.instance
+		g2.exited(0)
+		_ = g2.conn.Close()
+	}()
+	assertEnd(t, e.mustCall("quick", map[string]any{}), contract.EndOK, "")
+	if <-got != "instance-2" {
+		t.Fatal("job nicht an die neue Instanz")
+	}
+}
