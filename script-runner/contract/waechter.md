@@ -126,6 +126,7 @@ jeder Block mit `// SAFETY:`; `clippy::undocumented_unsafe_blocks` ist in CI und
 | T5 Fenster zwischen exec und Handler | `main`: DUMPABLE, dann Handler, dann alles andere; Sonde `TestWaechterT5DockerStopDirektNachDemStart` (`docker stop` 0 bis 400 ms nach dem Start) |
 | T6 `unsafe` dokumentiert, `pre_exec` nur Syscalls | `TestT6UnsafeIsDocumentedAndPreExecIsSyscallsOnly`, clippy-Flag |
 | H1 Status des direkten Kindes nie verlieren | Der Wartefaden liest ihn per `waitpid(pid)` (`Child::wait`) **vor** `kill(-1)`; Ernten erst in `finish`. Test `W5_exit3_waisen` (Exit 3 trotz fünf verwaister Enkel) |
+| Rahmen des Bootstraps lesen wie Go | `utf8::json_wie_go`: einzelnes Surrogat-Escape und ungültige Bytes werden U+FFFD, bevor Typ, `log` und `error` gelesen werden; `tool_call`/ETL gehen roh durch. Test `json_wie_go_surrogate_und_bytes`, Sonde `log_canary/invalid` (rs) |
 
 **Bewusste Unterschiede zum Go-Wächter** (Rust meldet dort, wo es abweicht, fail-closed oder gleichwertig):
 

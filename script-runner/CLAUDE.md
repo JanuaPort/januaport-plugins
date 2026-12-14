@@ -554,6 +554,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    Schließen des Fake-Wächters allein bestätigt die Freigabe noch nicht.
    `TestOversizedFrameLimitAndMediatorSurvives` wartet ebenso auf EOF und
    Slot-Freigabe, bevor er nach dem Rahmenfehler die nächste Instanz verbindet.
+   Stirbt eine registrierte Instanz ohne Lauf (docker stop im Leerlauf), steckt
+   sie noch im Leerlauf-Platz; `handshake` leert ihn vor dem Eintragen der
+   neuen Instanz, sonst bliebe jeder Aufruf dauerhaft `busy` (#1923, Sonde T5,
+   `TestIdleInstanceDiesWithoutRunNextInstanceServes`).
 2. **M2 — der vermittler misst selbst.** Wandzeit mit eigener Uhr ab dem
    Senden des jobs; `exited` zählt nur für ok/error innerhalb der Wandzeit.
    Der Wächter setzt `PR_SET_DUMPABLE 0` als erste Handlung und bedient nur
