@@ -1,0 +1,27 @@
+# cargo-deny für das Rust-Gerüst des Wächters (SEC R4, JanuaPort/januaport#1922).
+# Aufruf: cargo deny --locked check (im CI-Job rust, cargo-deny exakt gepinnt).
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[advisories]
+# Meldungen aus der RustSec-Datenbank sind Fehler; zurückgezogene Versionen
+# (yanked) ebenso.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Allowlist vereinbar mit Apache-2.0, kein Copyleft. Das Gerüst hat keine
+# Abhängigkeiten; jede Erweiterung der Liste braucht SEC-Abnahme.
+allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0"]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
