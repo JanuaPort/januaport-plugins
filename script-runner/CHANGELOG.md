@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#1922 (S0, Epic #1921): Wächter-Vertrag, Sonden und leeres Rust-Gerüst. Kein Laufzeitverhalten geändert.**
+  Nur Tests, Doku und CI: `contract/waechter.md` hält den Wächter als austauschbares Bauteil fest (Draht, Prozess, Ende, gemessene
+  Ende-Klassen); Docker-Sonden W1–W8 (`probe/waechter_test.go`) und ein Protokolltest ohne Docker
+  (`internal/guard/conformance_linux_test.go`, Binary aus `JNPT_GUARD_BIN`) halten das heutige Verhalten fest; `waechter-rs/` ist ein
+  leeres Gerüst (nicht im Image, `.dockerignore`) mit eigenem CI-Job `rust` (exakt gepinnte Toolchain, `cargo deny`).
+  Wirkung beim Betreiber: keine.
+
 ## 1.1.0 — 2026-12-11 (JanuaPort/januaport#1826, #1785, #1835, #1837)
 
 - **Sicherheit:** Go 1.27.5 (GO-2026-7038, #1837) und aktuelle `golang.org/x`-Abhängigkeiten (#1835); Bau-Images per Digest.
