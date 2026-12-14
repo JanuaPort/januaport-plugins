@@ -14,7 +14,7 @@ FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b060
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY main.go ./
+COPY main.go sandbox.go ./
 COPY internal ./internal
 # Statisch, ohne CGO: dasselbe Binary läuft in allen Diensten, auch im Init.
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/script-runner .

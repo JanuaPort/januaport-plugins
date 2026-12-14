@@ -61,7 +61,7 @@ func TestR5RustWaechterReachesImageAsExactlyOneFile(t *testing.T) {
 	}
 	// Erlaubt sind genau diese Quellen der COPY-Zeilen aus dem Build-Kontext.
 	erlaubt := map[string]bool{
-		"go.mod": true, "go.sum": true, "main.go": true, "internal": true, "sandbox/bootstrap.py": true,
+		"go.mod": true, "go.sum": true, "main.go": true, "sandbox.go": true, "internal": true, "sandbox/bootstrap.py": true,
 		"waechter-rs/Cargo.toml": true, "waechter-rs/Cargo.lock": true, "waechter-rs/rust-toolchain.toml": true, "waechter-rs/src": true,
 	}
 	for _, st := range dockerStages(t) {
@@ -536,6 +536,35 @@ func TestR4RustSupplyChainPinned(t *testing.T) {
 			if strings.Contains(cmd, "cargo ") && !strings.Contains(cmd, "--locked") && !strings.Contains(cmd, "cargo fmt") && !strings.Contains(cmd, "cargo --version") {
 				t.Errorf("cargo-Aufruf ohne --locked: %q", cmd)
 			}
+		}
+	}
+}
+
+// Jede Produktiv-Go-Datei im Modulwurzelordner muss im Build-Stage ankommen; sonst
+// baut `go build` im Image nicht (CI-Lauf 49273400813: sandbox.go fehlte, #1923).
+func TestRootGoFilesReachBuildStage(t *testing.T) {
+	dateien, err := filepath.Glob(filepath.Join("..", "..", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kopiert := map[string]bool{}
+	for _, st := range dockerStages(t) {
+		for _, line := range st.lines {
+			f := strings.Fields(line)
+			if len(f) >= 3 && f[0] == "COPY" {
+				for _, a := range f[1 : len(f)-1] {
+					kopiert[a] = true
+				}
+			}
+		}
+	}
+	for _, d := range dateien {
+		name := filepath.Base(d)
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		if !kopiert[name] {
+			t.Errorf("%s fehlt in den COPY-Zeilen des Dockerfiles", name)
 		}
 	}
 }
