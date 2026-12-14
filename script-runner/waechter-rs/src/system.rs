@@ -110,7 +110,7 @@ pub fn process_vm_readv_errno() -> i32 {
 
 /// Körper von `pre_exec`: läuft zwischen fork und exec, nur Syscalls, ohne
 /// Allokation, ohne Lock, ohne Ausgabe. Alle Dispositionen auf SIG_DFL, Maske
-/// leer, `fd` genau als Deskriptor 3 ohne CLOEXEC.
+/// leer, `fd` genau als Deskriptor 3 ohne CLOEXEC, alle Deskriptoren ab 4 geschlossen.
 pub fn kind_vorbereiten(fd: RawFd) -> io::Result<()> {
     // SAFETY: zwischen fork und exec nur async-signal-sichere Syscalls auf Stack-Daten;
     // SIGKILL und SIGSTOP lehnt der Kernel ab, das ist gewollt und wird übergangen.
@@ -127,6 +127,11 @@ pub fn kind_vorbereiten(fd: RawFd) -> io::Result<()> {
         }
         let ziel = if fd == 3 { 3 } else { libc::dup2(fd, 3) };
         if ziel < 0 || libc::fcntl(3, libc::F_SETFD, 0) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // Alles ab 4 schließen: Auch ein ohne CLOEXEC geerbter Deskriptor des Elternprozesses
+        // gelangt so nie ins Skript (W1). Scheitert der Aufruf, startet kein Skript (fail-closed).
+        if libc::syscall(libc::SYS_close_range, 4u32, u32::MAX, 0u32) < 0 {
             return Err(io::Error::last_os_error());
         }
     }
