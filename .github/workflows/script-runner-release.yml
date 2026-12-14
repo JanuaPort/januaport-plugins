@@ -53,7 +53,13 @@ jobs:
         run: echo "$GITHUB_REF_NAME" | grep -Eq '^script-runner-v[0-9]+\.[0-9]+\.[0-9]+$'
       - name: go vet
         run: go vet ./... && go vet -tags docker ./probe/
+      # Der Protokolltest des Wächters braucht das Binary (SEC R1, #1922).
+      - name: Wächter-Binary für den Protokolltest
+        run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/script-runner" .
       - name: go test
+        env:
+          JNPT_GUARD_BIN: ${{ runner.temp }}/script-runner
+          JNPT_GUARD_ARGS: guard
         run: go test -count=1 ./...
       - name: Seccomp-Profil = Herleitung
         run: python3 seccomp/derive.py --check
