@@ -17,34 +17,68 @@ pub struct Konfig {
 
 impl Konfig {
     pub fn standard() -> Self {
-        unimplemented!("S1")
+        Konfig {
+            socket: PathBuf::from("/run/script-runner/sandbox.sock"),
+            arbeitsordner: PathBuf::from("/work"),
+            python: PathBuf::from("/usr/local/bin/python3"),
+            bootstrap: PathBuf::from("/usr/local/lib/script-runner/bootstrap.py"),
+        }
     }
 }
 
 /// Die ganze Umgebung des Skripts, nichts vom Container oder vom Wächter.
 pub fn kind_umgebung() -> [(&'static str, &'static str); 6] {
-    unimplemented!("S1")
+    [
+        ("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        ("HOME", "/work"),
+        ("TMPDIR", "/tmp"),
+        ("LANG", "C.UTF-8"),
+        ("OPENBLAS_NUM_THREADS", "1"),
+        ("OMP_NUM_THREADS", "1"),
+    ]
 }
 
 /// Relativ, ohne leere, `.`- oder `..`-Bestandteile, ohne `.git` in beliebiger
 /// Schreibung, ohne Backslash und Steuerzeichen (`gitref.ValidPinPath`).
-pub fn gueltiger_pin_pfad(_pfad: &str) -> bool {
-    unimplemented!("S1")
+pub fn gueltiger_pin_pfad(pfad: &str) -> bool {
+    if pfad.is_empty() || pfad.starts_with('-') || pfad.starts_with('/') {
+        return false;
+    }
+    if pfad.chars().any(|c| c == '\\' || c.is_control()) {
+        return false;
+    }
+    pfad.split('/').all(|teil| {
+        !teil.is_empty() && teil != "." && teil != ".." && !teil.eq_ignore_ascii_case(".git")
+    })
 }
 
 /// `libs` des jobs: leer heißt keine Bibliotheken, sonst genau 64 kleine Hexzeichen.
-pub fn libs_argument(_libs: &str) -> Result<Option<&str>, ()> {
-    unimplemented!("S1")
+pub fn libs_argument(libs: &str) -> Result<Option<&str>, ()> {
+    if libs.is_empty() {
+        return Ok(None);
+    }
+    let gueltig = libs.len() == 64
+        && libs
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if gueltig { Ok(Some(libs)) } else { Err(()) }
 }
 
 /// Argumente für Python: -I, Bootstrap, Pin-Ordner, Einstieg, optional der Lock-Hash.
 pub fn python_argumente(
-    _konf: &Konfig,
-    _pin_ordner: &str,
-    _entry: &str,
-    _libs: Option<&str>,
+    konf: &Konfig,
+    pin_ordner: &str,
+    entry: &str,
+    libs: Option<&str>,
 ) -> Vec<String> {
-    unimplemented!("S1")
+    let mut args = vec![
+        "-I".to_string(),
+        konf.bootstrap.display().to_string(),
+        pin_ordner.to_string(),
+        entry.to_string(),
+    ];
+    args.extend(libs.map(str::to_string));
+    args
 }
 
 #[cfg(test)]

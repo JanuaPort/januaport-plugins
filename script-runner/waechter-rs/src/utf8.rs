@@ -3,13 +3,54 @@
 //! `json.Marshal` bei einem Go-String tut.
 
 /// Länge von `daten` ohne ein angebrochenes UTF-8-Zeichen am Ende.
-pub fn unvollstaendiger_schwanz(_daten: &[u8]) -> usize {
-    unimplemented!("S1")
+pub fn unvollstaendiger_schwanz(daten: &[u8]) -> usize {
+    let n = daten.len();
+    for i in (n.saturating_sub(4)..n).rev() {
+        if daten[i] & 0xC0 != 0x80 {
+            return if ganzes_zeichen(&daten[i..]) { n } else { i };
+        }
+    }
+    n
+}
+
+/// Wie Go `utf8.FullRune`: Ein ungültiger Anfang gilt als vollständig, weil er
+/// als Zeichen der Breite 1 repariert wird.
+fn ganzes_zeichen(p: &[u8]) -> bool {
+    let Some(&erstes) = p.first() else {
+        return false;
+    };
+    let (breite, lo, hi) = match erstes {
+        0xC2..=0xDF => (2, 0x80, 0xBF),
+        0xE0 => (3, 0xA0, 0xBF),
+        0xE1..=0xEC | 0xEE..=0xEF => (3, 0x80, 0xBF),
+        0xED => (3, 0x80, 0x9F),
+        0xF0 => (4, 0x90, 0xBF),
+        0xF1..=0xF3 => (4, 0x80, 0xBF),
+        0xF4 => (4, 0x80, 0x8F),
+        _ => return true,
+    };
+    if p.len() >= breite {
+        return true;
+    }
+    // Zu kurz: unvollständig, außer ein vorhandenes Folgebyte ist schon ungültig.
+    if p.len() > 1 && !(lo..=hi).contains(&p[1]) {
+        return true;
+    }
+    p.len() > 2 && !(0x80..=0xBF).contains(&p[2])
 }
 
 /// Ersetzt jedes ungültige Byte durch U+FFFD (nicht je Folge, wie Go).
-pub fn repariere(_daten: &[u8]) -> String {
-    unimplemented!("S1")
+pub fn repariere(daten: &[u8]) -> String {
+    let mut aus = String::with_capacity(daten.len());
+    let mut rest = daten;
+    while let Err(fehler) = std::str::from_utf8(rest) {
+        let (gut, schlecht) = rest.split_at(fehler.valid_up_to());
+        aus.push_str(&String::from_utf8_lossy(gut));
+        aus.push('\u{fffd}');
+        rest = &schlecht[1..];
+    }
+    aus.push_str(&String::from_utf8_lossy(rest));
+    aus
 }
 
 #[cfg(test)]

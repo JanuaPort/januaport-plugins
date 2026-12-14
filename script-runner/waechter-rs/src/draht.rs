@@ -119,8 +119,15 @@ pub struct SkriptFehler {
 pub struct TypFehler;
 
 /// Liest das Feld `type` eines Rahmens; fehlend, leer oder kein JSON ist ein Fehler.
-pub fn typ_von(_nutzlast: &[u8]) -> Result<String, TypFehler> {
-    unimplemented!("S1")
+pub fn typ_von(nutzlast: &[u8]) -> Result<String, TypFehler> {
+    #[derive(Deserialize)]
+    struct Kopf {
+        r#type: Option<String>,
+    }
+    match serde_json::from_slice::<Kopf>(nutzlast) {
+        Ok(Kopf { r#type: Some(t) }) if !t.is_empty() => Ok(t),
+        _ => Err(TypFehler),
+    }
 }
 
 #[cfg(test)]

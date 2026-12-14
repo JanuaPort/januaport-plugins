@@ -3,8 +3,45 @@
 //! kanonische Restbits sind erlaubt. Eigene Umsetzung, damit der Wächter keine
 //! weitere Abhängigkeit braucht.
 
-pub fn dekodiere(_eingabe: &str) -> Option<Vec<u8>> {
-    unimplemented!("S1")
+pub fn dekodiere(eingabe: &str) -> Option<Vec<u8>> {
+    let zeichen: Vec<u8> = eingabe
+        .bytes()
+        .filter(|&b| b != b'\r' && b != b'\n')
+        .collect();
+    if !zeichen.len().is_multiple_of(4) {
+        return None;
+    }
+    let gruppen = zeichen.len() / 4;
+    let mut aus = Vec::with_capacity(gruppen * 3);
+    for (i, gruppe) in zeichen.chunks_exact(4).enumerate() {
+        // Auffüllung gibt es nur am Ende der letzten Gruppe, höchstens zweimal.
+        let fuellung = if i + 1 == gruppen {
+            gruppe.iter().rev().take_while(|&&c| c == b'=').count()
+        } else {
+            0
+        };
+        if fuellung > 2 {
+            return None;
+        }
+        let mut wert: u32 = 0;
+        for &c in &gruppe[..4 - fuellung] {
+            wert = wert << 6 | u32::from(sechs_bit(c)?);
+        }
+        wert <<= 6 * fuellung;
+        aus.extend_from_slice(&wert.to_be_bytes()[1..4 - fuellung]);
+    }
+    Some(aus)
+}
+
+fn sechs_bit(c: u8) -> Option<u8> {
+    match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

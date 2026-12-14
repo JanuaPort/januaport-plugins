@@ -16,18 +16,47 @@ pub enum RahmenFehler {
     Eof,
     /// Der Strom endete im Längenfeld oder im Körper.
     Abgeschnitten,
-    Io(io::Error),
+    /// Anderer Lesefehler; der Wächter beendet die Pumpe in jedem Fall, die Art zählt nicht.
+    Io,
 }
 
 /// Liest einen Rahmen mit höchstens `max` Byte Nutzlast. Die Grenze wird am
 /// Längenfeld geprüft, vor jeder Allokation und ohne den Körper zu lesen.
-pub fn lies_rahmen<R: Read>(_r: &mut R, _max: usize) -> Result<Vec<u8>, RahmenFehler> {
-    unimplemented!("S1")
+pub fn lies_rahmen<R: Read>(r: &mut R, max: usize) -> Result<Vec<u8>, RahmenFehler> {
+    let mut kopf = [0u8; 4];
+    let mut gelesen = 0;
+    while gelesen < kopf.len() {
+        match r.read(&mut kopf[gelesen..]) {
+            Ok(0) if gelesen == 0 => return Err(RahmenFehler::Eof),
+            Ok(0) => return Err(RahmenFehler::Abgeschnitten),
+            Ok(n) => gelesen += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => return Err(RahmenFehler::Io),
+        }
+    }
+    let laenge = u32::from_be_bytes(kopf) as usize;
+    if laenge == 0 {
+        return Err(RahmenFehler::Leer);
+    }
+    if laenge > max {
+        return Err(RahmenFehler::ZuGross);
+    }
+    let mut koerper = vec![0u8; laenge];
+    match r.read_exact(&mut koerper) {
+        Ok(()) => Ok(koerper),
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Err(RahmenFehler::Abgeschnitten),
+        Err(_) => Err(RahmenFehler::Io),
+    }
 }
 
 /// Schreibt einen Rahmen mit einem einzigen `write`-Aufruf auf den Strom.
-pub fn schreibe_rahmen<W: Write>(_w: &mut W, _nutzlast: &[u8]) -> io::Result<()> {
-    unimplemented!("S1")
+pub fn schreibe_rahmen<W: Write>(w: &mut W, nutzlast: &[u8]) -> io::Result<()> {
+    let laenge = u32::try_from(nutzlast.len())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Rahmen zu groß"))?;
+    let mut puffer = Vec::with_capacity(4 + nutzlast.len());
+    puffer.extend_from_slice(&laenge.to_be_bytes());
+    puffer.extend_from_slice(nutzlast);
+    w.write_all(&puffer)
 }
 
 #[cfg(test)]

@@ -15,8 +15,16 @@ pub trait EndeOps {
 /// exited → kill(-1) → ernten → Restprozesse? → schließen → warten bis
 /// `start + mindestens`. Lebt nach dem Ernten noch etwas, endet der Wächter
 /// sofort (V3); `true` heißt: sofort mit Exit 2 beenden.
-pub fn beende(_ops: &mut dyn EndeOps, _start: Instant, _mindestens: Duration) -> bool {
-    unimplemented!("S1")
+pub fn beende(ops: &mut dyn EndeOps, start: Instant, mindestens: Duration) -> bool {
+    ops.sende_exited();
+    ops.kill_alle();
+    ops.ernte_alle();
+    if ops.andere_leben() {
+        return true;
+    }
+    ops.schliesse();
+    ops.schlafe_bis(start + mindestens);
+    false
 }
 
 #[cfg(test)]

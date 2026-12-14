@@ -20,14 +20,31 @@ impl LogPuffer {
 
     /// Übernimmt `text` und liefert genau die neu akzeptierten Bytes (bei
     /// Überlauf samt Marke) zur sofortigen Weitergabe; nach dem Kürzen leer.
-    pub fn anhaengen(&mut self, _text: &str) -> String {
-        unimplemented!("S1")
+    pub fn anhaengen(&mut self, text: &str) -> String {
+        if self.gekuerzt {
+            return String::new();
+        }
+        let grenze = MAX_BYTES - MARKE.len();
+        let mut angenommen = String::new();
+        for zeichen in text.chars() {
+            let breite = zeichen.len_utf8();
+            if self.belegt + breite > grenze {
+                angenommen.push_str(MARKE);
+                self.belegt += MARKE.len();
+                self.gekuerzt = true;
+                break;
+            }
+            angenommen.push(zeichen);
+            self.belegt += breite;
+        }
+        angenommen
     }
 
     pub fn gekuerzt(&self) -> bool {
         self.gekuerzt
     }
 
+    #[cfg(test)]
     pub fn belegt(&self) -> usize {
         self.belegt
     }
