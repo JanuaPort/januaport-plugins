@@ -3,9 +3,13 @@
 # unit:   Go-Tests (Vertrag als Golden-JSON, vermittler gegen Stub-Gateway und
 #         Fake-Wächter, Senke gegen echtes git, abholer, Compose-Hygiene),
 #         go vet und die Prüfung, dass das Seccomp-Profil der Herleitung aus
-#         dem Docker-Standardprofil entspricht.
+#         dem Docker-Standardprofil entspricht, und der Protokolltest des
+#         Wächters (PID 1 per unshare, JanuaPort/januaport#1922, SEC R1).
 # probes: die Docker-Sonden gegen den echten Stack (Image, Compose, Sandbox,
-#         SSH-Git-Anbieter, Stub-Gateway) — probe/run.sh.
+#         SSH-Git-Anbieter, Stub-Gateway) — probe/run.sh, darin auch die
+#         Wächter-Sonden TestWaechter* (SEC R2).
+# rust:   Gerüst des Rust-Wächters (waechter-rs, #1922/#1923): fmt, clippy,
+#         test, cargo-deny; Toolchain und cargo-deny exakt gepinnt (SEC R4).
 name: script-runner
 
 on:
@@ -13,6 +17,9 @@ on:
     branches: [main]
     paths:
       - 'script-runner/**'
+      # Schon von script-runner/** gedeckt; hier ausdrücklich, weil das Gerüst
+      # eine eigene Lieferkette hat (#1922).
+      - 'script-runner/waechter-rs/**'
       - '.github/workflows/script-runner.yml'
   workflow_dispatch:
 
@@ -34,7 +41,15 @@ jobs:
           cache-dependency-path: script-runner/go.sum
       - name: go vet
         run: go vet ./... && go vet -tags docker ./probe/
+      # Der Protokolltest (internal/guard/conformance_linux_test.go) startet dieses
+      # Binary als PID 1 per unshare, mit sudo. Bei CI=true schlägt er fehl, statt
+      # zu überspringen, wenn Binary oder Rechte fehlen (SEC R1).
+      - name: Wächter-Binary für den Protokolltest
+        run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/script-runner" .
       - name: go test
+        env:
+          JNPT_GUARD_BIN: ${{ runner.temp }}/script-runner
+          JNPT_GUARD_ARGS: guard
         run: go test -count=1 ./...
       - name: govulncheck auf dem ausgelieferten Binary
         run: |
@@ -55,3 +70,29 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Sonden
         run: sh script-runner/probe/run.sh
+
+  rust:
+    name: Rust-Gerüst (waechter-rs)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: script-runner/waechter-rs
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Kein Drittanbieter-Action: rustup liegt auf dem Runner, die Version steht
+      # nur in rust-toolchain.toml (exakt, nicht „stable“).
+      - name: Toolchain exakt wie in rust-toolchain.toml
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal --component clippy --component rustfmt --no-self-update
+          test "$(rustc --version | cut -d' ' -f2)" = "$version"
+      - name: cargo fmt
+        run: cargo fmt --check
+      - name: cargo clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --locked
+      - name: cargo-deny (exakt gepinnt)
+        run: cargo install cargo-deny --locked --version 0.22.3
+      - name: cargo deny
+        run: cargo deny --locked check

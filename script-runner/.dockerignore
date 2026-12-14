@@ -3,3 +3,4 @@ contract
 deploy
 seccomp
 *.md
+waechter-rs
