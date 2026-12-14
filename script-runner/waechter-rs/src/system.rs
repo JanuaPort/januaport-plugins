@@ -129,9 +129,17 @@ pub fn kind_vorbereiten(fd: RawFd) -> io::Result<()> {
         if ziel < 0 || libc::fcntl(3, libc::F_SETFD, 0) < 0 {
             return Err(io::Error::last_os_error());
         }
-        // Alles ab 4 schließen: Auch ein ohne CLOEXEC geerbter Deskriptor des Elternprozesses
-        // gelangt so nie ins Skript (W1). Scheitert der Aufruf, startet kein Skript (fail-closed).
-        if libc::syscall(libc::SYS_close_range, 4u32, u32::MAX, 0u32) < 0 {
+        // Alles ab 4 als close-on-exec markieren: Auch ein ohne CLOEXEC geerbter Deskriptor
+        // des Elternprozesses gelangt so nie ins Skript (W1). Nur markieren, nicht schließen:
+        // Die CLOEXEC-Pipe von std meldet einen exec-Fehler sonst nicht mehr als Startfehler
+        // (SEC-Hinweis H1, #1923). Scheitert der Aufruf, startet kein Skript (fail-closed).
+        if libc::syscall(
+            libc::SYS_close_range,
+            4u32,
+            u32::MAX,
+            libc::CLOSE_RANGE_CLOEXEC,
+        ) < 0
+        {
             return Err(io::Error::last_os_error());
         }
     }
@@ -217,6 +225,14 @@ mod tests {
         }
         // Das Verzeichnis, das `ls` selbst liest, liegt bei 4; mehr darf nicht offen sein.
         assert!(fds.iter().all(|&f| f <= 4), "geerbte Deskriptoren: {fds:?}");
+    }
+
+    #[test]
+    fn exec_fehler_kommt_als_startfehler() {
+        let (a, _b) = UnixStream::pair().unwrap();
+        let mut cmd = Command::new("/gibt/es/nicht");
+        kind_befehl_vorbereiten(&mut cmd, a.as_raw_fd());
+        assert!(cmd.spawn().is_err(), "exec-Fehler als Erfolg gemeldet");
     }
 
     #[test]
