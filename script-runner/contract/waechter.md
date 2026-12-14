@@ -1,15 +1,16 @@
 # Wächter-Vertrag (Fassung 1, JanuaPort/januaport#1922)
 
-Der Wächter (`script-runner guard`) ist ein austauschbares Bauteil: PID 1 der Sandbox,
-ein Lauf je Instanz. Dieses Dokument friert fest, was ein zweiter Wächter (Rust, #1923)
-erfüllen muss. Es beschreibt den **heutigen Go-Wächter**; wo etwas nur gemessen ist,
-steht das dabei. Quelle der Wahrheit bleibt der Code (`internal/guard/`) und die Tests, die
+Der Wächter ist ein austauschbares Bauteil: PID 1 der Sandbox, ein Lauf je Instanz. Es gibt
+zwei Bauarten mit diesem Vertrag: den Go-Wächter (`script-runner guard`, Referenz und
+Standard) und seit S1 (#1923) den Rust-Wächter (`jnpt-waechter`, `waechter-rs/`, Abschnitt C).
+Dieses Dokument friert fest, was jeder Wächter erfüllen muss. A bis B beschreiben den
+**Go-Wächter** als Referenz; wo etwas nur gemessen ist, steht das dabei. Quelle der Wahrheit bleibt der Code (`internal/guard/`) und die Tests, die
 hier genannt sind. Der Draht zum vermittler steht zusätzlich im [Vertrag](README.md) (Weg C).
 
 Prüfsteine, sprachneutral von außen, gegen jeden Wächter lauffähig:
 
 - Protokolltest ohne Docker: `internal/guard/conformance_linux_test.go`
-  (`JNPT_GUARD_BIN` = Binary, `JNPT_GUARD_ARGS` = Argumente davor, beim Go-Wächter `guard`;
+  (`JNPT_GUARD_BIN` = Binary, `JNPT_GUARD_ARGS` = Argumente davor, beim Go-Wächter `guard`, beim Rust-Wächter leer;
   braucht root oder `sudo -n` für `unshare --pid --fork --mount-proc`; bei `CI=true` nie Skip, SEC R1).
 - Docker-Sonden `probe/waechter_test.go` (`TestWaechterW1…W8`, Tag `docker`, laufen in der CI über
   `probe/run.sh`, SEC R2).
@@ -96,15 +97,65 @@ Jedes andere Signal ergibt `{code:-1, signal:n}` und `error/exit`.
 | W5 Ende-Klassen | Tabelle in A.3 | lokal (`exited`), Docker (Klasse beim vermittler): nur übersetzt |
 | W6 abgeschnittener Rahmen auf fd 3 | 2 von 4 Längen-Bytes bzw. 10 von 100 Körper-Byte, dann Ende des Skripts: Wächter liest bis EOF, meldet `exited {code:0}` (also `ok`), Exit 0, keine Hänger. | lokal; Docker: nur übersetzt |
 | W7 `docker stop` im Lauf | Erwartung aus #1785: Frist abwarten, dann SIGKILL; der vermittler sieht `limit/sandbox_lost`; der Test begrenzt nur nach oben (Frist + 5 s) | nur übersetzt |
-| W8 pids erschöpft | Docker (CI-Lauf 49252340536, `pids_limit: 128`): lebende Kinder (120) und Zombies (119) füllen die Grenze, `fork` liefert `EAGAIN`; das Skript endet regulär, der vermittler sieht in beiden Fällen `ok` (nach 0,4 s bzw. 10,7 s, der Wächter hält die Instanz 10,5 s), die nächste Instanz meldet sich sofort, der Folgelauf ist grün. Lokal mit `pids.max=128` (cgroup v1, nur Wächter samt Kindern) gleich: 119 Kinder, `exited {code:0}`, Wächter-Exit 0. Der Rust-Wächter verhält sich hier vermutlich anders (SEC R3); sein Ergebnis wird hier in S1 nachgetragen | Docker und lokal |
+| W8 pids erschöpft | Docker (CI-Lauf 49252340536, `pids_limit: 128`): lebende Kinder (120) und Zombies (119) füllen die Grenze, `fork` liefert `EAGAIN`; das Skript endet regulär, der vermittler sieht in beiden Fällen `ok` (nach 0,4 s bzw. 10,7 s, der Wächter hält die Instanz 10,5 s), die nächste Instanz meldet sich sofort, der Folgelauf ist grün. Lokal mit `pids.max=128` (cgroup v1, nur Wächter samt Kindern) gleich: 119 Kinder, `exited {code:0}`, Wächter-Exit 0. Der Rust-Wächter verhält sich hier vermutlich anders (SEC R3); sein Ergebnis steht in Abschnitt C | Docker und lokal |
 
 Der Wortlaut der Planung „SigIgn/SigCgt leer“ gilt damit für Kindprozesse des Skripts, nicht für das Python-Skript selbst; die Sonde prüft beides.
+
+## C Der Rust-Wächter und der Schalter (S1, JanuaPort/januaport#1923)
+
+**Schalter (SEC T1).** Der Sandbox-Dienst startet `["sandbox", "${JNPT_SANDBOX_WAECHTER:-go}"]` (beide Compose-Dateien, die Box-Kopie
+ist byte-gleich). `script-runner sandbox` nimmt genau ein Argument, `go` oder `rs`; alles andere (leer, `mediator`, `apphost`, `go rs`,
+Groß-/Kleinschreibung) beendet mit Exit 1, ohne etwas zu starten. `go` ruft den Go-Wächter, `rs` ersetzt den Prozess per
+`exec("/usr/local/bin/jnpt-waechter", ["jnpt-waechter"], leere Umgebung)` als erste Handlung; scheitert das, Exit 1.
+`.env` kann damit nie eine fremde Rolle (Unterbefehl) in die Sandbox bringen (`internal/hygiene`: `TestT1…`). Der Standard bleibt `go`;
+`rs` ist eine **Vorschau bis zur SEC-Abnahme**.
+
+**Bauart.** Binary `jnpt-waechter` aus `waechter-rs/`: statisch gegen musl, Edition 2024, Toolchain 1.97.0 (`rust-toolchain.toml`),
+nur `serde`, `serde_json`, `libc` (zwölf Pakete in `Cargo.lock`), Standard-Fäden, kein async. Alles `unsafe` steht in `src/system.rs`,
+jeder Block mit `// SAFETY:`; `clippy::undocumented_unsafe_blocks` ist in CI und Release ein Fehler (T6). Der Körper von `pre_exec`
+(`kind_vorbereiten`) setzt nur Syscalls ab: Dispositionen 1..64 auf `SIG_DFL`, Maske leer, `dup2` auf fd 3, `F_SETFD` 0.
+
+**Verhaltensgleich, mit diesen Auflagen:**
+
+| | Belege |
+|---|---|
+| T1 Schalter nimmt nur `go`/`rs` | `sandbox.go`, `sandbox_test.go`, `TestT1SandboxCommandIsTheSwitchFormInBothComposeFiles`, `TestT1CheckComposeRestrictsSandboxCommand`, Sonde `TestWaechterS1SchalterNimmtNurGoUndRs` |
+| T2 `hello` wahrheitsgemäß, vermittler weist Fremdprofile ab | Sonde `TestWaechterT2HelloUndAbweisungBeiderWaechter` (eigenes Profil, Docker-Standard, unconfined gegen beide Wächter, `hello`-Werte gleich) |
+| T3 Box-Compose byte-gleich | `internal/hygiene` (bestehender Vergleich), gleiche Änderung in beiden Dateien |
+| T4 Lieferkette | Stage `rust:1.97.0@sha256:…`, `--locked --release`, `strip`, `--remap-path-prefix`, genau eine Datei ins Image (`TestR5…`, `TestT4RustStageBuildIsPinnedAndLocked`); Release: `cargo fmt/clippy/test/deny` vor dem Build (`TestT4ReleaseRunsRustChecksBeforeBuild`) |
+| T5 Fenster zwischen exec und Handler | `main`: DUMPABLE, dann Handler, dann alles andere; Sonde `TestWaechterT5DockerStopDirektNachDemStart` (`docker stop` 0 bis 400 ms nach dem Start) |
+| T6 `unsafe` dokumentiert, `pre_exec` nur Syscalls | `TestT6UnsafeIsDocumentedAndPreExecIsSyscallsOnly`, clippy-Flag |
+| H1 Status des direkten Kindes nie verlieren | Der Wartefaden liest ihn per `waitpid(pid)` (`Child::wait`) **vor** `kill(-1)`; Ernten erst in `finish`. Test `W5_exit3_waisen` (Exit 3 trotz fünf verwaister Enkel) |
+
+**Bewusste Unterschiede zum Go-Wächter** (Rust meldet dort, wo es abweicht, fail-closed oder gleichwertig):
+
+- `input: null` im job wird zu `{}` (Go reicht `null` durch); der vermittler schickt immer ein Objekt.
+- Ein `log`-Rahmen mit einem einzelnen Surrogat-Escape (`\ud800`) lässt sich nicht lesen und wird verworfen (Go setzt U+FFFD ein).
+- Schlüsselnamen der Rahmen werden ohne Groß-/Kleinschreibung-Faltung gelesen (Go faltet).
+- Zusätzliches Exit 1, wenn `/dev/urandom` oder der Signal-Handler nicht einrichtbar ist.
+- Reißt `fork` oder ein Hilfsfaden unter `pids_limit` ab, meldet der Wächter `exited {code:1}`; das Ergebnis der Sonde W8 für Rust ist
+  **nicht lokal gemessen** und steht im CI-Lauf der Docker-Sonden aus.
+
+**Messwerte** (lokal, Linux 6.18, PID-Namensraum per `unshare`, `runc` nicht beteiligt; Docker stand dem Implementer nicht zur Verfügung):
+
+| | Go-Wächter | Rust-Wächter |
+|---|---|---|
+| Binary im Image | 11 182 240 Byte (ganzes Mehrrollen-Binary, `-s -w`) | 733 856 Byte (nur der Wächter, `strip`, static-pie) |
+| Start bis `hello` am Socket | 6,9–9,8 ms (3 Läufe) | 2,0–3,3 ms (3 Läufe) |
+| Ruhe-Speicher (VmRSS, wartet auf den job) | 11,4 MiB, 7 Fäden | 0,65 MiB, 1 Faden |
+| Protokolltest (`internal/guard`, ganzes Paket) | grün, 43,7 s | grün, 44,0 s (Zeit bestimmt die Mindestlebenszeit von 10,5 s je Zelle) |
+| als Nicht-root mit `sudo -n` | grün | grün (`TestConformance`, `TestConformanceProbeScripts`) |
+
+**Nicht verifiziert (Stand S1):** die Docker-Sonden gegen beide Wächter (kein Docker-Daemon beim Implementer; CI per `workflow_dispatch`),
+W8 für Rust, die Verträglichkeit der Rust-Syscalls mit dem Seccomp-Profil unter Docker, die Abdeckung des Rust-Binaries durch SBOM und
+Provenance der Release-Strecke (BuildKit katalogisiert ein gestripptes musl-Binary ohne `cargo-auditable` vermutlich nicht; ein Nachweis
+für #187 fehlt in der Strecke, nichts erfunden) und der Bau für `aarch64` (nur geprüft: `cargo clippy --target aarch64-unknown-linux-musl`).
 
 ## A.4 Erweiterung
 
 Neue Sprachen im Wächter oder ein Bau-Job sind eine **neue Fassung dieses Dokuments mit SEC-Abnahme** (S2/S3). Den Bau-Job spezifiziert S2, nicht diese Fassung;
-hier steht nichts auf Vorrat. Jede Änderung an dieser Datei steht im Gate-Bericht mit Verweis auf SEC R4 (Lieferkette des Rust-Gerüsts, `waechter-rs/deny.toml`) und R5
-(das Gerüst bleibt wirkungslos: `internal/hygiene/waechter_test.go`, `.dockerignore`).
+hier steht nichts auf Vorrat. Jede Änderung an dieser Datei steht im Gate-Bericht mit Verweis auf SEC R4 (Lieferkette des Rust-Wächters, `waechter-rs/deny.toml`) und R5
+(genau eine Datei aus dem Rust-Stage im Image: `internal/hygiene/waechter_test.go`, `.dockerignore`).
 
 ## Auflagen der SEC-Planprüfung (JanuaPort/januaport#1922)
 
@@ -114,4 +165,4 @@ hier steht nichts auf Vorrat. Jede Änderung an dieser Datei steht im Gate-Beric
 | R2 Sonden laufen irgendwo | `TestR2WaechterProbesRunInCI`, Job `probes` |
 | R3 pids erschöpft | Sonde W8, Tabelle B |
 | R4 Lieferkette Rust | `TestR4RustSupplyChainPinned`, `waechter-rs/rust-toolchain.toml`, `deny.toml`, Job `rust` |
-| R5 Gerüst wirkungslos | `TestR5RustScaffoldNeverReachesImage` |
+| R5 genau eine Datei aus dem Rust-Stage im Image (seit S1; in S0: Gerüst wirkungslos) | `TestR5RustWaechterReachesImageAsExactlyOneFile` |
