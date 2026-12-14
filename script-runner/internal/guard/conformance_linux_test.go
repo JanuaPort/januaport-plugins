@@ -76,11 +76,14 @@ func guardBinary(t *testing.T) (bin string, args []string) {
 // Der Wrapper richtet im privaten Mount-Namensraum die festen Orte des
 // Wächters her (Socket-Ordner, /work, Python, Bootstrap), ohne das Host-Dateisystem
 // zu verändern, und ersetzt sich dann durch den Wächter: der Wächter ist PID 1.
-// Der Überlagerungs-Mount (overlay) legt Ordner nur im Namensraum an.
+// Der Überlagerungs-Mount (overlay) legt Ordner nur im Namensraum an; seine Arbeitsordner liegen
+// auf einem tmpfs, damit als root angelegte Dateien den Testordner nicht für den Aufrufer sperren.
 const wrapperScript = `set -eu
 T=$1 SOCK=$2 BOOT=$3 PY=$4
 shift 4
-ov() { mkdir -p "$T/up$1" "$T/wk$1"; mount -t overlay overlay -o "lowerdir=$1,upperdir=$T/up$1,workdir=$T/wk$1" "$1"; }
+mkdir -p "$T/ov"
+mount -t tmpfs tmpfs "$T/ov"
+ov() { mkdir -p "$T/ov/up$1" "$T/ov/wk$1"; mount -t overlay overlay -o "lowerdir=$1,upperdir=$T/ov/up$1,workdir=$T/ov/wk$1" "$1"; }
 mount -t tmpfs tmpfs /work
 ov /run
 mkdir -p /run/script-runner
@@ -91,6 +94,17 @@ cp "$BOOT" /usr/local/lib/script-runner/bootstrap.py
 if [ ! -x /usr/local/bin/python3 ]; then ov /usr/local/bin; ln -s "$PY" /usr/local/bin/python3; fi
 exec "$@"
 `
+
+// stopNamespace beendet den Namensraum sicher. Der Wächter fängt SIGTERM ab (#1785), und
+// sudo kann SIGKILL nicht weiterreichen: Als Nicht-root tötet deshalb `sudo -n pkill` das
+// unshare (erkennbar am eindeutigen Testordner in seiner Befehlszeile); --kill-child
+// nimmt den Wächter als PID 1 und damit den ganzen Namensraum mit.
+func stopNamespace(cmd *exec.Cmd, tmp string) {
+	if os.Geteuid() != 0 {
+		_ = exec.Command("sudo", "-n", "pkill", "-KILL", "-f", "--", "unshare .*"+regexp.QuoteMeta(tmp)).Run()
+	}
+	_ = cmd.Process.Kill()
+}
 
 // namespaceCommand baut den Aufruf; ohne root über `sudo -n`.
 func namespaceCommand(t *testing.T, tmp, sockDir, bootstrap, python string, guard ...string) *exec.Cmd {
@@ -192,6 +206,8 @@ func startGuard(t *testing.T, needsPython bool) *guardProc {
 	g.cmd = namespaceCommand(t, tmp, sockDir, boot, py, append([]string{bin}, args...)...)
 	var out bytes.Buffer
 	g.cmd.Stdout, g.cmd.Stderr = &out, &out
+	// Enkel im Namensraum könnten die Ausgabe-Pipe offen halten; Wait soll trotzdem enden.
+	g.cmd.WaitDelay = 5 * time.Second
 	if err := g.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -215,9 +231,7 @@ func startGuard(t *testing.T, needsPython bool) *guardProc {
 		select {
 		case <-g.done:
 		default:
-			// SIGTERM: sudo reicht es weiter, unshare beendet dann mit --kill-child den Wächter.
-			_ = g.cmd.Process.Signal(os.Interrupt)
-			_ = g.cmd.Process.Kill()
+			stopNamespace(g.cmd, tmp)
 			<-g.done
 		}
 		if t.Failed() {
