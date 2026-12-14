@@ -1,0 +1,8 @@
+name: waechter_halten
+description: Sonde W7 Wächter, langer Lauf für docker stop (JanuaPort/januaport#1922).
+entry: main.py
+input_schema:
+  type: object
+tools:
+  - kartei_find
+timeout_s: 60

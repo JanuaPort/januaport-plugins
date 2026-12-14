@@ -1,0 +1,14 @@
+[package]
+name = "waechter-rs"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+description = "Gerüst für den Rust-Wächter des Skript-Läufers (JanuaPort/januaport#1922, Umsetzung #1923); noch ohne Funktion"
+
+# Keine Abhängigkeiten: Jede neue braucht SEC-Abnahme (R4) und einen Eintrag in Cargo.lock.
+
+[profile.release]
+overflow-checks = true
+panic = "abort"

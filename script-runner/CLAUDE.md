@@ -32,7 +32,7 @@ Pin-Speicher, Lauf-Token, Relay, Audit, `scan` (P1/P3, Gateway), Rezept (P5).
 Zeitplan-Verwaltung, Fälligkeit, Eingabe und Identity eines Zeitplans
 (#1039, Kern); hier nur der Taktgeber.
 Kein pip und kein Paketindex-Download (Bibliotheken liegen als Wheels im Paket des Betreibers,
-siehe „Python-Bibliotheken“), keine zweite Sprache, keine Netzfreigabe je Skript, kein
+siehe „Python-Bibliotheken“), Skripte nur Python bis JanuaPort/januaport#1926; Rust nur im Wächter (#1923, Gerüst `waechter-rs/`; Wächter-Vertrag: [contract/waechter.md](contract/waechter.md)), keine Netzfreigabe je Skript, kein
 Webhook, keine GUI. Der Git-Anbieter wird ausschließlich mit `ls-remote`
 und `fetch` gelesen.
 
