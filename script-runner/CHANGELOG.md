@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+## 1.2.0 — 2026-12-14 (JanuaPort/januaport#1923, #1922, Epic #1921)
+
+- **Behoben (auch im Go-Betrieb):** Eine tote Leerlauf-Instanz blockierte den Slot dauerhaft (`busy`); der Vermittler gibt ihn jetzt frei (2aad285).
+
 - **JanuaPort/januaport#1923 (S1, Epic #1921): zweiter Wächter in Rust, wählbar über `JNPT_SANDBOX_WAECHTER`. Standard bleibt `go`.**
   Das Image trägt ein zweites Binary, `/usr/local/bin/jnpt-waechter` (statisch gegen musl, nur `serde`, `serde_json` und `libc`,
   eigener Build-Stage mit gepinntem `rust:1.97.0`). Der Sandbox-Dienst startet jetzt `["sandbox", "${JNPT_SANDBOX_WAECHTER:-go}"]`:
