@@ -53,9 +53,111 @@ pub fn repariere(daten: &[u8]) -> String {
     aus
 }
 
+/// Macht einen JSON-Rahmen des Bootstraps für serde lesbar, so wie Go ihn liest:
+/// ungültige UTF-8-Bytes werden U+FFFD, ein einzelnes Surrogat-Escape
+/// (`\udcff` aus Pythons `json.dumps` für `"\udcff"`) wird `\ufffd`; ein
+/// gültiges Paar bleibt. serde_json weist beides sonst ab, und der Log-Rahmen
+/// ginge verloren, wo der Go-Wächter U+FFFD weiterreicht (#1923, Sonde log_canary).
+pub fn json_wie_go(nutzlast: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    use std::borrow::Cow;
+    let text: Cow<'_, [u8]> = match std::str::from_utf8(nutzlast) {
+        Ok(_) => Cow::Borrowed(nutzlast),
+        Err(_) => Cow::Owned(repariere(nutzlast).into_bytes()),
+    };
+    if !hat_einzelnes_surrogat(&text) {
+        return text;
+    }
+    let b = &text[..];
+    let mut aus = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'\\' || i + 1 >= b.len() {
+            aus.push(b[i]);
+            i += 1;
+            continue;
+        }
+        match escape_u(b, i) {
+            Some(0xD800..=0xDBFF) => match escape_u(b, i + 6) {
+                Some(0xDC00..=0xDFFF) => {
+                    aus.extend_from_slice(&b[i..i + 12]);
+                    i += 12;
+                }
+                _ => {
+                    aus.extend_from_slice(b"\\ufffd");
+                    i += 6;
+                }
+            },
+            Some(0xDC00..=0xDFFF) => {
+                aus.extend_from_slice(b"\\ufffd");
+                i += 6;
+            }
+            Some(_) => {
+                aus.extend_from_slice(&b[i..i + 6]);
+                i += 6;
+            }
+            None => {
+                aus.extend_from_slice(&b[i..i + 2]);
+                i += 2;
+            }
+        }
+    }
+    Cow::Owned(aus)
+}
+
+/// Wert eines `\uXXXX`-Escapes ab `i`, sonst `None`.
+fn escape_u(b: &[u8], i: usize) -> Option<u32> {
+    if i + 6 > b.len() || b[i] != b'\\' || b[i + 1] != b'u' {
+        return None;
+    }
+    let hex = std::str::from_utf8(&b[i + 2..i + 6]).ok()?;
+    if !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(hex, 16).ok()
+}
+
+/// Prüft ohne Kopie, ob ein einzelnes Surrogat-Escape vorkommt.
+fn hat_einzelnes_surrogat(b: &[u8]) -> bool {
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'\\' {
+            i += 1;
+            continue;
+        }
+        match escape_u(b, i) {
+            Some(0xD800..=0xDBFF) => {
+                if !matches!(escape_u(b, i + 6), Some(0xDC00..=0xDFFF)) {
+                    return true;
+                }
+                i += 12;
+            }
+            Some(0xDC00..=0xDFFF) => return true,
+            Some(_) => i += 6,
+            None => i += 2,
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_wie_go_surrogate_und_bytes() {
+        let lies = |roh: &[u8]| -> String {
+            let v: serde_json::Value = serde_json::from_slice(&json_wie_go(roh)).unwrap();
+            v["data"].as_str().unwrap().to_string()
+        };
+        assert_eq!(lies(br#"{"data":"a\udcffb\n"}"#), "a\u{fffd}b\n");
+        assert_eq!(lies(br#"{"data":"\ud800x"}"#), "\u{fffd}x");
+        assert_eq!(lies(br#"{"data":"\ud800\u0041"}"#), "\u{fffd}A");
+        assert_eq!(lies(br#"{"data":"\ud83d\ude00"}"#), "\u{1f600}");
+        assert_eq!(lies(br#"{"data":"\\udcff"}"#), "\\udcff");
+        assert_eq!(lies(b"{\"data\":\"a\xffb\"}"), "a\u{fffd}b");
+        let sauber: &[u8] = br#"{"data":"ok"}"#;
+        assert!(matches!(json_wie_go(sauber), std::borrow::Cow::Borrowed(_)));
+    }
 
     #[test]
     fn schwanz_laesst_vollstaendiges_unberuehrt() {

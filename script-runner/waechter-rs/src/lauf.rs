@@ -179,7 +179,9 @@ fn pumpe_ausgabe<R: Read>(gemeinsam: &Gemeinsam, mut stdout: R) {
 fn pumpe_bootstrap<R: Read>(gemeinsam: &Gemeinsam, mut kanal: R) {
     let mut log = LogPuffer::neu();
     while let Ok(nutzlast) = lies_rahmen(&mut kanal, MAX_JOB_RAHMEN) {
-        let Ok(typ) = typ_von(&nutzlast) else {
+        // Gelesen wird wie in Go (U+FFFD statt Abweisung); durchgereicht wird roh.
+        let lesbar = utf8::json_wie_go(&nutzlast);
+        let Ok(typ) = typ_von(&lesbar) else {
             continue;
         };
         match typ.as_str() {
@@ -187,7 +189,7 @@ fn pumpe_bootstrap<R: Read>(gemeinsam: &Gemeinsam, mut kanal: R) {
                 if log.gekuerzt() {
                     continue;
                 }
-                if let Ok(nachricht) = serde_json::from_slice::<LogEin>(&nutzlast) {
+                if let Ok(nachricht) = serde_json::from_slice::<LogEin>(&lesbar) {
                     // Kürzen und Text prüfen VOR dem Weiterreichen (SEC B2).
                     let daten = log.anhaengen(&nachricht.data);
                     if !daten.is_empty() {
@@ -208,7 +210,7 @@ fn pumpe_bootstrap<R: Read>(gemeinsam: &Gemeinsam, mut kanal: R) {
                 }
             }
             TYP_ERROR => {
-                if let Ok(fehler) = serde_json::from_slice::<SkriptFehler>(&nutzlast) {
+                if let Ok(fehler) = serde_json::from_slice::<SkriptFehler>(&lesbar) {
                     *sperre(&gemeinsam.fehler) = Some(fehler);
                 }
             }
