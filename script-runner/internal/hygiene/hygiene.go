@@ -39,6 +39,11 @@ const (
 	libsMount = "libs:/libs"
 	keyDir    = "/run/jnpt/plugins/script-runner"
 	gitKeyDir = "/run/jnpt/plugins/script-runner-git"
+	// probeKeyTarget ist der Ort des öffentlichen Probe-Schlüssels im Vermittler
+	// (main.go probeKeyPath). Die EINE B3-Ausnahme (#1839, SEC L1): genau diese Datei
+	// aus dem Ordner des Deploy-Keys, einzeln und nur lesend, nur beim Vermittler.
+	probeKeyTarget = "/run/jnpt/probe-grant.pub"
+	probeKeyMount  = gitKeyDir + "/probe-grant.pub:" + probeKeyTarget + ":ro"
 
 	// pluginNet ist das interne Netz der Kern-Compose (internal: true,
 	// JanuaPort/januaport#1069): dort hängen nur Gateway und vermittler.
@@ -382,7 +387,8 @@ func checkCommon(name string, s service) []string {
 		if name != mediator && name != sandbox && name != initializer && (strings.HasPrefix(m, "libs:") || strings.Contains(m, ":/libs")) {
 			add("libs eingehängt (nur vermittler, Sandbox und Init)")
 		}
-		if name != fetcher && exposesKey(m, gitKeyDir) {
+		// Die Ausnahme ist ein exakter Vergleich des ganzen Mounts, kein Pfadpräfix.
+		if name != fetcher && !(name == mediator && m == probeKeyMount) && exposesKey(m, gitKeyDir) {
 			add("Deploy-Key eingehängt")
 		}
 	}
