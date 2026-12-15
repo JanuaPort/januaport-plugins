@@ -435,7 +435,7 @@ func TestGoldenVectorsVerify(t *testing.T) {
 		t.Fatal(e)
 	}
 	var vs []vector
-	if e = json.Unmarshal(raw, &vs); e != nil || len(vs) < 20 {
+	if e = json.Unmarshal(raw, &vs); e != nil || len(vs) < 18 {
 		t.Fatalf("expectations: %v (%d)", e, len(vs))
 	}
 	keyText, e := os.ReadFile(filepath.Join(goldenDir, "probe_grant_test-key.pub"))

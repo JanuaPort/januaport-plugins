@@ -40,6 +40,8 @@ const (
 	HeaderRunID     = "X-Jnpt-Run-Id"
 	HeaderPinCommit = "X-Jnpt-Pin-Commit"
 	HeaderRunLimits = "X-Jnpt-Run-Limits"
+	// HeaderProbeGrant trägt die Probe-Freigabe (#1839): base64 von {manifest,sig}.
+	HeaderProbeGrant = "X-Jnpt-Probe-Grant"
 )
 
 // Ende-Klassen (Vertrag §4).
@@ -341,6 +343,9 @@ func ToolsList(version int, pins []ListedPin, isolation string, schedules []Sche
 		Tools:     tools,
 	}
 }
+
+// ValidRunID sagt, ob s eine Lauf-ID (UUIDv4) ist.
+func ValidRunID(s string) bool { return uuidV4Re.MatchString(s) }
 
 // RunHeaders sind die geprüften Header eines tools/call.
 type RunHeaders struct {

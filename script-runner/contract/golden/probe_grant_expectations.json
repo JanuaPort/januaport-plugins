@@ -1,0 +1,128 @@
+[
+  {
+    "case": "probe_grant",
+    "file": "probe_grant.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": true
+  },
+  {
+    "case": "probe_grant_at_limit",
+    "file": "probe_grant.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:02:00Z",
+    "valid": true
+  },
+  {
+    "case": "probe_grant_expired",
+    "file": "probe_grant.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:02:01Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_future_one_minute",
+    "file": "probe_grant.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T09:59:00Z",
+    "valid": true
+  },
+  {
+    "case": "probe_grant_future_over_two_minutes",
+    "file": "probe_grant.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T09:57:59Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_as_list",
+    "file": "probe_grant.json",
+    "verifier": "liste",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_libs_empty",
+    "file": "probe_grant_libs_empty.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": true
+  },
+  {
+    "case": "probe_grant_list_as_grant",
+    "file": "probe_grant_list_as_grant.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_list_valid",
+    "file": "probe_grant_list_valid.json",
+    "verifier": "liste",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": true
+  },
+  {
+    "case": "probe_grant_wrong_purpose",
+    "file": "probe_grant_wrong_purpose.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_name_mismatch",
+    "file": "probe_grant_name_mismatch.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_bad_run_id",
+    "file": "probe_grant_bad_run_id.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_foreign_key",
+    "file": "probe_grant_foreign_key.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_tampered_payload",
+    "file": "probe_grant_tampered_payload.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_tampered_signature",
+    "file": "probe_grant_tampered_signature.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_field_extra",
+    "file": "probe_grant_field_extra.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_field_Zweck",
+    "file": "probe_grant_field_Zweck.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  },
+  {
+    "case": "probe_grant_duplicate_key",
+    "file": "probe_grant_duplicate_key.json",
+    "verifier": "freigabe",
+    "now": "2026-12-15T10:00:30Z",
+    "valid": false
+  }
+]
