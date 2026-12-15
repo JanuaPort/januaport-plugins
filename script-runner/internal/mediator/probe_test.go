@@ -108,6 +108,7 @@ func withProbeKey(t *testing.T) envOpt {
 type probeRig struct {
 	*storageAdapter
 	g       *fakeGuard
+	gUsed   bool
 	base    pinState
 	pkg     []byte
 	commit  string
@@ -202,7 +203,12 @@ func (r *probeRig) call(t *testing.T, name, grant string, edit func(http.Header)
 // answerOnce ist ein Wächter, der den Job liest, eine Ausgabe liefert und endet.
 func (r *probeRig) answerOnce(t *testing.T, instance string, jobs chan<- frame.Job) {
 	t.Helper()
-	g := dialGuard(t, r.e.sock, instance, 2)
+	// Der Slot ist einzeln: Der erste Lauf nutzt den Wächter der Rig, jeder weitere meldet sich neu.
+	g := r.g
+	if r.gUsed {
+		g = dialGuard(t, r.e.sock, instance, 2)
+	}
+	r.gUsed = true
 	go func() {
 		j := g.job()
 		if jobs != nil {
@@ -306,33 +312,39 @@ func TestProbeRunsTheNewVersionOnceAndLeavesNoState(t *testing.T) {
 
 func TestProbeRefusalsAreFixedPinRefusals(t *testing.T) {
 	r := newProbeRig(t)
-	stranger := func() ed25519.PrivateKey { _, k, _ := ed25519.GenerateKey(nil); return k }()
-	good := r.grantFor(t, nil)
-	env := func(h http.Header) {}
-	for name, tc := range map[string]struct {
-		grant string
-		edit  func(http.Header)
-		call  string
-	}{
-		"no_header":         {"", env, probeName},
-		"garbage":           {"!!not-base64!!", env, probeName},
-		"valid_base64_junk": {base64.StdEncoding.EncodeToString([]byte("secret-canary")), env, probeName},
-		"oversized":         {strings.Repeat("A", 40<<10), env, probeName},
-		"foreign_key":       {r.signedGrant(t, stranger, nil), env, probeName},
-		"other_token": {good, func(h http.Header) {
-			h.Set(contract.HeaderRunToken, "jnptrun_OTHER_EXAMPLE_EXAMPLE_EXAMPLE_EXAMPLE_EXA")
-		}, probeName},
-		"other_run_id":        {good, func(h http.Header) { h.Set(contract.HeaderRunID, "1b1e4c8a-6f2d-4b7e-9a31-2c5d7e8f9a10") }, probeName},
-		"other_name":          {good, env, "probe_other"},
-		"other_header_commit": {good, func(h http.Header) { h.Set(contract.HeaderPinCommit, strings.Repeat("a", 64)) }, probeName},
-		"no_header_commit":    {good, func(h http.Header) { h.Del(contract.HeaderPinCommit) }, probeName},
-		"name_not_auftrag":    {r.grantFor(t, func(g *probegrant.Grant) { g.Name = "probe_other" }), env, probeName},
-		"list_purpose":        {r.grantFor(t, func(g *probegrant.Grant) { g.Purpose = storagepins.Purpose }), env, probeName},
-		"issued_in_future":    {r.grantFor(t, func(g *probegrant.Grant) { g.IssuedAt = r.now().Add(3 * time.Minute).Format(time.RFC3339) }), env, probeName},
-		"issued_too_old":      {r.grantFor(t, func(g *probegrant.Grant) { g.IssuedAt = r.now().Add(-3 * time.Minute).Format(time.RFC3339) }), env, probeName},
+	_, stranger, _ := ed25519.GenerateKey(nil)
+	type tc struct {
+		grant  func() string // nil = ohne Kopfzeile
+		edit   func(http.Header)
+		callAs string
+	}
+	good := func(mutate func(*probegrant.Grant)) func() string {
+		return func() string { return r.grantFor(t, mutate) }
+	}
+	for name, c := range map[string]tc{
+		"no_header":           {nil, nil, probeName},
+		"garbage":             {func() string { return "!!not-base64!!" }, nil, probeName},
+		"valid_base64_junk":   {func() string { return base64.StdEncoding.EncodeToString([]byte("secret-canary")) }, nil, probeName},
+		"oversized":           {func() string { return strings.Repeat("A", 40<<10) }, nil, probeName},
+		"foreign_key":         {func() string { return r.signedGrant(t, stranger, nil) }, nil, probeName},
+		"other_token":         {good(nil), func(h http.Header) { h.Set(contract.HeaderRunToken, "jnptrun_"+strings.Repeat("o", 43)) }, probeName},
+		"other_run_id":        {good(nil), func(h http.Header) { h.Set(contract.HeaderRunID, "1b1e4c8a-6f2d-4b7e-9a31-2c5d7e8f9a10") }, probeName},
+		"other_name":          {good(nil), nil, "probe_other"},
+		"other_header_commit": {good(nil), func(h http.Header) { h.Set(contract.HeaderPinCommit, strings.Repeat("a", 64)) }, probeName},
+		"no_header_commit":    {good(nil), func(h http.Header) { h.Del(contract.HeaderPinCommit) }, probeName},
+		"name_not_auftrag":    {good(func(g *probegrant.Grant) { g.Name = "probe_other" }), nil, probeName},
+		"list_purpose":        {good(func(g *probegrant.Grant) { g.Purpose = storagepins.Purpose }), nil, probeName},
+		"issued_in_future":    {good(func(g *probegrant.Grant) { g.IssuedAt = r.now().Add(3 * time.Minute).Format(time.RFC3339) }), nil, probeName},
+		"issued_too_old":      {good(func(g *probegrant.Grant) { g.IssuedAt = r.now().Add(-3 * time.Minute).Format(time.RFC3339) }), nil, probeName},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := r.call(t, tc.call, tc.grant, tc.edit)
+			// Jede Freigabe ist neu: Ein bereits verbrauchtes Recht würde jede Prüfung verdecken.
+			r.clock.Add(int64(time.Second))
+			grant := ""
+			if c.grant != nil {
+				grant = c.grant()
+			}
+			res := r.call(t, c.callAs, grant, c.edit)
 			assertEnd(t, res, contract.EndRefused, contract.DetailPin)
 			if b, _ := json.Marshal(res); strings.Contains(string(b), "canary") || strings.Contains(string(b), "CANARY") {
 				t.Fatalf("input echoed: %s", b)
@@ -343,9 +355,19 @@ func TestProbeRefusalsAreFixedPinRefusals(t *testing.T) {
 	if n := len(r.requests()); n != 0 {
 		t.Fatalf("package fetched for a refused grant: %d requests", n)
 	}
-	// Auch das Token einer anderen Seite bleibt draußen: keine Freigabe, kein Abruf.
-	if res := r.call(t, probeName, "", nil); runMeta(t, res)["end"] != contract.EndRefused {
-		t.Fatal("probe without grant ran")
+}
+
+// Eine Freigabe, die die Signaturprüfung bestanden hat, ist verbraucht, auch
+// wenn danach eine Bindung scheitert: Sie ist nie ein zweites Mal gültig.
+func TestProbeGrantBurnsOnTheFirstValidSignature(t *testing.T) {
+	r := newProbeRig(t)
+	grant := r.grantFor(t, nil)
+	wrongToken := func(h http.Header) { h.Set(contract.HeaderRunToken, "jnptrun_"+strings.Repeat("o", 43)) }
+	assertEnd(t, r.call(t, probeName, grant, wrongToken), contract.EndRefused, contract.DetailPin)
+	assertEnd(t, r.call(t, probeName, grant, nil), contract.EndRefused, contract.DetailPin)
+	assertNoSandboxJob(t, r.g)
+	if len(r.requests()) != 0 {
+		t.Fatal("package fetched")
 	}
 }
 
@@ -362,9 +384,9 @@ func TestProbeGrantIsSingleUse(t *testing.T) {
 	grant := r.grantFor(t, nil)
 	r.answerOnce(t, "first", nil)
 	assertEnd(t, r.call(t, probeName, grant, nil), contract.EndOK, "")
-	g2 := dialGuard(t, r.e.sock, "replay", 2)
+	r.g, r.gUsed = dialGuard(t, r.e.sock, "replay", 2), false
 	assertEnd(t, r.call(t, probeName, grant, nil), contract.EndRefused, contract.DetailPin)
-	assertNoSandboxJob(t, g2)
+	assertNoSandboxJob(t, r.g)
 	if n := len(r.requests()); n != 1 {
 		t.Fatalf("replay fetched the package again: %d", n)
 	}
@@ -396,48 +418,43 @@ func TestProbeStateRefusals(t *testing.T) {
 	r := newProbeRig(t)
 	otherManifest := strings.Replace(demoManifest, "Storage integration fixture.", "Changed description.", 1)
 	changedPkg, changedCommit := buildPackage(t, r.pin.Path, map[string]string{"jnpt-script.yaml": otherManifest, "main.py": probeMain})
-	badPkg := append(bytes.Clone(r.pkg), 'x')
 	flipped := bytes.Clone(r.pkg)
 	flipped[len(flipped)-1] ^= 1
 	otherPathPkg, otherPathCommit := buildPackage(t, "scripts/other", map[string]string{"jnpt-script.yaml": demoManifest, "main.py": probeMain})
-	for name, tc := range map[string]struct {
+	for name, c := range map[string]struct {
 		mutate func(*probegrant.Grant)
 		serve  []byte
 		status int
 	}{
-		"manifest_differs_in_package":  {nil, changedPkg, 0},
+		"manifest_changed_in_package":  {func(g *probegrant.Grant) { g.Commit = changedCommit }, changedPkg, 0},
 		"manifest_hash_in_grant_wrong": {func(g *probegrant.Grant) { g.ManifestSHA256 = strings.Repeat("0", 64) }, r.pkg, 0},
 		"lock_differs_from_base":       {func(g *probegrant.Grant) { g.Libs = strings.Repeat("1", 64) }, r.pkg, 0},
-		"path_differs_from_base":       {func(g *probegrant.Grant) { g.Path = "scripts/other" }, r.pkg, 0},
+		"path_differs_from_base":       {func(g *probegrant.Grant) { g.Path = "scripts/other"; g.Commit = otherPathCommit }, otherPathPkg, 0},
 		"base_unknown":                 {func(g *probegrant.Grant) { g.BaseName = "nobody" }, r.pkg, 0},
-		"package_trailing_byte":        {nil, badPkg, 0},
+		"package_trailing_byte":        {nil, append(bytes.Clone(r.pkg), 'x'), 0},
 		"package_hash_flipped":         {nil, flipped, 0},
-		"package_for_other_commit":     {nil, changedPkg, 0},
-		"package_for_other_path":       {func(g *probegrant.Grant) { g.Commit, g.Path = otherPathCommit, "scripts/other" }, otherPathPkg, 0},
+		"package_of_another_commit":    {nil, changedPkg, 0},
 		"package_404":                  {nil, r.pkg, http.StatusNotFound},
 		"package_500":                  {nil, r.pkg, http.StatusInternalServerError},
 	} {
 		t.Run(name, func(t *testing.T) {
+			r.clock.Add(int64(time.Second))
 			r.mu.Lock()
-			r.servePk, r.status = tc.serve, tc.status
+			r.servePk, r.status = c.serve, c.status
 			r.mu.Unlock()
-			grant := r.grantFor(t, tc.mutate)
-			if name == "package_for_other_commit" {
-				grant = r.grantFor(t, func(g *probegrant.Grant) { g.Commit = changedCommit })
-			}
-			h := func(h http.Header) {
-				if name == "package_for_other_commit" {
-					h.Set(contract.HeaderPinCommit, changedCommit)
-				}
-				if name == "package_for_other_path" {
-					h.Set(contract.HeaderPinCommit, otherPathCommit)
+			grant := r.grantFor(t, c.mutate)
+			edit := func(h http.Header) {
+				if c.mutate != nil {
+					var g probegrant.Grant
+					g.Commit = r.commit
+					c.mutate(&g)
+					h.Set(contract.HeaderPinCommit, g.Commit)
 				}
 			}
-			assertEnd(t, r.call(t, probeName, grant, h), contract.EndRefused, contract.DetailState)
+			assertEnd(t, r.call(t, probeName, grant, edit), contract.EndRefused, contract.DetailState)
 		})
 	}
 	assertNoSandboxJob(t, r.g)
-	_ = changedCommit
 }
 
 func TestProbeRefusedWhenTheBasePinIsNotReady(t *testing.T) {
@@ -475,7 +492,8 @@ func TestProbeUsesTheSingleSlotNeverTwoAtOnce(t *testing.T) {
 	r.e.m.cfg.BusyWait = 50 * time.Millisecond
 	jobs := make(chan frame.Job, 1)
 	release := make(chan struct{})
-	g := dialGuard(t, r.e.sock, "slow", 2)
+	g := r.g
+	r.gUsed = true
 	go func() {
 		jobs <- g.job()
 		<-release
@@ -487,7 +505,11 @@ func TestProbeUsesTheSingleSlotNeverTwoAtOnce(t *testing.T) {
 	<-jobs
 	r.clock.Add(int64(time.Second))
 	assertEnd(t, r.call(t, probeName, r.grantFor(t, func(g *probegrant.Grant) { g.IssuedAt = r.now().Format(time.RFC3339) }), nil), contract.EndBusy, "")
-	assertEnd(t, r.e.mustCall(r.pin.Name, map[string]any{}), contract.EndBusy, "")
+	normal, err := r.e.call(r.pin.Name, map[string]any{}, r.pin.Commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEnd(t, normal, contract.EndBusy, "")
 	close(release)
 	assertEnd(t, <-first, contract.EndOK, "")
 }
@@ -543,9 +565,7 @@ func TestProbeKeyFileChecksAndCapability(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "directory_bad" {
-				if e := os.Remove(r.probeKeyPath); e != nil {
-					t.Fatal(e)
-				}
+				_ = os.RemoveAll(r.probeKeyPath)
 				if e := os.Mkdir(r.probeKeyPath, 0o700); e != nil {
 					t.Fatal(e)
 				}
