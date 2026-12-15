@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 
 const (
 	Purpose               = "skriptlaeufer-pins.v1"
+	ProbePurpose          = "skriptlaeufer-probe.v1"
 	MaxAge                = 10 * time.Minute
 	Skew                  = 2 * time.Minute
 	MaxListBytes    int64 = 1 << 20
@@ -74,6 +76,40 @@ func exact(b []byte, v any) error {
 
 var reservedTestName = regexp.MustCompile(`^test_[a-f0-9]{8}$`)
 
+// ReservedName: Namen, die nie in einer Pinliste stehen (Testpins `test_…`
+// und der Probe-Raum `probe_…`, #1839).
+func ReservedName(name string) bool {
+	return reservedTestName.MatchString(name) || gitref.HasProbePrefix(name)
+}
+
+// Document ist ein signiertes Schriftstück mit festem Zweck (Liste, Probe-Freigabe).
+type Document interface{ Zweck() string }
+
+func (m Manifest) Zweck() string { return m.Purpose }
+
+var knownPurposes = []string{Purpose, ProbePurpose}
+
+// VerifyDocument ist die EINE Prüffunktion für Umschlag, Größe, exaktes Schema,
+// Feldschreibweise, Zweck und Signatur (SEC L2, #1839). doc ist ein Zeiger auf
+// das Schema des Zwecks; Frist und Felder prüft der Aufrufer. Ein Zweck
+// außerhalb der festen Liste wird abgewiesen, auch bei gültiger Signatur.
+func VerifyDocument(raw []byte, public ed25519.PublicKey, purpose string, doc Document) (Signed, error) {
+	var s Signed
+	if !slices.Contains(knownPurposes, purpose) || int64(len(raw)) > MaxListBytes || exact(raw, &s) != nil || exact(s.Manifest, doc) != nil || doc.Zweck() != purpose {
+		return Signed{}, ErrInvalid
+	}
+	canonical, e := gitobjects.Canonical(s.Manifest)
+	if e != nil {
+		return Signed{}, ErrInvalid
+	}
+	sig, e := base64.StdEncoding.Strict().DecodeString(s.Sig)
+	if e != nil || base64.StdEncoding.EncodeToString(sig) != s.Sig || !validPublicKey(public) || !ed25519.Verify(public, canonical, sig) {
+		return Signed{}, ErrInvalid
+	}
+	s.Manifest = canonical
+	return s, nil
+}
+
 // Verify is the pure verifier. Golden keys are usable here, never in LoadKey.
 // previousIssued belongs to highest, read from accepted in the same state.
 func Verify(raw []byte, public ed25519.PublicKey, highest uint64, previousIssued, now time.Time) (Signed, Manifest, error) {
@@ -81,13 +117,13 @@ func Verify(raw []byte, public ed25519.PublicKey, highest uint64, previousIssued
 }
 
 func verifyMaxAge(raw []byte, public ed25519.PublicKey, highest uint64, previousIssued, now time.Time, maxAge time.Duration) (Signed, Manifest, error) {
-	var s Signed
 	var m Manifest
 	bad := func() (Signed, Manifest, error) { return Signed{}, Manifest{}, ErrInvalid }
-	if int64(len(raw)) > MaxListBytes || exact(raw, &s) != nil || exact(s.Manifest, &m) != nil {
+	s, e := VerifyDocument(raw, public, Purpose, &m)
+	if e != nil {
 		return bad()
 	}
-	if m.Purpose != Purpose || m.Version != 1 || m.Source != "speicher" || m.Pins == nil || m.Seq == 0 || m.Seq < highest {
+	if m.Version != 1 || m.Source != "speicher" || m.Pins == nil || m.Seq == 0 || m.Seq < highest {
 		return bad()
 	}
 	issued, e := time.Parse(time.RFC3339, m.IssuedAt)
@@ -97,22 +133,13 @@ func verifyMaxAge(raw []byte, public ed25519.PublicKey, highest uint64, previous
 	if m.Seq == highest && issued.Before(previousIssued) {
 		return bad()
 	}
-	canonical, e := gitobjects.Canonical(s.Manifest)
-	if e != nil {
-		return bad()
-	}
-	sig, e := base64.StdEncoding.Strict().DecodeString(s.Sig)
-	if e != nil || base64.StdEncoding.EncodeToString(sig) != s.Sig || !validPublicKey(public) || !ed25519.Verify(public, canonical, sig) {
-		return bad()
-	}
 	previous := ""
 	for _, p := range m.Pins {
-		if p.Name <= previous || !gitref.ValidPinName(p.Name) || reservedTestName.MatchString(p.Name) || p.Algo != "sha256" || len(p.Commit) != 64 || !gitref.ValidCommit(p.Commit) || !gitref.ValidPinPath(p.Path) {
+		if p.Name <= previous || !gitref.ValidPinName(p.Name) || ReservedName(p.Name) || p.Algo != "sha256" || len(p.Commit) != 64 || !gitref.ValidCommit(p.Commit) || !gitref.ValidPinPath(p.Path) {
 			return bad()
 		}
 		previous = p.Name
 	}
-	s.Manifest = canonical
 	return s, m, nil
 }
 
@@ -137,7 +164,8 @@ func LoadKey(path string) (ed25519.PublicKey, error) {
 	// Public fixtures must never become production trust anchors (SEC S4b-K).
 	switch hex.EncodeToString(p) {
 	case "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", // RFC 8032
-		"2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12": // S4b-K golden
+		"2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12", // S4b-K golden
+		"3ef08959033028c8fc6fc6d491a12548e78df6aefb2d7c2c190c3f78cef3f50b": // Probe-Freigabe golden (#1839)
 		return nil, ErrInvalid
 	}
 	return ed25519.PublicKey(p), nil

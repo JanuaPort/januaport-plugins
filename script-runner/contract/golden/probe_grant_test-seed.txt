@@ -1,0 +1,1 @@
+TEST ONLY: Ed25519 seed = 32 bytes of ASCII P (0x50). Never use in production.

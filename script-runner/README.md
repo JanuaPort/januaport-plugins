@@ -354,7 +354,10 @@ fertige Verzeichnis einmal gegen sein Manifest und verwirft Abweichungen.
   `/run/jnpt/plugins/script-runner/`, den Deploy-Key in
   `/run/jnpt/plugins/script-runner-git/`. Die Ordner entstehen über
   systemd-tmpfiles; Beispiel: `deploy/jnpt-plugins-script-runner.conf.example`.
-  Ein Schlüsselwechsel braucht keinen Neustart.
+  Ein Schlüsselwechsel braucht keinen Neustart. Für den Probelauf (#1839) legt JanuaPort zusätzlich
+  `probe-grant.pub` (öffentlicher Schlüssel) in `/run/jnpt/plugins/script-runner-git/` ab; die Compose hängt genau
+  diese Datei nur lesend in den Vermittler (Langform mit `create_host_path: false`). Bei einem Update zuerst JanuaPort, dann den
+  Läufer aktualisieren; fehlt die Datei, bricht der Start des Vermittlers laut ab, statt still ohne Probe zu laufen.
 - **gVisor:** in `/etc/docker/daemon.json` ein **eigener** Runtime-Eintrag
   `runsc-jnpt` mit `"runtimeArgs": ["--oci-seccomp", "--host-uds=open"]`
   (Vorlage: `deploy/daemon.json.example`) und `JNPT_SCRIPT_RUNNER_RUNTIME=runsc-jnpt`

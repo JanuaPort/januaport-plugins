@@ -2,6 +2,21 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#1839 (W2 P4-L): Probelauf im Server-Läufer.** Der Kern kann eine neue Skriptfassung vor dem
+  Live-Schalten einmal probeweise laufen lassen. Dafür prüft der Vermittler eine vom Kern signierte, 2 Minuten gültige
+  **Probe-Freigabe** (Zweck `skriptlaeufer-probe.v1`, Kopfzeile `X-Jnpt-Probe-Grant`), bindet sie an Lauf-ID, Lauf-Token und
+  Basis-Pin, holt das Paket der neuen Fassung mit dem Lauf-Token nur in den Speicher, führt es einmal über den einen Slot aus
+  und verwirft alles. Pinliste, `state.json`, Inbox und `tools/list` bleiben unberührt. Neue Fähigkeit `probe: 1` in
+  `_meta["januaport.ai/runner"]` (nur mit gültigem Schlüssel; die Vertragsfassung bleibt). `probe_` ist als Pin-Name reserviert
+  (Pinlisten, Git-Pins, Zeitpläne und Desktop-Pins mit diesem Präfix werden abgewiesen). **Wirkung beim Betreiber:** Compose
+  hängt zusätzlich `/run/jnpt/plugins/script-runner-git/probe-grant.pub` als einzelne Datei nur lesend in den Vermittler
+  (die einzige B3-Ausnahme, SEC L1) und zwar in der Langform `type: bind` mit `read_only: true` und
+  `bind.create_host_path: false` (H3): Fehlt die Datei, bricht der Start laut ab, Docker legt keinen Ordner an. Die Datei legt
+  der Kern an; Kern zuerst aktualisieren, dann diesen Läufer. Der Hygiene-Wächter liest die Langform und kennt die Kurzform
+  nicht mehr als Ausnahme. Mit vorhandener Datei, aber ohne
+  Probe-Fähigkeit des Kerns ist der neue Läufer unschädlich: ohne gültigen Schlüssel kein `probe`, keine Probe. Compose und
+  Image gemeinsam aktualisieren.
+
 ## 1.2.0 — 2026-12-14 (JanuaPort/januaport#1923, #1922, Epic #1921)
 
 - **Behoben (auch im Go-Betrieb):** Eine tote Leerlauf-Instanz blockierte den Slot dauerhaft (`busy`); der Vermittler gibt ihn jetzt frei (2aad285).

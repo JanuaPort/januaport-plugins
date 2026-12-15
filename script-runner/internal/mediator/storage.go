@@ -13,6 +13,9 @@ import (
 )
 
 func (m *Mediator) pinSource(p pinState) *store.Store {
+	if p.probe != nil {
+		return p.probe.source
+	}
 	if !p.storage {
 		return m.store
 	}
@@ -20,6 +23,13 @@ func (m *Mediator) pinSource(p pinState) *store.Store {
 }
 
 func (m *Mediator) pinApproval(p pinState) verdict {
+	if p.probe != nil {
+		// Frist der Freigabe statt State.Fresh: Es gibt kein Journal und kein Paket auf der Platte.
+		if m.cfg.Now().After(p.probe.expires) {
+			return verdict{state: contract.StateInvalid, reason: contract.ReasonFetchFailed}
+		}
+		return verdict{state: contract.StateReady}
+	}
 	if !p.storage {
 		return m.fetchVerdict(p.pin.Commit)
 	}

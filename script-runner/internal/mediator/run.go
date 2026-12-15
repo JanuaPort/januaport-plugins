@@ -15,6 +15,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 	"github.com/januaport/januaport-plugins/script-runner/internal/guard"
 	"github.com/januaport/januaport-plugins/script-runner/internal/runlog"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
@@ -32,20 +33,16 @@ func (m *Mediator) callTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	start := time.Now()
-	p, isolation, found := m.findPin(req.Params.Name)
 	var r contract.Run
 	var out []byte
-	switch {
-	case !found:
-		r = contract.Run{End: contract.EndRefused, Detail: contract.DetailPin}
-	case rh.PinCommit != p.pin.Commit:
-		r = contract.Run{End: contract.EndRefused, Detail: contract.DetailCommit}
-	case p.state != contract.StateReady || isolation == contract.IsolationInvalid:
-		r = contract.Run{End: contract.EndRefused, Detail: contract.DetailState}
-	case len(req.Params.Arguments) > contract.MaxInputBytes:
-		r = contract.Run{End: contract.EndRefused, Detail: contract.DetailInput}
-	default:
-		r, out = m.run(ctx, p, req.Params.Arguments, rh.RunToken, rh.Limits)
+	var isolation string
+	// probe_ ist nie ein Pin (#1839): eigener Zweig vor findPin.
+	isProbe := gitref.HasProbePrefix(req.Params.Name)
+	if isProbe {
+		isolation = m.currentIsolation()
+		r, out = m.callProbe(ctx, req.Params.Name, req.Params.Arguments, rh, header)
+	} else {
+		r, out, isolation = m.callPinned(ctx, req, rh)
 	}
 	if r.Isolation == "" {
 		r.Isolation = isolation
@@ -56,8 +53,28 @@ func (m *Mediator) callTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		// Nur Status und Zähler des Stroms, nie ein Inhalt (inhaltsblind).
 		attrs = append(attrs, "stream", r.Stream.Status, "stream_bytes", r.Stream.Bytes, "stream_zeilen", r.Stream.Zeilen)
 	}
+	if isProbe {
+		attrs = append(attrs, "probe", true)
+	}
 	m.log.Info("run", attrs...)
 	return contract.Result(r, out), nil
+}
+
+// callPinned ist der Lauf eines Pins aus m.pins; es liefert auch die Isolation.
+func (m *Mediator) callPinned(ctx context.Context, req *mcp.CallToolRequest, rh contract.RunHeaders) (contract.Run, []byte, string) {
+	p, isolation, found := m.findPin(req.Params.Name)
+	switch {
+	case !found:
+		return contract.Run{End: contract.EndRefused, Detail: contract.DetailPin}, nil, isolation
+	case rh.PinCommit != p.pin.Commit:
+		return contract.Run{End: contract.EndRefused, Detail: contract.DetailCommit}, nil, isolation
+	case p.state != contract.StateReady || isolation == contract.IsolationInvalid:
+		return contract.Run{End: contract.EndRefused, Detail: contract.DetailState}, nil, isolation
+	case len(req.Params.Arguments) > contract.MaxInputBytes:
+		return contract.Run{End: contract.EndRefused, Detail: contract.DetailInput}, nil, isolation
+	}
+	r, out := m.run(ctx, p, req.Params.Arguments, rh.RunToken, rh.Limits)
+	return r, out, isolation
 }
 
 // run führt einen Lauf auf einer frischen Instanz aus. Ende und Dauer misst

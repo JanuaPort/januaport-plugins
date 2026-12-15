@@ -35,6 +35,18 @@ func (p packageObjects) get(id string) (string, []byte, error) {
 }
 func (packageObjects) close() {}
 
+// packageSource ist ein geprüftes Paket im Speicher, ohne Journal und ohne Datei
+// (Probelauf, #1839): Der Aufrufer hat gitobjects.Objects bereits bestanden.
+type packageSource struct {
+	objects      packageObjects
+	commit, path string
+}
+
+// OpenPackage öffnet einen Store nur über ein bereits geprüftes Paket im RAM.
+func OpenPackage(objects map[string]gitobjects.Object, commit, path string) *Store {
+	return &Store{pkg: &packageSource{objects: objects, commit: commit, path: path}}
+}
+
 func OpenStorage(root string, pin storagepins.Pin, now func() time.Time) *Store {
 	if now == nil {
 		now = time.Now
@@ -94,6 +106,12 @@ func (s *Store) storageObjects() (objectSource, error) {
 }
 
 func (s *Store) openObjects(ctx context.Context, commit, path string) (objectSource, error) {
+	if s.pkg != nil {
+		if commit != s.pkg.commit || path != s.pkg.path || ctx.Err() != nil {
+			return nil, storageInvalid(contract.ReasonFetchFailed)
+		}
+		return s.pkg.objects, nil
+	}
 	if s.storage == nil {
 		return s.batch(ctx)
 	}

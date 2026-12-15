@@ -144,7 +144,7 @@ func TestSafeProjectRelativeMountAtAuthorizedServices(t *testing.T) {
 	}
 }
 
-func composeWithExtraMount(t *testing.T, svc, mount string) []byte {
+func composeWithExtraMount(t *testing.T, svc string, mount any) []byte {
 	t.Helper()
 	var c map[string]any
 	if err := yaml.Unmarshal([]byte(readCompose(t)), &c); err != nil {
