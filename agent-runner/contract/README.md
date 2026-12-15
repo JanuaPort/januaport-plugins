@@ -265,7 +265,8 @@ tragen das in `_quelle`: `model_request_openai_responses.json` (erste Runde),
   `max_output_tokens` (ganzzahlig, mindestens 1, je Modellaufruf `min(MaxTokensPerAnswer, Restbudget)`). **Nie**
   `store`, `include`, `reasoning`, `model`, `stream`, `previous_response_id`, `conversation`, `background`,
   `prompt`, `parallel_tool_calls`: `store:false` und `include` setzt der Kern fest. Werkzeuge flach:
-  `{type:"function", name, description, parameters}`, ohne `strict`, `defer_loading`, `allowed_callers`, `output_schema`.
+  `{type:"function", name, description, parameters, strict:false}` (ab 1.1.1: ohne `strict` prüft die Responses-API
+  streng und behandelt jedes Feld als Pflicht, JanuaPort/januaport#1846), ohne `defer_loading`, `allowed_callers`, `output_schema`.
 - **Items in `input`** (Positivliste, SEC S1/S2): `message` (Nutzer: `input_text`; Assistent: `output_text` nur mit
   leeren `annotations`/`logprobs`, oder `refusal`), `function_call` (`id`, `call_id`, `name`, `arguments` als String,
   `status`, `caller` nur `{type:"direct"}`; `namespace`/`async` abgewiesen), `function_call_output` (`call_id`,

@@ -77,7 +77,7 @@ func TestResponsesRequestShapeAtAdapter(t *testing.T) {
 		t.Fatalf("%v", req)
 	}
 	tool := req["tools"].([]any)[0].(map[string]any)
-	if tool["type"] != "function" || tool["name"] != "erp_list_things" || tool["description"] != "Lists things." || tool["function"] != nil || len(tool) != 4 {
+	if tool["type"] != "function" || tool["name"] != "erp_list_things" || tool["description"] != "Lists things." || tool["function"] != nil || tool["strict"] != false || len(tool) != 5 {
 		t.Fatalf("Werkzeug nicht flach: %v", tool)
 	}
 	input := req["input"].([]any)
@@ -503,8 +503,8 @@ func TestAdvertisesResponsesOnlyInProtocolsExt(t *testing.T) {
 }
 
 func TestVersionAndChangelogNameResponses(t *testing.T) {
-	if Version != "1.1.0" {
-		t.Fatalf("Version %s, erwartet 1.1.0", Version)
+	if Version != "1.1.1" {
+		t.Fatalf("Version %s, erwartet 1.1.1", Version)
 	}
 	b, err := os.ReadFile("../../CHANGELOG.md")
 	if err != nil || !strings.Contains(string(b), "## 1.1.0") || !strings.Contains(string(b), "Kern mit #1846") {

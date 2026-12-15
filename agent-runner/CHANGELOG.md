@@ -1,7 +1,12 @@
 # Changelog
 
-## Unveröffentlicht
+## 1.1.1 — unveröffentlicht (JanuaPort/januaport#1846, #1862)
 
+- **Responses: Werkzeuge mit `"strict": false`** (JanuaPort/januaport#1846, Live-Befund 15.12. c-7727594876). Ohne das Feld prüft
+  die Responses-API Funktionen streng und behandelt jedes Feld als Pflicht: `gpt-6.2-sol` füllte auch freiwillige Filter einer
+  Kartei-Suche, fand nichts und lief in die Schrittgrenze (`limit/steps`); bei Update-Werkzeugen könnte es gute Werte überschreiben.
+  Der Läufer sendet jetzt je Werkzeug `"strict": false`; `Validate` lässt nur `false` zu (`true`, `null`, Text weiter abgewiesen).
+  Der Kern nimmt das Feld seit 1.2.0 an, keine Kernänderung. Chat Completions und Anthropic unverändert.
 - **Abhängigkeit `golang.org/x/sys` v0.41.0 → v0.51.0** (GO-2026-5024, Fix ab v0.44.0; Fund des Update-Wächters, JanuaPort/januaport#1862). Nur Windows-Pakete
   betroffen, der verwundbare Code wurde nicht aufgerufen. Keine Änderung an Rechten, Hosts oder Mounts; `go-sdk` bleibt v1.7.0.
 

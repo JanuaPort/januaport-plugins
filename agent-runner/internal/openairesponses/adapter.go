@@ -42,6 +42,9 @@ type Tool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	Parameters  json.RawMessage `json:"parameters"`
+	// Strict ist immer false: Die Responses-API prüft Funktionen sonst streng und behandelt jedes
+	// Feld als Pflicht; das Modell füllt dann auch freiwillige Filter (Befund #1846 c-7727594876).
+	Strict bool `json:"strict"`
 }
 
 type Request struct {
@@ -155,11 +158,17 @@ func validateTools(m map[string]json.RawMessage) error {
 	for _, raw := range tools {
 		t, ok := object(raw)
 		_, schemaOK := object(t["parameters"])
-		if !ok || !only(t, "type", "name", "description", "parameters") || string(t["type"]) != `"function"` || !nonEmptyString(t["name"]) || !optionalString(t["description"]) || !schemaOK {
+		if !ok || !only(t, "type", "name", "description", "parameters", "strict") || string(t["type"]) != `"function"` || !nonEmptyString(t["name"]) || !optionalString(t["description"]) || !schemaOK || !strictOff(t) {
 			return errPayload
 		}
 	}
 	return nil
+}
+
+// strictOff lässt `strict` nur fehlen oder als false zu; strenge Prüfung beim Anbieter ist nie gewollt.
+func strictOff(t map[string]json.RawMessage) bool {
+	raw, has := t["strict"]
+	return !has || string(raw) == "false"
 }
 
 // validateItem erlaubt je Typ genau die Felder, die die API selbst ausgibt (S1), aber nichts,
