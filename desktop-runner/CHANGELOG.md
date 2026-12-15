@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Abhängigkeiten:** `github.com/pjbgf/sha1cd` v0.7.0 → v0.8.0 (JanuaPort/januaport#1883), `golang.org/x/net` v0.64.0 → v0.65.0
+  (#1885), `golang.org/x/sys` v0.50.0 → v0.51.0 (#1886); Fund des Update-Wächters. Keine Änderung an Rechten, Hosts oder Mounts.
+
 - **Bau-Werkzeug `tools/icon`: `golang.org/x/image` v0.12.0 → v0.41.0 (GO-2026-5031 und weitere, Fund des Update-Wächters, JanuaPort/januaport#1847).**
   Nur das Werkzeug, das die Icon-Ressource erzeugt; Läufer und Bedienfeld sind nicht betroffen. Neu erzeugte `.syso` bytegleich zur eingecheckten.
 
