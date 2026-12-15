@@ -76,12 +76,11 @@ func (f *fixture) publish(t *testing.T, files ...fileSpec) string {
 	return f.commit
 }
 
-func (f *fixture) cycle() *bodyResult {
+func (f *fixture) cycle(t *testing.T) *bodyResult {
+	t.Helper()
 	f.now = f.now.Add(5 * time.Second)
 	r := f.get("/")
-	b := new(strings.Builder)
-	_, _ = b.ReadFrom(r.Body)
-	return &bodyResult{status: r.StatusCode, body: b.String()}
+	return &bodyResult{status: r.StatusCode, body: contents(t, r)}
 }
 
 type bodyResult struct {
@@ -108,7 +107,7 @@ func TestContentRejectionKeepsServingOldVersionAndRetries(t *testing.T) {
 	newCommit := f.publish(t, fileSpec{"index.html", "<h1>neu</h1>", ""}, fileSpec{"jnpt.app.json", `{"k":"` + openaiValue() + `"}`, ""})
 	before := f.packages
 	for i := 0; i < 3; i++ {
-		got := f.cycle()
+		got := f.cycle(t)
 		if got.status != 200 || !strings.Contains(got.body, "<h1>app</h1>") {
 			t.Fatalf("Durchlauf %d: %d %q, erwartet die alte Version", i, got.status, got.body)
 		}
@@ -118,7 +117,7 @@ func TestContentRejectionKeepsServingOldVersionAndRetries(t *testing.T) {
 	}
 	// Behoben: Die nächste gute Version löst die alte ab.
 	f.publish(t, fileSpec{"index.html", "<h1>fixed</h1>", ""})
-	if got := f.cycle(); got.status != 200 || !strings.Contains(got.body, "<h1>fixed</h1>") {
+	if got := f.cycle(t); got.status != 200 || !strings.Contains(got.body, "<h1>fixed</h1>") {
 		t.Fatalf("nach der Korrektur: %d %q", got.status, got.body)
 	}
 	lines := rejectedLines(f)
@@ -135,7 +134,7 @@ func TestContentRejectionKeepsServingOldVersionAndRetries(t *testing.T) {
 func TestRejectionLogNeverContainsTheValue(t *testing.T) {
 	f := setup(t)
 	f.publish(t, fileSpec{"index.html", "x=" + openaiValue() + "\n", ""})
-	f.cycle()
+	f.cycle(t)
 	logs := f.logs.String()
 	if !strings.Contains(logs, "app_package_rejected") {
 		t.Fatal("keine Logzeile")
@@ -149,7 +148,7 @@ func TestRejectionLogNeverContainsTheValue(t *testing.T) {
 
 func TestRejectionWithoutOldVersionStays503(t *testing.T) {
 	f := setup(t, fileSpec{"index.html", "k=" + openaiValue(), ""})
-	if got := f.cycle(); got.status != 503 {
+	if got := f.cycle(t); got.status != 503 {
 		t.Fatalf("Status %d, erwartet 503", got.status)
 	}
 	lines := rejectedLines(f)
@@ -174,7 +173,7 @@ func TestIntegrityAndFetchErrorsNeverServeOldVersion(t *testing.T) {
 				t.Fatal(r.StatusCode)
 			}
 			mutate(f, t)
-			if got := f.cycle(); got.status != 503 {
+			if got := f.cycle(t); got.status != 503 {
 				t.Fatalf("Status %d, erwartet 503", got.status)
 			}
 			if len(rejectedLines(f)) != 0 {
@@ -190,13 +189,13 @@ func TestStoppedAppNeverGetsTheOldVersion(t *testing.T) {
 		t.Fatal(r.StatusCode)
 	}
 	f.status = 404
-	if got := f.cycle(); got.status != 404 {
+	if got := f.cycle(t); got.status != 404 {
 		t.Fatalf("Status %d, erwartet 404", got.status)
 	}
 	// App kehrt mit abgewiesenem Paket zurück: die alte Version ist nach dem 404 weg.
 	f.status = 200
 	f.publish(t, fileSpec{"index.html", "k=" + openaiValue(), ""})
-	if got := f.cycle(); got.status != 503 || strings.Contains(got.body, "<h1>app</h1>") {
+	if got := f.cycle(t); got.status != 503 || strings.Contains(got.body, "<h1>app</h1>") {
 		t.Fatalf("nach 404 und Abweisung: %d %q", got.status, got.body)
 	}
 }
