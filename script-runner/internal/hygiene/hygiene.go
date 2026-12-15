@@ -407,7 +407,7 @@ func checkCommon(name string, s service) []string {
 			add("libs eingehängt (nur vermittler, Sandbox und Init)")
 		}
 		// Die Ausnahme ist ein exakter Vergleich des ganzen Mounts, kein Pfadpräfix.
-		if name != fetcher && !(name == mediator && m == probeKeyMount) && exposesKey(m, gitKeyDir) {
+		if name != fetcher && (name != mediator || m != probeKeyMount) && exposesKey(m, gitKeyDir) {
 			add("Deploy-Key eingehängt")
 		}
 	}
