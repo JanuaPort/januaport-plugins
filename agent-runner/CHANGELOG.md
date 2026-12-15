@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Abhängigkeit `golang.org/x/sys` v0.41.0 → v0.51.0** (GO-2026-5024, Fix ab v0.44.0; Fund des Update-Wächters, JanuaPort/januaport#1862). Nur Windows-Pakete
+  betroffen, der verwundbare Code wurde nicht aufgerufen. Keine Änderung an Rechten, Hosts oder Mounts; `go-sdk` bleibt v1.7.0.
+
 ## 1.1.0 — 2026-12-12 (JanuaPort/januaport#1846)
 
 **Mindest-Kern:** Kern mit #1846 (ab Kern 1.2.0). Reihenfolge beim Einspielen: **erst der Kern, dann der
