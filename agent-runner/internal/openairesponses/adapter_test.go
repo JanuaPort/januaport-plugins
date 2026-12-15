@@ -139,6 +139,8 @@ const (
 func TestValidateAcceptsTheRunnerVocabulary(t *testing.T) {
 	for name, body := range map[string]string{
 		"nur Aufgabe":            req(""),
+		"phase commentary":       withInput(userItem, `{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"x"}]}`),
+		"phase final_answer":     withInput(userItem, `{"type":"message","id":"m","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"x"}]}`),
 		"Werkzeug strict false":  strings.Replace(req(""), `"description":"d"`, `"description":"d","strict":false`, 1),
 		"ganze Runde":            withInput(userItem, reasonItem, callItem, outItem, msgItem),
 		"Reasoning mit Summary":  withInput(userItem, `{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"s"}],"content":[{"type":"reasoning_text","text":"c"}],"encrypted_content":"x","status":"completed"}`),
@@ -189,6 +191,11 @@ func TestValidateRejects(t *testing.T) {
 		"Werkzeug custom":          strings.Replace(req(""), `{"type":"function","name":"t","description":"d","parameters":{"type":"object"}}`, `{"type":"custom","name":"t"}`, 1),
 		"Werkzeug Chat-Form":       strings.Replace(req(""), `{"type":"function","name":"t","description":"d","parameters":{"type":"object"}}`, `{"type":"function","function":{"name":"t","parameters":{}}}`, 1),
 		"Werkzeug strict":          strings.Replace(req(""), `"description":"d"`, `"description":"d","strict":true`, 1),
+		"phase an user":            withInput(`{"type":"message","role":"user","phase":"commentary","content":[{"type":"input_text","text":"x"}]}`),
+		"phase an function_call":   withInput(userItem, `{"type":"function_call","call_id":"c","name":"t","arguments":"{}","phase":"commentary"}`, outItem),
+		"phase null":               withInput(userItem, `{"type":"message","role":"assistant","phase":null,"content":[{"type":"output_text","text":"x"}]}`),
+		"phase final":              withInput(userItem, `{"type":"message","role":"assistant","phase":"final","content":[{"type":"output_text","text":"x"}]}`),
+		"phase Zahl":               withInput(userItem, `{"type":"message","role":"assistant","phase":1,"content":[{"type":"output_text","text":"x"}]}`),
 		"Werkzeug strict null":     strings.Replace(req(""), `"description":"d"`, `"description":"d","strict":null`, 1),
 		"Werkzeug strict Text":     strings.Replace(req(""), `"description":"d"`, `"description":"d","strict":"false"`, 1),
 		"Werkzeug defer_loading":   strings.Replace(req(""), `"description":"d"`, `"description":"d","defer_loading":true`, 1),

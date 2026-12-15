@@ -9,7 +9,8 @@ import (
 func TestParseResponseNamesRejectedItemAndKeyNeverValue(t *testing.T) {
 	const canary = "KANARIE-wert-1846"
 	for name, tc := range map[string]struct{ item, typ, key string }{
-		"message.phase":        {`{"type":"message","id":"m","role":"assistant","status":"completed","phase":"` + canary + `","content":[{"type":"output_text","text":"x"}]}`, "message", "phase"},
+		"message.phase Wert":   {`{"type":"message","id":"m","role":"assistant","status":"completed","phase":"` + canary + `","content":[{"type":"output_text","text":"x"}]}`, "message", ""},
+		"message.mood":         {`{"type":"message","id":"m","role":"assistant","status":"completed","mood":"` + canary + `","content":[{"type":"output_text","text":"x"}]}`, "message", "mood"},
 		"Teil mit Zusatz":      {`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"x","extra":"` + canary + `"}]}`, "message", "content.extra"},
 		"unbekannter Typ":      {`{"type":"web_search_call","id":"ws_1","status":"completed"}`, "web_search_call", ""},
 		"Schlüssel unsicher":   {`{"type":"message","role":"assistant","Böse Zeile ` + canary + `":1,"content":[]}`, "message", "?"},

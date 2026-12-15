@@ -8,7 +8,7 @@ import (
 
 // Schlüssellisten der Positivliste (SEC S1/S2); validateItem und diagnose lesen dieselben Listen.
 var (
-	messageKeys            = []string{"type", "id", "role", "status", "content"}
+	messageKeys            = []string{"type", "id", "role", "status", "content", "phase"}
 	outputTextKeys         = []string{"type", "text", "annotations", "logprobs"}
 	functionCallKeys       = []string{"type", "id", "call_id", "name", "arguments", "status", "caller"}
 	functionCallOutputKeys = []string{"type", "call_id", "output"}

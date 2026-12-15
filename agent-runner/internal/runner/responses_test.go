@@ -515,7 +515,7 @@ func TestVersionAndChangelogNameResponses(t *testing.T) {
 // Befund #1846 c-7727677262: Die Container-Zeile nennt Item-Typ und unbekannten Schlüssel, nie
 // den Wert; das Ergebnis an den Kern bleibt der feste Satz.
 func TestResponsesRejectedItemNamedInLogLineOnlyAtAdapter(t *testing.T) {
-	item := `{"type":"message","id":"m_1","role":"assistant","status":"completed","phase":"` + secret + `","content":[{"type":"output_text","text":"` + secret + `"}]}`
+	item := `{"type":"message","id":"m_1","role":"assistant","status":"completed","mood":"` + secret + `","content":[{"type":"output_text","text":"` + secret + `"}]}`
 	f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
 		responsesReply(w, "completed", "null", item, 1)
 	}}
@@ -523,10 +523,35 @@ func TestResponsesRejectedItemNamedInLogLineOnlyAtAdapter(t *testing.T) {
 	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
 	end(t, out, "error", 1)
 	line := logs.String()
-	if !strings.Contains(line, `"rejected_item":"message"`) || !strings.Contains(line, `"rejected_key":"phase"`) {
+	if !strings.Contains(line, `"rejected_item":"message"`) || !strings.Contains(line, `"rejected_key":"mood"`) {
 		t.Fatalf("Container-Zeile: %s", line)
 	}
-	if strings.Contains(string(out), "rejected_item") || strings.Contains(string(out), "phase") || strings.Contains(string(out)+line, secret) {
+	if strings.Contains(string(out), "rejected_item") || strings.Contains(string(out), "mood") || strings.Contains(string(out)+line, secret) {
 		t.Fatalf("Diagnose oder Wert im Ergebnis: %s", out)
+	}
+}
+
+// SEC C1/C2 (#1846 c-7727755003): phase an der Assistenten-Nachricht ist zulässig und steuert
+// nichts. final_answer neben einem function_call führt den Aufruf trotzdem aus, und die Nachricht
+// geht unverändert zurück.
+func TestResponsesPhaseAcceptedButNeverSteersAtAdapter(t *testing.T) {
+	vorAufruf := `{"type":"message","id":"m_0","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"gleich"}]}`
+	final := `{"type":"message","id":"m_1","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"fertig"}]}`
+	f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
+		if n == 1 {
+			responsesReply(w, "completed", "null", vorAufruf+","+respCall(1, `{"q":"`+secret+`"}`), 1)
+			return
+		}
+		responsesReply(w, "completed", "null", final, 1)
+	}}
+	r, _, _ := setup(t, f)
+	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
+	end(t, out, "ok", 2)
+	if f.calls != 1 || len(f.requests) != 2 {
+		t.Fatalf("calls=%d requests=%d", f.calls, len(f.requests))
+	}
+	back, _ := json.Marshal(f.requests[1]["input"])
+	if !strings.Contains(string(back), `"phase":"final_answer"`) {
+		t.Fatalf("phase nicht unverändert zurück: %s", back)
 	}
 }

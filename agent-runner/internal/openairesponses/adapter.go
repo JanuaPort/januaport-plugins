@@ -201,7 +201,7 @@ func isString(raw json.RawMessage) bool { _, ok := str(raw); return ok }
 func validMessage(m map[string]json.RawMessage) bool {
 	role, _ := str(m["role"])
 	parts, ok := list(m["content"])
-	if !only(m, messageKeys...) || !optionalString(m["id"]) || !validStatus(m["status"]) || !ok || (role != "user" && role != "assistant") || (role == "user" && len(parts) == 0) {
+	if !only(m, messageKeys...) || !validPhase(role, m) || !optionalString(m["id"]) || !validStatus(m["status"]) || !ok || (role != "user" && role != "assistant") || (role == "user" && len(parts) == 0) {
 		return false
 	}
 	for _, raw := range parts {
@@ -210,6 +210,18 @@ func validMessage(m map[string]json.RawMessage) bool {
 		}
 	}
 	return true
+}
+
+// validPhase lässt `phase` nur an Assistenten-Nachrichten und nur mit den zwei Werten der API zu
+// (SEC C1, #1846 c-7727755003). Der Läufer liest phase nie für den Ablauf (C2): Ende und
+// Werkzeugläufe folgen allein aus Status und function_call-Items.
+func validPhase(role string, m map[string]json.RawMessage) bool {
+	raw, has := m["phase"]
+	if !has {
+		return true
+	}
+	p := string(raw)
+	return role == "assistant" && (p == `"commentary"` || p == `"final_answer"`)
 }
 
 func validPart(role string, raw json.RawMessage) bool {
