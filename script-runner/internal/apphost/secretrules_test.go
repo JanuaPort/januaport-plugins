@@ -12,7 +12,7 @@ func join(parts ...string) string { return strings.Join(parts, "") }
 
 const (
 	body48 = "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
-	body43 = "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQRS"
+	body43 = "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
 )
 
 func TestSecretRulesIgnoreOrdinaryNames(t *testing.T) {
