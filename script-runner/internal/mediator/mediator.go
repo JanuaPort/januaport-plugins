@@ -22,6 +22,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/libs"
+	"github.com/januaport/januaport-plugins/script-runner/internal/probegrant"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
 	"github.com/januaport/januaport-plugins/script-runner/internal/ticker"
 )
@@ -44,6 +45,7 @@ type Config struct {
 	CoreProbeInterval time.Duration                   // Abstand der Versionsabfrage am Kern (/healthz); Standard 30 s
 	MaxWallS          int                             // gemeldete und eingehaltene Wandzeitdecke; 0 = contract.MaxWallS
 	NewWallTimer      func(time.Duration) *time.Timer // Lauf-Uhr; Standard time.NewTimer
+	ProbeKeyPath      string                          // öffentlicher Prüfschlüssel der Probe-Freigabe (#1839), nur lesend; leer = keine Probe
 }
 
 // Mediator ist der vermittler.
@@ -70,6 +72,9 @@ type Mediator struct {
 	etl            *etlClient
 	core           *coreProbe // gewählte Vertragsfassung (Rückfall auf 2, E4)
 	schedState     string     // zuletzt geloggter Zustand von schedules.json
+
+	probeSeen *probegrant.Seen // Einmal-Liste der Probe-Freigaben, nur im RAM (#1839)
+	probeBusy chan struct{}    // höchstens eine Probe zugleich, auch während des Paket-Abrufs
 }
 
 // New prüft die Konfiguration.
@@ -112,6 +117,8 @@ func New(cfg Config) (*Mediator, error) {
 		cache:        map[cacheKey]verdict{},
 		desktopCache: map[cacheKey]verdict{},
 		ticker:       ticker.New(cfg.Logger),
+		probeSeen:    probegrant.NewSeen(),
+		probeBusy:    make(chan struct{}, 1),
 		trigger:      newGatewayTrigger(cfg.GatewayURL, filepath.Join(cfg.KeyDir, "runtime-key"), cfg.TriggerTimeout),
 	}
 	m.etl = newETLClient(cfg.GatewayURL)
@@ -265,6 +272,9 @@ func (m *Mediator) toolsList() *mcp.ListToolsResult {
 	res := contract.ToolsList(m.contractVersion(), listed, m.isolation, sched)
 	meta := res.Meta[contract.MetaRunner].(contract.RunnerMeta)
 	meta.MaxWallS = m.cfg.MaxWallS
+	if _, ok := m.probeKey(); ok {
+		meta.Probe = 1
+	}
 	for _, p := range m.desktopPins {
 		meta.DesktopPins = append(meta.DesktopPins, p.listed())
 	}

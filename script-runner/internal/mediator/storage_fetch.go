@@ -151,33 +151,49 @@ func (c *storageCourier) Once(ctx context.Context) {
 }
 
 func (c *storageCourier) get(ctx context.Context, route string, limit int64) ([]byte, time.Duration, bool) {
-	fail := func(wait time.Duration) ([]byte, time.Duration, bool) {
-		c.log.Warn("storage_transport_failed")
-		return nil, wait, false
-	}
 	key := readKey(c.keyPath)
 	if key == "" {
-		return fail(storagePollInterval)
+		c.log.Warn("storage_transport_failed")
+		return nil, storagePollInterval, false
 	}
+	b, wait, ok := c.fetch(ctx, key, route, limit)
+	if !ok {
+		c.log.Warn("storage_transport_failed")
+	}
+	return b, wait, ok
+}
+
+// fetch ist ein GET mit Bearer, ohne Umleitung und mit hartem Lesedeckel. Es
+// loggt nichts: Der Aufrufer kennt den Zweck und wählt den festen Code.
+func (c *storageCourier) fetch(ctx context.Context, bearer, route string, limit int64) ([]byte, time.Duration, bool) {
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, c.base+route, nil)
 	if e != nil {
-		return fail(storagePollInterval)
+		return nil, storagePollInterval, false
 	}
-	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Authorization", "Bearer "+bearer)
 	resp, e := c.client.Do(req)
 	if e != nil {
-		return fail(storagePollInterval)
+		return nil, storagePollInterval, false
 	}
 	defer func() { _ = resp.Body.Close() }()
 	wait := storageRetryAfter(resp, c.now())
 	if resp.StatusCode != http.StatusOK {
-		return fail(wait)
+		return nil, wait, false
 	}
 	b, e := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if e != nil || int64(len(b)) > limit {
-		return fail(wait)
+		return nil, wait, false
 	}
 	return b, wait, true
+}
+
+// fetchProbePackage holt das Paket einer Probe mit dem Lauf-Token als Bearer
+// (#1839, SEC L5): an genau das Gateway, das es ausgestellt hat, ohne Umleitung.
+// Name, Commit und Pfad stammen aus der geprüften Freigabe. Nichts wird abgelegt.
+func (c *storageCourier) fetchProbePackage(ctx context.Context, name, commit, path, runToken string) ([]byte, bool) {
+	route := "/api/plugin/script-runner/storage/packages/" + name + "/" + commit + "?" + url.Values{"path": []string{path}}.Encode()
+	b, _, ok := c.fetch(ctx, runToken, route, c.packageLimit)
+	return b, ok
 }
 
 func storageRetryAfter(resp *http.Response, now time.Time) time.Duration {

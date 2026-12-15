@@ -276,6 +276,9 @@ type RunnerMeta struct {
 	Pins        []PinStatus        `json:"pins"`
 	Schedules   []ScheduleStatus   `json:"schedules,omitempty"`
 	DesktopPins []DesktopPinStatus `json:"desktop_pins,omitempty"`
+	// Probe = 1: Der Läufer führt Probeläufe gegen eine signierte Freigabe aus
+	// (#1839). Nur eine Fähigkeit, nie ein Recht; fehlt sie, gibt es keine Probe.
+	Probe int `json:"probe,omitempty"`
 }
 
 // DesktopPinStatus is metadata for the Desktop-Läufer, never an MCP tool.

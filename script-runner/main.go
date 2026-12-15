@@ -157,7 +157,7 @@ func runMediator() int {
 	}
 	m, err := mediator.New(mediator.Config{
 		SocketPath: socketPath, KeyDir: keyDir, StoreDir: storeDir, LibsDir: libsDir, LibsStagingDir: "/libs/staging", GatewayURL: gateway, Logger: log,
-		MaxWallS: maxWallS,
+		MaxWallS: maxWallS, ProbeKeyPath: probeKeyPath,
 	})
 	if err != nil {
 		log.Error("Start gescheitert")
