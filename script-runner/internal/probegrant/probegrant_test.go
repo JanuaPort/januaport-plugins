@@ -62,7 +62,7 @@ func signRaw(t *testing.T, key ed25519.PrivateKey, raw []byte) []byte {
 		// Ein Vektor mit doppeltem Schlüssel wird über die Rohbytes signiert.
 		canon = raw
 	}
-	out, e := json.Marshal(storagepins.Signed{Manifest: json.RawMessage(raw), Sig: base64.StdEncoding.EncodeToString(ed25519.Sign(key, canon))})
+	out, e := json.Marshal(storagepins.Signed{Manifest: json.RawMessage(canon), Sig: base64.StdEncoding.EncodeToString(ed25519.Sign(key, canon))})
 	if e != nil {
 		t.Fatal(e)
 	}
