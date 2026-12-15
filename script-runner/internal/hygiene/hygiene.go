@@ -39,6 +39,13 @@ const (
 	libsMount = "libs:/libs"
 	keyDir    = "/run/jnpt/plugins/script-runner"
 	gitKeyDir = "/run/jnpt/plugins/script-runner-git"
+	// probeKeyTarget ist der Ort des öffentlichen Probe-Schlüssels im Vermittler
+	// (main.go probeKeyPath). Die EINE B3-Ausnahme (#1839, SEC L1): genau diese Datei
+	// aus dem Ordner des Deploy-Keys, einzeln und nur lesend, nur beim Vermittler.
+	probeKeyTarget = "/run/jnpt/probe-grant.pub"
+	// probeKeyMount ist der dekodierte Wert der Langform (siehe mounts.UnmarshalYAML): bind, nur lesend, ohne dass Docker die
+	// Quelle anlegt (H3, SEC R4 P4). Die Kurzform kennt keinen create_host_path und ist darum keine Ausnahme.
+	probeKeyMount = gitKeyDir + "/probe-grant.pub:" + probeKeyTarget + ":ro:bind:nocreate"
 
 	// pluginNet ist das interne Netz der Kern-Compose (internal: true,
 	// JanuaPort/januaport#1069): dort hängen nur Gateway und vermittler.
@@ -97,8 +104,8 @@ type service struct {
 	ExtraHosts  any               `yaml:"extra_hosts"`
 }
 
-// mounts accepts the one long-form mount needed to hide staging (#1096).
-// Its own decoder keeps KnownFields: node.Decode would silently accept keys.
+// mounts accepts two long-form mounts: the volume mount needed to hide staging (#1096) and the bind mount of the probe key
+// (#1839, H3). Its own decoder keeps KnownFields: node.Decode would silently accept keys.
 type mounts []string
 
 func (ms *mounts) UnmarshalYAML(node *yaml.Node) error {
@@ -119,6 +126,9 @@ func (ms *mounts) UnmarshalYAML(node *yaml.Node) error {
 				Subpath string `yaml:"subpath"`
 				NoCopy  bool   `yaml:"nocopy"`
 			} `yaml:"volume"`
+			Bind struct {
+				CreateHostPath *bool `yaml:"create_host_path"`
+			} `yaml:"bind"`
 		}
 		b, err := yaml.Marshal(n)
 		if err != nil {
@@ -129,16 +139,30 @@ func (ms *mounts) UnmarshalYAML(node *yaml.Node) error {
 		if err := d.Decode(&m); err != nil {
 			return err
 		}
-		if m.Type != "volume" {
-			return fmt.Errorf("mounts: nur Volume-Langform erlaubt")
-		}
 		v := m.Source + ":" + m.Target
 		if m.ReadOnly {
 			v += ":ro"
 		}
-		v += ":subpath=" + m.Volume.Subpath
-		if m.Volume.NoCopy {
-			v += ":nocopy"
+		switch m.Type {
+		case "volume":
+			if m.Bind.CreateHostPath != nil {
+				return fmt.Errorf("mounts: bind-Schlüssel an einem Volume")
+			}
+			v += ":subpath=" + m.Volume.Subpath
+			if m.Volume.NoCopy {
+				v += ":nocopy"
+			}
+		case "bind":
+			if m.Volume.Subpath != "" || m.Volume.NoCopy {
+				return fmt.Errorf("mounts: volume-Schlüssel an einem Bind-Mount")
+			}
+			// Nur ein ausdrückliches false zählt: Der Docker-Standard legt eine fehlende Quelle als Ordner an.
+			v += ":bind"
+			if m.Bind.CreateHostPath != nil && !*m.Bind.CreateHostPath {
+				v += ":nocreate"
+			}
+		default:
+			return fmt.Errorf("mounts: nur Volume- und Bind-Langform erlaubt")
 		}
 		*ms = append(*ms, v)
 	}
@@ -382,7 +406,8 @@ func checkCommon(name string, s service) []string {
 		if name != mediator && name != sandbox && name != initializer && (strings.HasPrefix(m, "libs:") || strings.Contains(m, ":/libs")) {
 			add("libs eingehängt (nur vermittler, Sandbox und Init)")
 		}
-		if name != fetcher && exposesKey(m, gitKeyDir) {
+		// Die Ausnahme ist ein exakter Vergleich des ganzen Mounts, kein Pfadpräfix.
+		if name != fetcher && (name != mediator || m != probeKeyMount) && exposesKey(m, gitKeyDir) {
 			add("Deploy-Key eingehängt")
 		}
 	}

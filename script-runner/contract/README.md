@@ -74,11 +74,14 @@ entscheidet der Header. Ohne Header bleiben 25 s / 1 MiB / 50 Aufrufe
 Die Eingabe bleibt auf 256 KiB begrenzt. Desktop-Timeouts bleiben Pflicht.
 
 Der vermittler meldet in **`tools/list` auf Ergebnisebene**:
-`_meta["januaport.ai/runner"] = {contract: 2 oder 3, max_wall_s: 86400, isolation, pins, …}`.
+`_meta["januaport.ai/runner"] = {contract: 2 oder 3, max_wall_s: 86400, probe: 1, isolation, pins, …}`.
 `JNPT_SCRIPT_RUNNER_MAX_WALL_S` setzt die positive ganzzahlige Meldung und
 die zusätzlich selbst eingehaltene Decke (1..86400; Standard 86400).
 Ungültige Konfiguration verhindert den Start mit festem Fehler ohne Wertecho.
 Die Env wird in der Compose an den vermittler durchgereicht.
+`probe: 1` (additiv, `omitempty`, JanuaPort/januaport#1839) heißt nur „der Läufer führt Probeläufe gegen eine signierte Freigabe aus“,
+nie ein Recht; fehlt es, gibt es keine Probe und der Kern schaltet nie live. Die Freigabe reist als Kopfzeile
+`X-Jnpt-Probe-Grant` (base64 von `{manifest,sig}`, Zweck `skriptlaeufer-probe.v1`), Vektoren: `golden/probe_grant*.json`.
 Bei fehlendem Manifest-Timeout melden die Werkzeug-Metadaten
 `_meta["januaport.ai/script"].timeout_s = 25` (`contract.DefaultWallS`).
 Ohne `timeout_s` meldet der Läufer 25 s; längere Läufe wählt der Aufrufer ausdrücklich.

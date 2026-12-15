@@ -69,6 +69,7 @@ func (e *Invalid) Error() string { return "store: " + e.Msg }
 type Store struct {
 	gitDir  string
 	storage *storageSource
+	pkg     *packageSource
 }
 
 // Open öffnet den Store unter gitDir (…/store.git).

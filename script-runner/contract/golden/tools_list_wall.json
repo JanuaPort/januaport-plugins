@@ -21,7 +21,8 @@
           "reason": "symlink"
         }
       ],
-      "max_wall_s": 86400
+      "max_wall_s": 86400,
+      "probe": 1
     }
   },
   "ttlMs": 0,

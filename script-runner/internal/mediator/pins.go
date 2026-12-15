@@ -21,6 +21,9 @@ type pinState struct {
 	// Only names from the fetcher's accepted snapshot participate in F1.
 	// Unverified inbox candidates must not reserve a Git pin's name (SEC H4).
 	storageAccepted bool
+	// probe ist nur bei einem Probelauf gesetzt (#1839): Das Paket liegt im RAM,
+	// die Frist ist die der Freigabe. Ein solcher Pin steht nie in m.pins.
+	probe *probeRun
 	verdict
 }
 

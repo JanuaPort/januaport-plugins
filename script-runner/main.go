@@ -34,11 +34,14 @@ import (
 const (
 	keyDir     = "/run/jnpt/plugins/script-runner"
 	gitKeyPath = "/run/jnpt/plugins/script-runner-git/runtime-key"
-	socketPath = "/run/script-runner/sandbox.sock"
-	storeDir   = "/var/lib/script-runner"
-	libsDir    = "/libs/ready"
-	mcpAddr    = ":8090"
-	healthAddr = ":8091"
+	// probeKeyPath: öffentlicher Prüfschlüssel der Probe-Freigabe (#1839), einzelner
+	// Datei-Mount nur lesend; gleiche Stelle wie die Hygiene-Ausnahme.
+	probeKeyPath = "/run/jnpt/probe-grant.pub"
+	socketPath   = "/run/script-runner/sandbox.sock"
+	storeDir     = "/var/lib/script-runner"
+	libsDir      = "/libs/ready"
+	mcpAddr      = ":8090"
+	healthAddr   = ":8091"
 )
 
 func main() {
@@ -154,7 +157,7 @@ func runMediator() int {
 	}
 	m, err := mediator.New(mediator.Config{
 		SocketPath: socketPath, KeyDir: keyDir, StoreDir: storeDir, LibsDir: libsDir, LibsStagingDir: "/libs/staging", GatewayURL: gateway, Logger: log,
-		MaxWallS: maxWallS,
+		MaxWallS: maxWallS, ProbeKeyPath: probeKeyPath,
 	})
 	if err != nil {
 		log.Error("Start gescheitert")

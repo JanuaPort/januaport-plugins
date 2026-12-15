@@ -23,8 +23,20 @@ var (
 // ValidCommit: genau 40 (SHA-1) oder 64 (SHA-256) kleine Hex-Zeichen.
 func ValidCommit(s string) bool { return commitRe.MatchString(s) }
 
-// ValidPinName: [a-z0-9_]{1,48} (Vertrag §2).
-func ValidPinName(s string) bool { return nameRe.MatchString(s) }
+// ProbePrefix gehört dem Kern: Probe-Namen (`probe_<auftrag>`, #1839) gibt es
+// nur als Freigabe für genau einen Lauf, nie als Pin einer Liste.
+const ProbePrefix = "probe_"
+
+// HasProbePrefix sagt, ob der Name im reservierten Raum der Probe liegt.
+func HasProbePrefix(s string) bool { return strings.HasPrefix(s, ProbePrefix) }
+
+// ValidPinName: [a-z0-9_]{1,48} (Vertrag §2), ohne das reservierte Präfix `probe_`.
+func ValidPinName(s string) bool { return nameRe.MatchString(s) && !HasProbePrefix(s) }
+
+// ValidProbeName: `probe_` plus ein Auftrag aus [a-z0-9_], zusammen höchstens 48 Zeichen.
+func ValidProbeName(s string) bool {
+	return nameRe.MatchString(s) && HasProbePrefix(s) && len(s) > len(ProbePrefix)
+}
 
 // ValidPinPath: relativ, ohne leere, `.`- oder `..`-Bestandteile, ohne
 // `.git` in beliebiger Schreibung, ohne Backslash und Steuerzeichen.
