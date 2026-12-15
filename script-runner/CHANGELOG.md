@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.0 — 2026-12-15 (JanuaPort/januaport#1839, #1942, #1888, #1890, #1891)
+
 - **JanuaPort/januaport#1942 (Apphost): Geheimnisprüfung ohne Fehltreffer, Ablehnung sichtbar, alte Version bleibt.**
   Die Regeln heißen jetzt `openai`, `aws`, `github`, `slack`, `jnpt`, `pem_key`, `pem_cert` und verlangen vorn eine Wortgrenze
   und Mindestlängen; `mask-image`, `task-list` oder `.sk-loading-spinner-container` weisen kein Paket mehr ab. Neu: AWS `ASIA`,
