@@ -341,3 +341,27 @@ func TestSchedulesGoldenMatchesCoreParser(t *testing.T) {
 		}
 	}
 }
+
+// Probelauf (#1839, SEC L7): `probe` ist eine Fähigkeit, nie ein Recht. Fehlt sie,
+// steht sie nicht im Draht (alter Läufer = neuer Läufer ohne Schlüssel); die
+// Vertragsfassung bleibt unverändert.
+func TestRunnerMetaProbeIsAdditiveAndOmittedWhenZero(t *testing.T) {
+	off, err := json.Marshal(RunnerMeta{Contract: Version, Isolation: IsolationGVisor, Pins: []PinStatus{}})
+	if err != nil || strings.Contains(string(off), "probe") {
+		t.Fatalf("probe on the wire although unset: %s %v", off, err)
+	}
+	on, err := json.Marshal(RunnerMeta{Contract: Version, Isolation: IsolationGVisor, Pins: []PinStatus{}, Probe: 1})
+	if err != nil || !strings.Contains(string(on), `"probe":1`) {
+		t.Fatalf("probe missing: %s %v", on, err)
+	}
+	if Version != 3 || LegacyVersion != 2 {
+		t.Fatal("contract version changed")
+	}
+	if HeaderProbeGrant != "X-Jnpt-Probe-Grant" {
+		t.Fatal("header name")
+	}
+	ok := "0b1e4c8a-6f2d-4b7e-9a31-2c5d7e8f9a10"
+	if !ValidRunID(ok) || ValidRunID(strings.ToUpper(ok)) || ValidRunID("") || ValidRunID(ok+"x") {
+		t.Fatal("ValidRunID")
+	}
+}

@@ -34,6 +34,17 @@ type storageAdapter struct {
 	mu      sync.Mutex
 	body    []byte
 	status  int
+
+	// Probelauf (#1839): Schlüssel der Freigabe und Antwort des Paket-Endpunkts.
+	probePriv    ed25519.PrivateKey
+	probeKeyPath string
+	probeHandler http.HandlerFunc
+}
+
+func (x *storageAdapter) setProbeHandler(h http.HandlerFunc) {
+	x.mu.Lock()
+	x.probeHandler = h
+	x.mu.Unlock()
 }
 
 func newStorageAdapter(t *testing.T) *storageAdapter {
@@ -59,6 +70,14 @@ func newStorageAdapter(t *testing.T) *storageAdapter {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		x.mu.Lock()
 		defer x.mu.Unlock()
+		if strings.Contains(r.URL.Path, "/storage/packages/probe_") {
+			if x.probeHandler == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			x.probeHandler(w, r)
+			return
+		}
 		if x.status != 0 {
 			w.WriteHeader(x.status)
 			return
@@ -71,7 +90,16 @@ func newStorageAdapter(t *testing.T) *storageAdapter {
 	}))
 	t.Cleanup(server.Close)
 	x.sign(t, 9, []storagepins.Pin{x.pin})
-	x.e = newEnv(t, nil, func(c *Config) { c.GatewayURL = server.URL; c.Now = x.now })
+	probePub, probePriv, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		t.Fatal(e)
+	}
+	x.probePriv = probePriv
+	x.probeKeyPath = filepath.Join(t.TempDir(), "probe-grant.pub")
+	if e = os.WriteFile(x.probeKeyPath, []byte(base64.StdEncoding.EncodeToString(probePub)+"\n"), 0o600); e != nil {
+		t.Fatal(e)
+	}
+	x.e = newEnv(t, nil, func(c *Config) { c.GatewayURL = server.URL; c.Now = x.now; c.ProbeKeyPath = x.probeKeyPath })
 	keys := t.TempDir()
 	x.keyPath = filepath.Join(keys, "runner-pins.pub")
 	if e = os.WriteFile(x.keyPath, []byte(base64.StdEncoding.EncodeToString(pub)+"\n"), 0600); e != nil {

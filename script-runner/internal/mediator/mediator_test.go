@@ -23,7 +23,8 @@ import (
 // Vertrag §2 auf dem Draht: tools/list, wie das Gateway es sieht, entspricht
 // der Golden-Datei (Commit und Manifest-Hash auf die Platzhalter gesetzt).
 func TestToolsListWireMatchesGolden(t *testing.T) {
-	e := newEnv(t, nil)
+	// Mit gültigem Probe-Schlüssel meldet der Läufer die Fähigkeit probe: 1 (#1839).
+	e := newEnv(t, nil, withProbeKey(t))
 	e.writePins([]pinRow{
 		{Name: "invoice_check", Path: "invoice-check", Commit: e.fx.commit},
 		{Name: "waiting", Path: "waiting", Commit: strings.Repeat("5", 64)},
