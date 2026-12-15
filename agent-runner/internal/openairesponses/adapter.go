@@ -186,7 +186,7 @@ func validateItem(raw json.RawMessage) error {
 	case "function_call":
 		valid = validFunctionCall(m)
 	case "function_call_output":
-		valid = only(m, "type", "call_id", "output") && nonEmptyString(m["call_id"]) && isString(m["output"])
+		valid = only(m, functionCallOutputKeys...) && nonEmptyString(m["call_id"]) && isString(m["output"])
 	case "reasoning":
 		valid = validReasoning(m)
 	}
@@ -201,7 +201,7 @@ func isString(raw json.RawMessage) bool { _, ok := str(raw); return ok }
 func validMessage(m map[string]json.RawMessage) bool {
 	role, _ := str(m["role"])
 	parts, ok := list(m["content"])
-	if !only(m, "type", "id", "role", "status", "content") || !optionalString(m["id"]) || !validStatus(m["status"]) || !ok || (role != "user" && role != "assistant") || (role == "user" && len(parts) == 0) {
+	if !only(m, messageKeys...) || !optionalString(m["id"]) || !validStatus(m["status"]) || !ok || (role != "user" && role != "assistant") || (role == "user" && len(parts) == 0) {
 		return false
 	}
 	for _, raw := range parts {
@@ -222,7 +222,7 @@ func validPart(role string, raw json.RawMessage) bool {
 	case role == "user" && typ == "input_text":
 		return only(p, "type", "text") && isString(p["text"])
 	case role == "assistant" && typ == "output_text":
-		return only(p, "type", "text", "annotations", "logprobs") && isString(p["text"]) && emptyOrAbsent(p["annotations"]) && emptyOrAbsent(p["logprobs"])
+		return only(p, outputTextKeys...) && isString(p["text"]) && emptyOrAbsent(p["annotations"]) && emptyOrAbsent(p["logprobs"])
 	case role == "assistant" && typ == "refusal":
 		return only(p, "type", "refusal") && isString(p["refusal"])
 	}
@@ -240,7 +240,7 @@ func emptyOrAbsent(raw json.RawMessage) bool {
 func validFunctionCall(m map[string]json.RawMessage) bool {
 	// namespace und async fehlen mit Absicht: Sie führen zur Werkzeug-Suche beim Anbieter bzw.
 	// zu programmatischen Aufrufen (S1).
-	if !only(m, "type", "id", "call_id", "name", "arguments", "status", "caller") || !optionalString(m["id"]) || !validStatus(m["status"]) || !nonEmptyString(m["call_id"]) || !nonEmptyString(m["name"]) || !isString(m["arguments"]) {
+	if !only(m, functionCallKeys...) || !optionalString(m["id"]) || !validStatus(m["status"]) || !nonEmptyString(m["call_id"]) || !nonEmptyString(m["name"]) || !isString(m["arguments"]) {
 		return false
 	}
 	if isNull(m["caller"]) {
@@ -251,7 +251,7 @@ func validFunctionCall(m map[string]json.RawMessage) bool {
 }
 
 func validReasoning(m map[string]json.RawMessage) bool {
-	if !only(m, "type", "id", "status", "encrypted_content", "summary", "content") || !nonEmptyString(m["id"]) || !validStatus(m["status"]) || !optionalString(m["encrypted_content"]) {
+	if !only(m, reasoningKeys...) || !nonEmptyString(m["id"]) || !validStatus(m["status"]) || !optionalString(m["encrypted_content"]) {
 		return false
 	}
 	return validTexts(m["summary"], "summary_text") && validTexts(m["content"], "reasoning_text")
@@ -310,7 +310,7 @@ func completed(rawOutput json.RawMessage) (Response, error) {
 	var text strings.Builder
 	for _, item := range items {
 		if validateItem(item) != nil {
-			return Response{}, ErrItem
+			return Response{}, diagnose(item)
 		}
 		var typed struct {
 			Type      string

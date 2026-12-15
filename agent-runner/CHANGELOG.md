@@ -7,6 +7,10 @@
   Kartei-Suche, fand nichts und lief in die Schrittgrenze (`limit/steps`); bei Update-Werkzeugen könnte es gute Werte überschreiben.
   Der Läufer sendet jetzt je Werkzeug `"strict": false`; `Validate` lässt nur `false` zu (`true`, `null`, Text weiter abgewiesen).
   Der Kern nimmt das Feld seit 1.2.0 an, keine Kernänderung. Chat Completions und Anthropic unverändert.
+- **Responses: Diagnose abgewiesener Items** (Befund c-7727677262). Weist der Läufer ein Item der Antwort ab (`error/rejected`),
+  nennt die Container-Zeile jetzt `rejected_item` (Item-Typ) und `rejected_key` (erster unbekannter Schlüsselname, bei Inhaltsteilen
+  `content.<name>`), beide auf `[a-z0-9_]` beschränkt, sonst `?`; nie ein Wert, nie im Ergebnis an den Kern. Die Prüfung selbst ist
+  unverändert.
 - **Abhängigkeit `golang.org/x/sys` v0.41.0 → v0.51.0** (GO-2026-5024, Fix ab v0.44.0; Fund des Update-Wächters, JanuaPort/januaport#1862). Nur Windows-Pakete
   betroffen, der verwundbare Code wurde nicht aufgerufen. Keine Änderung an Rechten, Hosts oder Mounts; `go-sdk` bleibt v1.7.0.
 

@@ -26,6 +26,7 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie (`anthropicConversation`, `openAIConversation`, `responsesConversation`); je Protokoll `minOutputTokens` und `modelBytes` |
 | `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte |
 | `internal/openairesponses/adapter.go` | Responses-Projektion (#1846): Anfrage, Positivliste je Item (`Validate`), `ParseResponse` (`ErrItem` für unbekannte Items), `ToolResult`, `MinOutputTokens` |
+| `internal/openairesponses/diagnose.go` | Schlüssellisten der Positivliste; `ItemError` nennt bei Abweisung Item-Typ und ersten unbekannten Schlüsselnamen (nur `[a-z0-9_]`, nie ein Wert) für die Container-Zeile (`rejected_item`, `rejected_key`, ab 1.1.1) |
 | `internal/anthropic/adapter.go` | Messages-Projektion, Prüfung, Cache, Werkzeugergebnisse |
 | `internal/runlog/log.go` | Inhaltfreies JSON-Protokoll auf stdout (feste Codes und Zahlen: `detail`, `reason`, `provider_status`) |
 | `internal/hygiene/hygiene_test.go` | Strenge Compose-Prüfung und Dockerfile-Gegenproben |

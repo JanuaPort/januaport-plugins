@@ -511,3 +511,22 @@ func TestVersionAndChangelogNameResponses(t *testing.T) {
 		t.Fatal("CHANGELOG nennt 1.1.0 und den Mindest-Kern nicht")
 	}
 }
+
+// Befund #1846 c-7727677262: Die Container-Zeile nennt Item-Typ und unbekannten Schlüssel, nie
+// den Wert; das Ergebnis an den Kern bleibt der feste Satz.
+func TestResponsesRejectedItemNamedInLogLineOnlyAtAdapter(t *testing.T) {
+	item := `{"type":"message","id":"m_1","role":"assistant","status":"completed","phase":"` + secret + `","content":[{"type":"output_text","text":"` + secret + `"}]}`
+	f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
+		responsesReply(w, "completed", "null", item, 1)
+	}}
+	r, _, logs := setup(t, f)
+	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
+	end(t, out, "error", 1)
+	line := logs.String()
+	if !strings.Contains(line, `"rejected_item":"message"`) || !strings.Contains(line, `"rejected_key":"phase"`) {
+		t.Fatalf("Container-Zeile: %s", line)
+	}
+	if strings.Contains(string(out), "rejected_item") || strings.Contains(string(out), "phase") || strings.Contains(string(out)+line, secret) {
+		t.Fatalf("Diagnose oder Wert im Ergebnis: %s", out)
+	}
+}
