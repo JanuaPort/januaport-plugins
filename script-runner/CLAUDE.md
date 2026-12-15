@@ -442,11 +442,14 @@ Lauf-Token und die Freigabe stehen in keinem Log. Ein Neustart vergisst die Einm
 Recht; jeder Lauf braucht seine Freigabe. Die Vertragsfassung bleibt unverändert; Golden
 `tools_list_wall.json` trägt das Feld. Fehlt es, meldet der Kern „Probe nicht verfügbar“ und schaltet nie live.
 
-**Mount (L1, L8):** Compose hängt `/run/jnpt/plugins/script-runner-git/probe-grant.pub` als **einzelne
-Datei**, `:ro`, nach `/run/jnpt/probe-grant.pub` in den Vermittler (`main.go` `probeKeyPath`). Der Kern legt die
-Datei neben `runner-pins.pub` an; **fehlt sie beim Start, legt Docker an ihrer Stelle einen Ordner an** –
-deshalb Kern zuerst, Läufer 1.3.0 danach. Der Hygiene-Wächter vergleicht den **ganzen Mount** exakt
-(`probeKeyMount`), nicht ein Pfadpräfix; `runner-pins.pub`, Deploy-Key und sein Ordner bleiben für den
+**Mount (L1, L8, H3):** Compose hängt `/run/jnpt/plugins/script-runner-git/probe-grant.pub` als **einzelne
+Datei**, nur lesend, nach `/run/jnpt/probe-grant.pub` in den Vermittler (`main.go` `probeKeyPath`), und zwar in der
+**Langform** `type: bind` mit `read_only: true` und `bind.create_host_path: false` (Compose und `box/`-Kopie, bytegleich).
+Der Kern legt die Datei neben `runner-pins.pub` an; **fehlt sie beim Start, bricht der Start laut ab** (Docker legt wegen
+`create_host_path: false` keinen Ordner an und der Vermittler läuft nie still ohne Probe). Die Reihenfolge „Kern zuerst,
+Läufer 1.3.0 danach“ bleibt trotzdem richtig. Der Hygiene-Wächter liest die Langform (nur Typ `volume` und `bind`, nur die
+bekannten Schlüssel, alles andere ist ein Verstoß) und vergleicht den **ganzen Mount** exakt (`probeKeyMount`,
+`…:ro:bind:nocreate`), nicht ein Pfadpräfix; die Kurzform `…:ro` ist keine Ausnahme mehr; `runner-pins.pub`, Deploy-Key und sein Ordner bleiben für den
 Vermittler gesperrt, jeder andere Dienst bekommt auch `probe-grant.pub` nicht
 (`TestProbeKeyExceptionIsExactlyOneFileReadOnlyForTheMediatorOnly`). Docker-Sonde:
 `probe/probe_grant_test.go` (`P2_PROBE_KEY_FILE` ersetzt in `compose.probe.yml` nur die Quelle).

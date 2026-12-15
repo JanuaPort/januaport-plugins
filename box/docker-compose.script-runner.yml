@@ -42,9 +42,15 @@ services:
       - /run/jnpt/plugins/script-runner:/run/jnpt/plugins/script-runner:ro
       # Probelauf (#1839): der öffentliche Prüfschlüssel der Probe-Freigabe als
       # EINZELNE Datei, nur lesend (Hygiene: die eine B3-Ausnahme). Nie der
-      # Ordner des Deploy-Keys, nie runner-pins.pub. Der Kern legt die Datei an;
-      # fehlt sie vor dem Start, legt Docker an ihrer Stelle einen Ordner an.
-      - /run/jnpt/plugins/script-runner-git/probe-grant.pub:/run/jnpt/probe-grant.pub:ro
+      # Ordner des Deploy-Keys, nie runner-pins.pub. Der Kern legt die Datei an.
+      # Langform mit create_host_path false: Fehlt die Datei, legt Docker keinen
+      # Ordner an, und der Start bricht laut ab, statt still ohne Probe zu laufen.
+      - type: bind
+        source: /run/jnpt/plugins/script-runner-git/probe-grant.pub
+        target: /run/jnpt/probe-grant.pub
+        read_only: true
+        bind:
+          create_host_path: false
       - sockets:/run/script-runner
       - store:/var/lib/script-runner
       # Bibliotheksinhalte schreibt nur der vermittler; Init legt Wurzelordner an.

@@ -10,8 +10,10 @@
   `_meta["januaport.ai/runner"]` (nur mit gültigem Schlüssel; die Vertragsfassung bleibt). `probe_` ist als Pin-Name reserviert
   (Pinlisten, Git-Pins, Zeitpläne und Desktop-Pins mit diesem Präfix werden abgewiesen). **Wirkung beim Betreiber:** Compose
   hängt zusätzlich `/run/jnpt/plugins/script-runner-git/probe-grant.pub` als einzelne Datei nur lesend in den Vermittler
-  (die einzige B3-Ausnahme, SEC L1). Die Datei legt der Kern an; Kern zuerst aktualisieren, dann diesen Läufer, sonst legt
-  Docker an ihrer Stelle einen Ordner an (Kern-Reihenfolge ist Pflicht, nicht nur Empfehlung). Mit vorhandener Datei, aber ohne
+  (die einzige B3-Ausnahme, SEC L1) und zwar in der Langform `type: bind` mit `read_only: true` und
+  `bind.create_host_path: false` (H3): Fehlt die Datei, bricht der Start laut ab, Docker legt keinen Ordner an. Die Datei legt
+  der Kern an; Kern zuerst aktualisieren, dann diesen Läufer. Der Hygiene-Wächter liest die Langform und kennt die Kurzform
+  nicht mehr als Ausnahme. Mit vorhandener Datei, aber ohne
   Probe-Fähigkeit des Kerns ist der neue Läufer unschädlich: ohne gültigen Schlüssel kein `probe`, keine Probe. Compose und
   Image gemeinsam aktualisieren.
 
