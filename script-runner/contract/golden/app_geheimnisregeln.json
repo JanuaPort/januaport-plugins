@@ -1,0 +1,1015 @@
+{
+ "format": "app_geheimnisregeln",
+ "version": 1,
+ "hinweis": "Eingaben stehen in Teilen, damit kein geheimnisförmiges Literal im Repo liegt. Alle Werte sind synthetisch. Plugin ist die Quelle (januaport-plugins script-runner/contract/golden), der Kern übernimmt die Datei bytegleich. JanuaPort/januaport#1942.",
+ "vektoren": [
+  {
+   "fall": "openai_sk_zeilenanfang",
+   "eingabe_teile": [
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_proj_zeilenanfang",
+   "eingabe_teile": [
+    "sk-proj-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_ant_zeilenanfang",
+   "eingabe_teile": [
+    "sk-ant-api03-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_minimal_zeilenanfang",
+   "eingabe_teile": [
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "openai_sk_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8",
+    "',n:2}}"
+   ],
+   "regel": "openai"
+  },
+  {
+   "fall": "aws_akia_zeilenanfang",
+   "eingabe_teile": [
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_asia_zeilenanfang",
+   "eingabe_teile": [
+    "AS",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "aws_akia_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456",
+    "',n:2}}"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "github_ghp_zeilenanfang",
+   "eingabe_teile": [
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_gho_zeilenanfang",
+   "eingabe_teile": [
+    "gh",
+    "o_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghu_zeilenanfang",
+   "eingabe_teile": [
+    "gh",
+    "u_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghs_zeilenanfang",
+   "eingabe_teile": [
+    "gh",
+    "s_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghr_zeilenanfang",
+   "eingabe_teile": [
+    "gh",
+    "r_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_pat_zeilenanfang",
+   "eingabe_teile": [
+    "github",
+    "_pat_",
+    "Syn3ticTestWert0123456789ABCDE_FGHIJKLMNOPQRSTUVWXYZabcdefghi"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "github_ghp_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK",
+    "',n:2}}"
+   ],
+   "regel": "github"
+  },
+  {
+   "fall": "slack_xoxb_zeilenanfang",
+   "eingabe_teile": [
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxp_zeilenanfang",
+   "eingabe_teile": [
+    "xo",
+    "xp-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxa_zeilenanfang",
+   "eingabe_teile": [
+    "xo",
+    "xa-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxr_zeilenanfang",
+   "eingabe_teile": [
+    "xo",
+    "xr-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxs_zeilenanfang",
+   "eingabe_teile": [
+    "xo",
+    "xs-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "slack_xoxb_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j",
+    "',n:2}}"
+   ],
+   "regel": "slack"
+  },
+  {
+   "fall": "jnpt_jnpt_zeilenanfang",
+   "eingabe_teile": [
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_app_zeilenanfang",
+   "eingabe_teile": [
+    "jn",
+    "ptapp_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_run_zeilenanfang",
+   "eingabe_teile": [
+    "jn",
+    "ptrun_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_pc_zeilenanfang",
+   "eingabe_teile": [
+    "jn",
+    "ptpc_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_apphost_zeilenanfang",
+   "eingabe_teile": [
+    "jn",
+    "ptapphost_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "jnpt_jnpt_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR",
+    "',n:2}}"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "pem_key_pem_key_zeilenanfang",
+   "eingabe_teile": [
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_rsa_zeilenanfang",
+   "eingabe_teile": [
+    "-----BEGIN RSA ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "-----BEGIN ",
+    "PRIVATE KEY-----"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_key_pem_key_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "-----BEGIN ",
+    "PRIVATE KEY-----",
+    "',n:2}}"
+   ],
+   "regel": "pem_key"
+  },
+  {
+   "fall": "pem_cert_pem_cert_zeilenanfang",
+   "eingabe_teile": [
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_nach_gaensefuesschen",
+   "eingabe_teile": [
+    "key=\"",
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_nach_apostroph",
+   "eingabe_teile": [
+    "key='",
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_nach_gleich",
+   "eingabe_teile": [
+    "KEY=",
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_nach_doppelpunkt",
+   "eingabe_teile": [
+    "key:",
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_nach_leerzeichen",
+   "eingabe_teile": [
+    "token ",
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_zweite_zeile",
+   "eingabe_teile": [
+    "const a = 1;\n",
+    "-----BEGIN ",
+    "CERTIFICATE-----"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "pem_cert_pem_cert_im_minifizierten_text",
+   "eingabe_teile": [
+    "function f(){return{k:",
+    "'",
+    "-----BEGIN ",
+    "CERTIFICATE-----",
+    "',n:2}}"
+   ],
+   "regel": "pem_cert"
+  },
+  {
+   "fall": "jnpt_json_datei_inhalt",
+   "eingabe_teile": [
+    "{\"token\":\"",
+    "jn",
+    "ptapp_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR",
+    "\"}"
+   ],
+   "regel": "jnpt"
+  },
+  {
+   "fall": "aws_ohne_ende_grenze",
+   "eingabe_teile": [
+    "AK",
+    "IA",
+    "SYNTH3TIC0123456",
+    "EXTRALANG"
+   ],
+   "regel": "aws"
+  },
+  {
+   "fall": "kein_treffer_mask-image",
+   "eingabe_teile": [
+    "mask-image"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_task-list",
+   "eingabe_teile": [
+    "task-list"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_risk-level",
+   "eingabe_teile": [
+    "risk-level"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_desk-top",
+   "eingabe_teile": [
+    "desk-top"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_ask-me",
+   "eingabe_teile": [
+    "ask-me"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_sk-loading-spinner-container",
+   "eingabe_teile": [
+    ".sk-loading-spinner-container"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_jnpt_app_config_loader_module",
+   "eingabe_teile": [
+    "jnpt_app_config_loader_module"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_jnpt.app.json",
+   "eingabe_teile": [
+    "jnpt.app.json"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_sk-loading-spinner-container-size_4px",
+   "eingabe_teile": [
+    "--sk-loading-spinner-container-size:4px"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kein_treffer_class=desk-top_sk-loading-spinner-contai",
+   "eingabe_teile": [
+    "class=\"desk-top sk-loading-spinner-container\""
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_openai",
+   "eingabe_teile": [
+    "sk-",
+    "short"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_openai_19",
+   "eingabe_teile": [
+    "sk-",
+    "Ab3dE6gH9jK2mN5pQ8s"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_aws_15",
+   "eingabe_teile": [
+    "AK",
+    "IA",
+    "SYNTH3TIC012345"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "aws_klein",
+   "eingabe_teile": [
+    "AK",
+    "IA",
+    "abcdefghijklmnop"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_github_35",
+   "eingabe_teile": [
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJ"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_github_pat_59",
+   "eingabe_teile": [
+    "github",
+    "_pat_",
+    "Syn3ticTestWert0123456789ABCDE_FGHIJKLMNOPQRSTUVWXYZabcdefg"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_slack_9",
+   "eingabe_teile": [
+    "xo",
+    "xb-",
+    "123456789"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "kurz_jnpt_19",
+   "eingabe_teile": [
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_openai_buchstabe",
+   "eingabe_teile": [
+    "disk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_openai_unterstrich",
+   "eingabe_teile": [
+    "my_sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_openai_bindestrich",
+   "eingabe_teile": [
+    "foo-sk-",
+    "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6kM9nP2rS5tU8"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_aws_ziffer",
+   "eingabe_teile": [
+    "1AK",
+    "IA",
+    "SYNTH3TIC0123456"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_github",
+   "eingabe_teile": [
+    "x",
+    "gh",
+    "p_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJK"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_slack",
+   "eingabe_teile": [
+    "a",
+    "xo",
+    "xb-",
+    "1234567890-Ab3dE6gH9j"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "wortgrenze_jnpt",
+   "eingabe_teile": [
+    "x",
+    "jn",
+    "pt_",
+    "Syn3ticTestWert0123456789ABCDEFGHIJKLMNOPQR"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "a2_openai_nur_kleinbuchstaben",
+   "eingabe_teile": [
+    "sk-",
+    "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "a2_slack_nur_kleinbuchstaben",
+   "eingabe_teile": [
+    "xo",
+    "xb-",
+    "abcdefghij-klmnopqrst"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "a2_jnpt_nur_kleinbuchstaben",
+   "eingabe_teile": [
+    "jn",
+    "ptapp_",
+    "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopq"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "a2_langer_css_bezeichner",
+   "eingabe_teile": [
+    ".sk-loading-spinner-container-with-long-modifier-name{display:none}"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "css_mask_image_regel",
+   "eingabe_teile": [
+    ".icon{-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "css_task_list_und_risk",
+   "eingabe_teile": [
+    ".task-list-item{list-style:none}.risk-level-high{color:#c00}.desk-top-nav{margin:0}"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "js_minifiziert_bundle",
+   "eingabe_teile": [
+    "!function(e,t){\"use strict\";var n=e.ask-me||{};function r(e){return e.task-list?e.risk-level:t.desk-top}window.k=r}(window,{});"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "js_bezeichner_snake_case",
+   "eingabe_teile": [
+    "const jnpt_app_config_loader_module = require('./sk-loading-spinner-container.js');"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "html_klassen_listen",
+   "eingabe_teile": [
+    "<div class=\"sk-loading-spinner-container mask-image task-list risk-level desk-top ask-me\"></div>"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "pem_nur_public_key",
+   "eingabe_teile": [
+    "-----BEGIN ",
+    "PUBLIC KEY-----"
+   ],
+   "regel": null
+  },
+  {
+   "fall": "leer",
+   "eingabe_teile": [
+    ""
+   ],
+   "regel": null
+  }
+ ]
+}
