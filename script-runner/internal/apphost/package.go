@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"regexp"
 	"strings"
 	"unicode"
 
@@ -25,9 +24,6 @@ var mimeTypes = map[string]string{
 	".svg": "image/svg+xml", ".json": "application/json", ".map": "application/json",
 	".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json",
 }
-
-// Public, deliberately small policy; not a copy of any gateway redactor.
-var secretPattern = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|-----BEGIN CERTIFICATE-----|jnpt[a-zA-Z0-9]*_[a-zA-Z0-9_-]+|AKIA[A-Z0-9]+|ghp_[a-zA-Z0-9]+|xox[a-zA-Z]-[a-zA-Z0-9-]+|sk-[a-zA-Z0-9_-]+`)
 
 func loadPackage(b []byte, commit, app string) (map[string]asset, error) {
 	objects, err := gitobjects.Objects(b, commit, "apps/"+app) // Objects calls Verify before exposing bytes.
@@ -65,27 +61,28 @@ func loadPackage(b []byte, commit, app string) (map[string]asset, error) {
 				continue
 			}
 			if mode != "100644" {
-				return fmt.Errorf("%s: mode", file)
+				return &RejectedError{file, "mode"}
 			}
 			content := objects[child].Data
 			total += len(content)
 			count++
 			if total > 4<<20 {
-				return fmt.Errorf("%s: bytes", file)
+				return &RejectedError{file, "bytes"}
 			}
 			if count > 1000 {
-				return fmt.Errorf("%s: files", file)
+				return &RejectedError{file, "files"}
 			}
 			mime, ok := mimeTypes[path.Ext(file)]
 			if !ok {
-				return fmt.Errorf("%s: mime", file)
+				return &RejectedError{file, "mime"}
 			}
-			if secretPattern.Match(content) {
-				return fmt.Errorf("%s: secret", file)
+			// Vor dem Ausschluss von jnpt.app.json: auch diese Datei wird geprüft (SEC A5).
+			if rule, found := scanSecret(content); found {
+				return &RejectedError{file, rule}
 			}
 			if path.Ext(file) == ".html" || path.Ext(file) == ".svg" {
 				if !safeMarkup(content) {
-					return fmt.Errorf("%s: active_markup", file)
+					return &RejectedError{file, "active_markup"}
 				}
 			}
 			if path.Base(file) != "jnpt.app.json" {
@@ -98,7 +95,7 @@ func loadPackage(b []byte, commit, app string) (map[string]asset, error) {
 		return nil, err
 	}
 	if _, ok := files["index.html"]; !ok {
-		return nil, fmt.Errorf("index.html: required")
+		return nil, &RejectedError{"index.html", "required"}
 	}
 	return files, nil
 }

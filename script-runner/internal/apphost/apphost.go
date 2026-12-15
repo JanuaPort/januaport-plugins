@@ -26,6 +26,10 @@ const csp = "default-src 'self'; script-src 'self'; connect-src 'self'; frame-an
 
 const packageFlightTimeout = 30 * time.Second
 
+// rejectLogWindow drosselt app_package_rejected: je App und abgewiesenem Commit
+// höchstens eine Zeile je Zeitfenster, solange derselbe Zustand besteht.
+const rejectLogWindow = time.Hour
+
 // defaultProxyTimeout ist die Obergrenze für einen /mcp-Aufruf: die längste
 // Wandzeit eines Skript-Werkzeugs laut Vertrag (max_wall_s 86400) plus Puffer.
 // Eine kürzere Anfrage des Browsers gilt vorher (Abbruch bricht den Upstream ab).
@@ -50,6 +54,10 @@ type packageFlight struct {
 	done   chan struct{}
 	result cached // Published by closing done; immutable afterwards.
 }
+type rejection struct {
+	commit string
+	at     time.Time
+}
 type binding struct {
 	app     string
 	expires time.Time
@@ -67,6 +75,7 @@ type Host struct {
 	cache        map[string]cached
 	flights      map[string]*packageFlight
 	sessions     map[string]binding
+	rejected     map[string]rejection // zuletzt geloggte Abweisung je App
 }
 
 var label = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -106,7 +115,7 @@ func New(c Config) (*Host, error) {
 	}
 	noRedirect := func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	proxyClient := &http.Client{Transport: newProxyTransport(c.ProxyTimeout), CheckRedirect: noRedirect}
-	h := &Host{c: c, proxyClient: proxyClient, proxyTimeout: c.ProxyTimeout, client: &http.Client{Timeout: 30 * time.Second, Transport: newTransport(), CheckRedirect: noRedirect}, cache: map[string]cached{}, flights: map[string]*packageFlight{}, sessions: map[string]binding{}}
+	h := &Host{c: c, proxyClient: proxyClient, proxyTimeout: c.ProxyTimeout, client: &http.Client{Timeout: 30 * time.Second, Transport: newTransport(), CheckRedirect: noRedirect}, cache: map[string]cached{}, flights: map[string]*packageFlight{}, sessions: map[string]binding{}, rejected: map[string]rejection{}}
 	return h, nil
 }
 func (h *Host) key() (string, error) {
@@ -320,11 +329,50 @@ func (h *Host) fetchPackage(ctx context.Context, app, key string, old cached) ca
 	commit := etag[1:65]
 	files, e := loadPackage(b, commit, app)
 	if e != nil {
-		h.c.Logger.Warn("app_package_rejected")
-		return next
+		return h.afterLoadError(e, app, commit, old, next)
 	}
+	h.forgetRejection(app)
 	next.files, next.commit, next.status = files, commit, 200
 	return next
+}
+
+// afterLoadError trennt inhaltliche Abweisung von Integritätsfehlern (SEC A3).
+// Nur die Abweisung liefert die zuletzt geprüfte Version weiter aus; ein
+// Integritätsfehler bleibt 503, weil er auf Manipulation deuten kann. Eine
+// gestoppte App (404) erreicht diese Stelle nie und behält `old` nicht.
+func (h *Host) afterLoadError(e error, app, commit string, old, next cached) cached {
+	var rej *RejectedError
+	if !errors.As(e, &rej) {
+		h.c.Logger.Warn("app_package_integrity", "app", app, "wanted", commit)
+		return next
+	}
+	h.logRejection(app, rej, old.commit, commit)
+	if old.files != nil && old.status == 200 {
+		return old // checked setzt der Aufrufer neu; der nächste Abruf versucht es wieder
+	}
+	return next
+}
+
+// logRejection nennt App, Datei, Regel und beide Commits, nie einen Wert (SEC A4).
+func (h *Host) logRejection(app string, rej *RejectedError, serving, wanted string) {
+	now := h.c.Now()
+	h.mu.Lock()
+	last, seen := h.rejected[app]
+	quiet := seen && last.commit == wanted && now.Sub(last.at) < rejectLogWindow
+	if !quiet {
+		h.rejected[app] = rejection{commit: wanted, at: now}
+	}
+	h.mu.Unlock()
+	if quiet {
+		return
+	}
+	h.c.Logger.Warn("app_package_rejected", "app", app, "file", rej.Datei, "rule", rej.Regel, "serving", serving, "wanted", wanted)
+}
+
+func (h *Host) forgetRejection(app string) {
+	h.mu.Lock()
+	delete(h.rejected, app)
+	h.mu.Unlock()
 }
 
 func (h *Host) login(w http.ResponseWriter, r *http.Request, app string) {
