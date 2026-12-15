@@ -12,7 +12,7 @@ Release-Bau (`desktop-runner-release.yml`) bleibt unverändert, er baut mit der 
 - **Quelle:** `pitch/brand/januaport-logo/png-2500/Icon_Farbe2500px.png` im Kern-Repo (Markendatensatz vom 14.09.2026,
   Designer-Lieferung). SHA-256 gepinnt in `QuelleSHA256`; ein anderes Bild wird abgewiesen. Nichts wird neu gezeichnet.
 - **Befehl:** `cd desktop-runner/tools/icon && go run . -quelle <Kern-Repo>/pitch/brand/januaport-logo/png-2500/Icon_Farbe2500px.png`
-  schreibt beide Dateien (`-ziele` ändert die Ordner). Bibliothek `github.com/tc-hib/winres v0.2.1` (go.mod/go.sum gepinnt,
+  schreibt beide Dateien (`-ziele` ändert die Ordner). Bibliothek `github.com/tc-hib/winres v0.3.1` (go.mod/go.sum gepinnt,
   reines Go, kein CGO, kein Werkzeug auf dem Release-Runner).
 - **Schritte:** (1) auf die deckende Fläche zuschneiden, quadratisch, 4 % transparenter Rand je Seite (`Zuschneiden`); ohne
   Zuschnitt läge um das Zeichen ein Rand von 10 bis 16 % je Seite, bei 16 px bliebe zu wenig Zeichen; (2) mit Lanczos2 auf 16, 24, 32, 48,

@@ -7,6 +7,8 @@
   Keine Änderung an Rechten, Hosts oder Mounts.
 - **Bau-Werkzeug `tools/icon`: `golang.org/x/image` v0.41.0 → v0.45.0** (GO-2026-4961, -5061, -5062, -5066, -6222; JanuaPort/januaport#1934 bis #1938).
   Nur das Werkzeug, das die Icon-Ressource erzeugt; Läufer und Bedienfeld sind nicht betroffen. Eingecheckte `.syso` unverändert.
+- **Bau-Werkzeug `tools/icon`: `github.com/tc-hib/winres` v0.2.1 → v0.3.1** (JanuaPort/januaport#1939). Im Quellvergleich ändert sich nur das
+  Unterpaket `version` (ungenutzt); die Icon-Ausgabe (COFF-Objekt) ist für ein Prüfbild bytegleich.
 
 - **Bau-Werkzeug `tools/icon`: `golang.org/x/image` v0.12.0 → v0.41.0 (GO-2026-5031 und weitere, Fund des Update-Wächters, JanuaPort/januaport#1847).**
   Nur das Werkzeug, das die Icon-Ressource erzeugt; Läufer und Bedienfeld sind nicht betroffen. Neu erzeugte `.syso` bytegleich zur eingecheckten.
