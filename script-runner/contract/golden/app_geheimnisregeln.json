@@ -740,6 +740,14 @@
    "regel": null
   },
   {
+   "fall": "kein_treffer_jnpt_ziffer_nur_im_praefix",
+   "eingabe_teile": [
+    "jn",
+    "pt2_app_config_loader_module_x"
+   ],
+   "regel": null
+  },
+  {
    "fall": "kein_treffer_risk-level",
    "eingabe_teile": [
     "risk-level"
