@@ -127,3 +127,35 @@ func TestValidPinName(t *testing.T) {
 		}
 	}
 }
+
+// Probelauf (#1839): `probe_` gehört dem Kern. Kein Pin einer Liste, keine
+// Zeitplan-Bindung und kein Desktop-Pin darf so heißen; nur ValidProbeName
+// kennt den Namen, und zwar mit einem nicht leeren Auftrag.
+func TestProbePrefixIsReserved(t *testing.T) {
+	tests := []struct {
+		in         string
+		pin, probe bool
+	}{
+		{"probe_a1", false, true},
+		{"probe_" + strings.Repeat("a", 42), false, true},
+		{"probe_" + strings.Repeat("a", 43), false, false},
+		{"probe_", false, false},
+		{"probe_Abc", false, false},
+		{"probe_a-b", false, false},
+		{"probe", true, false},
+		{"probes_a", true, false},
+		{"my_probe_a", true, false},
+		{"invoice_check", true, false},
+	}
+	for _, tt := range tests {
+		if got := ValidPinName(tt.in); got != tt.pin {
+			t.Errorf("ValidPinName(%q) = %v, want %v", tt.in, got, tt.pin)
+		}
+		if got := ValidProbeName(tt.in); got != tt.probe {
+			t.Errorf("ValidProbeName(%q) = %v, want %v", tt.in, got, tt.probe)
+		}
+		if got := HasProbePrefix(tt.in); got != strings.HasPrefix(tt.in, "probe_") {
+			t.Errorf("HasProbePrefix(%q) = %v", tt.in, got)
+		}
+	}
+}
