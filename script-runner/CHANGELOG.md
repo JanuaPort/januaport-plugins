@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#1942 (Apphost): Geheimnisprüfung ohne Fehltreffer, Ablehnung sichtbar, alte Version bleibt.**
+  Die Regeln heißen jetzt `openai`, `aws`, `github`, `slack`, `jnpt`, `pem_key`, `pem_cert` und verlangen vorn eine Wortgrenze
+  und Mindestlängen; `mask-image`, `task-list` oder `.sk-loading-spinner-container` weisen kein Paket mehr ab. Neu: AWS `ASIA`,
+  GitHub `github_pat_`; bei `sk-`, `jnpt…_` und Slack muss der Treffer eine Ziffer oder einen Großbuchstaben enthalten.
+  Wird ein neues Paket inhaltlich abgewiesen und liegt eine geprüfte alte Version vor, liefert der Host sie weiter aus (200) und
+  versucht es beim nächsten Abruf erneut. Integritäts- und Abruffehler bleiben 503, eine gestoppte App (404) bekommt nie die
+  alte Version. Neu im Log: `app_package_rejected` mit App, Datei, Regel, altem und neuem Commit (nie der Wert, je App und Commit
+  höchstens einmal je Stunde), Integritätsfehler als `app_package_integrity`. Neu: `contract/golden/app_geheimnisregeln.json`
+  (Golden-Vektoren, der Kern übernimmt sie bytegleich). Wirkung beim Betreiber: Pakete mit kurzen oder kleingeschriebenen
+  Treffern passieren jetzt; eine abgewiesene neue Version zeigt sich im Log statt als Ausfall.
 - **Abhängigkeiten:** `filippo.io/edwards25519` v1.1.1 → v1.2.0 (JanuaPort/januaport#1888), `golang.org/x/net` v0.64.0 → v0.65.0
   (#1890), `golang.org/x/sys` v0.50.0 → v0.51.0 (#1891); Fund des Update-Wächters. Keine Änderung an Rechten, Hosts oder
   Mounts; `go-sdk` bleibt v1.7.0.

@@ -491,7 +491,7 @@ Transport-/Prüffehler sperren die Auslieferung. Ein Neustart leert alle Caches.
 Das komplette Paket muss die Ladeprüfung bestehen: höchstens 4 MiB Inhalt und
 1000 Dateien, nur Modus `100644`, verpflichtende `index.html`, feste MIME-Liste
 (HTML, CSS, JavaScript/MJS, SVG, JSON/Map/Webmanifest und Text). Inline-Scripts,
-Event-Attribute, `javascript:` und die eigene kleine Secret-Musterliste sperren
+Event-Attribute, `javascript:` und die eigene kleine Secret-Musterliste (benannte Regeln mit Wortgrenze und Mindestlänge, ein Netz gegen Versehen, keine Garantie) sperren
 alle Dateien der Fassung. `jnpt.app.json` wird mitgeprüft, aber niemals ausgeliefert.
 
 Nur `<dns-label>.apps.<domain>` wird bedient. Dateien verlangen eine vom Apphost

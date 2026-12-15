@@ -55,6 +55,7 @@ und `fetch` gelesen.
 | `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
 | `internal/apphost/apphost.go`, `internal/apphost/package.go`, `internal/apphost/network.go` | Browser-Listener, tls-ask-Relay, verifizierte statische Apps und Browser-Anmeldung; eigener Gatewayadapter ohne Proxy-Umgebung oder Redirects |
+| `internal/apphost/secretrules.go`, `contract/golden/app_geheimnisregeln.json` | Benannte Geheimnisregeln des Apphost mit Wortgrenze und Mindestlängen, `RejectedError{Datei, Regel}`; Golden-Vektoren, die der Kern bytegleich übernimmt (#1942) |
 | `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf |
 | `internal/storagepins/pins.go`, `internal/storagepins/state.go`, `internal/storagepins/reader.go`, `internal/storagepins/io_linux.go`, `internal/storagepins/io_other.go` | signierte Speicherliste, gehärteter Dateiadapter, atomarer Höchststand und Speicherfreigaben |
 | `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen. |
@@ -1401,8 +1402,38 @@ Query; der Status lässt sich dann nicht mehr ändern, der Browser sieht den bis
 dahin gelieferten Teil. Der `/mcp`-Proxy flusht nicht je Ereignis (kein
 Streaming-Versprechen über die Vollständigkeit hinaus).
 
+**Geheimnisprüfung und Ablehnung (#1942):** `secretrules.go` führt sieben benannte Regeln in fester Reihenfolge:
+`openai` (`sk-…{20,}`), `aws` (`AKIA|ASIA` + 16), `github` (`gh[pousr]_…{36,}` und `github_pat_…{60,}`),
+`slack` (`xox[abprs]-…{10,}`), `jnpt` (`jnpt[a-z0-9]*_…{20,}`), `pem_key`, `pem_cert`. Jede Regel außer PEM
+verlangt vorn eine **Wortgrenze** `(?:^|[^A-Za-z0-9_-])`: `mask-image`, `task-list`, `desk-top` treffen nicht
+über ihr `sk-`. Bei `openai`, `slack` und `jnpt` muss der Treffer mindestens eine Ziffer **oder** einen
+Großbuchstaben enthalten (A2, Nachprüfung im Code, RE2 hat keine Lookaheads), damit lange Bezeichner wie
+`.sk-loading-spinner-container` oder `jnpt_app_config_loader_module` nicht treffen. Bewusst hingenommen: ein
+rein kleingeschriebener Schlüssel ohne Ziffer fällt durch; echte Schlüssel sind Base62. Das Netz fängt Versehen,
+kein absichtlich zerlegtes oder kodiertes Geheimnis. Ein abgewiesener Kandidat verdeckt spätere Treffer nicht.
+Geprüft wird jede Datei des Pakets, **auch `jnpt.app.json`** (vor dem Ausschluss von der Auslieferung, A5), `.map` und `.json`.
+`contract/golden/app_geheimnisregeln.json` (Eingabe in Teilen, damit kein geheimnisförmiges Literal im Repo liegt,
+synthetische Werte) ist die Quelle; der Kern übernimmt sie bytegleich, in beiden Repos fährt ein Test sämtliche Vektoren.
+Neue Regel oder Form gehört mit Positiv- und Negativ-Vektor in die Datei.
+
+`loadPackage` gibt bei inhaltlicher Abweisung (Geheimnis, `active_markup`, `mime`, `mode`, `bytes`, `files`,
+fehlende `index.html` als Regel `required`) `*RejectedError{Datei, Regel}` zurück, nie den Treffertext, keinen
+Ausschnitt, keinen Offset. Integritätsfehler (`gitobjects.Objects`/`Verify`, fremder Pfad), Baumfehler, falscher
+ETag und jeder Status außer 200 sind **kein** `RejectedError`. In `fetchPackage` gilt (A3): Nur bei
+`RejectedError` und vorhandener alter Version (`old.files != nil`) liefert der Host die alte Version weiter aus
+(200) und fragt beim nächsten Abruf (frühestens nach fünf Sekunden) erneut an; ohne alte Version und bei allen
+anderen Fehlern bleibt es bei 503. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
+Log (A4): `app_package_rejected app= file= rule= serving=<alter Commit> wanted=<neuer Commit>`, nie der Wert;
+je App und abgewiesenem Commit höchstens einmal je `rejectLogWindow` (eine Stunde), `Host.rejected` hält je App
+den letzten geloggten Commit und wird bei erfolgreichem Laden geleert. Integritätsfehler loggen
+`app_package_integrity app= wanted=` (ungedrosselt wie bisher). Folge: Der Host zeigt eine andere Version als der
+Live-Zeiger des Kerns, bis jemand handelt; der Kern prüft deshalb früh (anderes Repo).
+
 | Invariante | Adaptertest |
 |---|---|
+| Geheimnisregeln: Tabellen „trifft nicht“/„trifft“, Mindestlängen, Wortgrenze, A2, Golden-Vektoren (#1942) | `TestSecretRulesIgnoreOrdinaryNames`, `TestSecretRulesNeedDigitOrUppercaseForNamedPrefixes`, `TestSecretRulesBoundaryInFront`, `TestSecretRulesMatchRealShapesInEveryContext`, `TestSecretRulesMinimumLengths`, `TestSecretRulesRejectedCandidateDoesNotHideRealOne`, `TestSecretRulesGoldenVectors` |
+| Typisierte Abweisung ohne Wert, auch für `jnpt.app.json` (A5); Integritätsfehler ist ein anderer Fehler | `TestLoadPackageRejectionIsTypedAndCarriesNoValue`, `TestLoadPackageIntegrityFailureIsNotAContentRejection` |
+| Alte Version bei inhaltlicher Abweisung, 503 bei Integrität und Abruf, 404 nie alt, Log ohne Wert und gedrosselt (A3, A4) | `TestContentRejectionKeepsServingOldVersionAndRetries`, `TestRejectionLogNeverContainsTheValue`, `TestRejectionWithoutOldVersionStays503`, `TestIntegrityAndFetchErrorsNeverServeOldVersion`, `TestStoppedAppNeverGetsTheOldVersion`, `TestRejectionLogIsThrottledPerAppAndCommit` |
 | Hash und Pfad | `TestInvariant1VerifiedPackageAtHTTP` |
 | Lade-Regeln einschließlich Grenzen und Geheimnis-Mustern | `TestInvariant2LoadRulesAtHTTP` |
 | Exakter App-Host | `TestInvariant3HostAtHTTP` |
