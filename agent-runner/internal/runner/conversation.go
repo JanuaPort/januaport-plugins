@@ -35,6 +35,8 @@ type turn struct {
 	TokensOut  int
 	// Nur bei einem Modellfehler gesetzt, nur für die Container-Zeile (#1650).
 	ProviderStatus int
+	// Nur bei einem abgewiesenen Responses-Item, nur für die Container-Zeile (#1846).
+	Rejected *openairesponses.ItemError
 }
 
 type toolResult struct {
@@ -173,7 +175,7 @@ func (c *responsesConversation) next(ctx context.Context, r *Runner, client *htt
 	c.request.MaxOutputTokens = maxTokens
 	response, end, detail := r.responsesModel(ctx, client, c.request)
 	if end != "" {
-		return turn{ProviderStatus: response.ProviderStatus}, end, detail
+		return turn{ProviderStatus: response.ProviderStatus, Rejected: response.Rejected}, end, detail
 	}
 	switch response.Status {
 	case openairesponses.StatusFailed:

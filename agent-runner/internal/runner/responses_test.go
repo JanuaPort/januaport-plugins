@@ -77,7 +77,7 @@ func TestResponsesRequestShapeAtAdapter(t *testing.T) {
 		t.Fatalf("%v", req)
 	}
 	tool := req["tools"].([]any)[0].(map[string]any)
-	if tool["type"] != "function" || tool["name"] != "erp_list_things" || tool["description"] != "Lists things." || tool["function"] != nil || len(tool) != 4 {
+	if tool["type"] != "function" || tool["name"] != "erp_list_things" || tool["description"] != "Lists things." || tool["function"] != nil || tool["strict"] != false || len(tool) != 5 {
 		t.Fatalf("Werkzeug nicht flach: %v", tool)
 	}
 	input := req["input"].([]any)
@@ -503,11 +503,55 @@ func TestAdvertisesResponsesOnlyInProtocolsExt(t *testing.T) {
 }
 
 func TestVersionAndChangelogNameResponses(t *testing.T) {
-	if Version != "1.1.0" {
-		t.Fatalf("Version %s, erwartet 1.1.0", Version)
+	if Version != "1.1.1" {
+		t.Fatalf("Version %s, erwartet 1.1.1", Version)
 	}
 	b, err := os.ReadFile("../../CHANGELOG.md")
 	if err != nil || !strings.Contains(string(b), "## 1.1.0") || !strings.Contains(string(b), "Kern mit #1846") {
 		t.Fatal("CHANGELOG nennt 1.1.0 und den Mindest-Kern nicht")
+	}
+}
+
+// Befund #1846 c-7727677262: Die Container-Zeile nennt Item-Typ und unbekannten Schlüssel, nie
+// den Wert; das Ergebnis an den Kern bleibt der feste Satz.
+func TestResponsesRejectedItemNamedInLogLineOnlyAtAdapter(t *testing.T) {
+	item := `{"type":"message","id":"m_1","role":"assistant","status":"completed","mood":"` + secret + `","content":[{"type":"output_text","text":"` + secret + `"}]}`
+	f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
+		responsesReply(w, "completed", "null", item, 1)
+	}}
+	r, _, logs := setup(t, f)
+	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
+	end(t, out, "error", 1)
+	line := logs.String()
+	if !strings.Contains(line, `"rejected_item":"message"`) || !strings.Contains(line, `"rejected_key":"mood"`) {
+		t.Fatalf("Container-Zeile: %s", line)
+	}
+	if strings.Contains(string(out), "rejected_item") || strings.Contains(string(out), "mood") || strings.Contains(string(out)+line, secret) {
+		t.Fatalf("Diagnose oder Wert im Ergebnis: %s", out)
+	}
+}
+
+// SEC C1/C2 (#1846 c-7727755003): phase an der Assistenten-Nachricht ist zulässig und steuert
+// nichts. final_answer neben einem function_call führt den Aufruf trotzdem aus, und die Nachricht
+// geht unverändert zurück.
+func TestResponsesPhaseAcceptedButNeverSteersAtAdapter(t *testing.T) {
+	vorAufruf := `{"type":"message","id":"m_0","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"gleich"}]}`
+	final := `{"type":"message","id":"m_1","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"fertig"}]}`
+	f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
+		if n == 1 {
+			responsesReply(w, "completed", "null", vorAufruf+","+respCall(1, `{"q":"`+secret+`"}`), 1)
+			return
+		}
+		responsesReply(w, "completed", "null", final, 1)
+	}}
+	r, _, _ := setup(t, f)
+	_, out := invoke(t, r, context.Background(), responsesRequest(t), nil)
+	end(t, out, "ok", 2)
+	if f.calls != 1 || len(f.requests) != 2 {
+		t.Fatalf("calls=%d requests=%d", f.calls, len(f.requests))
+	}
+	back, _ := json.Marshal(f.requests[1]["input"])
+	if !strings.Contains(string(back), `"phase":"final_answer"`) {
+		t.Fatalf("phase nicht unverändert zurück: %s", back)
 	}
 }

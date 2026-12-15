@@ -108,6 +108,9 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		response, end, detail := history.next(ctx, r, client, min(MaxTokensPerAnswer, remainingTokensOut))
 		if end != "" {
 			record.ProviderStatus = response.ProviderStatus
+			if response.Rejected != nil {
+				record.RejectedItem, record.RejectedKey = response.Rejected.Typ, response.Rejected.Schluessel
+			}
 			return finish(end, detail, "")
 		}
 		// Count the core envelope's usage, including answers that use tools.

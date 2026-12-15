@@ -96,6 +96,7 @@ type responsesResponse struct {
 	openairesponses.Response
 	TokensOut      int
 	ProviderStatus int
+	Rejected       *openairesponses.ItemError
 }
 
 type modelEnvelope struct {
@@ -163,6 +164,7 @@ func (r *Runner) responsesModel(ctx context.Context, c *http.Client, request ope
 	}
 	response.Response, e = openairesponses.ParseResponse(raw.Response)
 	if errors.Is(e, openairesponses.ErrItem) {
+		_ = errors.As(e, &response.Rejected)
 		return response, "error", "rejected"
 	}
 	if e != nil {

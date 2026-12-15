@@ -42,7 +42,8 @@
         "description": "Lists things.",
         "parameters": {
           "type": "object"
-        }
+        },
+        "strict": false
       }
     ],
     "max_output_tokens": 8147
