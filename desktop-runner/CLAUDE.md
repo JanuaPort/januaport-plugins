@@ -1071,7 +1071,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     **30a. Symbol der Exe (#1654, nur Windows):** `desktop-runner.exe` und `jnpt-bedienfeld.exe` tragen das JanuaPort-Zeichen als Windows-Ressource
     (Symbolgruppe `APP`, 16, 24, 32, 48, 64, 128, 256 px) für Explorer, Taskleiste und den Startmenü-Eintrag. Sie kommt als eingecheckte
     `rsrc_windows_amd64.syso` im Läuferordner und in `cmd/bedienfeld` (zwei Dateien, gleiche Bytes, denn eine `.syso` gilt je Paketordner). Erzeugt von `tools/icon`
-    (eigenes Modul, `tc-hib/winres v0.2.1` gepinnt, CGO-frei, kein Werkzeug im Release; Herkunft, Befehl und Quell-SHA-256 in [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md)); nichts
+    (eigenes Modul, `tc-hib/winres v0.3.1` gepinnt, CGO-frei, kein Werkzeug im Release; Herkunft, Befehl und Quell-SHA-256 in [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md)); nichts
     wird neu gezeichnet, nur zugeschnitten und verkleinert. **Nur im Windows/amd64-Bau:** Der Dateiname `*_windows_amd64.syso` ist die Bedingung (Go-Befehl, `go/build`); Linux-Server-Bau,
     macOS und Windows/arm64 sehen die Datei nicht, ein Linux-Bau ist bytegleich mit und ohne `.syso` (gleiche SHA-256, belegt), `TestIconRessourceNurImWindowsBau`. **Der Release-Bau bleibt
     unverändert:** `go build` je Paket nimmt die `.syso` selbst auf; Signatur (Azure, nach dem Bau) und Provenance binden die endgültigen Bytes wie bisher. Keine zweite Ressource
