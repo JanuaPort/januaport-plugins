@@ -69,7 +69,9 @@ und `fetch` gelesen.
 | `internal/mediator/desktop.go` | Liefert Desktop-Metadaten und prüft Paketabrufe über `authorizedDesktop` gegen Commit und Pfad aktueller Desktop-Pins. |
 | `internal/mediator/libs.go` | Verbindet Pin-Prüfung und Lauf mit Bibliotheksvorbereitung und Cache-Pflege. |
 | `internal/mediator/storage.go`, `internal/store/storage.go` | Binden Speicherpins an Freigabeprüfung und Paket-Senke an. |
-| `internal/mediator/storage_fetch.go` | Holt Speicherlisten und Pakete vom Gateway in die Inbox. |
+| `internal/mediator/storage_fetch.go` | Holt Speicherlisten und Pakete vom Gateway in die Inbox; `fetchProbePackage` holt das Probe-Paket mit dem Lauf-Token nur in den Speicher (#1839). |
+| `internal/mediator/probe.go`, `internal/probegrant/probegrant.go` | Probelauf (#1839): Zweig vor `findPin` für `probe_`, Prüfung und Bindungen der Probe-Freigabe, Einmal-Liste im RAM (Abschnitt „Probelauf“). |
+| `contract/golden/probe_grant*.json`, `probe/probe_grant_test.go` | Golden-Vektoren der Probe-Freigabe (gelten für Kern und Plugin gleich, öffentlicher Testschlüssel) und Docker-Sonde des Schlüssel-Mounts. |
 | `internal/mediator/schedules.go` | Verbindet Zeitplandatei, bereite Pins und Gateway-Auslösung mit dem Taktgeber. |
 | `internal/runlog/buffer.go` | Sammelt begrenzte Skript-Logausgabe mit Abschneidemarke. |
 
@@ -301,7 +303,8 @@ weder an den Deploy-Key noch an den Ausgang kommt.
 **B3:** Host-Mounts auf die Schlüsselordner, deren Eltern oder einzelne
 Schlüsseldateien werden anhand von Pfadkomponenten gesperrt: Deploy-Key und
 `runner-pins.pub` ausschließlich beim Abholer, Runtime-Key ausschließlich
-beim Vermittler. Auch `/run/jnpt/plugins:/p:ro` im Vermittler und `/run/jnpt:/p`
+beim Vermittler. **Einzige Ausnahme (#1839):** `probe-grant.pub` als einzelne Datei,
+nur lesend, nur beim Vermittler (Abschnitt „Probelauf“). Auch `/run/jnpt/plugins:/p:ro` im Vermittler und `/run/jnpt:/p`
 in der Sandbox sind Befunde. Ähnlich benannte Nachbarpfade sind keine Eltern.
 **H6:** Nicht sicher auflösbare Bind-Quellen gelten für jeden nicht berechtigten
 Dienst als möglicher Zugriff auf den jeweiligen Schlüsselordner. Dazu zählen
@@ -347,8 +350,9 @@ MCP und Taktgeber die einzige ausdrücklich erlaubte HTTP-Client-Stelle.
 
 Die consumer-seitige `objectSource` in `internal/store` verbindet den bisherigen
 Git-Batchleser und das Speicherpaket. `ReadState` liest einen zusammenhängenden
-Snapshot über denselben B1-Dateiadapter. Der Vermittler hat keinen Public-Key-
-Mount; Signatur und Schlüsselbindung bleiben Aufgabe des Abholers. Die Senke
+Snapshot über denselben B1-Dateiadapter. Der Vermittler hat für die Pinliste keinen Public-Key-
+Mount; Signatur und Schlüsselbindung der Liste bleiben Aufgabe des Abholers (die Probe-Freigabe
+prüft der Vermittler selbst, siehe „Probelauf“). Die Senke
 verlangt eine passende Freigabe, `State.Fresh` mit eigener `time.Now` und den
 exakten `package_sha256`, bevor sie Objekte öffnet; nach dem Lesen wird die
 Freigabe nochmals geprüft. `run` prüft zusätzlich unmittelbar vor `frame.Job`,
@@ -383,6 +387,69 @@ schwächt die B2-Sperre nicht ab (deren vier Fälle prüft der echte Dateiadapte
 Eine rückdatierte, noch frische Liste verkürzt nur die Wartezeit bis zum echten
 Ablauf. Danach bleibt die Senke trotz gestopptem Abholer gesperrt. Kein echter
 Kern, keine Änderung an Compose, Netzen oder UIDs.
+
+## Probelauf (#1839)
+
+Der Kern darf eine neue Skriptfassung vor dem Live-Schalten **einmal probeweise** laufen lassen. Der
+Läufer führt dafür nur Pins aus der signierten Liste aus (`state.json`, `seq` monoton, Prüfung im
+Abholer). Ein Probe-Pin nur im RAM geht deshalb über einen kleinen Zusatzweg: eine kurzlebige,
+vom Kern signierte **Probe-Freigabe** für genau einen Lauf. Liste, `state.json`, Inbox und `tools/list`
+bleiben unberührt. Spec: Schnitt P4-L, SEC-Auflagen L1–L8 (Ilka, Kommentar 7719432327 auf #1839).
+
+**Freigabe** (`internal/probegrant`, Zweck `skriptlaeufer-probe.v1`, gleicher Ed25519-Schlüssel wie
+die Pinliste, eigener Zweck): Felder `zweck`, `version` (1), `auftrag`, `name` (= `probe_<auftrag>`),
+`base_name`, `commit` (64 Hex, die **neue** Fassung), `path`, `manifest_sha256`, `libs` (Lock-Hash oder
+`""`), `run_id` (UUIDv4), `token_sha256`, `issued_at` (RFC 3339 mit `Z`). Frist 2 min, Zukunftstoleranz
+wie die Liste (2 min). Sie reist als Kopfzeile `X-Jnpt-Probe-Grant` (base64 von `{manifest,sig}`) am
+`tools/call` mit; Golden-Vektoren `contract/golden/probe_grant*.json` mit dem öffentlichen
+Testschlüssel (Seed: 32 × ASCII `P`), die der Kern übernimmt (Neuerzeugung:
+`JNPT_UPDATE_GOLDEN=1 go test ./internal/probegrant`).
+
+**Eine Prüffunktion (L2):** `storagepins.VerifyDocument` prüft Umschlag, Größe, exaktes Schema,
+Feldschreibweise, Zweck und Signatur für Liste **und** Freigabe; ein Zweck außerhalb der festen Liste
+wird auch bei gültiger Signatur abgewiesen. Eine Liste ist nie eine Freigabe und umgekehrt
+(`TestVerifyDocumentIsTheOneVerifierForBothPurposes`, `TestDomainSeparationBothWays`). `probe_` ist
+reserviert (`gitref.ValidPinName` lehnt das Präfix ab, `storagepins.ReservedName`): Keine Liste,
+kein Git-Pin, kein Zeitplan und kein Desktop-Pin darf so heißen.
+
+**Ablauf im Vermittler** (`probe.go`, Zweig in `callTool` vor `findPin`; Reihenfolge ist Absicht):
+1. Schlüssel `probe-grant.pub` bei jedem Aufruf neu lesen (`storagepins.LoadKey`: 32 Byte + LF,
+   RFC-8032-, S4b- und Probe-Testschlüssel und Punkte kleiner Ordnung abgewiesen). Ohne gültigen
+   Schlüssel keine Probe und kein `probe` im `tools/list`.
+2. `probegrant.Verify` (Signatur, Zweck, Schema, Felder, Frist), dann **verbrauchen** (Einmal-Liste nur
+   im RAM bis Fristende, `probegrant.Seen`): Eine Freigabe, die die Signatur bestanden hat, ist auch
+   bei späterem Fehlschlag verbraucht.
+3. Bindung an den Aufruf (L4): `name`, `run_id`, SHA-256 des Lauf-Tokens und `X-Jnpt-Pin-Commit` gleich
+   der Freigabe → sonst `refused/pin`.
+4. Basis-Pin `base_name` bekannt, `ready`, jetzt noch freigegeben, und `path`, `manifest_sha256` und
+   `libs` gleich der Basis → sonst `refused/state`. Der Commit der Probe unterscheidet sich von der
+   Basis absichtlich (es ist die neue Fassung).
+5. Höchstens eine Probe zugleich (`probeBusy`, sonst `busy`), dann das Paket über den Boten-Client
+   (`fetchProbePackage`) mit dem **Lauf-Token** als Bearer an
+   `…/storage/packages/probe_<auftrag>/{commit}?path=` (ohne Umleitung, 128-MiB-Deckel), nur in den
+   Speicher. `gitobjects.Objects` prüft gegen Commit und Pfad, `store.OpenPackage` ist die RAM-Quelle der
+   Senke, der Manifest-Hash wird aus dem geprüften Baum nachgerechnet und Manifest und Lock müssen der
+   Freigabe und der Basis gleichen (sonst `refused/state`).
+6. Lauf über denselben einen Slot (`run` mit einem Pin, dessen `probe`-Zweig die Frist der Freigabe statt
+   `State.Fresh` und den RAM-Baum statt der Speichersenke nimmt), danach ist alles verworfen.
+
+Nie berührt werden `m.pins`, `tools/list`, Inbox, `state.json` und `highest_seq` (L3,
+`TestProbeRunsTheNewVersionOnceAndLeavesNoState`). Fehler sind feste Sätze ohne Feld-Echo; das
+Lauf-Token und die Freigabe stehen in keinem Log. Ein Neustart vergisst die Einmal-Liste
+(`TestProbeRestartForgetsTheOneShotList`); das Token ist dann widerrufen und der Kern liefert kein Paket aus.
+
+**Fähigkeit (L7):** `RunnerMeta.Probe = 1` (`omitempty`) nur mit gültigem Schlüssel. Sie ist nie ein
+Recht; jeder Lauf braucht seine Freigabe. Die Vertragsfassung bleibt unverändert; Golden
+`tools_list_wall.json` trägt das Feld. Fehlt es, meldet der Kern „Probe nicht verfügbar“ und schaltet nie live.
+
+**Mount (L1, L8):** Compose hängt `/run/jnpt/plugins/script-runner-git/probe-grant.pub` als **einzelne
+Datei**, `:ro`, nach `/run/jnpt/probe-grant.pub` in den Vermittler (`main.go` `probeKeyPath`). Der Kern legt die
+Datei neben `runner-pins.pub` an; **fehlt sie beim Start, legt Docker an ihrer Stelle einen Ordner an** –
+deshalb Kern zuerst, Läufer 1.3.0 danach. Der Hygiene-Wächter vergleicht den **ganzen Mount** exakt
+(`probeKeyMount`), nicht ein Pfadpräfix; `runner-pins.pub`, Deploy-Key und sein Ordner bleiben für den
+Vermittler gesperrt, jeder andere Dienst bekommt auch `probe-grant.pub` nicht
+(`TestProbeKeyExceptionIsExactlyOneFileReadOnlyForTheMediatorOnly`). Docker-Sonde:
+`probe/probe_grant_test.go` (`P2_PROBE_KEY_FILE` ersetzt in `compose.probe.yml` nur die Quelle).
 
 ## ETL-Rohstrom und Vertragsfassung 3 (#1215 P2)
 
@@ -757,6 +824,17 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
     - **Altbestand:** `TestLibsLegacyPinWithWheelsDirectoryBehavesAsBefore`,
       `TestLibsLegacyPinWithOversizedWheelsDirectoryStaysInvalid`,
       `TestJobLibsFieldOnlyWhenSet`, `TestRequirementsFieldInvalidContent`.
+
+12. **Probelauf (#1839) — die eine B3-Ausnahme.** B3 trennt Schlüssel**dateien** nach Diensten; es sagt
+    nicht zu, einen kompromittierten Vermittler abzuwehren (B1), und der Vermittler ist schon die einzige
+    Senke für Code. Ein **öffentlicher** Schlüssel, nur lesend, als einzelne Datei, gibt ihm kein Geheimnis
+    und keine neue Fähigkeit; wer nur den Runtime-Key hat, führt weiter keinen unsignierten Code aus.
+    Die Alternative „nur Runtime-Key plus Kern-Zulassung“ wäre schwächer als heute und ist abgelehnt
+    (Ilka, c-7719432327). Der Preis ist eine Prüf-Implementierung (`storagepins.VerifyDocument`, keine
+    zweite Kopie im Vermittler), Domänentrennung per Test in beide Richtungen und genau diese eine
+    Hygiene-Ausnahme. Die Freigabe schreibt nie in `m.pins`, Inbox, `state.json` oder `highest_seq`
+    (L3); Bindungen und feste Sätze siehe „Probelauf (#1839)“. **Nie** einen zweiten Schlüssel, einen
+    Ordner-Mount, `runner-pins.pub` oder den Deploy-Key an den Vermittler hängen.
 
 ## Lauf-Protokoll (#1041 P2)
 
