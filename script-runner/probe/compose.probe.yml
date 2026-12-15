@@ -9,6 +9,10 @@ services:
   script-runner:
     volumes:
       - probe-keys:/run/jnpt/plugins/script-runner:ro
+      # Probelauf (#1839): ersetzt nur die Quelle des einen Datei-Mounts der
+      # Compose (Ziel und :ro bleiben). Ohne P2_PROBE_KEY_FILE eine leere Quelle:
+      # Docker legt dann keinen Ordner auf dem Host an, die Probe bleibt aus.
+      - ${P2_PROBE_KEY_FILE:-/dev/null}:/run/jnpt/probe-grant.pub:ro
   script-runner-fetcher:
     volumes:
       - probe-gitkey:/run/jnpt/plugins/script-runner-git:ro
