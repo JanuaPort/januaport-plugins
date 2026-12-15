@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- **Abhängigkeiten:** `filippo.io/edwards25519` v1.1.1 → v1.2.0 (JanuaPort/januaport#1888), `golang.org/x/net` v0.64.0 → v0.65.0
+  (#1890), `golang.org/x/sys` v0.50.0 → v0.51.0 (#1891); Fund des Update-Wächters. Keine Änderung an Rechten, Hosts oder
+  Mounts; `go-sdk` bleibt v1.7.0.
+
 ## 1.2.0 — 2026-12-14 (JanuaPort/januaport#1923, #1922, Epic #1921)
 
 - **Behoben (auch im Go-Betrieb):** Eine tote Leerlauf-Instanz blockierte den Slot dauerhaft (`busy`); der Vermittler gibt ihn jetzt frei (2aad285).
