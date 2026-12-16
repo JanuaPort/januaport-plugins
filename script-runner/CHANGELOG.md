@@ -2,7 +2,9 @@
 
 ## Unveröffentlicht
 
-- **1.3.1 geplant · JanuaPort/januaport#1958** — Neue Live-Versionen aus dem
+## 1.3.1 — 2026-12-16 (JanuaPort/januaport#1958)
+
+- **JanuaPort/januaport#1958** — Neue Live-Versionen aus dem
   Speicher kommen meist nach gut 10 statt nach bis zu 120 Sekunden an.
   Der Vermittler holt die Liste alle 10 Sekunden und fehlende Pakete gleich
   mit. Die Wartezeiten nach Fehlern bleiben bestehen.
