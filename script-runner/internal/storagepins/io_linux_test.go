@@ -47,6 +47,14 @@ func TestHostileFileAdapter(t *testing.T) {
 	if _, e := ReadFile(filepath.Join(parentLink, "target"), 100); e == nil {
 		t.Fatal("parent symlink")
 	}
+	for _, path := range []string{link, root, fifo, filepath.Join(parentLink, "target")} {
+		if _, err := FileSize(path); err == nil {
+			t.Errorf("unzulässige Datei gezählt: %s", path)
+		}
+	}
+	if n, err := FileSize(target); err != nil || n != 6 {
+		t.Fatal("Dateigröße", n, err)
+	}
 }
 
 func TestAtomicStateTempLinkNeverWritten(t *testing.T) {

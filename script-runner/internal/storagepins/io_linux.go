@@ -38,26 +38,44 @@ func openDirectory(path string) (*os.File, error) {
 	return os.NewFile(uintptr(fd), "storage-dir"), nil
 }
 
+func openRegular(path string) (*os.File, int64, error) {
+	dir, e := openDirectory(filepath.Dir(path))
+	if e != nil {
+		return nil, 0, e
+	}
+	defer func() { _ = dir.Close() }()
+	fd, e := unix.Openat(int(dir.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	if e != nil {
+		return nil, 0, ErrInvalid
+	}
+	f := os.NewFile(uintptr(fd), "storage-file")
+	st, e := f.Stat()
+	if e != nil || !st.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, 0, ErrInvalid
+	}
+	return f, st.Size(), nil
+}
+
+// FileSize ermittelt den Platzbedarf vorhandener Pakete ohne deren Inhalt zu lesen.
+func FileSize(path string) (int64, error) {
+	f, size, err := openRegular(path)
+	if err != nil {
+		return 0, err
+	}
+	return size, f.Close()
+}
+
 // ReadFile never follows links, blocks on FIFOs, or reads more than limit+1.
 func ReadFile(path string, limit int64) ([]byte, error) {
 	if limit < 0 || limit > MaxTotalBytes {
 		return nil, ErrInvalid
 	}
-	dir, e := openDirectory(filepath.Dir(path))
+	f, _, e := openRegular(path)
 	if e != nil {
 		return nil, e
 	}
-	defer func() { _ = dir.Close() }()
-	fd, e := unix.Openat(int(dir.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
-	if e != nil {
-		return nil, ErrInvalid
-	}
-	f := os.NewFile(uintptr(fd), "storage-file")
 	defer func() { _ = f.Close() }()
-	st, e := f.Stat()
-	if e != nil || !st.Mode().IsRegular() {
-		return nil, ErrInvalid
-	}
 	b, e := io.ReadAll(io.LimitReader(f, limit+1))
 	if e != nil || int64(len(b)) > limit {
 		return nil, ErrInvalid
