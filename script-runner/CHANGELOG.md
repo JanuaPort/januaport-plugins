@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- **1.3.1 geplant · JanuaPort/januaport#1958** — Neue Live-Versionen aus dem
+  Speicher kommen meist nach gut 10 statt nach bis zu 120 Sekunden an.
+  Der Vermittler holt die Liste alle 10 Sekunden und fehlende Pakete gleich
+  mit. Die Wartezeiten nach Fehlern bleiben bestehen.
+
 ## 1.3.0 — 2026-12-15 (JanuaPort/januaport#1839, #1942, #1888, #1890, #1891)
 
 - **JanuaPort/januaport#1942 (Apphost): Geheimnisprüfung ohne Fehltreffer, Ablehnung sichtbar, alte Version bleibt.**

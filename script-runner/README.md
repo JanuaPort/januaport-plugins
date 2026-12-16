@@ -310,9 +310,11 @@ fertige Verzeichnis einmal gegen sein Manifest und verwirft Abweichungen.
   nach dem Update zunächst eine erfolgreiche Zweigprüfung.
 - **Speicherquelle (#1277 S4b):** Der Abholer prüft die signierte Liste
   und Pakete unter `speicher/inbox/` alle 5 s unabhängig von Git und schreibt
-  Freigaben nach `speicher/state.json`. Der Vermittler holt Liste und fehlende
-  Pakete alle 60 s mit dem Plugin-Runtime-Key, ohne Umleitung und begrenzt;
-  `Retry-After` gilt, nach 404 mindestens 5 Minuten Pause. Vor jeder
+  Freigaben nach `speicher/state.json`. Der Vermittler holt die Liste alle
+  10 s ab Abrufbeginn und fehlende Pakete im selben Durchlauf mit dem
+  Plugin-Runtime-Key, ohne Umleitung und mit Größenlimit. Nach Fehlern
+  wartet er mindestens 60 s, nach 404 mindestens 5 Minuten.
+  `Retry-After` gilt auch bei Erfolg ab der Antwort. Vor jeder
   Codeübergabe prüft die Senke Freigabe, Frist aus `accepted.manifest.issued_at`
   und Pakethash erneut — auch nach dem Warten auf die Sandbox. Entzug wirkt
   spätestens nach 12 Minuten, auch bei angehaltenem Abholer. Speicherpins

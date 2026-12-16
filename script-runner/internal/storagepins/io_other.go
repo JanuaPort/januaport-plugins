@@ -10,3 +10,4 @@ func atomicWrite(string, []byte, func() string) error { return ErrInvalid }
 func WriteFile(string, []byte, int64) error           { return ErrInvalid }
 func DirectoryNames(string) ([]string, error)         { return nil, ErrInvalid }
 func RemoveFile(string) error                         { return ErrInvalid }
+func FileSize(string) (int64, error)                  { return 0, ErrInvalid }

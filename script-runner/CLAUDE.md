@@ -337,14 +337,24 @@ Die echte Compose bleibt unverändert und sauber.
 | Unaufgelöste relative/variable Bind-Quellen gesperrt; projektlokale sichere Quelle bleibt erlaubt | `TestUnresolvedKeyMountSourcesAtComposeAdapter`, `TestSafeProjectRelativeMountAtAuthorizedServices`, `TestShippedComposeIsClean` |
 | Laufwerksquellen und mehrdeutige einbuchstabige Volumes gesperrt, je Schlüssel mit Eigentümerausnahme; mehrbuchstabige Volumes und Linux-Pfade unverändert | `TestWindowsDriveKeyMountSourcesAtComposeAdapter` (vier Dienste, einschließlich Apphost-Schlüsselbefund) |
 
-Der Vermittler holt als Bote in einer eigenen Goroutine alle 60 s die Liste
+Der Vermittler holt als Bote in einer eigenen Goroutine alle 10 s die Liste
 mit seinem vorhandenen Plugin-Runtime-Key über
 `GET /api/plugin/script-runner/storage/pins` (ohne Query), fehlende Pakete über
 `GET /api/plugin/script-runner/storage/packages/{name}/{commit}?path=<path>`.
-Er folgt keiner Umleitung, liest mit `LimitReader(N+1)` (1 MiB/128 MiB/1 GiB),
-beachtet `Retry-After` und wartet nach 404 mindestens 5 Minuten. Die Rohbytes
-werden atomar mit Temp-Datei, fsync, Rename und Ordner-fsync veröffentlicht;
-der Bote prüft weder Signatur noch Inhalt. Sichere Routennamen sind keine
+Der Takt zählt ab Abrufbeginn. Fehlende Pakete holt der Bote im selben
+Durchlauf. Dauert dieser länger als 10 s, startet direkt danach ein neuer,
+ohne parallele Abrufe oder Nachholen verpasster Takte. Ein Timer wartet bis
+zur Fälligkeit. Nach Fehlern gelten für Liste und jeweiliges Paket mindestens
+60 s ab Fehler, nach 404 mindestens 5 Minuten. `Retry-After` gilt ab Antwort
+auch bei 200. Der gemeinsame Warncode bleibt nach einer Meldung für die
+Wartezeit plus eine Minute gesperrt (#1958).
+
+Der Bote folgt keiner Umleitung und liest mit `LimitReader(N+1)` (1 MiB/128 MiB/1 GiB).
+Für das Platzbudget zählt er vorhandene Pakete über die Größe der sicher
+geöffneten Datei. Eine bytegleiche Liste bleibt liegen, auch dann prüft er
+auf fehlende Pakete. Geänderte Rohbytes veröffentlicht er atomar mit
+Temp-Datei, fsync, Rename und Ordner-fsync. Der Bote prüft weder Signatur
+noch Inhalt. Sichere Routennamen sind keine
 Freigabe. Er entfernt Pakete, die nicht mehr in der Liste stehen. Nur feste
 Log-Codes, keine Bodies, Query-URLs oder Schlüssel. Der Netzweg ist neben
 MCP und Taktgeber die einzige ausdrücklich erlaubte HTTP-Client-Stelle.
@@ -374,6 +384,8 @@ Das interne Merkmal `storageAccepted` verändert den Draht-Vertrag nicht.
 |---|---|
 | Keine Umleitung, kein Body/Key/Query im Log | `TestCourierRedirectNeverReachesSecondServer`, `TestCourierHTTPFailuresBackoffAndNoEcho` |
 | Grenzen auch beim tatsächlichen HTTP-Lesen; 404/Retry-After | `TestCourierLimitReaderBoundsActualHTTPRead`, `TestCourierPackageLimitsAndRetry`, `TestCourierHTTPFailuresBackoffAndNoEcho` |
+| Listentakt, Überlauf, Fehlerfristen und Log (#1958) | `TestCourierRunCadence`, `TestCourierResponseDeadlines` |
+| Neue Pakete, unveränderte Liste und Platzbudget (#1958) | `TestCourierNewPackage`, `TestCourierPackageBackoffAndUnchangedList`, `TestCourierBudgetCountsExistingPackagesBeforeDownloading`, `TestHostileFileAdapter` |
 | Inbox oder HTTP-Fehler allein erzeugen kein ready | `TestStorageInboxAndHTTPFailuresNeverReady`, `TestStorageSourceAtRealFetcherAdapter` |
 | Frist, Freigabe und Hash vor Codeübergabe, auch nach Warten | `TestStorageRechecksAtCodeHandoffWithStoppedFetcher`, `TestStorageExpiryWhileWaitingForSandbox` |
 | Entzogene Pakete werden abgeräumt | `TestStoragePruneRevokedPackages` |
