@@ -2,6 +2,21 @@
 
 ## Unveröffentlicht
 
+## 1.1.1 — 2026-12-15 (JanuaPort/januaport#1846, #1862)
+
+- **Responses: Werkzeuge mit `"strict": false`** (JanuaPort/januaport#1846, Live-Befund 15.12. c-7727594876). Ohne das Feld prüft
+  die Responses-API Funktionen streng und behandelt jedes Feld als Pflicht: `gpt-6.2-sol` füllte auch freiwillige Filter einer
+  Kartei-Suche, fand nichts und lief in die Schrittgrenze (`limit/steps`); bei Update-Werkzeugen könnte es gute Werte überschreiben.
+  Der Läufer sendet jetzt je Werkzeug `"strict": false`; `Validate` lässt nur `false` zu (`true`, `null`, Text weiter abgewiesen).
+  Der Kern nimmt das Feld seit 1.2.0 an, keine Kernänderung. Chat Completions und Anthropic unverändert.
+- **Responses: Diagnose abgewiesener Items** (Befund c-7727677262). Weist der Läufer ein Item der Antwort ab (`error/rejected`),
+  nennt die Container-Zeile jetzt `rejected_item` (Item-Typ) und `rejected_key` (erster unbekannter Schlüsselname, bei Inhaltsteilen
+  `content.<name>`), beide auf `[a-z0-9_]` beschränkt, sonst `?`; nie ein Wert, nie im Ergebnis an den Kern. Die Prüfung selbst ist
+  unverändert.
+- **Responses: `phase` an Assistenten-Nachrichten** (SEC-Entscheid C1–C3, JanuaPort/januaport#1846 c-7727755003). Zulässig nur an
+  `message` mit `role: "assistant"`, nur `"commentary"` oder `"final_answer"`; jede andere Rolle, jeder andere Item-Typ, `null`
+  und jeder andere Wert bleiben abgewiesen. Der Läufer liest `phase` nie für den Ablauf: Ende und Werkzeugläufe folgen allein aus
+  Status und `function_call`-Items. Braucht für Mehr-Runden-Läufe den Kern mit derselben Zulassung im Tor.
 - **Abhängigkeit `golang.org/x/sys` v0.41.0 → v0.51.0** (GO-2026-5024, Fix ab v0.44.0; Fund des Update-Wächters, JanuaPort/januaport#1862). Nur Windows-Pakete
   betroffen, der verwundbare Code wurde nicht aufgerufen. Keine Änderung an Rechten, Hosts oder Mounts; `go-sdk` bleibt v1.7.0.
 

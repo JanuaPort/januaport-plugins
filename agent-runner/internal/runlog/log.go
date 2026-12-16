@@ -17,7 +17,11 @@ type Record struct {
 	// des Läufers und der Zahlenstatus des Anbieters aus dem Kern-Umschlag.
 	Reason         string `json:"reason,omitempty"`
 	ProviderStatus int    `json:"provider_status,omitempty"`
-	DurationMS     int64  `json:"duration_ms"`
+	// Nur bei einem abgewiesenen Responses-Item (#1846): Typ und erster unbekannter Schlüsselname,
+	// auf [a-z0-9_] beschränkt, nie ein Wert.
+	RejectedItem string `json:"rejected_item,omitempty"`
+	RejectedKey  string `json:"rejected_key,omitempty"`
+	DurationMS   int64  `json:"duration_ms"`
 }
 type Writer struct {
 	mu  sync.Mutex
