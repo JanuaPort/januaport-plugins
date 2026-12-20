@@ -10,6 +10,7 @@
   neben dem Index ab Vertrag 7 die signierte `sandbox.config` desselben Pins.
   Unter 6 und ohne Feld gilt nur der Index. Nach dem Offline-Laden den Pin
   mit `"basis"` anlegen, damit der Besen die Basis behält.
+- JanuaPort/januaport#2075 Der Läufer nennt im Lauf-Log den Grund für abgewiesene Sandbox-Werkzeuge, fehlende Lauf-Token und abweichende Werkzeuglisten in Paket und Pin. Bei JSON-RPC-Fehlern und Werkzeugergebnissen mit `isError: true` meldet er „Fehler vom Gateway“. Die Diagnose enthält nur festen Text und gegebenenfalls den geprüften Werkzeugnamen. Fehlertexte, Argumente und Skripttexte bleiben außen vor.
 - JanuaPort/januaport#2068 — Das Release enthält die geprüfte `basis.json`.
   [Offline-Import mit Docker und Podman](RUNBOOK-linux.md#basis-image-offline-installieren-2068)
   über `image laden` mit Prüfung von Archiv, Tag und lokaler Image-ID.

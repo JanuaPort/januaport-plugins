@@ -189,7 +189,13 @@ func readPackageManifest(files map[string][]byte, p Pin) (PackageManifest, error
 	a, btools := slices.Clone(m.Tools), slices.Clone(p.DeclaredTools)
 	slices.Sort(a)
 	slices.Sort(btools)
-	if !slices.Equal(a, btools) || len(slices.Compact(a)) != len(m.Tools) {
+	if !slices.Equal(a, btools) {
+		if p.Sandbox != nil {
+			return m, errPackageTools
+		}
+		return m, ErrManifest
+	}
+	if len(slices.Compact(a)) != len(m.Tools) {
 		return m, ErrManifest
 	}
 	return m, nil
