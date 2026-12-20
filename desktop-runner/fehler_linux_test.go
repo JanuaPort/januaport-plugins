@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/big"
@@ -18,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/client"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/platform"
 )
 
@@ -249,5 +251,47 @@ func TestLinuxStartdiagnose(t *testing.T) {
 				t.Errorf("Start: %q", got)
 			}
 		})
+	}
+}
+
+func TestLinuxReleaseVersion(t *testing.T) {
+	cfg, state := probeKonfiguration(t, false, 0644)
+	probeDatei(t, filepath.Join(filepath.Dir(cfg), "docker"), `#!/bin/sh
+[ "$1" = ps ] && exit 0
+echo '{"SecurityOptions":[],"ApiVersion":"1.41"}'
+`, 0700)
+	wege := make(chan string, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wege <- r.URL.Path
+		var body struct {
+			Version string `json:"runner_version"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Version != version {
+			t.Errorf("%s: Version %q, erwartet %q (%v)", r.URL.Path, body.Version, version, err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(401)
+		_, _ = io.WriteString(w, `{"error":{"class":"revoked"}}`)
+	}))
+	defer srv.Close()
+	if got := probeCLI(t, "", 0, "--version"); got != version {
+		t.Fatal(got)
+	}
+	probeCLI(t, probeCode, 1, "pair", "--config", cfg, "--url", srv.URL)
+	cipher, err := platform.NewFileIntegrity(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := client.OpenState(state, cipher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = st.Save("credential", client.Credential{Trust: client.Trust{URL: srv.URL}, Pubkey: make([]byte, 32), Token: "jnpt_test"}); err != nil {
+		t.Fatal(err)
+	}
+	probeCLI(t, "", 1, "run", "--config", cfg)
+	if len(wege) != 2 || <-wege != "/api/device/v1/pair" || <-wege != "/api/device/v1/heartbeat" {
+		t.Fatal("Pair oder Heartbeat fehlt")
 	}
 }
