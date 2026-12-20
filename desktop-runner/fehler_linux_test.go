@@ -1,6 +1,9 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -304,5 +307,40 @@ echo '{"SecurityOptions":[],"ApiVersion":"1.41"}'
 	cli(t, "", 1, "run", "--config", cfg)
 	if len(wege) != 2 || <-wege != "/api/device/v1/pair" || <-wege != "/api/device/v1/heartbeat" {
 		t.Fatal("Pair oder Heartbeat fehlt")
+	}
+}
+
+func TestBasisMeldung(t *testing.T) {
+	cfg, _ := probeKonfiguration(t, false, 0644)
+	dir := filepath.Dir(cfg)
+	id := "sha256:" + strings.Repeat("a", 64)
+	t.Setenv("BASIS_ID", id)
+	probeDatei(t, filepath.Join(dir, "docker"), `#!/bin/sh
+set -eu
+case "$1 ${2-}" in
+ "load ") cat >/dev/null; echo "$BASIS_ID" > "$0.tag" ;;
+ "info "*|"version "*) echo '{"SecurityOptions":[],"ApiVersion":"1.41"}' ;;
+ "image ls") if [ -f "$0.tag" ]; then cat "$0.tag"; fi ;;
+ "image inspect") cat "$0.tag" ;;
+ *) exit 1 ;;
+esac
+`, 0700)
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	data := `[{"RepoTags":["ghcr.io/januaport/script-runner:1.4.1"]}]`
+	if err := tw.WriteHeader(&tar.Header{Name: "manifest.json", Size: int64(len(data)), Mode: 0600}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(tw, data); err != nil || tw.Close() != nil || gz.Close() != nil {
+		t.Fatal("Archiv")
+	}
+	probeDatei(t, dir+"/archiv", buf.String(), 0600)
+	probeDatei(t, dir+"/basis", fmt.Sprintf(`{"index":%q,"config":%q,"tar_sha256":"%x","script_runner_version":"1.4.1","erstellt":"2026-12-20T00:00:00Z"}`, id, "sha256:"+strings.Repeat("b", 64), sha256.Sum256(buf.Bytes())), 0600)
+	for _, want := range []string{"Basis-Image geladen und geprüft.", "Basis bereits vorhanden und geprüft, Archiv nicht geladen."} {
+		got := probeCLI(t, "", 0, "image", "laden", dir+"/archiv", "--basis", dir+"/basis", "--config", cfg)
+		if got != want {
+			t.Fatalf("Ausgabe %q statt %q", got, want)
+		}
 	}
 }
