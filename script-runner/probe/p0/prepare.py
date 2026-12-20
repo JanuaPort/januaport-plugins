@@ -1,6 +1,6 @@
 # Wegwerf-Entpacker der P0-Sonde: entpackt alle Wheels aus <wheels> flach nach
 # <ziel>. NUR für die Messung (die Sonde braucht echte numpy/pandas-Dateien);
-# das gehärtete Entpacken des Produkts ist internal/libs. Aufruf im Image:
+# das gehärtete Entpacken des Produkts ist laufkern/libs. Aufruf im Image:
 #   python3 -I prepare.py <wheels> <ziel>
 import os
 import sys

@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -24,8 +25,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/laufkern/libs"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/libs"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
 )
 
@@ -616,33 +617,46 @@ func TestNoDownloadClientInSource(t *testing.T) {
 	forbiddenLiterals := []string{"pypi", "pythonhosted", "pip install", "pip download", "pip3", "get-pip", "ensurepip", "index-url", "easy_install"}
 
 	var files []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == "probe" || d.Name() == "testdata") {
-			return filepath.SkipDir
-		}
-		if !d.IsDir() && strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
-			files = append(files, p)
-		}
-		return nil
-	})
+	// Auch die tatsächlich eingebundene Version des verschobenen Pakets prüfen.
+	out, err := exec.Command("go", "list", "-mod=readonly", "-f", "{{.Dir}}", "github.com/januaport/januaport-plugins/laufkern/libs").Output()
 	if err != nil {
 		t.Fatal(err)
+	}
+	libsDir := strings.TrimSpace(string(out))
+	for _, dir := range []string{root, libsDir} {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && (d.Name() == "probe" || d.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() && strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
+				files = append(files, p)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	if len(files) < 20 {
 		t.Fatalf("nur %d Quelldateien gefunden: Testfehler", len(files))
 	}
 	for _, p := range files {
 		rel, _ := filepath.Rel(root, p)
+		if strings.HasPrefix(p, libsDir+string(filepath.Separator)) {
+			rel = "laufkern/libs/" + strings.TrimPrefix(p, libsDir+string(filepath.Separator))
+		}
 		rel = filepath.ToSlash(rel)
 		f, err := parser.ParseFile(token.NewFileSet(), p, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		pkg := ""
-		if strings.HasPrefix(rel, "internal/") {
+		if strings.HasPrefix(rel, "laufkern/libs/") {
+			pkg = "libs"
+		} else if strings.HasPrefix(rel, "internal/") {
 			pkg = strings.Split(rel, "/")[1]
 		}
 		for _, imp := range f.Imports {

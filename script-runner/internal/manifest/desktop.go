@@ -45,7 +45,7 @@ func (s *desktopSeconds) UnmarshalYAML(n *yaml.Node) error {
 }
 
 // ParseDesktop validates metadata only. Runtime, lock and wheel preparation
-// belong to the device; this reader never invokes internal/libs.
+// belong to the device; this reader never invokes laufkern/libs.
 func ParseDesktop(b []byte, name string) (Desktop, error) {
 	var raw struct {
 		Name         desktopText    `yaml:"name"`
