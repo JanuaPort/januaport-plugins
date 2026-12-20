@@ -7,7 +7,7 @@ Kopplung, signiertes Manifest, lokaler Takt, Paket-/Runtimeprüfung,
 COM-Autostart und DPAPI-Journal sind implementiert. Fake-Kern, Linux-Race-Tests
 und native Windows-Sonden; signiertes Windows-Release `desktop-runner-v0.1.0`
 vorhanden, Live-Anlage steht aus. Manueller Installationstest: README „Installationstest“.
-Windows spricht Vertrag 5 (K6b-1: Vertrag 4 plus `apps`), Linux-Server Vertrag 6.
+Windows spricht Vertrag 5 (K6b-1: Vertrag 4 plus `apps`), Linux-Server Vertrag 7 mit Rückfall auf 6.
 Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 [contract/](contract/README.md) bleibt der eingefrorene historische D0-Vertrag 1.
 
@@ -140,7 +140,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    Puffer (`Manifest.RetainUntil` als Abgleich); das Journal verfällt nicht.
 6. Ein Platz je Gerät für beide Laufarten. Zweiter Claim sofort 204,
    geplanter Start bei anderem Lauf 409 busy; zweiter Start desselben Laufs
-   409 already_started ohne Token. MCP verlangt beide Token, zustandslos.
+   409 already_started ohne Token. MCP ist zustandslos und verlangt beide Token. Dasselbe Tokenpaar verlangt unter Server-Vertrag 7 die ETL-Geräteroute.
 7. Windows-Pakete nur für `(commit,path)` eines offenen eigenen Auftrags **oder**
    eines aktuellen eigenen Manifest-Pins, damit Sync ohne Claim funktioniert.
    Pinentzug beendet im Kern alle offenen Aufträge des Pins mit `denied` und
@@ -178,7 +178,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    Alle anderen Fehler (409, 429, 503, Netz) verwerfen nie. Kein Tokenablauf-Cutoff.
 10. Box hält Ad-hoc-Aufträge persistent, löscht Eingabe bei Ende; Claim nach
     Box-Neustart funktioniert. Auch Start-/Ergebnis-/Manifesthistorie bleibt;
-    kein pauschales Neustart-404 mit Verwerfen. Windows: Contract 5 und unverändert Paketversion 1; Linux-Server: Contract 6,
+    kein pauschales Neustart-404 mit Verwerfen. Windows: Contract 5 und unverändert Paketversion 1; Linux-Server: Contract 7 mit Rückfall auf 6,
     Updates zuerst Kern, dann Läufer; geschlossene Klassen inkl. offline und idle.
 11. `refused/idle` (#1245 L): Die Startregel ist nicht erfüllt, weil nur der
     Leerlauf fehlt (Sitzung aktiv, Konto passt, Modus `idle`, Leerlauf kürzer als
@@ -824,7 +824,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     typischerweise noch gesperrt, und der Takt löscht es beim nächsten Durchlauf. Keine Netzanfrage. Ist das
     gespeicherte Manifest leer oder nicht prüfbar (Signatur, Gerät, Format), wird nichts gelöscht; nie nach
     Offline-, Parse-, Signatur-, Lese- oder Sequenzfehlern eines Sync (der speichert dann nichts Neues; auch nicht nach offline gescheitertem Paketabruf, Invariante 23); Server
-    (Vertrag 6, `apps` fehlt) räumen nichts ab. Das Manifest wird unter `State.Use` gelesen (Sperr-Reihenfolge: Invariante 24), damit der Takt keine
+    (Verträge 6 und 7, `apps` fehlt) räumen nichts ab. Das Manifest wird unter `State.Use` gelesen (Sperr-Reihenfolge: Invariante 24), damit der Takt keine
     App löscht, die ein gleichzeitiges `Prepare` gerade gegen ein neueres Manifest ablegt. **Pfade nur aus lokaler Aufzählung:** Der Läufer zählt die direkten
     Einträge von `<Zustand>\apps` und `<Zustand>\webview` selbst auf (`os.ReadDir`), nie aus Servernamen. Gelöscht
     wird nur ein Eintrag mit gültigem App-Namen (`fenster.ValidAppName`, wie im Manifest), der nicht im geprüften
@@ -968,7 +968,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `TestAbbruchVorSiegelKaputtesPaketMachtKeineUmgebung`, `TestAbbruchVorSiegelEntferntVerweisNichtDessenZiel`,
     `TestManipulationMitSiegelBleibtErrHashUndWirdNichtRepariert`; Mutanten `env-*` in `probe/mutations.py`.
 26. Fristen im Geräteclient (#1426, `internal/client/http.go`, `API.fristen`, `grenzen`): Der `http.Client` hat **weder
-    `Timeout` noch `ResponseHeaderTimeout`**; jeder Aufruf trägt seine eigene Frist über Kontext und Uhr in `exchange`.
+    `Timeout` noch `ResponseHeaderTimeout`**; `exchange` setzt Fristen je Aufruf. Für `streamOpener.Open` gilt der Laufkontext einschließlich Tokenfrist.
     (a) **Paketabruf** (`packages/…`): keine Gesamtfrist, sondern eine **Stillstandsfrist** von 30 s ohne ein einziges
     empfangenes Byte, vor dem Antwortkopf wie im Körper (`regungsLeser` setzt die Uhr bei jedem Byte zurück). Ein großes
     Paket (Grenze unverändert 128 MiB) an einer langsamen, aber stetigen Leitung kommt an. Stillstand und Lesefehler im Körper
@@ -1250,7 +1250,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 
 Übernommene Funktionen sind im Dateikopf markiert. Wächter vergleichen die
 vollständige Funktionsmenge und formatierten Funktionszeilen mit D0 bzw.
-laufkern/libs. Dokumentierter Delta im Git-Prüfer: 30.000
+laufkern/libs. Der Rohstrom nutzt das versionierte Paket `laufkern/etl`. Dokumentierter Delta im Git-Prüfer: 30.000
 Baum-Besuche gegen wiederholte DAG-Expansion. Die eingebettete Allowlist wird
 byte-genau mit dem Vertrag verglichen. Der Windows-Bootstrap ist eigenständig
 für Pipes implementiert.
@@ -1403,22 +1403,40 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
-- Server ausschließlich Vertrag 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
+- Server Vertrag 7 mit Rückfall auf 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
   Config-Geräteart und signiertes Manifest müssen zusammenpassen. Container-Pins:
   SHA256-Commit = Image-Digest, leerer Pfad, keine declared_tools, kein Paketweg.
   Kanonisierung unverändert; neues K1-Golden in contract/golden-v2 neben den
   unveränderten D0-Goldens und deren SHA256SUMS.
 - Sandbox (#2065, `internal/client/sandbox.go`, `sandbox_docker.go`) teilt
   Laufplatz, Abbruch, Marker und Besen mit der Altform. D1, D2 und D4 unten
-  beschreiben nur die Altform. Gemischtes Golden unter `contract/golden-v6`.
+  beschreiben nur die Altform. Gemischte Goldens unter `contract/golden-v6` und `contract/golden-v7`.
 - A1(c) prüft vor jedem Sandbox-Job erneut Docker SecurityOptions oder
   Podman host.security.rootless. Ohne rootless endet der Job vor dem Start
   mit `refused/runtime`. UID/GID 65532, Netz none, ohne init, Wächter PID 1.
-- A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern. Nur der
-  laufgebundene MCP-Adapter besitzt das Lauf-Token. Deklaration zweimal prüfen.
-  Keine Rahmenwerte in CLI, Pfaden oder URL. Werkzeugargumente bleiben freie
-  JSON-Daten im MCP-Aufruf. Nur Job und Werkzeugantworten
-  auf stdin. Das eingebettete Profil landet atomar mit 0600 im Zustand.
+- A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern.
+  Die Laufinstanz bindet das Lauf-Token an MCP und für den Strom nur an
+  `streamOpener` in `internal/client/http.go`. Keine Rahmenwerte in CLI,
+  Pfaden oder URL. Werkzeugargumente bleiben freie JSON-Daten im MCP-Aufruf.
+  Auf stdin gehen Job, Werkzeugantworten, `etl_chunk` und `etl_end`.
+  Das eingebettete Profil landet atomar mit 0600 im Zustand.
+- P4 (#2066) handelt die Fassung bei Pair und beim ersten Heartbeat vor
+  Sync aus. Ausschließlich 400 `contract` erlaubt den Rückfall auf 6.
+  Ad-hoc und Zeitplan binden `etl_stream` an die signierten `declared_tools`.
+  `sandboxTools.Call` sperrt den Namen auch bei Deklaration. `stdioRun`
+  aktiviert `laufkern/etl` nur mit Deklaration, unter 6 mit deaktiviertem
+  Zugriff (`vertrag`). Ein Pull liefert höchstens 256 KiB roh.
+- Der Opener setzt Geräte-Bearer, genau einen Lauf-Token-Header und
+  Vertrag 7 am festen POST-Pfad `/api/device/v1/etl/stream`. Geräteclient
+  ohne Proxy und Umleitung, Dial nur zum gekoppelten Host und Port.
+  Nur Status, Content-Type, Retry-After und Body gehen an die Sitzung.
+  Weder Token noch Fehlertexte des Transports gelangen in Rahmen, Log
+  oder Ergebnis. stderr des CLI-Kinds bleibt auch bei Stromfehlern
+  `/dev/null`, ebenso stderr des Python-Kinds im Wächter.
+- `Session.Shutdown` beendet auch beim Kanalverlust den HTTP-Abruf.
+  Nur unter 7 geht `Session.Report` als `stream` ins Ergebnis. Der Kern
+  wertet den Endsatz und den Bericht aus. Goldens in `contract/golden-v7`,
+  Live-Probe in `probe/strom.md`, Mutationen in `probe/sandbox_mutations.py`.
 - A6 bindet `PackageFiles` an den signierten Commit, Algorithmus und Pfad,
   prüft den vollständigen Baum und die Werkzeugliste vor dem Start.
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
@@ -1494,7 +1512,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   `…OrdnerFuerAndereSchreibbar`.
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
-  in Vertrag 6. Nur Container-Pins erlauben rootful.
+  in Vertrag 6 und 7. Nur Container-Pins erlauben rootful.
 - D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
   Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
   `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
@@ -1519,6 +1537,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 | Cleanup, kein Wiederstart | TestVerwaisteContainerNachNeustart, TestAbbruchUndWandzeitKillRm, TestContainerFehlgeschlageneBereinigungSperrtNeustart, TestContainerCleanupWartetAufEntfernung, TestContainerHeartbeatAbbruchAmHTTPAdapter, TestContainerWiderrufStopptVorLoeschen, TestDockerAbbruchWandzeitUndNeustart (auch echter Docker) |
 | Geheimnis-Schnittmenge, Symlink, kein Env | TestGeheimnisseNurDeklariertUndOhneSymlink, TestGeheimnisseNieAlsEnv, TestKeinGeheimnisMountBeiFehlgeschlagenemStart, TestDockerGeheimnisMountReadOnlyUndInspect (echter Docker) |
 | Rootless und Mindestversion | TestRootlessErkennung, TestRuntimeFehltOderZuAlt |
+| P4 Rohstrom und Vertragswechsel | TestStromAdapter, TestStromOpener, TestStromKeinFremddial, TestStromKeinRueckfallBeiAnderemFehler, TestStromStartMitAltemCache, TestStromBerichtNurSandboxV7, TestStromGolden, TestSandboxZweitePruefung |
 | E1/Vertrag, beide Startwege, alte Bytes | TestVertrag2ManifestGolden, TestVertrag1GoldensUnveraendert, TestVertragJeGeraeteart, TestVertrag6AmHTTPAdapterUndBeideStartwege, TestVertrag6VerweigertFremdeArtUndGeheimnisfelder |
 | Linux-Speicher, Rechte und Dienst | TestLinuxDateirechteJournalUndIntegritaet, TestLinuxPrivatePfadeVerweigernSymlinkUndFremdeRechte, TestLinuxDateiUndSperreAmAdapter, TestLinuxKonfigurationUndDienst |
 
