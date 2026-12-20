@@ -54,11 +54,11 @@ Laufkern-Commits. Der Build-Kontext enthält nur `script-runner`.
 
 `guard --kanal stdio` und `sandbox go --kanal stdio` wählen den einmaligen
 Go-Lauf ohne Pool. fd 0 und 1 gehören dem Wächter. Nach `hello` nimmt er
-einen Inline-Job an. Das Kind bekommt eigene Pipes und fd 3. stdout und stderr
-teilen das begrenzte Log mit `januaport.log`. EOF bricht mit SIGKILL und
+einen Inline-Job an. Das Kind bekommt eigene Pipes und fd 3. stderr geht nach
+`/dev/null`. stdout teilt das begrenzte Log mit `januaport.log`. EOF bricht mit SIGKILL und
 `sandbox_lost` ab. Regulär endet der Prozess nach `exited` und Bereinigung.
 [Vertrag und Tests](contract/waechter.md#kanal-stdio-2065) beschreiben die
-Abweichungen vom Socket-Betrieb. Die Angaben zu Weg C, M6 und Mindestlebenszeit
+Abweichungen vom Socket-Betrieb. Die Angaben zu Weg C und Mindestlebenszeit
 des Pools beziehen sich auf den Socket-Betrieb.
 
 ## Aufbau: Datei → Verantwortung
@@ -727,7 +727,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
 5. **M6 — Sandbox-Text nur über die festgelegten Ergebniskanäle.** stderr des
    Skripts geht nach `/dev/null`. Fehler liefern feste Sätze, `error_type`
    (Regex-geprüft) und `error_at` (nur `<Datei im Pin>:<Zeile>`, sonst weg).
-   stdout erscheint nur bei `ok`. Der einzige zusätzliche Textkanal ist
+   Im Socket-Betrieb erscheint stdout nur bei `ok`. Die M6-Ausnahme für
+   `--kanal stdio` (#2065) betrifft allein stdout. Auch bei einem Fehler
+   teilt es das 64-KiB-Log mit `januaport.log`. stderr bleibt bei `/dev/null`
+   (`TestStdioAusnahmeOhneStderr`). Im Socket-Betrieb ist der einzige zusätzliche Textkanal
    `januaport.log`: begrenzt im Wächter auf 64 KiB, ausschließlich als `log`
    in `_meta["januaport.ai/run"]`, auch bei Fehlern nach dem Start. Er endet
    dort, nie in `content`, `structuredContent`, slog oder Fehlermeldungen des
@@ -896,7 +899,7 @@ Größen-/Aufrufgrenzen und `internal` (abgebrochener Kontext). Es steht nur als
 additives String-Feld `log` in `_meta["januaport.ai/run"]`; leer fehlt es
 (`omitempty`), vor dem Start ebenso. Das Log-Feld bleibt additiv; der Läufer
 meldet seit #1040 P3 Contract 2 und braucht Gateway 0.77.0 oder neuer.
-M6 gilt unverändert für stdout bei Fehlern und stderr. Das Lauf-Protokoll
+Im Socket-Betrieb gilt M6 unverändert für stdout bei Fehlern und stderr. Das Lauf-Protokoll
 erscheint nie im Dienstlog oder in dessen Fehlertexten. Nach `detach` wird
 auch `log` verworfen (M4).
 

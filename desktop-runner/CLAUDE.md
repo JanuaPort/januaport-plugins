@@ -1291,8 +1291,9 @@ TestWindowsCIContext protokolliert nur erhöhte Rechte und Volumen-Gleichheit;
 kein Test benötigt einen interaktiven Desktop. Die Standardkonto-Taskprobe
 bleibt separat und verweigert weiterhin erhöhte Ausführung.
 
-Beide Plattformen verwerfen stdout/stderr und januaport.log; log auf dem Draht
-ist leer. Das Job Object ist keine Benutzer-/Netzwerksandbox (C4).
+Windows verwirft stdout/stderr und januaport.log. Das Drahtfeld log bleibt
+dort leer. Linux-Sandbox-Pins teilen das 64-KiB-Log zwischen stdout und
+`januaport.log`. stderr geht nach `/dev/null`. Das Job Object ist keine Benutzer-/Netzwerksandbox (C4).
 Zusätzliche Entpackdeckel und Pfadlängengrenzen stehen in README.md.
 
 ## Prüfen

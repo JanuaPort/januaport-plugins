@@ -215,11 +215,10 @@ func (r *runState) run(cfg Config, job frame.Job) {
 	defer func() { _ = stdout.Close() }()
 	cmd.Stdout = stdoutW
 	if cfg.Stdio {
-		cmd.Stderr = stdoutW
 		cmd.WaitDelay = 200 * time.Millisecond
 	}
-	// Im Socket-Betrieb: stderr bleibt leer (/dev/null): automatische stderr-Tracebacks bleiben
-	// drinnen (M6). Explizites januaport.log nutzt separat nur Lauf-_meta.
+	// M6: cmd.Stderr bleibt in beiden Betriebsarten nil (/dev/null).
+	// Nur stdout teilt im stdio-Kanal das Log mit januaport.log.
 	err = cmd.Start()
 	_ = stdoutW.Close()
 	_ = theirs.Close()

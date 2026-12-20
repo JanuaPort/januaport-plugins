@@ -1199,7 +1199,8 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
 3. Der Läufer vermittelt deklarierte Werkzeuge über die feste MCP-Route.
    Beide Token bleiben außerhalb der Sandbox. Die kürzeste Frist aus
    lokalen Grenzen, Paket, Auftrag und Token gilt. Der Kern zählt Aufrufe
-   zusätzlich. Der stdio-Wächter führt stdout und stderr als Log. Die
+   zusätzlich. Der stdio-Wächter führt stdout und `januaport.log` im
+   begrenzten Log. stderr geht nach `/dev/null`. Die
    Ausgabegrenze gilt für `output`-Rahmen. Das Log umfasst höchstens 64 KiB,
    bei JSON-Escapes entsprechend weniger für den 80-KiB-Bericht.
 4. Die Sandbox startet ohne `--rm`. Nach dem Ende liest der Läufer per

@@ -29,9 +29,11 @@ gelten folgende Abweichungen. Die Compose-Dienste benutzen weiter den Socket.
    höchstens 8 MiB vor der Reservierung. `frame.DecodeToGuard` prüft die
    Feldnamen einschließlich der Dateieinträge (A2). Es gelten 1000 Dateien
    und insgesamt 4 MiB nach Base64-Dekodierung. Pfade und Lock-Hash wie in A.2.
-2. Das Kind liest ausschließlich `input` über eine eigene Pipe. Seine fd 1 und 2
-   schreiben in eine weitere Pipe. Ihre Daten teilen mit `januaport.log` die
-   64 KiB für `log` einschließlich Kürzungsmarke. Es gibt hier kein `output`.
+2. Das Kind liest ausschließlich `input` über eine eigene Pipe. Die M6-Ausnahme
+   gilt nur für stdout (fd 1). Es teilt sich auch bei Fehlern mit `januaport.log`
+   die 64 KiB für `log` einschließlich Kürzungsmarke. Es gibt kein `output`.
+   stderr (fd 2) geht nach `/dev/null`. Bei Ausnahmen meldet der Bootstrap
+   nur `error_type` und gegebenenfalls `error_at`.
    Das Socketpaar hat `SOCK_CLOEXEC`. Nur sein Kindende steht in `ExtraFiles`
    und wird fd 3. Keine der beiden Protokoll-Pipes gelangt ins Kind.
 3. Im Lauf sind auf fd 0 nur `tool_result`, `etl_chunk` und `etl_end` zulässig.
