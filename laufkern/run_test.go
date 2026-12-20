@@ -77,10 +77,31 @@ func TestPraefix(t *testing.T) {
 	}
 }
 
+func TestSchreibverlust(t *testing.T) {
+	rd, w := io.Pipe()
+	_ = rd.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	k := kanal.New(ctx, wire(t, tool, ok), w)
+	r := lk.Run(ctx, k, lk.Spec{ToolCalls: 1}, nil, nil)
+	if r.Detail != "sandbox_lost" {
+		t.Fatal(r)
+	}
+}
+
+func TestDoppelterSchluessel(t *testing.T) {
+	r, _ := run(t, wire(t, json.RawMessage(`{"type":"log","type":"exited","code":0}`)), nil)
+	if r.Detail != "frame" {
+		t.Fatal(r)
+	}
+}
+
 func TestFremdfeld(t *testing.T) {
 	for _, field := range []string{"job_id", "token", "run_token", "NAME", "extra"} {
 		in := wire(t, map[string]any{"type": "tool_call", "name": "lesen", field: "lesen"}, ok)
-		r, b := run(t, in, nil, "lesen")
+		r, b := run(t, in, call(func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+			return json.RawMessage(`{}`), nil
+		}), "lesen")
 		if r.Detail != "frame" || b.Len() != 0 {
 			t.Fatal(field, r)
 		}
