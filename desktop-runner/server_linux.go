@@ -244,7 +244,7 @@ func runServer(args []string, out io.Writer) error {
 		if err = api.Server(runtime); err != nil {
 			return err
 		}
-		api.ServerLimits(cfg.LocalLimits, executor.Runtime)
+		api.ServerHeartbeat(cfg.LocalLimits, executor, cfg.StateDir)
 		engine.API = api
 		err = engine.Run(ctx)
 		if err == context.Canceled {

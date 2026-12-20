@@ -128,7 +128,8 @@ type API struct {
 	contract         int
 	containerRuntime string
 	limits           LocalLimits
-	runtimeProbe     func(context.Context) (string, error)
+	runtimeProbe     func(context.Context, bool) (string, *plattenstand, error)
+	platteOK         atomic.Bool
 	base             string
 	token            string
 	http             *http.Client
@@ -241,11 +242,20 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 		return nil, 0, "", ErrRevoked
 	}
 	var reader io.Reader
+	server, isServerBeat := body.(serverHeartbeat)
 	if body != nil {
 		raw, binary := body.([]byte)
 		var e error
 		if !binary {
 			raw, e = json.Marshal(body)
+		}
+		if isServerBeat && len(raw) > 1024 {
+			// Passt nur der bisherige Körper, entfällt das gesamte Opt-in.
+			server.Stand = nil
+			raw, e = json.Marshal(server)
+			if len(raw) > 1024 {
+				return nil, 0, "", ErrProtocol
+			}
 		}
 		if e != nil || len(raw) > 8<<20 {
 			return nil, 0, "", ErrProtocol
@@ -267,6 +277,9 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 		return nil, 0, "", ErrProtocol
 	}
 	req.Header.Set("X-Jnpt-Desktop-Contract", strconv.Itoa(a.Contract()))
+	if serverContract(a.Contract()) && (endpoint == "config" || (endpoint == "heartbeat" && server.Stand != nil)) {
+		req.Header.Set("X-Jnpt-Desktop-Platte", "1")
+	}
 	if a.Contract() == WindowsContract {
 		req.Header.Set(FolgelaufHeader, "1")
 		req.Header.Set(SofortstartHeader, "1")
@@ -458,13 +471,22 @@ func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error)
 }
 func (a *API) Config(ctx context.Context) (Config, error) {
 	var out Config
+	a.platteOK.Store(false)
 	b, _, e := a.request(ctx, "GET", "config", nil, 0, "", 64<<10)
 	if e != nil {
 		return out, e
 	}
+	var confirmed bool
+	if serverContract(a.Contract()) {
+		b, confirmed, e = serverPlatteConfig(b)
+		if e != nil {
+			return out, e
+		}
+	}
 	if strict(b, &out) != nil || !sofortstartValid(b) || out.Contract != a.Contract() || out.Device.ID == "" || !a.validDeviceConfig(out) || (out.StartPolicy.Mode != "always" && out.StartPolicy.Mode != "idle") || out.StartPolicy.IdleMinutes < 0 || out.StartPolicy.IdleMinutes > 525600 || out.HeartbeatS != 60 || out.PollHoldS != 25 {
 		return out, ErrProtocol
 	}
+	a.platteOK.Store(confirmed)
 	return out, nil
 }
 func (a *API) Manifest(ctx context.Context) (SignedManifest, error) {
@@ -489,18 +511,15 @@ func (a *API) heartbeat(ctx context.Context, h Heartbeat, negotiate bool) (Heart
 	var body any = h
 	if serverContract(a.Contract()) {
 		runtime := a.containerRuntime
+		var stand *plattenstand
 		if a.runtimeProbe != nil {
 			var err error
-			runtime, err = a.runtimeProbe(ctx)
+			runtime, stand, err = a.runtimeProbe(ctx, a.platteOK.Load())
 			if err != nil {
 				return out, err
 			}
 		}
-		body = struct {
-			Heartbeat
-			Limits  LocalLimits `json:"local_limits"`
-			Runtime string      `json:"container_runtime,omitempty"`
-		}{h, a.limits, runtime}
+		body = serverHeartbeat{h, a.limits, runtime, stand}
 	}
 	b, _, e := a.request(ctx, "POST", "heartbeat", body, 0, "", 64<<10)
 	if negotiate && a.fallback(e) {

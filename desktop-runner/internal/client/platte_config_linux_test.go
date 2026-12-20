@@ -37,14 +37,18 @@ func platteAPI(t *testing.T, vertrag int, antworten ...string) (*API, <-chan pla
 			if !slices.Equal(h, want) {
 				t.Errorf("Config-Header %q, erwartet %q", h, want)
 			}
-			fmt.Fprintf(w, `{"contract":%d,"device":{"id":"abc","name":"Server","kind":"%s"},"expected_account":"test","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25%s}`, vertrag, art, <-config)
+			if _, err := fmt.Fprintf(w, `{"contract":%d,"device":{"id":"abc","name":"Server","kind":"%s"},"expected_account":"test","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25%s}`, vertrag, art, <-config); err != nil {
+				t.Error(err)
+			}
 		case "POST /api/device/v1/heartbeat":
 			b, err := io.ReadAll(r.Body)
 			if err != nil || len(b) > 1024 {
 				t.Errorf("Körper %d Byte: %v", len(b), err)
 			}
 			anfragen <- platteAnfrage{h, string(b)}
-			fmt.Fprint(w, `{"cancel":[],"manifest_seq_current":42}`)
+			if _, err := fmt.Fprint(w, `{"cancel":[],"manifest_seq_current":42}`); err != nil {
+				t.Error(err)
+			}
 		default:
 			t.Error(r.URL.Path)
 		}

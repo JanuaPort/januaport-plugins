@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -31,26 +30,11 @@ func (d *DockerExecutor) imagePressure(ctx context.Context) (bool, bool, error) 
 	if err != nil {
 		return false, false, err
 	}
-	var info struct {
-		DockerRootDir string
-		Store         struct{ GraphRoot string }
+	root, err := imageRoot(raw, runtime.podman)
+	if err != nil {
+		return false, false, err
 	}
-	if json.Unmarshal(raw, &info) != nil {
-		return false, false, ErrRuntime
-	}
-	root := info.DockerRootDir
-	if runtime.podman {
-		root = info.Store.GraphRoot
-	}
-	space := d.imageSpace
-	if space == nil {
-		space = imageFilesystem
-	}
-	// Bei unbekannter Belegung bleibt die normale Frist bestehen.
-	if !filepath.IsAbs(root) {
-		return runtime.podman, false, nil
-	}
-	free, total, err := space(root)
+	free, total, err := d.diskSpace(root)
 	return runtime.podman, err == nil && total > 0 && (free < 1<<30 || float64(free) < float64(total)/20), nil
 }
 

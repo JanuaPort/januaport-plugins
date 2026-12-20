@@ -49,7 +49,13 @@ func (l LocalLimits) Valid() bool {
 // Vor dem ersten Heartbeat setzen. Dieselben Werte gelten am Executor.
 func (a *API) ServerLimits(l LocalLimits, probe func(context.Context) (string, error)) {
 	a.limits = l
-	a.runtimeProbe = probe
+	a.runtimeProbe = nil
+	if probe != nil {
+		a.runtimeProbe = func(ctx context.Context, _ bool) (string, *plattenstand, error) {
+			mode, err := probe(ctx)
+			return mode, nil, err
+		}
+	}
 }
 
 func validPinForm(contract int, p Pin) bool {

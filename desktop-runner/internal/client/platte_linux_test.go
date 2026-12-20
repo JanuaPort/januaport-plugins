@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,10 +113,13 @@ func TestPlatteGrenzen(t *testing.T) {
 
 func TestPlatteStatfs(t *testing.T) {
 	dir := t.TempDir()
+	var ausgabe strings.Builder
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&ausgabe)
 	a, ch := platteAPI(t, 7, platteJa)
 	d := platteExecutor(t, true, dir)
 	d.LibsDir = filepath.Join(dir, "fehlt")
-	a.ServerHeartbeat(DefaultLimits(), d, dir+"/fehlt")
+	a.ServerHeartbeat(DefaultLimits(), d, dir)
 	if _, err := a.Config(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +127,10 @@ func TestPlatteStatfs(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := <-ch
-	if len(got.header) != 1 || !strings.Contains(got.body, `"bereich":"images"`) || strings.Count(got.body, `"bereich"`) != 1 || strings.Contains(got.body, dir) {
+	if len(got.header) != 1 || !strings.Contains(got.body, `"bereich":"images"`) || strings.Count(got.body, `"bereich"`) != 2 || strings.Contains(got.body, `"bereich":"libs"`) || strings.Contains(got.body, dir) {
 		t.Fatal(got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "runner.log")); !os.IsNotExist(err) || ausgabe.Len() != 0 {
+		t.Fatal("Messung protokolliert", err, ausgabe.String())
 	}
 }

@@ -213,8 +213,9 @@ func (d *DockerExecutor) MountNames(p Pin, allowed []string) ([]string, error) {
 }
 
 type runtimeInfo struct {
-	mode   string
-	podman bool
+	imageRoot string
+	mode      string
+	podman    bool
 }
 
 func parseContainerRuntime(raw []byte) (runtimeInfo, error) {
@@ -286,6 +287,7 @@ func (d *DockerExecutor) detectRuntime(ctx context.Context) (runtimeInfo, error)
 			return runtimeInfo{}, ErrRuntime
 		}
 	}
+	runtime.imageRoot, _ = imageRoot(info, runtime.podman)
 	return runtime, nil
 }
 func (d *DockerExecutor) cleanup(name string) error {
