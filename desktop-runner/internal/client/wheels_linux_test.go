@@ -86,8 +86,8 @@ func TestWheelsAblehnung(t *testing.T) {
 			if r.End != "refused" || r.Detail != "state" || !strings.Contains(r.Log, name) || !strings.Contains(r.Log, tc.why) {
 				t.Fatalf("%s/%s %q", r.End, r.Detail, r.Log)
 			}
-			if _, err := os.Stat(dir + "/pull"); !os.IsNotExist(err) {
-				t.Fatal("Pull trotz Ablehnung")
+			if _, err := os.Stat(dir + "/image"); !os.IsNotExist(err) {
+				t.Fatal("Image-Inspektion trotz Ablehnung")
 			}
 		})
 	}
@@ -136,7 +136,7 @@ func testWheelArguments(t *testing.T) {
 				bind = []string{"-v", src + ":" + dst + ":ro,nosuid,nodev"}
 			}
 			want = append(want[:len(want)-4], bind...)
-			want = append(want, "--entrypoint", "/usr/local/bin/python3", probeRepo+"@"+probeDigest, "-I", "-S", "-B", "-c", mountCheck, dst)
+			want = append(want, "--entrypoint", "/usr/local/bin/python3", probeImageID, "-I", "-S", "-B", "-c", mountCheck, dst)
 			args, err := os.ReadFile(dir + "/args")
 			if err != nil || !bytes.Equal(args, encode(want)) {
 				t.Fatal(string(args), err)
@@ -481,7 +481,7 @@ func TestWheelsHostMount(t *testing.T) {
 					if r := run(); r.End != "ok" {
 						t.Fatalf("gültiger Mount: %s/%s %s", r.End, r.Detail, r.Log)
 					}
-					for _, name := range []string{"pull", "args"} {
+					for _, name := range []string{"image", "args"} {
 						if err := os.Remove(dir + "/" + name); err != nil {
 							t.Fatal(err)
 						}
@@ -494,7 +494,7 @@ func TestWheelsHostMount(t *testing.T) {
 					if calls != 2 {
 						t.Fatalf("statfs-Aufrufe %d", calls)
 					}
-					for _, name := range []string{"pull", "args"} {
+					for _, name := range []string{"image", "pull", "args"} {
 						if _, err := os.Stat(dir + "/" + name); !os.IsNotExist(err) {
 							t.Fatal("Containeraufruf trotz unsicherem Mount", name)
 						}

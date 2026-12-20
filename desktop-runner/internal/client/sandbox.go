@@ -178,7 +178,7 @@ func sandboxJob(raw []byte, p Pin, input json.RawMessage) (sandboxPackage, int, 
 	return sandboxPackage{job, wheels}, pm.Timeout, nil
 }
 
-func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json.RawMessage, wall, calls int) Result {
+func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json.RawMessage, wall, calls int, deadline time.Time) Result {
 	if !e.runMu.TryLock() {
 		return finish(r, "interrupted", "")
 	}
@@ -249,6 +249,13 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	if wall > 0 {
 		l.Wall = min(l.Wall, wall)
 	}
+	image, err := d.prepareImage(ctx, sandboxRepository+"@"+p.Sandbox.Image, runtime.podman)
+	if err != nil {
+		return preparationFailure(r, err)
+	}
+	if err = e.recheckStart(ctx, r, p, deadline); err != nil {
+		return refused(r, err)
+	}
 	tools := &sandboxTools{declared: p.DeclaredTools, mcp: e.API.MCP}
 	if r.JobID != "" || len(p.DeclaredTools) > 0 {
 		start, err := e.API.Start(ctx, r)
@@ -271,7 +278,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(l.Wall)*time.Second)
 	defer cancel()
-	res := d.runSandbox(ctx, e.State, r.Key(), p.Sandbox.Image, job, mount, l, min(calls, 10000), tools, runtime.podman)
+	res := d.runSandbox(ctx, e.State, r.Key(), image.id, job, mount, l, min(calls, 10000), tools, runtime.podman)
 	switch {
 	case ctx.Err() == context.DeadlineExceeded || res.End == "timeout":
 		res.End, res.Detail = "limit", "wall"

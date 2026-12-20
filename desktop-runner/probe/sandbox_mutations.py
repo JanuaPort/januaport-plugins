@@ -93,7 +93,7 @@ CASES = WHEELS + STROM + [
     ("Gruppe", D, '"--user", "65532:65532"', '"--user", "65532"', "TestSandboxArgumenteLaufzeit"),
     ("Netz", D, '"--network", "none"', '"--network", "host"', "name"),
     ("Argumente", D, '"run", "-i"', '"run", "-i", "--privileged"', "pfad"),
-    ("Digest", D, "!repoDigestMatches(", "false && !repoDigestMatches(", "digest"),
+    ("Digest", "bereitstellung.go", "!repoDigestMatches(", "false && !repoDigestMatches(", "digest"),
     ("Tag", S, "sandboxDigest.MatchString(p.Sandbox.Image)", "true", "TestSandboxGolden"),
     ("Wheels", S, 'pm.Requirements != ""', "false", "wheel"),
     ("Dateizahl", S, "len(files) > 1000", "false", "anzahl"),

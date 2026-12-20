@@ -87,9 +87,11 @@ func TestSandboxCLI(t *testing.T) {
 		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
 	case "image":
 		if mode == "digest" {
+			fmt.Print(probeImageID + " [" + probeRepo + "@" + probeImageID + "]")
 			os.Exit(0)
 		}
-		fmt.Print(probeRepo + "@" + probeDigest)
+		mustCLI(os.WriteFile(dir+"/image", encode(args), 0600))
+		fmt.Print(probeImageID + " [" + probeRepo + "@" + probeDigest + "]")
 	case "inspect":
 		mustCLI(os.WriteFile(dir+"/inspect", encode(args), 0600))
 		if _, err := os.Stat(dir + "/rm"); err == nil {
@@ -209,7 +211,7 @@ func TestSandboxCLI(t *testing.T) {
 
 func sandboxDockerGolden(profile string) []string {
 	name := containerName(probeID)
-	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532:65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
+	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532:65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeImageID, "guard", "--kanal", "stdio"}
 }
 
 func TestSandboxArgumenteLaufzeit(t *testing.T) {
@@ -323,7 +325,7 @@ func TestSandboxAdapter(t *testing.T) {
 			}
 			want := sandboxDockerGolden(profile)
 			pull, _ := os.ReadFile(dir + "/pull")
-			if !bytes.Equal(args, encode(want)) || !bytes.Equal(pull, encode([]string{"pull", probeRepo + "@" + probeDigest})) {
+			if !bytes.Equal(args, encode(want)) || len(pull) != 0 {
 				t.Fatal(string(args), string(pull))
 			}
 			stdin, _ := os.ReadFile(dir + "/stdin")
@@ -477,6 +479,17 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		case "/api/device/v1/config":
 			_, _ = fmt.Fprintf(w, `{"contract":%d,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`, version)
 		case "/api/device/v1/manifest":
+			if _, err := os.Stat(dir + "/image"); mode == "entzug" && err == nil {
+				m, err := ParseManifest(raw)
+				if err != nil {
+					t.Error(err)
+				}
+				m.Seq++
+				m.Pins = []Pin{}
+				b, _ := canonical(encode(m))
+				_ = json.NewEncoder(w).Encode(SignedManifest{b, base64.StdEncoding.EncodeToString(ed25519.Sign(key, b))})
+				return
+			}
 			_ = json.NewEncoder(w).Encode(env)
 		case "/api/device/v1/jobs/claim":
 			_ = json.NewEncoder(w).Encode(map[string]Job{"job": j})
@@ -494,6 +507,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		case "/api/device/v1/jobs/" + probeID + "/start":
 			if mode == "abweichendeTools" {
 				t.Error("Start trotz abweichender Werkzeuge")
+			}
+			if mode == "entzug" || mode == "digest" {
+				t.Error("Token angefordert")
 			}
 			if mode == "frist" {
 				_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2001-01-01T00:00:00Z", "/api/device/v1/mcp"})
@@ -840,5 +856,21 @@ func TestSandboxZeitplan(t *testing.T) {
 				t.Fatal("Start trotz Austausch")
 			}
 		})
+	}
+}
+
+func TestBereitstellungSandboxEntzug(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	t.Setenv("P4_CLI", dir)
+	t.Setenv("P4_MODE", "entzug")
+	cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+	r := sandboxProbe(t, cli, dir, "entzug", probeDigest, []byte("pass"))
+	inspect, _ := os.ReadFile(dir + "/image")
+	if !bytes.Equal(inspect, encode([]string{"image", "inspect", "--format", "{{.Id}} {{.RepoDigests}}", probeRepo + "@" + probeDigest})) {
+		t.Fatal(string(inspect))
+	}
+	if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) || r.End != "refused" {
+		t.Fatal(r, err)
 	}
 }

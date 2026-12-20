@@ -1,4 +1,28 @@
-# Linux-Betrieb der Sandbox (#2066)
+# Linux-Betrieb von Sandbox und Containern
+
+## Image-Bereitstellung und Start (#2068)
+
+**Kern vor Läufer aktualisieren.** Der Server verwendet weiter Vertrag 7 mit
+Rückfall auf 6. Prüfen Sie beim Wechsel einen Ad-hoc-Auftrag und einen Zeitplan.
+
+1. Docker oder Podman prüft vor jedem Lauf die freigegebene Referenz
+   `repo@sha256:<Digest>` mit `image inspect --format '{{.Id}} {{.RepoDigests}}'`.
+   Bei lokalem Treffer entfällt der Pull. Scheitert der Aufruf, zieht der
+   Läufer genau diese Referenz einmal und prüft sie erneut. Eine erfolgreiche
+   Inspektion mit ungültiger ID oder abweichendem Digest sperrt den Start.
+2. Für beide Inspektionen und den möglichen Pull zusammen gelten fest **900 Sekunden**.
+   Bei `refused/runtime` mit „Image-Bereitstellung nach 900 Sekunden abgebrochen.“
+   prüfen Sie die lokale Laufzeit, Registry-Erreichbarkeit und Leserechte des
+   Dienstnutzers. Bis dahin fordert der Läufer kein Lauf-Token an. Die Wandzeit
+   des Jobs läuft erst nach der Bereitstellung. Die Startfrist des Auftrags gilt weiter.
+3. Der Läufer fragt die Stornoliste per Heartbeat ab und prüft das neu gelesene,
+   signierte Manifest. Bei Storno, geändertem oder entzogenem Pin, abgelaufener
+   Startfrist oder fehlender Kernverbindung bleibt der Lauf gesperrt. Das gilt
+   auch für werkzeuglose Zeitpläne, die weiterhin kein Lauf-Token benötigen.
+4. Erst danach folgt bei Bedarf die Startfreigabe. `run --pull never` verwendet
+   die vollständige lokale Image-ID `sha256:<64 kleine Hex-Zeichen>` aus demselben
+   Aufruf wie die geprüften RepoDigests. Die lokale ID kann vom Registry-Digest
+   abweichen. Ein zwischenzeitlich entferntes Image führt zum Fehler.
 
 ## Rohstrom
 
@@ -41,7 +65,7 @@ vorbereiten. Elternordner müssen root oder dem Läufer gehören. Schreibrechte 
 Der Läufer prüft bei Docker und Podman vor jedem Lauf mit Bibliotheken per
 `statfs` auf `libs_dir` die Flags `ST_NOSUID` und `ST_NODEV`. Das gilt auch
 für den Standardort und bei Cache-Treffern. Fehlt ein Flag oder scheitert
-die Abfrage, endet der Lauf vor Startfreigabe und Image-Pull mit
+die Abfrage, endet der Lauf vor Startfreigabe und Image-Inspektion mit
 `refused/runtime` und der Meldung
 
 > libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)

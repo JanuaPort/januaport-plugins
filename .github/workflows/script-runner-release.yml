@@ -6,7 +6,7 @@
 #            Wächter (Go und Rust, #1923), in der Zelle rs zusätzlich fmt, clippy,
 #            test und cargo-deny des Rust-Wächters (SEC T4)
 #   build    EIN Build, nur linux/amd64, mit SBOM und Provenance, per Digest
-#            nach GHCR gepusht — ohne Tag
+#            nach GHCR gepusht und den Index attestiert — ohne Tag
 #   probes   zieht genau diesen Digest, vergleicht den Config-Digest des
 #            geprüften Images mit dem der amd64-Plattform des gepushten
 #            (SEC C1) und fährt die Docker-Sonden dagegen (R12, sha1dc, B2 …),
@@ -114,6 +114,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -141,6 +143,14 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=Apache-2.0
+      - name: Build-Provenance für den gepushten OCI-Index
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_REPO }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          # Kein zusätzlicher Eintrag mit artifact-metadata: write.
+          create-storage-record: false
 
   probes:
     name: Docker-Sonden gegen den gepushten Digest (Wächter ${{ matrix.waechter }})
