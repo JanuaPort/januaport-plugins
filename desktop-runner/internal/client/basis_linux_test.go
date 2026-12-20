@@ -1,0 +1,134 @@
+package client
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestBasisLaden(t *testing.T) {
+	const ref = "ghcr.io/januaport/script-runner:1.2.3"
+	index := "sha256:" + strings.Repeat("a", 64)
+	config := "sha256:" + strings.Repeat("b", 64)
+	for _, name := range []string{"Index", "Config", "Podman", "Tausch", "Hash", "Fremdtag", "Zweittag", "OCI", "Legacy", "Doppelmanifest", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("BASIS_DIR", dir)
+			t.Setenv("FALL", name)
+			id := index
+			switch name {
+			case "Config":
+				id = config
+			case "Podman":
+				id = config[7:]
+			case "Kurz":
+				id = index[:19]
+			case "FalscheID":
+				id = index[:70] + "c"
+			}
+			t.Setenv("IMAGE_ID", id)
+			write := func(file string, b []byte) {
+				t.Helper()
+				if err := os.WriteFile(dir+"/"+file, b, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("cli", []byte(`#!/bin/sh
+set -eu
+cd "$BASIS_DIR"
+echo "$*" >> calls
+case "$1" in
+ info)
+   if [ "$FALL" = Tausch ]; then mv ersatz archiv; fi
+   if [ "$FALL" = Podman ]; then echo '{"host":{"security":{"rootless":true}}}'; else echo '{"SecurityOptions":[]}'; fi ;;
+ version) echo '{"Version":"4.9","ApiVersion":"1.45"}' ;;
+ load) cat > stdin; [ "$FALL" != LoadFehler ] ;;
+ image) if [ "$2" = inspect ]; then [ "$FALL" != InspectFehler ]; echo "$IMAGE_ID"; fi ;;
+ *) exit 1 ;;
+esac
+`))
+			var buf bytes.Buffer
+			gz := gzip.NewWriter(&buf)
+			tw := tar.NewWriter(gz)
+			add := func(path, s string) {
+				t.Helper()
+				if err := tw.WriteHeader(&tar.Header{Name: path, Size: int64(len(s)), Mode: 0600}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := tw.Write([]byte(s)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tags := `"` + ref + `"`
+			if name == "Fremdtag" {
+				tags = `"` + sandboxRepository + `-evil:1.2.3"`
+			}
+			if name == "Zweittag" {
+				tags += `,"evil:latest"`
+			}
+			manifest := `[{"RepoTags":[` + tags + `]}]`
+			add("manifest.json", manifest)
+			if name == "Doppelmanifest" {
+				add("manifest.json", manifest)
+			}
+			if name == "Legacy" {
+				add("repositories", `{"evil":{"latest":"x"}}`)
+			}
+			oci := ref
+			if name == "OCI" {
+				oci = "evil:latest"
+			}
+			add("index.json", `{"manifests":[{"annotations":{"io.containerd.image.name":"`+oci+`","org.opencontainers.image.ref.name":"1.2.3"}}]}`)
+			if tw.Close() != nil || gz.Close() != nil {
+				t.Fatal("Archiv")
+			}
+			write("archiv", buf.Bytes())
+			write("ersatz", []byte("fremd"))
+			hash := fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))
+			if name == "Hash" {
+				hash = strings.Repeat("0", 64)
+			}
+			write("basis", fmt.Appendf(nil, `{"index":%q,"config":%q,"tar_sha256":%q,"script_runner_version":"1.2.3","erstellt":"2026-12-20T00:00:00Z"}`, index, config, hash))
+			d := DockerExecutor{CLI: ExecDocker{Path: dir + "/cli"}}
+			err := d.LoadBasis(t.Context(), dir, dir+"/archiv", dir+"/basis")
+			calls, _ := os.ReadFile(dir + "/calls")
+			stdin, _ := os.ReadFile(dir + "/stdin")
+			want := "load\nimage inspect --format {{.Id}} " + ref + "\n"
+			switch name {
+			case "Hash", "Fremdtag", "Zweittag", "OCI", "Legacy", "Doppelmanifest":
+				if err == nil || bytes.Contains(calls, []byte("load")) {
+					t.Fatalf("nicht vor load abgewiesen: %v %s", err, calls)
+				}
+				return
+			case "Kurz", "FalscheID", "InspectFehler":
+				if err == nil {
+					t.Fatal("ID akzeptiert")
+				}
+				want += "image rm " + ref + "\n"
+			case "LoadFehler":
+				if err == nil {
+					t.Fatal("Ladefehler ignoriert")
+				}
+				want = "load\n"
+			default:
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !strings.HasSuffix(string(calls), want) || !bytes.Equal(stdin, buf.Bytes()) {
+				t.Fatalf("argv oder stdin: %s (%d Bytes)", calls, len(stdin))
+			}
+			if name == "Tausch" {
+				b, _ := os.ReadFile(dir + "/archiv")
+				if string(b) != "fremd" {
+					t.Fatal("kein Austausch")
+				}
+			}
+		})
+	}
+}

@@ -153,6 +153,7 @@ func TestReleaseWorkflowPermissions(t *testing.T) {
 		"probes":  {"contents": "read", "packages": "read"},
 		"scan":    {"contents": "read", "packages": "read"},
 		"publish": {"contents": "read", "packages": "write"},
+		"basis":   {"contents": "write", "packages": "read", "attestations": "write", "id-token": "write"},
 	}
 	for name, perms := range want {
 		if got := w.Jobs[name].Permissions; !maps.Equal(got, perms) {
@@ -305,6 +306,21 @@ func TestReleaseWorkflowAttestsIndex(t *testing.T) {
 	}
 }
 
+func TestBasisRelease(t *testing.T) {
+	j := readWorkflow(t, releaseWorkflow).Jobs["basis"]
+	for _, s := range []string{"needs.build.outputs.digest", `docker pull "$IMAGE_REPO@$DIGEST"`, `docker tag "$IMAGE_REPO@$DIGEST" "$ref"`, `docker save "$ref"`, "gh release create", "--latest=false", "tar_sha256", "script_runner_version", "erstellt"} {
+		if !strings.Contains(j.text(), s) {
+			t.Errorf("Basis ohne %s", s)
+		}
+	}
+	for _, s := range j.Steps {
+		if strings.HasPrefix(s.Uses, "actions/attest-build-provenance@") && s.If == "" && s.With["subject-path"] == "basis.json\nscript-runner-basis.tar.gz\n" && s.With["create-storage-record"] == false {
+			return
+		}
+	}
+	t.Error("Attestierung beider Dateien fehlt")
+}
+
 // SEC C1 und Reihenfolge: Unit-Tests vor dem Build; die Sonden laufen gegen
 // den gepushten Digest und vergleichen vorher den Config-Digest; getaggt wird
 // nur nach grünen Sonden, und der Tag muss auf denselben Digest zeigen.
@@ -315,6 +331,7 @@ func TestReleaseWorkflowOrderAndC1(t *testing.T) {
 		"probes":  {"build"},
 		"scan":    {"build"},
 		"publish": {"build", "probes"},
+		"basis":   {"build", "publish"},
 	}
 	for job, want := range need {
 		j, ok := w.Jobs[job]
