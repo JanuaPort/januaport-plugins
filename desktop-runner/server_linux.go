@@ -29,6 +29,7 @@ type serverConfig struct {
 	Mode       string `json:"mode"`
 	DockerPath string `json:"docker_path"`
 	StateDir   string `json:"state_dir"`
+	LibsDir    string `json:"libs_dir"`
 	SecretsDir string `json:"secrets_dir"`
 }
 
@@ -88,6 +89,14 @@ func loadServerConfig(path string) (serverConfig, error) {
 		if !filepath.IsAbs(c.SecretsDir) || pathsOverlap(c.StateDir, c.SecretsDir) {
 			return c, client.ErrProtocol
 		}
+	}
+	parent := filepath.Dir(c.StateDir)
+	if c.LibsDir == "" {
+		c.LibsDir = parent + "-libs"
+	}
+	c.LibsDir = filepath.Clean(c.LibsDir)
+	if !client.ValidLibsDir(c.LibsDir) || parent == "/" || pathsOverlap(parent, c.LibsDir) || c.SecretsDir != "" && (c.SecretsDir == "/" || pathsOverlap(c.SecretsDir, c.LibsDir)) {
+		return c, client.ErrProtocol
 	}
 	return c, nil
 }
@@ -164,7 +173,10 @@ func runServer(args []string, out io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	executor := &client.DockerExecutor{CLI: client.ExecDocker{Path: cfg.DockerPath}, SecretsDir: cfg.SecretsDir}
+	executor := &client.DockerExecutor{CLI: client.ExecDocker{Path: cfg.DockerPath}, SecretsDir: cfg.SecretsDir, LibsDir: cfg.LibsDir}
+	if args[0] == "prune-libs" {
+		return executor.PruneLibs()
+	}
 	runtime, err := executor.Runtime(ctx)
 	if err != nil {
 		return laufzeitFehler()
@@ -202,7 +214,7 @@ func runServer(args []string, out io.Writer) error {
 		if err = executor.Recover(ctx); err != nil {
 			return err
 		}
-		if err = state.Revoke(); err != nil {
+		if err = errors.Join(state.Revoke(), executor.PruneLibs()); err != nil {
 			return err
 		}
 		cipher, err = platform.NewFileIntegrity(cfg.StateDir)

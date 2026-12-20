@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -19,14 +20,19 @@ import (
 
 const sandboxRepository = "ghcr.io/januaport/script-runner"
 
-func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool) []string {
+//go:embed mount_check.py
+var mountCheck string
+
+type wheelMount struct{ dir, hash string }
+
+func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool, mount wheelMount) []string {
 	owner := "uid=65532,gid=65532"
 	if podman {
 		// Podman 4.9.3 lehnt uid/gid für tmpfs ab. U übernimmt den Containerbenutzer.
 		owner = "U"
 	}
 	memory := strconv.FormatInt(l.Memory+l.Disk, 10)
-	return []string{
+	args := []string{
 		"run", "-i", "--read-only", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile,
 		"--user", "65532:65532", "--network", "none", "--pids-limit", "128",
@@ -34,11 +40,21 @@ func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool) []st
 		"--memory", memory, "--memory-swap", memory,
 		"--tmpfs", fmt.Sprintf("/work:size=%d,noexec,nosuid,nodev,mode=0700,%s", l.Disk, owner),
 		"--label", "ai.januaport.run=" + key, "--log-driver", "none", "--name", containerName(key),
-		"--pull", "never", ref, "guard", "--kanal", "stdio",
+		"--pull", "never",
 	}
+	if mount.hash == "" {
+		return append(args, ref, "guard", "--kanal", "stdio")
+	}
+	src, dst := filepath.Join(mount.dir, mount.hash), "/libs/"+mount.hash
+	if podman {
+		args = append(args, "-v", src+":"+dst+":ro,nosuid,nodev")
+	} else {
+		args = append(args, "--mount", "type=bind,src="+src+",dst="+dst+",readonly")
+	}
+	return append(args, "--entrypoint", "/usr/local/bin/python3", ref, "-I", "-S", "-B", "-c", mountCheck, dst)
 }
 
-func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, digest string, job frame.Job, l LocalLimits, calls int, tools *sandboxTools, podman bool) (out laufkern.Ergebnis) {
+func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, digest string, job frame.Job, mount wheelMount, l LocalLimits, calls int, tools *sandboxTools, podman bool) (out laufkern.Ergebnis) {
 	fail := laufkern.Ergebnis{End: "refused", Detail: "runtime"}
 	cli, ok := d.CLI.(ExecDocker)
 	if !ok || !sandboxDigest.MatchString(digest) || !l.Valid() || d.blocked.Load() {
@@ -56,7 +72,7 @@ func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, dige
 	if state.Use(func() error { return state.write(profile, []byte(laufkern.JNPT())) }) != nil {
 		return fail
 	}
-	args := sandboxArguments(key, filepath.Join(state.Root, profile), ref, l, podman)
+	args := sandboxArguments(key, filepath.Join(state.Root, profile), ref, l, podman, mount)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli.Path, append(slices.Clone(cli.prefix), args...)...)
@@ -96,10 +112,15 @@ func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, dige
 		cancel()
 	}
 	grace := time.AfterFunc(2*time.Second, cancel)
-	_ = cmd.Wait()
+	waitErr := cmd.Wait()
 	grace.Stop()
 	if d.sandboxOOM(name, ctx.Err() != nil) && out.Detail == "sandbox_lost" {
 		out.Detail = "memory"
+	}
+	var exit *exec.ExitError
+	if mount.hash != "" && out.Detail == "sandbox_lost" && errors.As(waitErr, &exit) && exit.ExitCode() == 78 {
+		fail.Log = "Mount /libs erfordert ro,nosuid,nodev und ausführbare Bibliotheken."
+		return fail
 	}
 	return out
 }
