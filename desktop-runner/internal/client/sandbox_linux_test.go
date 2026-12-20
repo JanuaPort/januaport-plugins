@@ -89,7 +89,22 @@ func TestSandboxCLI(t *testing.T) {
 		}
 		fmt.Print(probeRepo + "@" + probeDigest)
 	case "inspect":
-		fmt.Print(mode == "oom")
+		mustCLI(os.WriteFile(dir+"/inspect", encode(args), 0600))
+		if _, err := os.Stat(dir + "/rm"); err == nil {
+			mustCLI(os.WriteFile(dir+"/zu-spaet", nil, 0600))
+		}
+		if mode == "inspectfehler" {
+			os.Exit(1)
+		}
+		if mode == "oom" || mode == "eof" {
+			state, err := os.ReadFile(dir + "/state")
+			if err != nil {
+				os.Exit(1)
+			}
+			fmt.Print(string(state))
+		} else {
+			fmt.Print("false 0")
+		}
 	case "kill", "rm":
 		mustCLI(os.WriteFile(dir+"/"+args[0], encode(args), 0600))
 	case "run":
@@ -116,7 +131,14 @@ func TestSandboxCLI(t *testing.T) {
 			mustCLI(frame.Write(os.Stdout, frame.Log{Type: "log", Data: strings.Repeat("<", 65536)}))
 		case "wall":
 			time.Sleep(3 * time.Second)
-		case "oom", "eof":
+		case "oom", "eof", "inspectfehler":
+			// EOF kann vor dem Ende der CLI eintreffen. Erst dann ist der
+			// Exitstatus verfügbar, mit --rm wäre er bereits verloren.
+			mustCLI(os.Stdout.Close())
+			time.Sleep(100 * time.Millisecond)
+			if !slices.Contains(args, "--rm") {
+				mustCLI(os.WriteFile(dir+"/state", []byte(fmt.Sprintf("%t 137", mode == "oom")), 0600))
+			}
 			os.Exit(137)
 		case "kind":
 			exit.Signal = 9
@@ -158,7 +180,7 @@ func TestSandboxCLI(t *testing.T) {
 
 func sandboxDockerGolden(profile string) []string {
 	name := containerName(probeID)
-	return []string{"run", "--rm", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
+	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
 }
 
 func TestSandboxArgumenteLaufzeit(t *testing.T) {
@@ -212,6 +234,7 @@ func TestSandboxAdapter(t *testing.T) {
 		{"oom", "limit", "memory"},
 		{"kind", "limit", "memory"},
 		{"eof", "limit", "sandbox_lost"},
+		{"inspectfehler", "limit", "sandbox_lost"},
 		{"platte", "error", ""},
 		{"wall", "limit", "wall"},
 		{"token", "limit", "frame"},
@@ -245,15 +268,24 @@ func TestSandboxAdapter(t *testing.T) {
 			if err != nil || string(b) != laufkern.JNPT() || fi.Mode().Perm() != 0600 {
 				t.Fatal("Profil", err)
 			}
+			inspect, _ := os.ReadFile(dir + "/inspect")
+			rm, _ := os.ReadFile(dir + "/rm")
+			name := containerName(probeID)
+			if !bytes.Equal(inspect, encode([]string{"inspect", "--format", "{{.State.OOMKilled}} {{.State.ExitCode}}", name})) || !bytes.Equal(rm, encode([]string{"rm", "-f", name})) {
+				t.Fatalf("inspect=%s rm=%s", inspect, rm)
+			}
+			if _, err := os.Stat(dir + "/zu-spaet"); !os.IsNotExist(err) {
+				t.Fatal("rm vor inspect")
+			}
+			if tc.mode == "wall" {
+				if _, err := os.Stat(dir + "/kill"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			want := sandboxDockerGolden(profile)
 			pull, _ := os.ReadFile(dir + "/pull")
 			if !bytes.Equal(args, encode(want)) || !bytes.Equal(pull, encode([]string{"pull", probeRepo + "@" + probeDigest})) {
 				t.Fatal(string(args), string(pull))
-			}
-			for _, op := range []string{"kill", "rm"} {
-				if _, err := os.Stat(dir + "/" + op); err != nil {
-					t.Fatal(err)
-				}
 			}
 			stdin, _ := os.ReadFile(dir + "/stdin")
 			if bytes.Contains(stdin, []byte("RUN_SECRET")) || bytes.Contains(stdin, []byte("jnpt_synthetic")) {
