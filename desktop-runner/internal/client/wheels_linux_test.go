@@ -282,8 +282,10 @@ func TestWheelsCachePfad(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			root := dir + "-libs"
+			want := "libs: Bibliothekscache nicht verfügbar oder ungültig"
 			switch mode {
 			case "eltern":
+				want = "Elternordner " + filepath.Dir(root) + " ist für die Gruppe oder andere beschreibbar"
 				if err := os.Chmod(filepath.Dir(dir), 0777); err != nil {
 					t.Fatal(err)
 				}
@@ -304,8 +306,8 @@ func TestWheelsCachePfad(t *testing.T) {
 				}
 			}
 			r := wheelRun(t, dir, "Docker", wheelFiles(t))
-			if r.End != "refused" || r.Detail != "state" || !strings.Contains(r.Log, "Bibliothekscache") {
-				t.Fatal(r.End, r.Detail, r.Log)
+			if r.End != "refused" || r.Detail != "state" || r.Log != want {
+				t.Fatalf("%s/%s, Meldung %q, erwartet %q", r.End, r.Detail, r.Log, want)
 			}
 		})
 	}
