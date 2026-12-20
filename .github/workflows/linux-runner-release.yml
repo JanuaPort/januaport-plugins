@@ -1,59 +1,14 @@
-# JanuaPort/januaport#2064. Voraussetzung: Ruleset linux-runner-v* mit Actions-Bypass.
-# Ein Push mit GITHUB_TOKEN startet keinen Bau. Deshalb der zweite Dispatch am Tag.
+# JanuaPort/januaport#2064. Den annotierten Tag linux-runner-vX.Y.Z setzt ein Admin von Hand
+# (Text aus scripts/release-tag-check.sh, Ziel auf origin/main): Die Repo-Regel
+# desktop-runner-tags-nur-admins schützt refs/tags/linux-runner-v* und erlaubt keine Ausnahme
+# nur für GitHub Actions (422). Der Tag-Push startet diesen Bau; Provenance-Quelle ist der Tag.
 name: linux-runner-release
 on:
   push:
     tags: ['linux-runner-v*']
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version ohne v, z. B. 0.1.0 (legt den Tag linux-runner-v<version> an)'
-        required: true
-        type: string
-      ref:
-        description: 'Commit-SHA oder Zweig, Standard main; muss auf origin/main liegen'
-        required: false
-        default: main
-        type: string
 permissions:
   contents: read
 jobs:
-  tag:
-    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write
-    steps:
-      - name: Nur von main aus
-        env:
-          DISPATCH_REF: ${{ github.ref }}
-        run: |
-          # Vor dem Checkout, damit kein Code aus einem fremden Zweig mit Schreibrecht läuft.
-          if [ "$DISPATCH_REF" != refs/heads/main ]; then echo "Dispatch nur auf main"; exit 1; fi
-      - name: Version prüfen
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          [[ "$INPUT_VERSION" =~ ^0\.[0-9]+\.[0-9]+$ ]]
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-      - name: Prüfen, Tag anlegen, Bau starten
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          INPUT_REF: ${{ inputs.ref }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          message="$RUNNER_TEMP/tag-message.txt"
-          sha=$(sh scripts/release-tag-check.sh "$INPUT_VERSION" "$INPUT_REF" desktop-runner/CHANGELOG-linux.md linux-runner-v "$message")
-          tag="linux-runner-v$INPUT_VERSION"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            tag -a --cleanup=verbatim -F "$message" "$tag" "$sha"
-          git push origin "refs/tags/$tag"
-          gh workflow run linux-runner-release.yml --ref "$tag" -f "version=$INPUT_VERSION"
-          echo "Tag $tag auf $sha angelegt; Bau läuft im Lauf auf dem Tag." >> "$GITHUB_STEP_SUMMARY"
   tests:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest

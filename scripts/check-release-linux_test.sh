@@ -21,12 +21,9 @@ reject() {
     if bash -e "$tmp/run"; then echo "Sperre fehlt: $*"; exit 1; fi
     echo "Abgewiesen: $*"
 }
-block 'Nur von main aus' "$release"
-DISPATCH_REF=refs/heads/main bash -e "$tmp/run"
-DISPATCH_REF=refs/heads/feature reject Fremdzweig
-block 'Version prüfen' "$release"
-INPUT_VERSION=0.1.0 bash -e "$tmp/run"
-INPUT_VERSION=1.0.0 reject Hauptversion
+# Nur der Tag-Push eines Admins startet den Bau; kein Dispatch-Weg mit Schreibrecht (#2064, Regel ohne Actions-Ausnahme).
+if grep -q 'workflow_dispatch' "$release"; then echo "Sperre fehlt: Dispatch-Weg im Release"; exit 1; fi
+if grep -q 'contents: write' "$release" && [ "$(grep -c 'contents: write' "$release")" -ne 1 ]; then echo "Sperre fehlt: Schreibrecht außerhalb publish"; exit 1; fi
 block 'Tag prüfen' "$release"
 GITHUB_REF=refs/tags/linux-runner-v0.1.0 bash -e "$tmp/run"
 GITHUB_REF=refs/tags/desktop-runner-v0.1.0 reject Windows-Tag
