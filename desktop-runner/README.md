@@ -1404,8 +1404,4 @@ ausführen. Die Probe prüft im Job Seccomp, UID-Abbildung, fehlenden Zugriff
 auf Netz, DNS, Socket und Token sowie den Aufruf beim Fake-Kern.
 `python3 probe/sandbox_mutations.py` prüft die Sperren über Go-Overlays.
 
-**Offene Abstimmung mit dem Kern** bei P3 `7d4851a85` betrifft zwei
-Sandbox-Berichte. `desktopResult.validContract` kennt `refused/state` noch
-nicht und verlangt bei `limit/wall` das nur für Container erlaubte
-`mounted_secret_names`. Beide Klassen bleiben unverändert. Nach zehn
-HTTP-400-Antworten verwirft der Läufer das Ergebnis und zählt den Verlust.
+Der Kern nimmt Sandbox-Berichte ohne `mounted_secret_names` an (ab P3 `eddb15110`).
