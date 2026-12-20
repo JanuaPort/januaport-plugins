@@ -5,10 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -90,10 +92,33 @@ type sandboxTools struct {
 	token    string
 	declared []string
 	id       int64
+	gateway  atomic.Pointer[string] // Call kann bei Abbruch länger als der Lauf leben.
+}
+
+var errGatewayRPC = fmt.Errorf("%w: JSON-RPC-Fehler", ErrProtocol)
+
+func gatewayReason(name string) string {
+	if laufkern.ValidToolName(name) {
+		return "Werkzeug " + name + ": Fehler vom Gateway"
+	}
+	return "Werkzeug: Fehler vom Gateway"
+}
+
+func (w *sandboxTools) denial(name string) string {
+	const denied = "Werkzeug nicht freigegeben"
+	switch {
+	case w.token == "":
+		return "Werkzeugaufruf ohne Lauf-Token"
+	case !laufkern.ValidToolName(name):
+		return denied
+	case name == laufkern.ETLScope || !slices.Contains(w.declared, name):
+		return denied + ": " + name
+	}
+	return ""
 }
 
 func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
-	if w.token == "" || !laufkern.ValidToolName(name) || name == laufkern.ETLScope || !slices.Contains(w.declared, name) {
+	if w.denial(name) != "" {
 		return nil, ErrProtocol
 	}
 	// Nur die Objektform prüfen. Die Werte gehen ausschließlich an MCP.
@@ -102,10 +127,19 @@ func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessa
 		return nil, ErrProtocol
 	}
 	w.id++
-	return w.mcp(ctx, w.token, w.id, name, args)
+	result, err := w.mcp(ctx, w.token, w.id, name, args)
+	var status struct {
+		IsError bool `json:"isError"`
+	}
+	if err == errGatewayRPC || (err == nil && json.Unmarshal(result, &status) == nil && status.IsError) {
+		reason := gatewayReason(name)
+		w.gateway.CompareAndSwap(nil, &reason)
+	}
+	return result, err
 }
 
 var errMissingLock = errors.New("requirements.lock und Wheels fehlen")
+var errPackageTools = fmt.Errorf("%w: Werkzeugliste weicht ab", ErrManifest)
 
 type sandboxPackage struct {
 	frame.Job
@@ -118,7 +152,10 @@ func sandboxJob(raw []byte, p Pin, input json.RawMessage) (sandboxPackage, int, 
 		return sandboxPackage{}, 0, err
 	}
 	pm, err := readPackageManifest(files, p)
-	if err != nil || strings.HasPrefix(pm.Entry, "wheels/") {
+	if err != nil {
+		return sandboxPackage{}, 0, err
+	}
+	if strings.HasPrefix(pm.Entry, "wheels/") {
 		return sandboxPackage{}, 0, ErrManifest
 	}
 	wheels := make(map[string][]byte)
@@ -172,8 +209,11 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	pkg, timeout, err := sandboxJob(raw, p, input)
 	if err != nil {
 		r = finish(r, "refused", "state")
-		if err == errMissingLock {
+		switch err {
+		case errMissingLock:
 			r.Log = err.Error()
+		case errPackageTools:
+			r.Log = "Werkzeugliste im Paket weicht vom Manifest-Pin ab"
 		}
 		return r
 	}
