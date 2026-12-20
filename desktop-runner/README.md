@@ -1115,6 +1115,10 @@ folgt kein Pull. Nach der Bereitstellung prüft der Läufer Stornoliste, Startfr
 und den vollständigen Pin im frisch abgerufenen, signierten Manifest.
 Ohne erfolgreiche Kernprüfung startet auch ein werkzeugloser Zeitplan nicht.
 
+Der [Image-Besen](RUNBOOK-linux.md#image-besen-2068) kann auch eigene Tags
+in `ghcr.io/januaport/script-runner` entfernen. Für ungeschützte Images
+gilt eine Frist von 24 Stunden seit letzter Nutzung, die bei Plattennot entfällt.
+
 ### Linux-Vorschau herunterladen und prüfen
 
 Für linux/amd64 gibt es die eigene Tag-Linie `linux-runner-v0.Y.Z`

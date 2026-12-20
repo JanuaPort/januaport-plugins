@@ -24,6 +24,31 @@ Rückfall auf 6. Prüfen Sie beim Wechsel einen Ad-hoc-Auftrag und einen Zeitpla
    Aufruf wie die geprüften RepoDigests. Die lokale ID kann vom Registry-Digest
    abweichen. Ein zwischenzeitlich entferntes Image führt zum Fehler.
 
+## Image-Besen (#2068)
+
+**Auch selbst gesetzte Tags unter `ghcr.io/januaport/script-runner` können
+verschwinden.** Verwenden Sie für eigene Tags ein separates Repository.
+Der Läufer entfernt nur Referenzen in genau diesem Repository mit
+`image rm repo@sha256:…` oder `image rm repo:tag`. Er verwendet dafür
+weder Image-IDs noch Force oder Prune. Gemeinsame Schichten und andere
+Referenzen können weiter Platz belegen.
+
+Nach erfolgreicher Synchronisierung prüft der Läufer ungefähr stündlich
+zwischen den Jobs. Er behält die bekannte Basis, sämtliche Image-Digests
+der Sandbox- und Container-Pins im signierten Manifest sowie alle Images
+von Containern mit Label `ai.januaport.run`, auch von gestoppten.
+Die separate Bereinigung verwaister Container beim Dienststart bleibt bestehen.
+
+Für jedes lokale Image merkt sich der Prozess nur den letzten Nutzungszeitpunkt
+im RAM. Bei unbekannter Nutzung beginnen die 24 Stunden mit der ersten Sichtung
+neu, auch nach Dienstneustart. Ein Lauf aktualisiert die Zeit am Ende.
+Bei **weniger als 5 % oder weniger als 1 GiB** freiem Platz entfällt nur
+die Frist. Gemessen wird mit `statfs` am lokalen `DockerRootDir` (Docker)
+oder `store.graphRoot` (Podman) aus `info --format '{{json .}}'`.
+Prüfen Sie dort als Dienstnutzer mit `df -h`. Ist die Messung nicht möglich,
+bleibt die Frist bestehen. Fehlgeschlagene Löschungen können beim nächsten
+Durchgang erneut versucht werden.
+
 ## Rohstrom
 
 Prüfen Sie zuerst Vertrag 7, die rootless Laufzeit und `etl_stream` im

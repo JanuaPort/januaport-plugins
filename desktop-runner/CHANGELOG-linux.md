@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2068 Der [Image-Besen](RUNBOOK-linux.md#image-besen-2068)
+  entfernt ungenutzte Referenzen einschließlich eigener Tags in
+  `ghcr.io/januaport/script-runner` nach 24 Stunden, bei Plattennot früher.
+  Bekannte Basis, Manifest-Pins und markierte Container bleiben geschützt.
+
 ## 0.2.0 — 2026-12-20
 
 - #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).

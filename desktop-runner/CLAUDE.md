@@ -1403,6 +1403,16 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
+- #2068 S3a `image_besen_linux.go` im seriellen Takt nach erfolgreichem Sync.
+  `runMu` umfasst Inventar und Entfernen sowie auf beiden Laufwegen Bereitstellung
+  bis Laufende. Nur `image rm` per vollständiger Referenz im exakten
+  `ghcr.io/januaport/script-runner`, nie per ID, Force oder Prune.
+  Basis (`DockerExecutor.BaseDigest`, bis S2 leer), alle Image-Digests des
+  signierten Manifests und lokale IDs aller mit `ai.januaport.run` markierten
+  Container einschließlich gestoppter schützen das gesamte Image.
+  Letzte Nutzung je ID im RAM, bei Erstsichtung 24 h ab jetzt. Nur bei
+  weniger als 5 % oder 1 GiB frei am Image-Speicher entfällt die Frist.
+  Adaptertest `TestImageBesen`, Betriebsdetails im [Runbook](RUNBOOK-linux.md#image-besen-2068).
 - **Kern vor Läufer aktualisieren.** #2068 gilt für Sandbox und Container,
   Ad-hoc und Zeitpläne. `bereitstellung.go` begrenzt Inspektion, möglichen
   Digest-Pull und erneute Inspektion zusammen auf feste 900 Sekunden vor
