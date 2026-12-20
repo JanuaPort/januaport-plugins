@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -32,7 +31,7 @@ func probeCLI(t *testing.T, stdin string, status int, args ...string) string {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), bin, append([]string{"-test.run=^TestFehlerCLI$", "--"}, args...)...)
-	cmd.Env = append(os.Environ(), "JNPT_TEST_FEHLER_CLI=1", "LOCALAPPDATA="+filepath.Clean(t.TempDir()))
+	cmd.Env = append(os.Environ(), "JNPT_TEST_FEHLER_CLI=1", "LOCALAPPDATA="+t.TempDir())
 	cmd.Stdin = strings.NewReader(stdin)
 	b, err := cmd.CombinedOutput()
 	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != status {

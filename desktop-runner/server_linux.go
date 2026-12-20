@@ -98,6 +98,9 @@ func runServer(args []string, out io.Writer) error {
 	// Dedicated daemon per runner: recovery removes all ai.januaport.run labels.
 	parent := filepath.Dir(cfg.StateDir)
 	if err = platform.SecureRoot(parent); err != nil {
+		if abs, e := filepath.Abs(*path); e == nil && filepath.Dir(abs) == parent {
+			return serverMeldung(fmt.Sprintf("Konfiguration %q liegt im Elternordner des Zustands %q, dort sind nur eigene Dateien mit 0600 und eigene Ordner mit 0700 erlaubt.", *path, cfg.StateDir))
+		}
 		return err
 	}
 	unlock, err := platform.LockFile(filepath.Join(parent, "runner.lock"))
@@ -144,7 +147,7 @@ func runServer(args []string, out io.Writer) error {
 		}
 		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), version)
 		if err != nil {
-			return err
+			return kopplungsfehler(err, trust.URL)
 		}
 		key, err := base64.StdEncoding.Strict().DecodeString(reply.AnlagePubkey)
 		if err != nil {

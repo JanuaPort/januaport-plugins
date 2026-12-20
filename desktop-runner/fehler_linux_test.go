@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-
 	"strings"
 	"testing"
 	"time"
@@ -87,9 +86,11 @@ func TestLinuxKopplungsfehler(t *testing.T) {
 		{"Timeout", 0, "", netz},
 		{"CA", 0, "", tlsFehler + "unbekannte Zertifizierungsstelle, Host 127.0.0.1"},
 		{"Pin", 0, "", tlsFehler + "Fingerabdruck, Host 127.0.0.1"},
+		{"abgelaufenesZertifikat", 0, "", tlsFehler + "Zertifikat abgelaufen, Host 127.0.0.1"},
 		{"Zukunft", 0, "", "Uhr des Servers weicht ab: +1h0m0s"},
 		{"Datum", 400, "bad_request", "Uhr des Servers weicht ab: -1h0m0s"},
 		{"ohneMessung", 400, "bad_request", unbekannt},
+		{"falscherStatus", 400, "unauthorized", unbekannt},
 		{"fremdeKlasse", 401, probeCode, unbekannt},
 		{"Rest", 500, "internal", unbekannt},
 	} {
@@ -111,22 +112,25 @@ func TestLinuxKopplungsfehler(t *testing.T) {
 				}
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("X-Test", "geheimerHeader")
-				if tc.name == "Datum" {
+				if tc.name == "Datum" || tc.name == "abgelaufen" {
 					w.Header().Set("Date", time.Now().UTC().Add(-time.Hour).Format(http.TimeFormat))
 				}
 				if tc.name == "ohneMessung" {
 					w.Header().Set("Date", "geheimerHeader")
 				}
 				w.WriteHeader(tc.status)
-				fmt.Fprintf(w, `{"error":{"class":%q,"message":%q}}`, tc.klasse, tc.name+" "+probeCode+" jnpt_geheim")
+				_, _ = fmt.Fprintf(w, `{"error":{"class":%q,"message":%q}}`, tc.klasse, tc.name+" "+probeCode+" jnpt_geheim")
 			})
 			s := httptest.NewUnstartedServer(handler)
 			defer s.Close()
 			args := []string{"pair", "--config", cfg}
 			switch tc.name {
-			case "CA", "Pin", "Zukunft":
-				if tc.name == "Zukunft" {
-					s.TLS = zukunftTLS(t)
+			case "CA", "Pin", "Zukunft", "abgelaufenesZertifikat":
+				switch tc.name {
+				case "Zukunft":
+					s.TLS = probeTLS(t, time.Hour)
+				case "abgelaufenesZertifikat":
+					s.TLS = probeTLS(t, -2*time.Hour)
 				}
 				s.StartTLS()
 				if tc.name == "Pin" {
@@ -173,12 +177,16 @@ func pruefeGeheimnisse(t *testing.T, text, code string) {
 	}
 }
 
-func zukunftTLS(t *testing.T) *tls.Config {
+func probeTLS(t *testing.T, beginn time.Duration) *tls.Config {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(time.Hour), NotAfter: time.Now().Add(2 * time.Hour), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	von := time.Now().Add(beginn)
+	cert := &x509.Certificate{
+		SerialNumber: big.NewInt(1), NotBefore: von, NotAfter: von.Add(time.Hour),
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+	}
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, pub, priv)
 	if err != nil {
 		t.Fatal(err)
