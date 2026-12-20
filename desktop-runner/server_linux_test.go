@@ -12,6 +12,22 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/client"
 )
 
+func TestLinuxVersion(t *testing.T) {
+	alt := version
+	t.Cleanup(func() { version = alt })
+	version = "0.91.73"
+	var stdout strings.Builder
+	if err := run([]string{"--version"}, &stdout); err != nil || stdout.String() != version+"\n" {
+		t.Fatalf("--version: stdout=%q, Fehler=%v", stdout.String(), err)
+	}
+	for _, args := range [][]string{{"--version", "run"}, {"--version", "--config", "runner.json"}} {
+		stdout.Reset()
+		if err := run(args, &stdout); err != client.ErrProtocol || stdout.Len() != 0 {
+			t.Fatalf("%v: stdout=%q, Fehler=%v", args, stdout.String(), err)
+		}
+	}
+}
+
 func TestLinuxKonfigurationUndDienst(t *testing.T) {
 	// Ein echtes Programm im Temp-Ordner statt /usr/bin/docker: die Rechteprüfung (#1785) liest die Datei.
 	docker := filepath.Join(t.TempDir(), "docker")

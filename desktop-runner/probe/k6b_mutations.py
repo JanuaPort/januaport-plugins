@@ -144,7 +144,7 @@ CASES = [
     ("app-csp-text-vor-head", "client", "TestAppCSPAbweisungen", [edit(LOA, "if heads == 0 && len(bytes.TrimSpace(raw)) != 0 {", "if false && len(bytes.TrimSpace(raw)) != 0 {"), edit(LOA, "if !parserSiehtLiteral(out) {", "if false {")]),
     ("app-csp-endtag-vor-head", "client", "TestAppCSPAbweisungen", [edit(LOA, "case html.EndTagToken:\n\t\t\tif heads == 0 {", "case html.EndTagToken:\n\t\t\tif false {"), edit(LOA, "if !parserSiehtLiteral(out) {", "if false {")]),
     ("app-modus", "client", "TestAppPaketAblehnungenLegenNichtsAb", [edit(COP, "if mode != \"100644\" {", "if false {")]),
-    ("app-geheimnis", "client", "TestAppPaketAblehnungenLegenNichtsAb", [edit(COP, "if secretPattern.Match(content) {", "if false {")]),
+    ("app-geheimnis", "client", "TestAppPaketAblehnungenLegenNichtsAb", [edit(COP, "if _, found := scanSecret(content); found {", "if false {")]),
     ("app-ueberschreiben", "client", "TestEnsureHoltPaketUeberHTTPNurEinmal", [edit(STO, "if _, err := os.Lstat(s.dir(app)); err == nil {\n\t\treturn ErrHash\n\t}\n\traw, err", "raw, err")]),
     # --- K6b-2 (SEC-Auflagen B1-B4, native Ereignisse)
     # B1: Halt bleibt bedienbar

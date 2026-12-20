@@ -29,6 +29,8 @@ jobs:
         run: sh scripts/check-release-latest_test.sh
       - name: Workflows prüfen
         run: sh scripts/check-release-latest.sh
+      - name: Sperren der Linux-Vorschau prüfen
+        run: sh scripts/check-release-linux_test.sh
       - name: Tabellentest der Tag-Prüfung
         run: sh scripts/release-tag-check_test.sh
       - name: Tabellentest der Promote-Prüfung

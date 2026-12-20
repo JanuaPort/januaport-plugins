@@ -525,7 +525,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Mutant `leistentext-start` (lokal ohne GUI/Container).
     **App-Paket:** `AppStore.Ensure/Prepare/Open`. Erst `decodePackage` (Git-IDs, SHA-1DC/SHA-256,
     exakte Objektmenge, Namen), dann die kopierten apphost-Regeln (Modus nur 100644, ≤ 1000 Dateien,
-    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
+    ≤ 4 MiB, MIME-Liste, Geheimnisregeln, kein aktives Markup). Die sieben Regeln aus `script-runner/internal/apphost/secretrules.go`
+    (#1942 SEC R1) prüft `TestAppPaketGeheimnisregeln` mit den Golden-Vektoren am Paket. **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
     geschrieben) nur mit passender Inhaltssignatur und ≤ 512 KiB je Bild, sonst `refused/hash` für das ganze Paket; Geheimnismuster und
     4-MiB-Grenze gelten auch für Bilder. Die MIME-Liste bleibt wortgleich mit der apphost (`TestCopiedApphostFunctions`); die Ergänzung steht
     nur in `loadAppPackage`. Header `X-Jnpt-Desktop-App-Bilder: 1` (Vertrag 5, `request()`) meldet die Fähigkeit dem Kern. Tests:
@@ -1390,6 +1391,15 @@ grün (dort link-sicher); der Wächter schützt vor einem Rückbau auf einen fol
 Die Symlink-Tests von RunTemps überspringen unter Windows ohne Symlink-Recht sichtbar;
 dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junction.
 
+## Release-Weg Linux-Vorschau (#2064)
+
+Voraussetzung ist das Ruleset `linux-runner-v*` mit Actions-Bypass. `linux-runner-release.yml`
+baut am Tag `linux-runner-v0.Y.Z` (Push oder Dispatch über main) nur linux/amd64.
+Immer Pre-Release, nie Latest, kein Promote. `SHA256SUMS` umfasst `jnpt-runner-linux-amd64`,
+`jnpt-runner.service`, `runner.example.json` und `buildinfo.txt`. `provenance.jsonl` bezeugt alle fünf.
+Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml --source-ref "refs/tags/linux-runner-v$VERSION"`
+([Download und Installtest](README.md#linux-vorschau-herunterladen-und-prüfen)).
+
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
 - Server ausschließlich Vertrag 2, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
@@ -1440,7 +1450,9 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
   nur in Vertrag 2. Rootful wird ehrlich gemeldet und nicht gesperrt.
-- D6: Linux-CLI verweigert UID 0 und Job-UID. systemd: eigener Nutzer,
+- D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
+  Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
+  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
   ProtectSystem=strict, NoNewPrivileges, keine Fähigkeiten. State/Journal 0700/0600,
   HMAC-SHA256 mit eigener 0600-Schlüsseldatei. Legacy-Windows-Adapter sind unter
   Linux gesperrt. Dieselben Bestandsdeckel einschließlich HMAC, Marker und Zähler.
