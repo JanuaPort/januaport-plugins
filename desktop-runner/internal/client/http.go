@@ -174,7 +174,7 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 			cert := s.PeerCertificates[0]
 			actual := sha256.Sum256(cert.Raw)
 			if subtle.ConstantTimeCompare(actual[:], expected) != 1 {
-				if api.Contract() == 2 && api.token == "" {
+				if api.Contract() == ServerContract && api.token == "" {
 					return ErrFingerprint
 				}
 				return ErrProtocol
@@ -289,7 +289,7 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	}
 	uhr := time.AfterFunc(lim.kopf, func() { cancel(errStillstand) })
 	defer uhr.Stop()
-	serverPair := endpoint == "pair" && a.Contract() == 2
+	serverPair := endpoint == "pair" && a.Contract() == ServerContract
 	res, e := a.http.Do(req)
 	if e != nil {
 		if serverPair && errors.Is(e, errStillstand) {
@@ -392,7 +392,7 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	return b, 200, res.Header.Get("Content-Type"), nil
 }
 
-// Lokale Diagnosen für Vertrag 2. Keine zusätzlichen Fehlerklassen auf der Leitung.
+// Lokale Diagnosen für den Server-Vertrag. Keine zusätzlichen Fehlerklassen auf der Leitung.
 var ErrFingerprint = errors.New("fingerprint")
 var ErrPairCode = errors.New("pair_code")
 
@@ -403,7 +403,7 @@ func (PairClockOffset) Error() string { return "pair_clock" }
 func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error) {
 	var out PairReply
 	if !regexp.MustCompile(`^[0-9a-f]{16}\.[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$`).MatchString(code) {
-		if a.Contract() == 2 {
+		if a.Contract() == ServerContract {
 			return out, ErrPairCode
 		}
 		return out, ErrProtocol
