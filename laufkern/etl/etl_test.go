@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/januaport/januaport-plugins/laufkern"
@@ -131,6 +132,62 @@ func TestPullEinStueck(t *testing.T) {
 		if err != nil || json.Unmarshal(b, &c) != nil || c.Type != "etl_chunk" || c.ID != 1 || w.Len() != 0 || calls != 1 || r.Len() != (3-i)*size || s.Report(false).Bytes != int64(i*size) {
 			t.Fatalf("Pull %d, Rest %d, Fehler %v", i, r.Len(), err)
 		}
+	}
+}
+
+func TestPullGrenzen(t *testing.T) {
+	const size = 256 << 10
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		tools   []string
+		pulls   int
+		opens   int
+		status  string
+	}{
+		{"vor_Abholung", true, []string{"etl_stream"}, 2, 1, "vertrag"},
+		{"ohne_Scope", true, []string{"anderes_werkzeug"}, 1, 0, "abgewiesen"},
+		{"ohne_Vertrag", false, []string{"etl_stream"}, 1, 0, "vertrag"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				body := strings.NewReader(strings.Repeat("x", 2*size))
+				calls := 0
+				opener := openFunc(func(context.Context, []byte) (*http.Response, error) {
+					calls++
+					return response(io.NopCloser(body)), nil
+				})
+				w := new(output)
+				s := New(opener, w, tc.enabled, tc.tools)
+				defer s.Shutdown()
+				send(t, s, "etl_open", open)
+				for range tc.pulls {
+					send(t, s, "etl_next", next)
+					// Schreiben lassen, aber weder Rahmen noch Abschluss abholen.
+					synctest.Wait()
+				}
+				complete(t, s)
+				synctest.Wait()
+
+				wantBytes := tc.opens * size
+				if got := 2*size - body.Len(); calls != tc.opens || got != wantBytes {
+					t.Fatalf("Open %d, gelesen %d Byte, erwartet %d und %d", calls, got, tc.opens, wantBytes)
+				}
+				if tc.pulls == 2 {
+					b, err := frame.Read(w, frame.MaxETLChunkFrame)
+					var chunk frame.ETLChunk
+					if err != nil || json.Unmarshal(b, &chunk) != nil || chunk.Type != "etl_chunk" || chunk.ID != 1 ||
+						chunk.DataB64 != base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("x"), size)) {
+						t.Fatal("erstes Stück fehlt oder ist verändert")
+					}
+				}
+				checkEnd(t, w, 1, tc.status)
+				want := laufkern.StreamReport{Status: tc.status, Bytes: int64(wantBytes)}
+				if got := s.Report(true); got == nil || *got != want {
+					t.Fatalf("Bericht %+v, erwartet %+v", got, want)
+				}
+			})
+		})
 	}
 }
 
