@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2068 — Der Release-Build attestiert den OCI-Index
+  und veröffentlicht die signierte Build-Provenance auch in GHCR.
+
 - #2066 P1b nutzt `laufkern/etl` für die Stromsitzung. HTTP-Zugriff, Lauf-Token
   und Wahl der Vertragsfassung bleiben im Vermittler. Der Drahtvertrag bleibt gleich.
 
@@ -839,6 +842,8 @@ gescannt und mit der genannten JanuaPort-Fassung gelaufen ist.
 **Digest** zweimal gemessen am <Datum>: Zusammenfassung des Release-Laufs und
 `docker buildx imagetools inspect`. Beide stimmen überein. SBOM und Provenance
 hängen als Attestation am Index.
+[Signierte Build-Provenance](README.md#build-provenance-prüfen) für diesen
+Index und Release-Tag geprüft am <Datum>, Negativprobe <Ergebnis>.
 
 **Sonden:** grün im Lauf `<Lauf-ID>` gegen genau diesen Digest, darunter R12
 (kein pip), sha1dc und B2 (fail-closed). Der Config-Digest des geprüften

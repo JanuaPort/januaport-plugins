@@ -1225,7 +1225,11 @@ Diese Auslegungen aus dem Bau von P2 hat LEAD in Fassung 3 bestätigt —
   `scan` → `publish`.
 - **Ein Build, per Digest, ohne Tag:** `build` pusht nur `linux/amd64` mit
   SBOM und Provenance `mode=max` nach `ghcr.io/januaport/script-runner`
-  (`push-by-digest`). Erst `publish` setzt den Image-Tag `X.Y.Z` (kein
+  (`push-by-digest`). Im selben Job signiert `actions/attest-build-provenance`
+  die Herkunft für den OCI-Index (`steps.build.outputs.digest`) und legt den
+  Nachweis auch in GHCR ab. Nur `build` erhält dafür `id-token: write` und
+  `attestations: write` ([Prüfung](README.md#build-provenance-prüfen)).
+  Erst `publish` setzt den Image-Tag `X.Y.Z` (kein
   `latest`) per `imagetools create` und prüft, dass er auf denselben Digest
   zeigt. Anlagen beziehen das Image nur per Digest aus dem signierten Katalog.
 - **SEC C1 — geprüft = ausgeliefert:** `probes` zieht genau den gepushten

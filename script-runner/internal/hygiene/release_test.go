@@ -2,6 +2,7 @@ package hygiene
 
 import (
 	"bufio"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -36,6 +37,7 @@ type workflowJob struct {
 			Include  []map[string]string `yaml:"include"`
 		} `yaml:"matrix"`
 	} `yaml:"strategy"`
+	Outputs     map[string]string `yaml:"outputs"`
 	Needs       any               `yaml:"needs"`
 	Permissions map[string]string `yaml:"permissions"`
 	Env         map[string]string `yaml:"env"`
@@ -43,6 +45,7 @@ type workflowJob struct {
 }
 
 type workflowStep struct {
+	ID   string            `yaml:"id"`
 	Name string            `yaml:"name"`
 	If   string            `yaml:"if"`
 	Uses string            `yaml:"uses"`
@@ -144,23 +147,22 @@ func TestReleaseWorkflowPermissions(t *testing.T) {
 	if len(w.Permissions) != 1 || w.Permissions["contents"] != "read" {
 		t.Fatalf("Workflow-permissions = %v", w.Permissions)
 	}
-	var writers []string
-	for name, j := range w.Jobs {
-		if j.Permissions == nil {
-			t.Errorf("Job %s ohne eigene permissions", name)
-		}
-		for scope, v := range j.Permissions {
-			if v == "write" && scope != "packages" {
-				t.Errorf("Job %s: %s: write", name, scope)
-			}
-		}
-		if j.writes() {
-			writers = append(writers, name)
+	want := map[string]map[string]string{
+		"unit":    {"contents": "read"},
+		"build":   {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
+		"probes":  {"contents": "read", "packages": "read"},
+		"scan":    {"contents": "read", "packages": "read"},
+		"publish": {"contents": "read", "packages": "write"},
+	}
+	for name, perms := range want {
+		if got := w.Jobs[name].Permissions; !maps.Equal(got, perms) {
+			t.Errorf("Job %s: Rechte %v, erwartet %v", name, got, perms)
 		}
 	}
-	slices.Sort(writers)
-	if !slices.Equal(writers, []string{"build", "publish"}) {
-		t.Fatalf("Jobs mit Schreibrecht %v, erwartet [build publish]", writers)
+	for name := range w.Jobs {
+		if _, ok := want[name]; !ok {
+			t.Errorf("Job %s ohne geprüfte Rechte", name)
+		}
 	}
 }
 
@@ -271,6 +273,35 @@ func TestReleaseWorkflowBuildPushByDigest(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("outputs ohne %q: %q", want, out)
 		}
+	}
+}
+
+// JanuaPort/januaport#2068: Attestierung und Folgejobs verwenden denselben Index.
+func TestReleaseWorkflowAttestsIndex(t *testing.T) {
+	job := readWorkflow(t, releaseWorkflow).Jobs["build"]
+	const digest = "${{ steps.build.outputs.digest }}"
+	if job.Outputs["digest"] != digest {
+		t.Errorf("Job-Digest = %q", job.Outputs["digest"])
+	}
+	built, count := false, 0
+	for _, step := range job.Steps {
+		if strings.HasPrefix(step.Uses, "docker/build-push-action@") {
+			built = step.ID == "build"
+		}
+		if !strings.HasPrefix(step.Uses, "actions/attest-build-provenance@") {
+			continue
+		}
+		count++
+		if !built || step.If != "" {
+			t.Error("Attestierung muss nach dem Build ohne Zusatzbedingung laufen")
+		}
+		if step.With["subject-name"] != "${{ env.IMAGE_REPO }}" || step.With["subject-digest"] != digest ||
+			step.With["push-to-registry"] != true || step.With["create-storage-record"] != false {
+			t.Errorf("Attestierung des GHCR-Index: %v", step.With)
+		}
+	}
+	if count != 1 {
+		t.Errorf("%d Attestierungen im Build, erwartet 1", count)
 	}
 }
 
