@@ -154,7 +154,7 @@ func TestDockerEigenenEntrypointUeberschreiben(t *testing.T) {
 	}()
 
 	p.Container.Command = []string{"/bin/sh", "-c", `test "$(cat /run/jnpt/token)" = SYNTHETIC_ENTRYPOINT_TOKEN && test "$(cat /run/jnpt/input.json)" = '{"synthetic":true}' && test "$#" -eq 2 && test "$1" = 'a b' && test "$2" = '$(exit 72); --entrypoint /bad'`, "probe", "a b", "$(exit 72); --entrypoint /bad"}
-	args, err := dockerArguments(key, *p.Container, nil)
+	args, err := dockerArguments(key, *p.Container, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
