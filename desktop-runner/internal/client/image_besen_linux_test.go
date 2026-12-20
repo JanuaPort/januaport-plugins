@@ -48,9 +48,19 @@ esac
 			if err := os.WriteFile(path, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
-			d := &DockerExecutor{CLI: ExecDocker{Path: path}, BaseDigest: besenID("0")}
+			d := &DockerExecutor{CLI: ExecDocker{Path: path}}
 			e := &Engine{Container: d, API: &API{}}
-			m := Manifest{Pins: []Pin{{Sandbox: &Sandbox{Image: besenID("1")}}, {Container: &Container{Image: "registry.example/other@" + besenID("2")}}}}
+			m := Manifest{Contract: 7, Pins: []Pin{{Sandbox: &Sandbox{Image: besenID("1")}}, {Container: &Container{Image: "registry.example/other@" + besenID("2")}}}}
+			addPin := func(version int, config string) Pin {
+				t.Helper()
+				b := sandboxTestImage{version: version, index: besenID("8"), config: config}.manifest(t)
+				parsed, err := ParseManifest(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return parsed.Pins[0]
+			}
+			m.Pins = append(m.Pins, addPin(7, besenID("a")))
 			now := time.Unix(100000, 0)
 			free, total := uint64(1<<30), uint64(20<<30)
 			measured := false
@@ -109,6 +119,11 @@ esac
 			t.Setenv("BROKEN", "no")
 			sweep(true)
 			free, total = 2<<30, 41<<30
+			sweep(true)
+			// Ohne wirksame Config schützt der Index allein die lokale ID.
+			m.Contract = 6
+			m.Pins[2] = addPin(6, besenID("f"))
+			m.Pins[2].Sandbox.Image = besenID("a")
 			sweep(true)
 			t.Run("UngueltigeInventarzeile", func(t *testing.T) {
 				// D1: Die Kurz-ID folgt dem eben noch löschbaren Image. Auch
