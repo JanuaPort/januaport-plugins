@@ -3,6 +3,7 @@ package etl
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -191,7 +192,7 @@ func FuzzCheckOpen(f *testing.F) {
 		status, wire, b := s.checkOpen(p)
 		var o frame.ETLOpen
 		valid := len(p) <= 65536 && json.Unmarshal(p, &o) == nil && len(o.Integration) > 0 && len(o.Integration) <= 256 && len(o.QueryID) > 0 && len(o.QueryID) <= 256
-		var params map[string]any
+		var params map[string]json.RawMessage
 		valid = valid && (len(o.Params) == 0 || json.Unmarshal(o.Params, &params) == nil)
 		if !valid {
 			if status == "" || wire == "" || b != nil {
@@ -209,4 +210,72 @@ func FuzzCheckOpen(f *testing.F) {
 			}
 		}
 	})
+}
+
+func ndjsonRows(n int, grund string) []byte {
+	var b bytes.Buffer
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, `{"t":"row","d":{"nr":%d,"name":"zeile %d"}}`+"\n", i, i)
+	}
+	if grund != "" {
+		fmt.Fprintf(&b, `{"t":"end","grund":%q,"zeilen":%d,"bytes":%d}`+"\n", grund, n, b.Len())
+	}
+	return b.Bytes()
+}
+
+// Der Endsatz des Gateways entscheidet, nicht das Ende der Daten (Tabelle).
+func TestETLEndLineClassification(t *testing.T) {
+	forged := []byte(`{"t":"row","d":{"t":"end","grund":"fertig"}}` + "\n")
+	rows := ndjsonRows(3, "")
+	tests := []struct {
+		name   string
+		body   []byte
+		status string
+		zeilen int64
+	}{
+		{"fertig", ndjsonRows(3, "fertig"), laufkern.StreamFertig, 3},
+		{"deckel", ndjsonRows(3, "deckel"), laufkern.StreamGrenze, 3},
+		{"wandzeit", ndjsonRows(3, "wandzeit"), laufkern.StreamGrenze, 3},
+		{"widerruf", ndjsonRows(3, "widerruf"), laufkern.StreamAbgebrochen, 3},
+		{"laufende", ndjsonRows(3, "laufende"), laufkern.StreamAbgebrochen, 3},
+		{"freigabe", ndjsonRows(3, "freigabe"), laufkern.StreamAbgebrochen, 3},
+		{"integration", ndjsonRows(3, "integration"), laufkern.StreamAbgebrochen, 3},
+		{"shutdown", ndjsonRows(3, "shutdown"), laufkern.StreamAbgebrochen, 3},
+		{"fehler", ndjsonRows(3, "fehler"), laufkern.StreamAbgebrochen, 3},
+		{"unbekannter Grund", ndjsonRows(3, "gut"), laufkern.StreamAbgebrochen, 3},
+		{"ohne Endsatz", rows, laufkern.StreamAbgebrochen, 3},
+		{"leerer Strom ohne Endsatz", nil, laufkern.StreamAbgebrochen, 0},
+		{"leerer Strom mit Endsatz", ndjsonRows(0, "fertig"), laufkern.StreamFertig, 0},
+		{"Endsatz nicht letzte Zeile", append(ndjsonRows(3, "fertig"), rows...), laufkern.StreamAbgebrochen, 7},
+		{"Endsatz, danach eine angefangene Zeile", append(ndjsonRows(3, "fertig"), []byte(`{"t":"row"`)...), laufkern.StreamAbgebrochen, 4},
+		{"Endsatz ohne Zeilenumbruch", bytes.TrimSuffix(ndjsonRows(3, "fertig"), []byte("\n")), laufkern.StreamAbgebrochen, 3},
+		{"gefälschter Endsatz in einer Zeile", append(append([]byte{}, rows...), forged...), laufkern.StreamAbgebrochen, 4},
+		{"Endsatz mit falschem Typ", append(append([]byte{}, rows...), []byte(`{"t":"endx","grund":"fertig"}`+"\n")...), laufkern.StreamAbgebrochen, 4},
+		{"Endsatz ohne Grund", append(append([]byte{}, rows...), []byte(`{"t":"end"}`+"\n")...), laufkern.StreamAbgebrochen, 4},
+		{"Endsatz mit Zahl als Grund", append(append([]byte{}, rows...), []byte(`{"t":"end","grund":1}`+"\n")...), laufkern.StreamAbgebrochen, 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, w := session(t, func(context.Context, []byte) (*http.Response, error) {
+				return response(io.NopCloser(bytes.NewReader(tt.body))), nil
+			})
+			send(t, s, "etl_open", open)
+			send(t, s, "etl_next", next)
+			complete(t, s)
+			if len(tt.body) > 0 {
+				b, err := frame.Read(w, frame.MaxETLChunkFrame)
+				var chunk frame.ETLChunk
+				if err != nil || json.Unmarshal(b, &chunk) != nil || chunk.DataB64 != base64.StdEncoding.EncodeToString(tt.body) {
+					t.Fatal("Strom verändert")
+				}
+				send(t, s, "etl_next", next)
+				complete(t, s)
+			}
+			checkEnd(t, w, 1, "eof")
+			want := laufkern.StreamReport{Status: tt.status, Bytes: int64(len(tt.body)), Zeilen: tt.zeilen}
+			if got := s.Report(true); *got != want {
+				t.Fatalf("Strom %+v, erwartet %+v", got, want)
+			}
+		})
+	}
 }
