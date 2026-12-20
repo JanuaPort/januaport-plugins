@@ -74,8 +74,8 @@ noch das Testfeld `result` gehören in den Sandbox-Bericht.
 
 Neu unter `limit` sind `memory`, `output`, `frame`, `sandbox_lost` und
 `limits`. Das Log darf 64 KiB und der Bericht 80 KiB umfassen.
-Der P3-Decoder akzeptiert `refused/state` und `limit/wall` für Sandbox-Skripte
-noch nicht. Siehe [Betrieb und Grenzen](../README.md#linux-server-modus).
+Der Kern nimmt `refused/state` und `limit/wall` für Sandbox-Skripte ohne
+`mounted_secret_names` an (ab P3 `eddb15110`).
 
 ## Server-Vertrag 2
 

@@ -1344,11 +1344,6 @@ je Lock-Hash erneut. Der Cache belastet die Host-Platte außerhalb von `/work`.
 Vor dem ersten Einsatz [Mount-Flags und Plattenplatz prüfen](RUNBOOK-linux.md).
 Bei Docker muss schon die Quelle für den rootless Dienst `nosuid,nodev` tragen.
 
-Beachten Sie bei der Auswertung die [Vertragsgrenze](contract/README.md).
-Der dort dokumentierte P3-Decoder des Kerns lehnt `refused/state` und
-`limit/wall` für Sandbox-Pins noch ab. Prüfen Sie vor der Freigabe den
-eingesetzten Kernstand. Der Läufer behält die Fehlerklassen bei.
-
 ### Container-Pins mit eigenem Image, Eingabe und Lauf-Token
 
 Nur `repo@sha256:<64 kleine Hex-Zeichen>`, ohne Tag. Vor jedem Lauf Pull per
