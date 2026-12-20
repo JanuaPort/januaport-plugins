@@ -1390,6 +1390,15 @@ grün (dort link-sicher); der Wächter schützt vor einem Rückbau auf einen fol
 Die Symlink-Tests von RunTemps überspringen unter Windows ohne Symlink-Recht sichtbar;
 dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junction.
 
+## Release-Weg Linux-Vorschau (#2064)
+
+Voraussetzung ist das Ruleset `linux-runner-v*` mit Actions-Bypass. `linux-runner-release.yml`
+baut am Tag `linux-runner-v0.Y.Z` (Push oder Dispatch über main) nur linux/amd64.
+Immer Pre-Release, nie Latest, kein Promote. `SHA256SUMS` umfasst `jnpt-runner-linux-amd64`,
+`jnpt-runner.service`, `runner.example.json` und `buildinfo.txt`. `provenance.jsonl` bezeugt alle fünf.
+Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml --source-ref "refs/tags/linux-runner-v$VERSION"`
+([Download und Installtest](README.md#linux-vorschau-herunterladen-und-prüfen)).
+
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
 - Server ausschließlich Vertrag 2, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
