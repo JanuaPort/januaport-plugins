@@ -43,7 +43,12 @@ jnpt-runner image laden script-runner-basis.tar.gz --basis basis.json
    Bei fehlender oder falscher ID versucht er den Release-Tag zu entfernen.
    Bei Fehler den lokalen Tag und freien Platz prüfen. Die Herkunftsprüfung
    erfolgt ausschließlich vor der Übergabe.
-4. Vor dem Dienststart mit dem Wert von `index` aus Schritt 1 prüfen
+4. **Nach dem Laden im Kern den Pin mit `"basis"` als Wert für `sandbox.image` anlegen.**
+   Vergleichen Sie den aufgelösten Index mit dem geladenen Release.
+   Erst der synchronisierte Pin schützt das Image. Ohne Pin kann der
+   [Image-Besen](#image-besen-2068) die ungenutzte Basis nach 24 Stunden
+   entfernen, bei Plattennot schon früher.
+5. Vor dem Dienststart mit dem Wert von `index` aus Schritt 1 prüfen
    (bei Podman `docker` durch `podman` ersetzen).
 
 ```sh
@@ -76,8 +81,11 @@ Rückfall auf 6. Prüfen Sie beim Wechsel einen Ad-hoc-Auftrag und einen Zeitpla
    auch für werkzeuglose Zeitpläne, die weiterhin kein Lauf-Token benötigen.
 4. Erst danach folgt bei Bedarf die Startfreigabe. `run --pull never` verwendet
    die vollständige lokale Image-ID `sha256:<64 kleine Hex-Zeichen>` aus demselben
-   Aufruf wie die geprüften RepoDigests. Die lokale ID kann vom Registry-Digest
-   abweichen. Ein zwischenzeitlich entferntes Image führt zum Fehler.
+   Aufruf wie die geprüften RepoDigests. Bei einer Sandbox muss die ID dem
+   Index `sandbox.image` entsprechen. Ab Vertrag 7 gilt zusätzlich die vom
+   Kern signierte `sandbox.config` desselben Pins. Unter 6 und ohne Feld
+   gilt nur der Index. Die lokale `basis.json` erteilt keine Startfreigabe.
+   Ein zwischenzeitlich entferntes Image führt zum Fehler.
 
 ## Image-Besen (#2068)
 
@@ -89,8 +97,9 @@ weder Image-IDs noch Force oder Prune. Gemeinsame Schichten und andere
 Referenzen können weiter Platz belegen.
 
 Nach erfolgreicher Synchronisierung prüft der Läufer ungefähr stündlich
-zwischen den Jobs. Er behält die bekannte Basis, sämtliche Image-Digests
-der Sandbox- und Container-Pins im signierten Manifest sowie alle Images
+zwischen den Jobs. Er schützt Images, deren lokale ID oder RepoDigest zu
+einem Sandbox- oder Container-Pin im signierten Manifest passt. Ab Vertrag 7
+zählt auch `sandbox.config`. Der Läufer behält zudem alle Images
 von Containern mit Label `ai.januaport.run`, auch von gestoppten.
 Die separate Bereinigung verwaister Container beim Dienststart bleibt bestehen.
 

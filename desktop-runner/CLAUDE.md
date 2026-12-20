@@ -1410,9 +1410,11 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   `runMu` umfasst Inventar und Entfernen sowie auf beiden Laufwegen Bereitstellung
   bis Laufende. Nur `image rm` per vollständiger Referenz im exakten
   `ghcr.io/januaport/script-runner`, nie per ID, Force oder Prune.
-  Basis (`DockerExecutor.BaseDigest`, bis S2 leer), alle Image-Digests des
-  signierten Manifests und lokale IDs aller mit `ai.januaport.run` markierten
-  Container einschließlich gestoppter schützen das gesamte Image.
+  Der Besen gleicht lokale IDs und RepoDigests mit den Image-Digests aller
+  Manifest-Pins ab, ab Vertrag 7 auch mit der signierten `sandbox.config`.
+  Ein Treffer schützt das gesamte Image, ebenso ein mit `ai.januaport.run`
+  markierter Container, auch wenn er gestoppt ist. Nach dem Offline-Laden
+  den Pin mit `"basis"` anlegen. Der Import allein schützt die Basis nicht.
   Letzte Nutzung je ID im RAM, bei Erstsichtung 24 h ab jetzt. Nur bei
   weniger als 5 % oder 1 GiB frei am Image-Speicher entfällt die Frist.
   Adaptertest `TestImageBesen`, Betriebsdetails im [Runbook](RUNBOOK-linux.md#image-besen-2068).
@@ -1431,6 +1433,11 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   `.RepoDigests` in einem Aufruf für dieselbe Referenz. Nur die vollständige
   lokale ID `sha256:<64 kleine Hex-Zeichen>` geht an `run --pull never`.
   Podmans 64-stellige Hex-ID erhält bei Bedarf das Präfix `sha256:`.
+  Für die Sandbox muss die ID dem Index `sandbox.image` oder ab Vertrag 7
+  der signierten `sandbox.config` desselben Pins entsprechen. Unter 6 und
+  ohne Feld gilt nur der Index. Der Kern liefert die attestierte Zuordnung.
+  Die lokale `basis.json` dient ausschließlich dem Import. Adaptertests
+  `TestSandboxConfigDigest` und `TestImageBesen`, Spiegeltest `TestSandboxConfigGolden`.
 - T4 (`recheckStart`) prüft danach die Stornoliste des Kerns, das neu
   gelesene Manifest mit derselben Signatur- und Sequenzprüfung wie `Sync`,
   den vollständigen Pin samt Zeitplänen und bei Aufträgen `start_by`.

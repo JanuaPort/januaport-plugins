@@ -5,7 +5,11 @@
 - JanuaPort/januaport#2068 Der [Image-Besen](RUNBOOK-linux.md#image-besen-2068)
   entfernt ungenutzte Referenzen einschließlich eigener Tags in
   `ghcr.io/januaport/script-runner` nach 24 Stunden, bei Plattennot früher.
-  Bekannte Basis, Manifest-Pins und markierte Container bleiben geschützt.
+  Manifest-Pins und markierte Container schützen das gesamte Image.
+- JanuaPort/januaport#2068 — Für Sandbox-Starts und den Image-Besen gilt
+  neben dem Index ab Vertrag 7 die signierte `sandbox.config` desselben Pins.
+  Unter 6 und ohne Feld gilt nur der Index. Nach dem Offline-Laden den Pin
+  mit `"basis"` anlegen, damit der Besen die Basis behält.
 - JanuaPort/januaport#2068 — Das Release enthält die geprüfte `basis.json`.
   [Offline-Import mit Docker und Podman](RUNBOOK-linux.md#basis-image-offline-installieren-2068)
   über `image laden` mit Prüfung von Archiv, Tag und lokaler Image-ID.

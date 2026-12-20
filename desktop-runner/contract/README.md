@@ -62,7 +62,14 @@ mit 6 erneut. Der erste Heartbeat läuft vor Config und Manifest. Beide
 müssen zur gewählten Fassung passen. Unter 6 gibt ein deklarierter
 Strom auf `etl_next` lokal `etl_end` mit Status `vertrag` zurück.
 
-Die Sandbox braucht `etl_stream` im signierten Pin. Beim ersten `etl_next`
+Für Index-Digests aus seiner eingebetteten attestierten Menge ergänzt der
+Kern im signierten Manifest optional `sandbox.config` im selben Format wie
+`sandbox.image`. Der Index bleibt für Pull und RepoDigests maßgeblich.
+Als lokale ID gelten der Index oder die Config desselben Pins. Ohne Feld
+gilt nur der Index. Der Image-Besen schützt beide Digests. Die lokale
+`basis.json` ist keine Quelle für diese Zuordnung.
+
+Für den Rohstrom braucht die Sandbox `etl_stream` im signierten Pin. Beim ersten `etl_next`
 nach `etl_open` sendet der Läufer `POST /api/device/v1/etl/stream` mit
 Geräte-Bearer, genau einem `X-Jnpt-Run-Token` und Vertragsheader.
 JSON enthält `integration`, `query_id` und optional `params`. Die Antwort
@@ -73,9 +80,9 @@ einem Stromversuch unter 7 nur `status`, `bytes` und `zeilen` ohne Endsatz
 im Zeilenzähler. Der Kern entscheidet über `error/stream`. Der Läufer
 sendet kein `detail` für `end: error`.
 
-[Vorläufige Goldens](golden-v7/) aus dem P2b-Arbeitsstand des Kerns,
-`internal/desktop/testdata/manifest_sandbox_v7_canonical.bin` und
-`cmd/jnpt/testdata/desktop_result_v7.json`. Der Adaptertest prüft den
+[Goldens](golden-v7/) aus dem Kern. `TestSandboxConfigGolden` prüft den
+bytegleichen Spiegel von `januaport@8dc655de5/internal/desktop/testdata/manifest_sandbox_v7_canonical.bin`.
+Das Ergebnis stammt aus `cmd/jnpt/testdata/desktop_result_v7.json` (P2b). Der Adaptertest prüft den
 Bericht als JSON und die tatsächlichen Stromzähler gesondert.
 
 ## Server-Vertrag 6
@@ -92,7 +99,8 @@ Cache darf die Sequenz für das Upgrade liefern, aber keine Ausführung erlauben
 `januaport@7d4851a85/internal/desktop/testdata/manifest_sandbox_canonical.bin`.
 `TestSandboxGolden` liest beide Formen. Die Form `container` behält die
 unten dokumentierten Regeln. Die Alternative `sandbox` enthält nur `image`
-als `sha256:` plus 64 kleine Hexziffern. Commit, Algo, Pfad, deklarierte
+als `sha256:` plus 64 kleine Hexziffern. Auch bei unerwartetem `sandbox.config`
+gilt für lokale Sandbox-IDs nur der Index. Commit, Algo, Pfad, deklarierte
 Werkzeuge und Zeitpläne gehören zur Signatur. Der Paketabruf folgt dem
 Gitobjekt-Vertrag über `packages/<commit>?path=…`. Weder Geheimnisnamen
 noch das Testfeld `result` gehören in den Sandbox-Bericht.

@@ -1145,6 +1145,8 @@ sha256sum -c SHA256SUMS
 Für Vorschauen vor Einführung der Basis entfällt `basis.json` in beiden Listen.
 Die [Offline-Installation](RUNBOOK-linux.md#basis-image-offline-installieren-2068)
 verwendet `jnpt-runner image laden script-runner-basis.tar.gz --basis basis.json`.
+Legen Sie anschließend im Kern den Pin mit `"basis"` an. Ohne passenden Pin
+kann der Besen das ungenutzte Image nach 24 Stunden entfernen, bei Plattennot früher.
 Die Attestierung belegt die Herkunft. Die Freigabe ergibt sich aus dem
 signierten Katalog oder dem Image-Tag nach grünen Sonden.
 
@@ -1308,8 +1310,11 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    das Paket online, prüft Commit, Baum und Pfad sowie `jnpt-desktop.yaml`
    einschließlich Werkzeugliste. Maximal 1000 Dateien mit zusammen 4 MiB,
    ohne `wheels/` und `requirements.lock`. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
-2. Der Läufer prüft den Digest und startet mit der vollständigen lokalen
-   Image-ID aus derselben Inspektion und `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
+2. Der Läufer prüft den Index in den RepoDigests. Die vollständige lokale
+   Image-ID aus derselben Inspektion muss dem Index oder ab Vertrag 7 der
+   signierten `sandbox.config` desselben Pins entsprechen. Unter Vertrag 6
+   und ohne Feld gilt nur der Index. Die lokale `basis.json` dient dem Import.
+   Der Lauf verwendet diese geprüfte ID mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
    128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten.
    Als einzigen Host-Pfad kann der Läufer den geprüften Bibliotheksbaum einhängen.
    Erst nach `hello` mit Profil `jnpt` und Seccomp 2 folgt der gerahmte Job.
