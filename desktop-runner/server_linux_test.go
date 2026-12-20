@@ -127,7 +127,7 @@ func TestSandboxGrenzen(t *testing.T) {
 	}
 	good := strings.Replace(string(b), "/usr/bin/docker", docker, 1)
 	for _, key := range []string{"cpu_millis", "memory_bytes", "wall_s", "platte_bytes", "output_bytes"} {
-		for _, v := range []string{"0", "-1", "99999999999999"} {
+		for _, v := range []string{"0", "-1", "null", "99999999999999"} {
 			start := strings.Index(good, `"`+key+`": `)
 			if start < 0 {
 				t.Fatal(key)
@@ -142,7 +142,9 @@ func TestSandboxGrenzen(t *testing.T) {
 			}
 		}
 	}
-	os.WriteFile(path, []byte(good), 0600)
+	if err := os.WriteFile(path, []byte(good), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := loadServerConfig(path); err != nil {
 		t.Fatal(err)
 	}

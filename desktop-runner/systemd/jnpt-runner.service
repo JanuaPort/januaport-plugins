@@ -11,6 +11,9 @@ ExecStart=/usr/local/bin/jnpt-runner run --config /etc/jnpt-runner/runner.json
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=45
+# Paketprüfung, Go-Heap und CLI mit Reserve für einen Laufplatz.
+MemoryMax=1G
+TasksMax=256
 UMask=0077
 StateDirectory=jnpt-runner
 StateDirectoryMode=0700

@@ -1,0 +1,113 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/laufkern/kanal"
+)
+
+const sandboxRepository = "ghcr.io/januaport/script-runner"
+
+func sandboxArguments(key, profile, ref string, l LocalLimits) []string {
+	memory := strconv.FormatInt(l.Memory+l.Disk, 10)
+	return []string{
+		"run", "--rm", "-i", "--read-only", "--cap-drop", "ALL",
+		"--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile,
+		"--user", "65532", "--network", "none", "--pids-limit", "128",
+		"--cpus", fmt.Sprintf("%d.%03d", l.CPU/1000, l.CPU%1000),
+		"--memory", memory, "--memory-swap", memory,
+		"--tmpfs", fmt.Sprintf("/work:size=%d,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", l.Disk),
+		"--label", "ai.januaport.run=" + key, "--log-driver", "none", "--name", containerName(key),
+		"--pull", "never", ref, "guard", "--kanal", "stdio",
+	}
+}
+
+func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, digest string, job frame.Job, l LocalLimits, calls int, tools *sandboxTools) (out laufkern.Ergebnis) {
+	fail := laufkern.Ergebnis{End: "refused", Detail: "runtime"}
+	cli, ok := d.CLI.(ExecDocker)
+	if !ok || !sandboxDigest.MatchString(digest) || !l.Valid() || d.blocked.Load() {
+		return fail
+	}
+	ref := sandboxRepository + "@" + digest
+	if _, err := cli.Call(ctx, nil, "pull", ref); err != nil {
+		return fail
+	}
+	raw, err := cli.Call(ctx, nil, "image", "inspect", "--format", "{{index .RepoDigests}}", ref)
+	if err != nil || !repoDigestMatches(raw, strings.TrimPrefix(digest, "sha256:")) {
+		return fail
+	}
+	const profile = "jnpt-seccomp.json"
+	if state.Use(func() error { return state.write(profile, []byte(laufkern.JNPT())) }) != nil {
+		return fail
+	}
+	args := sandboxArguments(key, filepath.Join(state.Root, profile), ref, l)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cli.Path, append(slices.Clone(cli.prefix), args...)...)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return fail
+	}
+	defer func() { _ = stdin.Close() }()
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return fail
+	}
+	defer func() { _ = stdout.Close() }()
+	if cmd.Start() != nil {
+		return fail
+	}
+	name := containerName(key)
+	defer func() {
+		cancel()
+		_ = cmd.Wait()
+		if d.cleanup(name) != nil {
+			out = fail
+		}
+	}()
+	// Auch blockierte Writes und der Handshake unterliegen der Wandzeit.
+	stop := context.AfterFunc(ctx, func() { _ = stdin.Close(); _ = stdout.Close() })
+	defer stop()
+	spec := laufkern.Spec{Tools: tools.declared, OutputBytes: l.Output, ToolCalls: calls}
+	out = stdioRun(ctx, stdout, stdin, job, spec, tools)
+	if out.Detail == "sandbox_lost" && ctx.Err() == nil {
+		inspect, stopInspect := context.WithTimeout(ctx, 3*time.Second)
+		defer stopInspect()
+		b, err := cli.Call(inspect, nil, "inspect", "--format", "{{.State.OOMKilled}}", name)
+		if err == nil && strings.TrimSpace(string(b)) == "true" {
+			out.Detail = "memory"
+		}
+	}
+	return out
+}
+
+func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.Job, spec laufkern.Spec, tools laufkern.Werkzeuge) laufkern.Ergebnis {
+	b, err := frame.Read(stdout, frame.MaxFromSandbox)
+	if errors.Is(err, frame.ErrTooLarge) || errors.Is(err, frame.ErrEmpty) {
+		return laufkern.Ergebnis{End: "limit", Detail: "frame"}
+	}
+	lost := laufkern.Ergebnis{End: "limit", Detail: "sandbox_lost"}
+	if err != nil {
+		return lost
+	}
+	msg, err := frame.Decode(b)
+	hello, ok := msg.(*frame.Hello)
+	if err != nil || !ok || hello.Profile != "jnpt" || hello.Seccomp != 2 {
+		return laufkern.Ergebnis{End: "refused", Detail: "runtime"}
+	}
+	if frame.Write(stdin, job) != nil {
+		return lost
+	}
+	return laufkern.Run(ctx, kanal.New(ctx, stdout, stdin), spec, tools, nil)
+}

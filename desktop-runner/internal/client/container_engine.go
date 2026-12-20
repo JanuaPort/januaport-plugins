@@ -22,6 +22,26 @@ func containerResult(r Result) Result {
 	return r
 }
 
+func (e *Engine) activeContainer(ctx context.Context, r Result) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+
+	e.mu.Lock()
+	done := make(chan struct{})
+	e.activeDone = done
+	e.activeKey = r.Key()
+	e.activeCancel = cancel
+	e.mu.Unlock()
+	return ctx, func() {
+		cancel()
+		e.mu.Lock()
+		e.activeKey = ""
+		e.activeCancel = nil
+		e.activeDone = nil
+		close(done)
+		e.mu.Unlock()
+	}
+}
+
 func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed []string, input []byte, token string, wall int) Result {
 	r = containerResult(r)
 	if !e.runMu.TryLock() {
@@ -41,22 +61,8 @@ func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed 
 	if err = e.State.Mark(r, "started"); err != nil {
 		return finish(r, "interrupted", "")
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	e.mu.Lock()
-	done := make(chan struct{})
-	e.activeDone = done
-	e.activeKey = r.Key()
-	e.activeCancel = cancel
-	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		e.activeKey = ""
-		e.activeCancel = nil
-		e.activeDone = nil
-		close(done)
-		e.mu.Unlock()
-	}()
+	ctx, release := e.activeContainer(ctx, r)
+	defer release()
 	c := *p.Container
 	p.Container = &c
 	if wall > 0 {

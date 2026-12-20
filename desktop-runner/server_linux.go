@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -19,7 +20,10 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/platform"
 )
 
+var linuxVersion = "0.2.0"
+
 type serverConfig struct {
+	client.LocalLimits
 	Mode       string `json:"mode"`
 	DockerPath string `json:"docker_path"`
 	StateDir   string `json:"state_dir"`
@@ -46,7 +50,7 @@ func trustedFile(path string) error {
 }
 
 func loadServerConfig(path string) (serverConfig, error) {
-	var c serverConfig
+	c := serverConfig{LocalLimits: client.DefaultLimits()}
 	if err := trustedFile(path); err != nil {
 		return c, err
 	}
@@ -55,9 +59,19 @@ func loadServerConfig(path string) (serverConfig, error) {
 		return c, err
 	}
 	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 16<<10))
+	raw, err := io.ReadAll(io.LimitReader(f, (16<<10)+1))
+	var fields map[string]json.RawMessage
+	if err != nil || len(raw) > 16<<10 || json.Unmarshal(raw, &fields) != nil {
+		return c, client.ErrProtocol
+	}
+	for _, value := range fields {
+		if string(value) == "null" {
+			return c, client.ErrProtocol
+		}
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || c.Mode != "container" || !filepath.IsAbs(c.DockerPath) || !filepath.IsAbs(c.StateDir) || c.StateDir == "/" || strings.ContainsAny(c.DockerPath, "\r\n") {
+	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || !c.Valid() || c.Mode != "container" || !filepath.IsAbs(c.DockerPath) || !filepath.IsAbs(c.StateDir) || c.StateDir == "/" || strings.ContainsAny(c.DockerPath, "\r\n") {
 		return c, client.ErrProtocol
 	}
 	if err := trustedFile(c.DockerPath); err != nil {
@@ -142,7 +156,7 @@ func runServer(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), version)
+		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), linuxVersion)
 		if err != nil {
 			return err
 		}
@@ -174,7 +188,7 @@ func runServer(args []string, out io.Writer) error {
 		if err = state.Load("credential", &credential); err != nil {
 			return err
 		}
-		engine := &client.Engine{State: state, Credential: credential, Version: version, Container: executor}
+		engine := &client.Engine{State: state, Credential: credential, Version: linuxVersion, Container: executor}
 		api, err := client.NewAPI(credential.Trust, credential.Token, engine.Revoke)
 		if err != nil {
 			return err
@@ -183,6 +197,7 @@ func runServer(args []string, out io.Writer) error {
 		if err = api.Server(runtime); err != nil {
 			return err
 		}
+		api.ServerLimits(cfg.LocalLimits, executor.Runtime)
 		engine.API = api
 		err = engine.Run(ctx)
 		if err == context.Canceled {

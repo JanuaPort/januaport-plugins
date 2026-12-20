@@ -10,7 +10,7 @@ import (
 )
 
 // Decoder-Goldens Server-Vertrag 2 (JanuaPort/januaport#1735, Läuferteil): Kern-Goldens für Config, Heartbeat, Claim und Start
-// eines Server-Geräts. Der Läufer im Server-Modus liest sie strikt über seinen echten API-Weg. Herkunft und Grenzen:
+// eines Server-Geräts. Der API-Adapter muss die alte Config abweisen und die gemeinsamen Formen lesen. Herkunft und Grenzen:
 // contract/golden-v2/antworten/README.md.
 const antwortenV2Dir = "../../contract/golden-v2/antworten"
 

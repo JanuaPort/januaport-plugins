@@ -1,0 +1,203 @@
+package client
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+)
+
+const ServerContract = 6
+
+type Sandbox struct {
+	Image string `json:"image"`
+}
+
+var sandboxDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+
+type LocalLimits struct {
+	CPU    int   `json:"cpu_millis"`
+	Memory int64 `json:"memory_bytes"`
+	Wall   int   `json:"wall_s"`
+	Disk   int64 `json:"platte_bytes"`
+	Output int   `json:"output_bytes"`
+}
+
+func DefaultLimits() LocalLimits { return LocalLimits{1000, 256 << 20, 300, 64 << 20, 1 << 20} }
+func (l LocalLimits) Valid() bool {
+	return l.CPU >= 10 && l.CPU <= 16000 &&
+		l.Memory >= 32<<20 && l.Memory <= 32<<30 &&
+		l.Wall >= 1 && l.Wall <= 21600 &&
+		l.Disk >= 1<<20 && l.Disk <= 8<<30 &&
+		l.Output >= 1 && l.Output <= 8<<20
+}
+
+// Vor dem ersten Heartbeat setzen. Dieselben Werte gelten am Executor.
+func (a *API) ServerLimits(l LocalLimits, probe func(context.Context) (string, error)) {
+	a.limits = l
+	a.runtimeProbe = probe
+}
+
+func validPinForm(contract int, p Pin) bool {
+	switch contract {
+	case 2:
+		return validContainerPin(p)
+	case ServerContract:
+		if p.Setups != nil {
+			return false
+		}
+		if p.Sandbox == nil {
+			return validContainerPin(p)
+		}
+		return p.Container == nil && safePath(p.Path) && sandboxDigest.MatchString(p.Sandbox.Image)
+	default:
+		return p.Sandbox == nil && p.Container == nil && safePath(p.Path)
+	}
+}
+func (a *API) validJobForm(j Job) bool {
+	if a.Contract() == ServerContract && j.Path == "" {
+		return j.Algo == "sha256" && secretNamesValid(j.AllowedSecretNames)
+	}
+	return safePath(j.Path) && j.AllowedSecretNames == nil
+}
+
+// Keine Referenz auf Engine, Dateisystem oder CLI. Die Methode bindet die
+// Kernadresse und das Gerätecredential außerhalb der Laufkern-Schnittstelle.
+type sandboxTools struct {
+	mcp      func(context.Context, string, int64, string, json.RawMessage) (json.RawMessage, error)
+	token    string
+	declared []string
+	id       int64
+}
+
+func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
+	if w.token == "" || !laufkern.ValidToolName(name) || name == laufkern.ETLScope || !slices.Contains(w.declared, name) {
+		return nil, ErrProtocol
+	}
+	var obj map[string]any
+	if json.Unmarshal(args, &obj) != nil || obj == nil || unsafeArgument(obj) {
+		return nil, ErrProtocol
+	}
+	w.id++
+	return w.mcp(ctx, w.token, w.id, name, args)
+}
+
+func unsafeArgument(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return x == "--privileged" || strings.Contains(x, "../")
+	case []any:
+		return slices.ContainsFunc(x, unsafeArgument)
+	case map[string]any:
+		for k, val := range x {
+			if unsafeArgument(k) || unsafeArgument(val) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sandboxJob(raw []byte, p Pin, input json.RawMessage) (frame.Job, int, error) {
+	files, err := PackageFiles(raw, p)
+	if err != nil {
+		return frame.Job{}, 0, err
+	}
+	pm, err := readPackageManifest(files, p)
+	if err != nil || pm.Requirements != "" || len(files) > 1000 {
+		return frame.Job{}, 0, ErrManifest
+	}
+	job := frame.Job{Type: frame.TypeJob, Entry: pm.Entry, Input: input}
+	total := 0
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		total += len(files[path])
+		if total > 4<<20 {
+			return frame.Job{}, 0, ErrManifest
+		}
+		job.Files = append(job.Files, frame.File{Path: path, DataB64: base64.StdEncoding.EncodeToString(files[path])})
+	}
+	if len(encode(job)) > frame.MaxJobFrame {
+		return frame.Job{}, 0, ErrManifest
+	}
+	return job, pm.Timeout, nil
+}
+
+func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json.RawMessage, wall, calls int) Result {
+	if !e.runMu.TryLock() {
+		return finish(r, "interrupted", "")
+	}
+	defer e.runMu.Unlock()
+	d, ok := e.Container.(*DockerExecutor)
+	if !ok || d.blocked.Load() || e.API.Contract() != ServerContract || !e.API.limits.Valid() {
+		return refused(r, ErrRuntime)
+	}
+	if p.Sandbox == nil || !validPinForm(ServerContract, p) || p.Commit != r.Commit {
+		return finish(r, "refused", "state")
+	}
+	runtime, err := d.Runtime(ctx)
+	if err != nil || runtime != "rootless" {
+		r = refused(r, ErrRuntime)
+		r.Log = "Sandbox-Skripte benötigen rootless Docker oder Podman."
+		return r
+	}
+	raw, err := e.API.Package(ctx, p)
+	if err != nil {
+		return refused(r, ErrRuntime)
+	}
+	job, timeout, err := sandboxJob(raw, p, input)
+	if err != nil {
+		return finish(r, "refused", "state")
+	}
+	l := e.API.limits
+	l.Wall = min(l.Wall, timeout)
+	if wall > 0 {
+		l.Wall = min(l.Wall, wall)
+	}
+	tools := &sandboxTools{declared: p.DeclaredTools, mcp: e.API.MCP}
+	if r.JobID != "" || len(p.DeclaredTools) > 0 {
+		start, err := e.API.Start(ctx, r)
+		if err != nil {
+			return refused(r, ErrRuntime)
+		}
+		tools.token = start.RunToken
+		expiry, _ := time.Parse(time.RFC3339, start.ExpiresAt)
+		var stop context.CancelFunc
+		ctx, stop = context.WithDeadline(ctx, expiry)
+		defer stop()
+	}
+	if err = e.State.Mark(r, "started"); err != nil {
+		return finish(r, "interrupted", "")
+	}
+	ctx, release := e.activeContainer(ctx, r)
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(l.Wall)*time.Second)
+	defer cancel()
+	res := d.runSandbox(ctx, e.State, r.Key(), p.Sandbox.Image, job, l, min(calls, 10000), tools)
+	switch {
+	case ctx.Err() == context.DeadlineExceeded || res.End == "timeout":
+		res.End, res.Detail = "limit", "wall"
+	case ctx.Err() != nil:
+		res.End, res.Detail = "interrupted", ""
+	case res.End == "error":
+		res.Detail = ""
+	}
+	r = finish(r, res.End, res.Detail)
+	r.Log = res.Log
+	// JSON-Escapes können das 80-KiB-Limit auch bei 64 KiB Log überschreiten.
+	for len(encode(r)) > 80<<10 && len(r.Log) > 0 {
+		n := len(r.Log) * 3 / 4
+		for n > 0 && !utf8.RuneStart(r.Log[n]) {
+			n--
+		}
+		r.Log = r.Log[:n]
+	}
+	return r
+}

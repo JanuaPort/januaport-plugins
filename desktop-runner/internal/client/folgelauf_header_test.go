@@ -10,7 +10,7 @@ import (
 
 // TestFolgelaufHeaderAufJedemGeraeteRequest: Der Kern meldet die Fähigkeit nur, wenn der Läufer sie mit dem Header
 // anfragt (#1649, Regression 0.113.0: alte 0.5.x verwarfen das unbekannte Config-Feld). Der Windows-Läufer sendet den
-// Header deshalb auf jedem Request, genau einmal; der Server-Läufer (Vertrag 2) nie.
+// Header deshalb auf jedem Request, genau einmal; der Server-Läufer (Vertrag 6) nie.
 func TestFolgelaufHeaderAufJedemGeraeteRequest(t *testing.T) {
 	for _, server := range []bool{false, true} {
 		t.Run(fmt.Sprint("server=", server), func(t *testing.T) {

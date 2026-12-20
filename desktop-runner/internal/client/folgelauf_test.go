@@ -1074,12 +1074,12 @@ func TestConfigFolgelaufOptionalUndStreng(t *testing.T) {
 	}
 }
 
-// Ein Container-Läufer (Server, Vertrag 2) kennt die Fähigkeit nicht: true dort ist ein Protokollfehler.
+// Ein Container-Läufer (Server, Vertrag 6) kennt die Fähigkeit nicht: true dort ist ein Protokollfehler.
 func TestConfigFolgelaufNieAmServerLaeufer(t *testing.T) {
 	a := l1API(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"contract":2,"device":{"id":"aaaaaaaaaaaaaaaa","name":"S","kind":"server"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25,"folgelauf":true}`)
+		_, _ = io.WriteString(w, `{"contract":6,"device":{"id":"aaaaaaaaaaaaaaaa","name":"S","kind":"server"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25,"folgelauf":true}`)
 	})
-	a.contract = 2
+	a.contract = 6
 	if _, err := a.Config(context.Background()); !errors.Is(err, ErrProtocol) {
 		t.Fatal(err)
 	}

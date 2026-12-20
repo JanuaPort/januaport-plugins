@@ -1,4 +1,9 @@
 {
+  "cpu_millis": 1000,
+  "memory_bytes": 268435456,
+  "wall_s": 300,
+  "platte_bytes": 67108864,
+  "output_bytes": 1048576,
   "mode": "container",
   "docker_path": "/usr/bin/docker",
   "state_dir": "/var/lib/jnpt-runner/state",

@@ -170,7 +170,11 @@ func TestVertrag6VerweigertFremdeArtUndGeheimnisfelder(t *testing.T) {
 	}
 	before := hits
 	if api.Report(context.Background(), Result{}) == nil {
-		t.Fatal("Container-Ergebnis ohne Namen")
+		t.Fatal("Ergebnis ohne Laufschlüssel")
+	}
+	var missing []string
+	if api.Report(context.Background(), Result{JobID: "job", MountedSecretNames: &missing}) == nil {
+		t.Fatal("null statt Namensliste")
 	}
 	if _, e := api.Heartbeat(context.Background(), Heartbeat{1, true, "test", 0}); e == nil {
 		t.Fatal("Heartbeat-Downgrade")

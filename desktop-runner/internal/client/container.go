@@ -77,7 +77,7 @@ func (c Container) Validate() error {
 	return nil
 }
 func validContainerPin(p Pin) bool {
-	if p.Container == nil {
+	if p.Container == nil || p.Sandbox != nil {
 		return false
 	}
 	_, digest, _ := strings.Cut(p.Container.Image, "@sha256:")
