@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/etl"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
@@ -116,16 +117,12 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	}
 	a := sc.attach()
 	defer sc.detach(a)
-	r := &runSession{
-		m: m, sc: sc, pin: p, tree: tree,
-		gw:      &gatewayClient{url: m.cfg.GatewayURL + "/mcp", token: runToken},
-		etlDone: make(chan error, 1),
-	}
+	gw := &gatewayClient{url: m.cfg.GatewayURL + "/mcp", token: runToken}
 	// Die Fassung gilt ab Laufbeginn; ein späterer Wechsel der Kern-Version
 	// ändert diesen Lauf nicht.
-	r.etl.enabled = m.contractVersion() == contract.Version
-	defer r.gw.close()
-	defer r.etl.shutdown()
+	stream := etl.New(etlOpener{client: m.etl, token: runToken}, sc.c, m.contractVersion() == contract.Version, p.manifest.Tools)
+	defer gw.close()
+	defer stream.Shutdown()
 	// acquire kann warten: direkt vor der Übergabe die Freigabe erneut lesen.
 	if m.pinApproval(p).state != contract.StateReady {
 		m.forget(p.pin)
@@ -143,13 +140,13 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	timer := m.cfg.NewWallTimer(time.Duration(wall) * time.Second)
 	defer timer.Stop()
 	spec := laufkern.Spec{Wall: timer.C, Tools: p.manifest.Tools, OutputBytes: limits.OutputBytes, ToolCalls: limits.ToolCalls}
-	result := laufkern.Run(ctx, unixKanal{sc, a}, spec, r.gw, r)
+	result := laufkern.Run(ctx, unixKanal{sc, a}, spec, gw, stream)
 	run := contract.Run{Isolation: sc.isolation, End: result.End, Detail: result.Detail,
 		ToolCalls: result.ToolCalls, BytesOut: len(result.Output), Log: result.Log,
-		Stream: r.etl.report(result.End == contract.EndOK || result.End == contract.EndError)}
+		Stream: stream.Report(result.End == contract.EndOK || result.End == contract.EndError)}
 	if result.ErrorType != "" {
 		run.ErrorType = contract.SanitizeErrorType(result.ErrorType)
-		run.ErrorAt = r.errorAt(result.ErrorAt)
+		run.ErrorAt = errorAt(p, tree, result.ErrorAt)
 	}
 	return run, result.Output
 }
@@ -162,29 +159,19 @@ func jobFiles(t store.Tree) []frame.File {
 	return files
 }
 
-type runSession struct {
-	m       *Mediator
-	sc      *sbConn
-	pin     pinState
-	tree    store.Tree
-	gw      *gatewayClient
-	etl     etlSession
-	etlDone chan error
-}
-
 // errorAt lässt nur `<datei im Pin>:<zeile>` durch und setzt den Pin-Pfad
 // davor; alles andere fällt weg (Vertrag §4, M6).
-func (r *runSession) errorAt(at string) string {
+func errorAt(p pinState, tree store.Tree, at string) string {
 	i := strings.LastIndexByte(at, ':')
 	if i <= 0 {
 		return ""
 	}
 	rel, line := at[:i], at[i+1:]
-	file := r.tree.File(rel)
+	file := tree.File(rel)
 	if n, err := strconv.Atoi(line); err != nil || n < 1 || len(line) > 9 || file == nil {
 		return ""
 	}
-	return r.pin.pin.Path + "/" + file.Path + ":" + line
+	return p.pin.Path + "/" + file.Path + ":" + line
 }
 
 func errorResult(text string) json.RawMessage {

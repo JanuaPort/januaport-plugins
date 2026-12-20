@@ -623,7 +623,8 @@ func TestNoDownloadClientInSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	libsDir := strings.TrimSpace(string(out))
-	for _, dir := range []string{root, libsDir} {
+	etlDir := filepath.Join(filepath.Dir(libsDir), "etl")
+	for _, dir := range []string{root, libsDir, etlDir} {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -647,6 +648,9 @@ func TestNoDownloadClientInSource(t *testing.T) {
 		rel, _ := filepath.Rel(root, p)
 		if strings.HasPrefix(p, libsDir+string(filepath.Separator)) {
 			rel = "laufkern/libs/" + strings.TrimPrefix(p, libsDir+string(filepath.Separator))
+		}
+		if strings.HasPrefix(p, etlDir+string(filepath.Separator)) {
+			rel = "laufkern/etl/" + strings.TrimPrefix(p, etlDir+string(filepath.Separator))
 		}
 		rel = filepath.ToSlash(rel)
 		f, err := parser.ParseFile(token.NewFileSet(), p, nil, 0)

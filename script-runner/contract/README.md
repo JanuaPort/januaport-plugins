@@ -313,6 +313,8 @@ beim Lesen.
 - Er öffnet nur, wenn das Manifest `etl_stream` in `tools` deklariert; sonst
   `etl_end{abgewiesen}`. Höchstens **ein** Strom je Lauf: Jeder weitere Versuch,
   auch nach dem Ende des ersten, ist abgewiesen und macht das Ergebnis nie „fertig“.
+  Die Sitzung in `laufkern/etl` merkt sich acht abgewiesene IDs. Ein `etl_next`
+  für eine weitere unbekannte ID erhält `etl_end{vertrag}`.
 - Den HTTP-Aufruf `POST /api/etl/stream` schickt er erst beim ersten `etl_next`, liest
   den Körper nur auf `etl_next` und puffert höchstens ein Stück. Er ist inhaltsblind:
   Er parst keine Zeilen, zählt Zeilenumbrüche, prüft nur die letzte Zeile strukturell
@@ -323,7 +325,7 @@ beim Lesen.
   ein Beleg im Lauf-Ergebnis.
 - Wandzeit, verlorene Sandbox, Kontext des Laufs, Skriptende und `close` schließen die
   HTTP-Anfrage.
-- **Client (SEC E5):** Lauf-Token nur im `Authorization`-Header; keine Umleitung
+- **Client (SEC E5):** Der Opener hält das Lauf-Token außerhalb von `laufkern/etl`. Er sendet es nur im `Authorization`-Header; keine Umleitung
   (`CheckRedirect` gibt einen Fehler zurück, ein Redirect ist `vertrag`); fester Pfad
   `/api/etl/stream`; `Proxy: nil`; Anfragekörper höchstens 64 KiB; gelesen wird mit
   Rahmengrenze; feste Fehlerklassen aus dem Statuscode, nie ein Antworttext.
