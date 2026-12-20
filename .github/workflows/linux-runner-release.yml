@@ -1,0 +1,155 @@
+# JanuaPort/januaport#2064. Voraussetzung: Ruleset linux-runner-v* mit Actions-Bypass.
+# Ein Push mit GITHUB_TOKEN startet keinen Bau. Deshalb der zweite Dispatch am Tag.
+name: linux-runner-release
+on:
+  push:
+    tags: ['linux-runner-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version ohne v, z. B. 0.1.0 (legt den Tag linux-runner-v<version> an)'
+        required: true
+        type: string
+      ref:
+        description: 'Commit-SHA oder Zweig, Standard main; muss auf origin/main liegen'
+        required: false
+        default: main
+        type: string
+permissions:
+  contents: read
+jobs:
+  tag:
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Nur von main aus
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          # Vor dem Checkout, damit kein Code aus einem fremden Zweig mit Schreibrecht läuft.
+          if [ "$DISPATCH_REF" != refs/heads/main ]; then echo "Dispatch nur auf main"; exit 1; fi
+      - name: Version prüfen
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$INPUT_VERSION" =~ ^0\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Prüfen, Tag anlegen, Bau starten
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_REF: ${{ inputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          message="$RUNNER_TEMP/tag-message.txt"
+          sha=$(sh scripts/release-tag-check.sh "$INPUT_VERSION" "$INPUT_REF" desktop-runner/CHANGELOG-linux.md linux-runner-v "$message")
+          tag="linux-runner-v$INPUT_VERSION"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -a --cleanup=verbatim -F "$message" "$tag" "$sha"
+          git push origin "refs/tags/$tag"
+          gh workflow run linux-runner-release.yml --ref "$tag" -f "version=$INPUT_VERSION"
+          echo "Tag $tag auf $sha angelegt; Bau läuft im Lauf auf dem Tag." >> "$GITHUB_STEP_SUMMARY"
+  tests:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop-runner
+    env:
+      JNPT_DOCKER_REQUIRED: '1'
+    steps:
+      - name: Tag prüfen
+        working-directory: .
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/tags/linux-runner-v0\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: desktop-runner/go.mod
+          cache: false
+      - name: Docker für verpflichtende Container-Proben
+        run: |
+          docker pull alpine:3.22
+          echo "JNPT_TEST_IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' alpine:3.22)" >> "$GITHUB_ENV"
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+      - run: govulncheck ./...
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: desktop-runner/go.mod
+          cache: false
+      - name: Linux-Läufer bauen
+        working-directory: desktop-runner
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          version=${GITHUB_REF_NAME#linux-runner-v}
+          go build -trimpath -ldflags "-s -w -X main.version=$version" -o out/jnpt-runner-linux-amd64 .
+          go version -m out/jnpt-runner-linux-amd64 > out/buildinfo.txt
+          cp systemd/jnpt-runner.service systemd/runner.example.json out/
+          cd out
+          sha256sum jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-linux-amd64
+          path: desktop-runner/out/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-linux-amd64
+          path: release
+      - name: Prüfsumme der finalen Bytes
+        working-directory: release
+        run: sha256sum --check SHA256SUMS
+      - uses: actions/attest-build-provenance@9d57eef8c06cd9d6b433effeeb7a6a77b3ff94ad
+        id: provenance
+        with:
+          subject-path: |
+            release/jnpt-runner-linux-amd64
+            release/jnpt-runner.service
+            release/runner.example.json
+            release/buildinfo.txt
+            release/SHA256SUMS
+      - name: Release mit Provenance
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+        with:
+          script: |
+            const fs = require('fs');
+            const tag = context.ref.replace('refs/tags/', '');
+            const release = await github.rest.repos.createRelease({
+              ...context.repo, tag_name: tag, name: tag,
+              body: 'Linux-Server-Vorschau für linux/amd64, Vertrag 2. Rootless empfohlen.',
+              draft: true, prerelease: true, make_latest: "false"
+            });
+            for (const name of ['jnpt-runner-linux-amd64', 'jnpt-runner.service', 'runner.example.json', 'buildinfo.txt', 'SHA256SUMS']) {
+              await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name, data: fs.readFileSync('release/' + name)});
+            }
+            await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name: 'provenance.jsonl', data: fs.readFileSync(process.env.PROVENANCE)});
+            await github.rest.repos.updateRelease({...context.repo, release_id: release.data.id, draft: false, prerelease: true, make_latest: "false"});
