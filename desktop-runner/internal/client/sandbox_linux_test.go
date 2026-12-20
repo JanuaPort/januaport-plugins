@@ -506,7 +506,10 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		case "/api/device/v1/config":
 			_, _ = fmt.Fprintf(w, `{"contract":%d,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`, version)
 		case "/api/device/v1/manifest":
-			if _, err := os.Stat(dir + "/image"); err == nil && (mode == "zweiter429" || mode == "zweiter503" || mode == "zweiter400") {
+			if _, err := os.Stat(dir + "/image"); err == nil && strings.HasPrefix(mode, "zweiter") {
+				if mode == "zweiterNetz" {
+					panic(http.ErrAbortHandler)
+				}
 				status := map[string]int{"zweiter429": 429, "zweiter503": 503, "zweiter400": 400}[mode]
 				w.WriteHeader(status)
 				_, _ = io.WriteString(w, `{"error":{"class":"GEHEIM","message":"https://intern/?token=GEHEIM"}}`)
@@ -921,6 +924,7 @@ func TestBereitstellungSandboxEntzug(t *testing.T) {
 func TestManifestJournalBasis(t *testing.T) {
 	for _, runtime := range []string{"Docker", "Podman"} {
 		for _, tc := range []struct{ mode, detail, line string }{
+			{"zweiterNetz", "offline", "Startprüfung: Netz- oder Serverfehler"},
 			{"zweiter429", "offline", "Startprüfung: Drosselung"},
 			{"zweiter503", "offline", "Startprüfung: Netz- oder Serverfehler"},
 			{"zweiter400", "manifest", "Startprüfung: Prüfung fehlgeschlagen"},
@@ -958,5 +962,25 @@ func TestManifestJournalBasis(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestManifestJournalKalterCache(t *testing.T) {
+	for _, runtime := range []string{"Docker", "Podman"} {
+		t.Run(runtime, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", "ok")
+			t.Setenv("P4_RUNTIME", runtime)
+			t.Setenv("P4_IMAGE_ID", probeImageID)
+			d := &DockerExecutor{CLI: ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}, LibsDir: dir + "-libs", statfs: func(string) (uint64, error) { return unix.ST_NOSUID | unix.ST_NODEV, nil }}
+			defer pruefeJournal(t, "")()
+			im := sandboxTestImage{7, probeDigest, probeImageID, probeImageID, false}
+			r := sandboxProbeImage(t, d, dir, "libs", im, []byte("pass"), wheelFiles(t))
+			if r.End != "ok" || exists(dir+"/pull") {
+				t.Fatalf("Kalter Cache: %s/%s", r.End, r.Detail)
+			}
+		})
 	}
 }

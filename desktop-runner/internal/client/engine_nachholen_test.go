@@ -201,7 +201,7 @@ func pruefeJournal(t *testing.T, want string) func() {
 
 func TestManifestJournalLauf(t *testing.T) {
 	for _, tc := range []struct{ mode, line string }{
-		{"lokal", "Ad-hoc Bestand"}, {"pin", "Ad-hoc Pin"}, {"sequenz", "Ad-hoc Sequenz"},
+		{"abgleich", "Ad-hoc nach Abgleich"}, {"lokal", "Ad-hoc Bestand"}, {"pin", "Ad-hoc Pin"}, {"sequenz", "Ad-hoc Sequenz"},
 		{"plan", "Zeitplan Bestand"}, {"sync", "Zeitplan Sync"}, {"umgebung", "Umgebung"}, {"paket", "Paketmanifest"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -238,6 +238,10 @@ func TestManifestJournalLauf(t *testing.T) {
 				}
 			default:
 				switch tc.mode {
+				case "abgleich":
+					j.ManifestSeq = 2
+					// Der Test verändert den Speicherstand nach der erfolgreichen Signaturprüfung.
+					e.pruneHook = func() { e.bundle.Manifest.Envelope.Manifest = nil }
 				case "lokal":
 					e.bundle.Manifest.Envelope.Manifest = nil
 				case "pin":
@@ -264,6 +268,7 @@ func TestManifestJournalPlan(t *testing.T) {
 	}{
 		{"drossel", "Zeitplan-Abgleich: Drosselung", "offline", 429, false, 1},
 		{"fehler", "Zeitplan-Abgleich: Prüfung fehlgeschlagen", "manifest", 400, false, 1},
+		{"abgleich", "Manifest: Zeitplan nach Abgleich", "manifest", 0, true, 1},
 		{"entzug", "Manifest: Zeitplan Slot", "manifest", 0, false, 1},
 		{"konflikt", "Manifest: Zeitplan Start", "manifest", 0, true, 2},
 	} {
@@ -274,13 +279,67 @@ func TestManifestJournalPlan(t *testing.T) {
 				seq = 0
 			}
 			e, syncs, starts, _ := nachholenBed(t, nachholenFall{plan: true, localSeq: 1, localPin: true, serverSeq: seq, serverPin: tc.pin, status: tc.status})
+			if tc.name == "abgleich" {
+				e.pruneHook = func() { e.bundle.Manifest.Envelope.Manifest = nil }
+			}
 			m, _ := ParseManifest(e.bundle.Manifest.Envelope.Manifest)
 			p := m.Pins[0]
+			// Der zweite Start ist nur im selben Minutenslot zulässig.
+			if rest := time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)); tc.name == "konflikt" && rest < time.Second {
+				time.Sleep(rest)
+			}
 			if err := e.scheduled(t.Context(), p, p.Schedules[0], time.Now().UTC().Truncate(time.Minute)); err != nil {
 				t.Fatal(err)
 			}
 			results := e.State.Journal().Results
 			if syncs.Load() != 1 || starts.Load() != tc.starts || len(results) != 1 || results[0].Detail != tc.detail {
+				t.Fatal(syncs.Load(), starts.Load(), results)
+			}
+		})
+	}
+}
+
+func TestManifestJournalDienststart(t *testing.T) {
+	for _, tc := range []struct{ name, line string }{
+		{"signatur", "Dienststart Signatur oder Inhalt"}, {"vertrag", "Dienststart Vertrag"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _, _, _ := nachholenBed(t, nachholenFall{localSeq: 1, localPin: true})
+			if tc.name == "signatur" {
+				e.bundle.Manifest.Envelope.Sig = "GEHEIM"
+			} else {
+				// Ein Server darf das gültig signierte Desktop-Manifest nicht verwenden.
+				e.Container, _ = fakeExecutor()
+				if err := e.API.Server("rootless"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := e.State.Save("manifest", e.bundle); err != nil {
+				t.Fatal(err)
+			}
+			defer pruefeJournal(t, "Manifest: "+tc.line)()
+			if err := e.Run(t.Context()); err != ErrManifest {
+				t.Fatalf("Dienststart: %v", err)
+			}
+		})
+	}
+}
+
+func TestManifestJournalNachholen(t *testing.T) {
+	for _, tc := range []struct {
+		status       int
+		line, detail string
+	}{
+		{400, "Prüfung fehlgeschlagen", "manifest"}, {429, "Drosselung", "offline"}, {503, "Netz- oder Serverfehler", "offline"},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			e, syncs, starts, j := nachholenBed(t, nachholenFall{localSeq: 1, localPin: true, jobSeq: 2, status: tc.status})
+			defer pruefeJournal(t, "Nachhol-Sync: "+tc.line)()
+			if err := e.adhoc(t.Context(), j); err != nil {
+				t.Fatal(err)
+			}
+			results := e.State.Journal().Results
+			if syncs.Load() != 1 || starts.Load() != 0 || len(results) != 1 || results[0].Detail != tc.detail {
 				t.Fatal(syncs.Load(), starts.Load(), results)
 			}
 		})
