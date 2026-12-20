@@ -16,6 +16,7 @@ func TestImageBesen(t *testing.T) {
 		t.Run(runtime, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, runtime)
+			t.Setenv("JNPT_TEST_IMAGE_LS_EXTRA", "")
 			info := `{"SecurityOptions":[],"DockerRootDir":"/images"}`
 			prefix := "sha256:"
 			if runtime == "podman" {
@@ -37,7 +38,7 @@ case "$*" in
 "ps --all --quiet --filter label=ai.januaport.run") echo 111111111111; echo 222222222222 ;;
 "container inspect --format {{.Image}} 111111111111") echo ` + prefix + besenID("d")[7:] + ` ;;
 "container inspect --format {{.Image}} 222222222222") [ "$BROKEN" != yes ] || exit 1; echo ` + prefix + besenID("e")[7:] + ` ;;
-"image ls --quiet --no-trunc") echo '` + ids.String() + `' ;;
+"image ls --quiet --no-trunc") printf '%s%s\n' '` + ids.String() + `' "$JNPT_TEST_IMAGE_LS_EXTRA" ;;
 "image inspect "*) case "$3" in
 ` + cases.String() + `*) exit 1 ;;
 esac ;;
@@ -109,6 +110,15 @@ esac
 			sweep(true)
 			free, total = 2<<30, 41<<30
 			sweep(true)
+			t.Run("UngueltigeInventarzeile", func(t *testing.T) {
+				// D1: Die Kurz-ID folgt dem eben noch löschbaren Image. Auch
+				// bei Plattennot müssen beide vorgemerkten Referenzen bleiben.
+				t.Setenv("JNPT_TEST_IMAGE_LS_EXTRA", "0123456789ab")
+				e.sweepImages(t.Context(), m, now)
+				if got, err := os.ReadFile(path + ".changes"); !os.IsNotExist(err) {
+					t.Fatalf("Änderungen trotz ungültiger image-ls-Zeile: %q (Lesefehler: %v)", got, err)
+				}
+			})
 		})
 	}
 }
