@@ -29,6 +29,12 @@ type wheelCache struct {
 	binding string
 }
 
+type writableCacheParent string
+
+func (p writableCacheParent) Error() string {
+	return "Elternordner " + string(p) + " ist für die Gruppe oder andere beschreibbar"
+}
+
 // Das Verzeichnis selbst ist die Sperrdatei, auch über Prozessgrenzen.
 func (c wheelCache) lock(mode int) (*os.File, error) {
 	if !ValidLibsDir(c.dir) {
@@ -41,7 +47,10 @@ func (c wheelCache) lock(mode int) (*os.File, error) {
 			return nil, ErrManifest
 		}
 		uid := int(info.Sys().(*syscall.Stat_t).Uid)
-		if uid != 0 && uid != os.Geteuid() || info.Mode().Perm()&0022 != 0 && info.Mode()&os.ModeSticky == 0 {
+		if info.Mode().Perm()&0022 != 0 && info.Mode()&os.ModeSticky == 0 {
+			return nil, writableCacheParent(parent)
+		}
+		if uid != 0 && uid != os.Geteuid() {
 			return nil, ErrManifest
 		}
 		if parent == "/" {

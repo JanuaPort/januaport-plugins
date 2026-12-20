@@ -101,6 +101,9 @@ func (d *DockerExecutor) prepareWheels(ctx context.Context, cipher Cipher, files
 		if errors.As(err, &failure) {
 			return wheelMount{}, nil, failure
 		}
+		if parent, ok := err.(writableCacheParent); ok {
+			return wheelMount{}, nil, parent
+		}
 		return wheelMount{}, nil, errors.New("libs: Bibliothekscache nicht verfügbar oder ungültig")
 	}
 	return wheelMount{d.LibsDir, hash}, release, nil
