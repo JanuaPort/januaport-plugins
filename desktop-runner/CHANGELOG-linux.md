@@ -11,3 +11,8 @@
 - Die systemd-Unit begrenzt den Läufer mit 1 GiB und 256 Tasks.
 
 Siehe [Server-Modus](README.md#linux-server-modus) und JanuaPort/januaport#2065.
+
+## 0.1.0 — 2026-12-20
+
+Erste Vorschau des Linux-Server-Modus mit Vertrag 2, nur für linux/amd64.
+Rootless-Betrieb empfohlen. Der Einsatzbeleg folgt in JanuaPort/januaport#2064.

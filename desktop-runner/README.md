@@ -61,7 +61,8 @@ prüfbare Grundlage, die K6b-2 an das Fenster hängt. Es gibt keinen lokalen Fen
 - **App-Paket:** `AppStore` holt das Paket (`packages/{commit}?path=apps/<name>`, Quelle
   Speicher), prüft es vollständig (Git-IDs, SHA-1DC/SHA-256, Objektmenge, Namen, Modus
   100644) und danach die apphost-Regeln als markierte Kopie (`copied_apphost.go`:
-  MIME-Liste, Geheimnismuster, keine aktive Markup). Zusätzlich nimmt der Läufer Bilder an (#1726, `appbilder.go`): Endung genau
+  MIME-Liste, [Geheimnisregeln](../script-runner/internal/apphost/secretrules.go) mit Wortgrenzen und Mindestlängen, kein aktives Markup).
+  Zusätzlich nimmt der Läufer Bilder an (#1726, `appbilder.go`): Endung genau
   `.png`, `.jpg` oder `.jpeg`, Inhalt beginnt mit der PNG- bzw. JPEG-Signatur (wie `appmanifest.ImageType` im Kern), höchstens
   512 KiB je Bild; jede Abweichung weist das ganze Paket ab (`refused/hash`). Header `X-Jnpt-Desktop-App-Bilder: 1` auf jedem
   Geräte-Request (Vertrag 5) sagt dem Kern, dass dieser Läufer das kann; Läufer bis 0.6.x senden ihn nicht. Das CSP-Literal `fenster.CSP` setzt der Läufer
@@ -1108,6 +1109,36 @@ Aufträge und Abbrüche selbst ab; er öffnet keinen Port. Ein gemeinsamer Laufp
 für Ad-hoc und Zeitpläne, pro Lauf ein eigener Container. WTS und DPAPI entfallen. Python läuft bei Sandbox-Pins im Image.
 Nur die bisherige Form `container` hat immer leere `declared_tools`.
 
+### Linux-Vorschau herunterladen und prüfen
+
+Für linux/amd64 gibt es die eigene Tag-Linie `linux-runner-v0.Y.Z`
+([Änderungen](CHANGELOG-linux.md)). Sie bleibt Pre-Release und wird nie Latest.
+Nach Veröffentlichung in einem leeren Verzeichnis mit aktueller GitHub CLI ausführen.
+Bei einem Fehler bricht die Subshell vor der Installation ab.
+
+```bash
+(
+set -eu
+VERSION=0.1.0
+gh release download "linux-runner-v$VERSION" --repo JanuaPort/januaport-plugins \
+  -p jnpt-runner-linux-amd64 -p jnpt-runner.service -p runner.example.json \
+  -p buildinfo.txt -p SHA256SUMS -p provenance.jsonl
+for file in jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt SHA256SUMS; do
+  gh attestation verify "$file" --repo JanuaPort/januaport-plugins \
+    --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml \
+    --source-ref "refs/tags/linux-runner-v$VERSION"
+done
+sha256sum -c SHA256SUMS
+)
+```
+
+`provenance.jsonl` enthält den Nachweis. Der manuelle Workflow
+`linux-runner-installtest.yml` prüft zusätzlich das Bundle und verlangt,
+dass ein falscher Quell-Tag scheitert. Eingabe ist die Version ohne `v`.
+Der abschließende Aufruf `./jnpt-runner-linux-amd64 --version` gibt die eingebettete
+Version auf stdout aus und endet mit Status 0. Er benötigt keine Konfiguration,
+greift auf keinen Läuferzustand zu und öffnet keine Netzwerkverbindung.
+
 ### Installation mit rootless Docker oder Podman
 
 Standard ist ein eigener Systemnutzer `jnpt-runner` mit einem dedizierten
@@ -1117,9 +1148,9 @@ Installationsanleitung mit Sub-UID/Sub-GID-Bereichen und dauerhaftem Userdienst
 einrichten. Kein gemeinsam genutzter Daemon: Beim Neustart entfernt der Läufer
 alle Container mit Label `ai.januaport.run`.
 
-1. `CGO_ENABLED=0 go build -trimpath -o jnpt-runner .`, Binärdatei unter
-   `/usr/local/bin/jnpt-runner` installieren (Release-Pakete/Signatur folgen separat).
-2. [Konfigurationsvorlage](systemd/runner.example.json) nach
+1. Nach erfolgreicher Prüfung `install -m 0755 jnpt-runner-linux-amd64 /usr/local/bin/jnpt-runner`
+   ausführen. Für einen Eigenbau im Modulordner gilt `CGO_ENABLED=0 go build -trimpath -o jnpt-runner .`.
+2. Die geprüfte [Konfigurationsvorlage](systemd/runner.example.json) nach
    `/etc/jnpt-runner/runner.json` kopieren. `mode` muss `container` sein;
    `docker_path`, `state_dir` und ein gesetztes `secrets_dir` sind absolute Pfade.
    Zustand und Geheimnisverzeichnis dürfen sich nicht überlappen. `runner.json`
@@ -1130,7 +1161,13 @@ alle Container mit Label `ai.januaport.run`.
    `jnpt-runner`, Modus 0700 anlegen. Credential, Integritätsschlüssel, Manifest,
    Journal und Sperrdatei erhalten 0600. Fremde Rechte oder Symlinks werden
    abgewiesen. Der Sperr-Inode liegt außerhalb des bei Widerruf gelöschten `state`.
-4. [systemd-Unit](systemd/jnpt-runner.service) installieren. Ein Drop-in setzt
+   Der Elternordner von `state_dir` gehört zum privaten Bereich. Der Läufer prüft
+   dort rekursiv auch Geschwister des Zustandsordners. Alle Ordner brauchen 0700,
+   alle Dateien 0600 und alles muss dem Läufer gehören. Eine `runner.json` mit
+   0644 oder Eigentümer root scheitert dort. Legen Sie sie deshalb getrennt unter
+   `/etc/jnpt-runner/runner.json` ab. Die Fehlermeldung nennt beide Pfade.
+
+4. Die geprüfte [systemd-Unit](systemd/jnpt-runner.service) installieren. Ein Drop-in setzt
    `Environment=DOCKER_HOST=unix:///run/user/<uid>/docker.sock` für den tatsächlichen
    Nutzer. Die Unit läuft ohne Fähigkeiten, mit `NoNewPrivileges`, read-only
    System und Schreibrecht ausschließlich im Zustandsverzeichnis. Keine
@@ -1141,6 +1178,22 @@ alle Container mit Label `ai.januaport.run`.
    setzen. `--ca` oder `--fingerprint` funktionieren wie unter Windows.
    Dann `systemctl enable --now jnpt-runner` und
    `jnpt-runner status --config /etc/jnpt-runner/runner.json` prüfen.
+
+**Fehlermeldungen bei der Kopplung**
+
+| Meldung | Was tun? |
+|---|---|
+| Kopplungscode ungültig oder abgelaufen | Einen neuen Code anfordern und vollständig über stdin eingeben. |
+| Uhr des Servers weicht ab: `<Wert>` | Zeitsynchronisation von Läufer und Anlage prüfen. Bei TLS auch den Gültigkeitsbeginn des Zertifikats prüfen. |
+| Kern nicht erreichbar: `<Host>` | DNS, Netzwerk, Port und Erreichbarkeit des Kerns prüfen. |
+| TLS-Prüfung fehlgeschlagen: `<Klasse>`, Host `<Host>` | Hostnamen, Zertifikatskette, Gültigkeit und gegebenenfalls den hinterlegten Fingerabdruck prüfen. |
+| Desktop-Läufer: Vorgang fehlgeschlagen (E1). unbekannter Fehler | Konfiguration, Laufzeit und Anlagen-URL prüfen. Bei Rückfragen nur die Meldung weitergeben. |
+
+Die Zeitangabe vergleicht den Gültigkeitsbeginn eines noch nicht gültigen
+Zertifikats oder die Antwortzeit des Kerns (`Date`, ab einer Minute Differenz)
+mit der Läuferuhr. Ein Plus bedeutet, dass der Vergleichswert später liegt.
+Die Differenz allein zeigt nicht, welche Uhr falsch geht. Bei abgewiesenem
+Code bleibt die Meldung für unbekannte, abgelaufene und verbrauchte Codes gleich.
 
 Podman ab Version 4 kann als Docker-kompatibler CLI-Pfad konfiguriert werden.
 Für die gehärtete Unit einen separat gestarteten rootless Podman-API-Userdienst

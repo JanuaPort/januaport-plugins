@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- **Linux-Server** (JanuaPort/januaport#2064): Bei unzulässigen Rechten im Elternordner des Zustands nennt der Läufer dort liegende Konfiguration und Zustand mit Pfad. `pair` erklärt Kopplungs-, Zeit-, Netzwerk- und TLS-Fehler, ohne Geheimnisse auszugeben.
+
 - **Abhängigkeiten:** `github.com/pjbgf/sha1cd` v0.7.0 → v0.8.0 (JanuaPort/januaport#1883), `golang.org/x/net` v0.64.0 → v0.65.0
   (#1885), `golang.org/x/sys` v0.50.0 → v0.51.0 (#1886); Fund des Update-Wächters. `desktop-runner/contract`: `sha1cd` ebenfalls v0.8.0 (#1887), Golden-Dateien bytegleich.
   Keine Änderung an Rechten, Hosts oder Mounts.

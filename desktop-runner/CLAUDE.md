@@ -37,7 +37,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/panel/instance.go`, `cmd/bedienfeld/instance_windows.go` | Einzelinstanz des Bedienfelds (#1653, Invariante 16): reines Urteil `InstanceName`/`Duplicate`, nativ das benannte Mutex (`CreateMutexW`) und die SID aus dem Token |
 | `rsrc_windows_amd64.syso`, `cmd/bedienfeld/rsrc_windows_amd64.syso`, `tools/icon/` | Windows-Icon-Ressource beider Exe (#1654, Invariante 30): eingecheckte `.syso` (nur im Windows/amd64-Bau), Erzeuger als eigenes Modul, siehe [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md) |
 | `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
-| `internal/platform/security_linux.go`, `server_linux.go` | Linux-HMAC/Dateirechte, Sperre und Server-Konfiguration |
+| `internal/platform/security_linux.go`, `server_linux.go`, `kopplung_linux.go` | Linux-HMAC/Dateirechte, Sperre, Server-Konfiguration und sichere Kopplungsmeldungen |
 | `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker-CLI, Startwege und Geheimnisgrenze |
 | `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke |
 | `internal/fensterio/gateway.go`, `internal/fensterio/lokal.go`, `internal/fensterio/host.go`, `internal/fensterio/exchange.go`, `internal/fensterio/runtime.go`, `internal/fensterio/events.go`, `internal/fensterio/webview_windows.go` | Hinter der Tür des Bedienfelds (K6b-2): Gateway (App-Token im RAM, Modus a: 401 → einmal neu; Modus b: nativer Login), Pipe-Wrapper mit drei Operationen (`status`, `anhalten`, `folgelauf`), `Host` (UI-Thread-sicher), `PanelExchange` über die vorhandene Verbindung, `Runtime` (Apps lesen, öffnen), Urteile für native Ereignisse, `Surface` (nur Windows) |
@@ -525,7 +525,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Mutant `leistentext-start` (lokal ohne GUI/Container).
     **App-Paket:** `AppStore.Ensure/Prepare/Open`. Erst `decodePackage` (Git-IDs, SHA-1DC/SHA-256,
     exakte Objektmenge, Namen), dann die kopierten apphost-Regeln (Modus nur 100644, ≤ 1000 Dateien,
-    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
+    ≤ 4 MiB, MIME-Liste, Geheimnisregeln, kein aktives Markup). Die sieben Regeln aus `script-runner/internal/apphost/secretrules.go`
+    (#1942 SEC R1) prüft `TestAppPaketGeheimnisregeln` mit den Golden-Vektoren am Paket. **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
     geschrieben) nur mit passender Inhaltssignatur und ≤ 512 KiB je Bild, sonst `refused/hash` für das ganze Paket; Geheimnismuster und
     4-MiB-Grenze gelten auch für Bilder. Die MIME-Liste bleibt wortgleich mit der apphost (`TestCopiedApphostFunctions`); die Ergänzung steht
     nur in `loadAppPackage`. Header `X-Jnpt-Desktop-App-Bilder: 1` (Vertrag 5, `request()`) meldet die Fähigkeit dem Kern. Tests:
@@ -1391,6 +1392,15 @@ grün (dort link-sicher); der Wächter schützt vor einem Rückbau auf einen fol
 Die Symlink-Tests von RunTemps überspringen unter Windows ohne Symlink-Recht sichtbar;
 dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junction.
 
+## Release-Weg Linux-Vorschau (#2064)
+
+Den Tag `linux-runner-v0.Y.Z` setzt ein Admin (Regel `desktop-runner-tags-nur-admins`; eine Ausnahme nur für
+GitHub Actions lässt GitHub auf Repo-Ebene nicht zu, 422). `linux-runner-release.yml` baut am Tag-Push nur linux/amd64; kein Dispatch-Weg.
+Immer Pre-Release, nie Latest, kein Promote. `SHA256SUMS` umfasst `jnpt-runner-linux-amd64`,
+`jnpt-runner.service`, `runner.example.json` und `buildinfo.txt`. `provenance.jsonl` bezeugt alle fünf.
+Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml --source-ref "refs/tags/linux-runner-v$VERSION"`
+([Download und Installtest](README.md#linux-vorschau-herunterladen-und-prüfen)).
+
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
 - Server ausschließlich Vertrag 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
@@ -1445,6 +1455,12 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
   tatsächlichen Sub-UID/Sub-GID-Abbildungen (Beispiel und Rechte im README).
   Ergebnis sendet mounted_secret_names, auch []. Marker meldet für interrupted nur die leere, unbekannte Teilmenge;
   nachgewiesene Starts melden die tatsächlichen Mount-Namen.
+- D6 (#2064): `SecureRoot` prüft den Elternordner von `state_dir` rekursiv einschließlich
+  der dort liegenden Konfiguration (eigene UID, Ordner 0700, Dateien 0600).
+  Nur im Fehlerfall nennt die CLI beide Pfade. Linux-`pair` liest stdin und meldet
+  401 unauthorized einheitlich. Nur feste Klassen, geprüfter Host und gemessene
+  Zeitdifferenz gelangen in Kopplungsdiagnosen, keine Antworttexte oder Geheimnisse.
+  Tests: TestLinuxElternordner, TestLinuxKopplungsfehler, TestFehlerCLI (Windows E1).
 - D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Datei und
   ihr Ordner gehören root oder dem Läufer (euid) und sind für Gruppe und andere nicht schreibbar
   (`mode & 022 == 0`); Symlinks werden aufgelöst, ein fehlendes `docker_path` ist ein Fehler.
@@ -1454,7 +1470,9 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
   in Vertrag 6. Nur Container-Pins erlauben rootful.
-- D6: Linux-CLI verweigert UID 0 und Job-UID. systemd: eigener Nutzer,
+- D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
+  Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
+  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
   ProtectSystem=strict, NoNewPrivileges, keine Fähigkeiten. State/Journal 0700/0600,
   HMAC-SHA256 mit eigener 0600-Schlüsseldatei. Legacy-Windows-Adapter sind unter
   Linux gesperrt. Dieselben Bestandsdeckel einschließlich HMAC, Marker und Zähler.

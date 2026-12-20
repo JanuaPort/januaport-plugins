@@ -34,10 +34,11 @@ Versprich nichts, was die Schnittstelle nicht hält, und schreib dazu, was sie
 beschreib, **wie du geprüft hast** — nicht nur, was du geändert hast. Wenn wir
 einen Beitrag nicht aufnehmen, sagen wir den Grund.
 
-**GitHub-Releases:** Nur der Desktop-Läufer wird „Latest“, denn der Kern verlinkt
+**GitHub-Releases:** Nur der Windows-Desktop-Läufer wird „Latest“, denn der Kern verlinkt
 `releases/latest/download/desktop-runner.exe` (#1652). Wer für ein anderes Modul eine
 GitHub-Release anlegt, setzt `make_latest=false`; der Workflow `release-latest` prüft das.
-Auch der Läufer entsteht zunächst als Pre-Release (Tag-Push oder `workflow_dispatch`); auf Latest hebt ihn
+Die Linux-Vorschau (`linux-runner-v0.Y.Z`) bleibt immer Pre-Release.
+Auch der Windows-Läufer entsteht zunächst als Pre-Release (Tag-Push oder `workflow_dispatch`). Auf Latest hebt ihn
 nur `desktop-runner-promote.yml` mit der PO-Freigabe als Eingabe (`desktop-runner/README.md`, „Release auslösen“).
 
 **Sicherheitslücken** bitte nicht als öffentliches Issue, sondern an

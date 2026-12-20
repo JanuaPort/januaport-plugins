@@ -1,0 +1,57 @@
+name: linux-runner-installtest
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Linux-Vorschau ohne v, z. B. 0.1.0'
+        required: true
+        type: string
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  installtest:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Version prüfen
+        run: |
+          [[ "$VERSION" =~ ^0\.[0-9]+\.[0-9]+$ ]]
+      - name: Vorschau laden
+        run: |
+          gh release download "linux-runner-v$VERSION" --repo JanuaPort/januaport-plugins \
+            -p jnpt-runner-linux-amd64 -p jnpt-runner.service -p runner.example.json \
+            -p buildinfo.txt -p SHA256SUMS -p provenance.jsonl
+      - name: Herkunft und mitgeliefertes Bundle prüfen
+        run: |
+          for file in jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt SHA256SUMS; do
+            gh attestation verify "$file" --repo JanuaPort/januaport-plugins \
+              --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml \
+              --source-ref "refs/tags/linux-runner-v$VERSION"
+            gh attestation verify "$file" --repo JanuaPort/januaport-plugins \
+              --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml \
+              --source-ref "refs/tags/linux-runner-v$VERSION" --bundle provenance.jsonl
+          done
+      - name: Prüfsummen prüfen
+        run: |
+          sha256sum -c SHA256SUMS
+      - name: Falscher Quell-Tag muss scheitern
+        run: |
+          verify_ref() {
+            gh attestation verify jnpt-runner-linux-amd64 --repo JanuaPort/januaport-plugins \
+              --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml \
+              --source-ref "$1" --bundle provenance.jsonl
+          }
+          if verify_ref "refs/tags/linux-runner-v$VERSION-wrong"; then
+            echo "Falscher Quell-Tag wurde akzeptiert" >&2
+            exit 1
+          fi
+          verify_ref "refs/tags/linux-runner-v$VERSION"
+      - name: Version des geprüften Läufers
+        env:
+          GH_TOKEN: ''
+        run: |
+          chmod +x jnpt-runner-linux-amd64
+          ./jnpt-runner-linux-amd64 --version

@@ -150,6 +150,7 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 	if len(trust.CA) > 0 && trust.Fingerprint != "" {
 		return nil, ErrProtocol
 	}
+	api := &API{fristen: standardFristen, base: strings.TrimSuffix(trust.URL, "/") + "/api/device/v1/", token: token, onRevoke: onRevoke}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if len(trust.CA) > 0 {
 		pool := x509.NewCertPool()
@@ -173,6 +174,9 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 			cert := s.PeerCertificates[0]
 			actual := sha256.Sum256(cert.Raw)
 			if subtle.ConstantTimeCompare(actual[:], expected) != 1 {
+				if api.Contract() == 2 && api.token == "" {
+					return ErrFingerprint
+				}
 				return ErrProtocol
 			}
 			return nil
@@ -194,7 +198,8 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 			}
 			return c, nil
 		}}
-	return &API{fristen: standardFristen, base: strings.TrimSuffix(trust.URL, "/") + "/api/device/v1/", token: token, onRevoke: onRevoke, http: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return ErrProtocol }}}, nil
+	api.http = &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return ErrProtocol }}
+	return api, nil
 }
 func (a *API) Close() { a.http.CloseIdleConnections() }
 func (a *API) request(ctx context.Context, method, endpoint string, body any, seq uint64, runToken string, max int) ([]byte, int, error) {
@@ -284,11 +289,23 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	}
 	uhr := time.AfterFunc(lim.kopf, func() { cancel(errStillstand) })
 	defer uhr.Stop()
+	serverPair := endpoint == "pair" && a.Contract() == 2
 	res, e := a.http.Do(req)
 	if e != nil {
+		if serverPair && errors.Is(e, errStillstand) {
+			return nil, 0, "", context.DeadlineExceeded
+		}
 		return nil, 0, "", e
 	}
 	defer res.Body.Close()
+	var offset time.Duration
+	// Nur einen eindeutigen Date-Wert beim Empfang messen, vor dem Lesen des Körpers.
+	// 401 bleibt unabhängig von der Uhrzeit für alle abgewiesenen Codes gleich.
+	if serverPair && res.StatusCode >= 400 && res.StatusCode != 401 && len(res.Header.Values("Date")) == 1 {
+		if datum, err := http.ParseTime(res.Header.Get("Date")); err == nil {
+			offset = time.Until(datum)
+		}
+	}
 	var antwort io.Reader = res.Body
 	if lim.stillstand {
 		uhr.Reset(lim.kopf)
@@ -308,6 +325,9 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 			e = cause
 		}
 		return nil, res.StatusCode, "", &netzFehler{e}
+	}
+	if serverPair && e != nil && ctx.Err() != nil {
+		return nil, res.StatusCode, "", ctx.Err()
 	}
 	if e != nil || len(b) > max {
 		return nil, res.StatusCode, "", ErrProtocol
@@ -353,6 +373,10 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 		if strict(b, &v) != nil {
 			return nil, res.StatusCode, "", ErrProtocol
 		}
+		// Sekundenauflösung und kurze Übertragungsverzögerungen ausblenden.
+		if offset.Abs() >= time.Minute {
+			return nil, res.StatusCode, "", PairClockOffset(offset)
+		}
 		return nil, res.StatusCode, "", &HTTPError{res.StatusCode, v.Error.Class}
 	}
 	if res.StatusCode != 200 {
@@ -367,9 +391,21 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	}
 	return b, 200, res.Header.Get("Content-Type"), nil
 }
+
+// Lokale Diagnosen für Vertrag 2. Keine zusätzlichen Fehlerklassen auf der Leitung.
+var ErrFingerprint = errors.New("fingerprint")
+var ErrPairCode = errors.New("pair_code")
+
+type PairClockOffset time.Duration
+
+func (PairClockOffset) Error() string { return "pair_clock" }
+
 func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error) {
 	var out PairReply
 	if !regexp.MustCompile(`^[0-9a-f]{16}\.[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$`).MatchString(code) {
+		if a.Contract() == 2 {
+			return out, ErrPairCode
+		}
 		return out, ErrProtocol
 	}
 	b, status, e := a.request(ctx, "POST", "pair", struct {
