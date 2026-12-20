@@ -15,8 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 // Source liefert die Bytes eines Wheels. Die Implementierung rechnet ihre
@@ -243,7 +241,7 @@ func (m *Manager) State(hash string) State {
 }
 
 func mismatch() State {
-	return State{Status: StatusFailed, Reason: contract.ReasonLibsHashMismatch}
+	return State{Status: StatusFailed, Reason: ReasonLibsHashMismatch}
 }
 
 // planKey unterscheidet die Pläne eines Locks: mit Identitäten der Dateien,
@@ -413,7 +411,7 @@ func (m *Manager) verifyWheels(ctx context.Context, plan Plan, src Source) error
 		sum := hex.EncodeToString(h.Sum(nil))
 		m.rememberSum(src, w.File, sum)
 		if !slices.Contains(w.Entry.Hashes, sum) {
-			return &Error{Reason: contract.ReasonLibsHashMismatch, Msg: "SHA-256 des Wheels steht nicht im Lock"}
+			return &Error{Reason: ReasonLibsHashMismatch, Msg: "SHA-256 des Wheels steht nicht im Lock"}
 		}
 	}
 	return nil
@@ -496,7 +494,7 @@ func (m *Manager) fetchAndExtract(ctx context.Context, ex *extractor, w PlannedW
 	sum := hex.EncodeToString(h.Sum(nil))
 	m.rememberSum(src, w.File, sum)
 	if !slices.Contains(w.Entry.Hashes, sum) {
-		return &Error{Reason: contract.ReasonLibsHashMismatch, Msg: "SHA-256 des Wheels steht nicht im Lock"}
+		return &Error{Reason: ReasonLibsHashMismatch, Msg: "SHA-256 des Wheels steht nicht im Lock"}
 	}
 	return ex.addWheel(f, sink.n)
 }

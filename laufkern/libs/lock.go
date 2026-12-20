@@ -11,8 +11,6 @@ import (
 	"encoding/hex"
 	"regexp"
 	"strings"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 // Error ist ein abgewiesener Lock, ein abgewiesenes Wheel oder eine
@@ -25,8 +23,8 @@ type Error struct {
 
 func (e *Error) Error() string { return "libs: " + e.Msg }
 
-func invalid(msg string) error  { return &Error{Reason: contract.ReasonLibsInvalid, Msg: msg} }
-func tooLarge(msg string) error { return &Error{Reason: contract.ReasonLibsTooLarge, Msg: msg} }
+func invalid(msg string) error  { return &Error{Reason: ReasonLibsInvalid, Msg: msg} }
+func tooLarge(msg string) error { return &Error{Reason: ReasonLibsTooLarge, Msg: msg} }
 
 // Grenzen des Lock-Formats. Ein Lock ist Handarbeit oder Werkzeugausgabe, kein
 // Datenspeicher.

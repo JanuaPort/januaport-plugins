@@ -41,12 +41,18 @@ func TestCachePfadAusLock(t *testing.T) {
 	// Auch ein zu seinem Manifest passender Fremdname darf beim Neustart
 	// keine Leihe erhalten.
 	dir := tempDir(t)
-	for _, name := range []string{fremd[:63], fremd + "a", strings.ToUpper(fremd), "g" + fremd[1:]} {
+	namen := []string{fremd[:63], fremd + "a", strings.ToUpper(fremd), "g" + fremd[1:]}
+	for _, name := range namen {
 		if err := newExtractor(filepath.Join(dir, name), DefaultLimits, 0).seal(name); err != nil {
 			t.Fatal(err)
 		}
 	}
 	m := newManager(t, dir, nil)
+	for _, name := range namen {
+		if _, ok := m.Acquire(name); ok {
+			t.Fatalf("Fremdname verliehen: %q", name)
+		}
+	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatalf("fremde Cache-Namen: %v, %v", entries, err)
 	}

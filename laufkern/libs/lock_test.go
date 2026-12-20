@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 const (
@@ -118,8 +116,8 @@ func TestParseLockRejects(t *testing.T) {
 			if err == nil {
 				t.Fatal("angenommen")
 			}
-			if r := reasonOf(err); r != contract.ReasonLibsInvalid {
-				t.Fatalf("Grund = %q (%v), want %s", r, err, contract.ReasonLibsInvalid)
+			if r := reasonOf(err); r != ReasonLibsInvalid {
+				t.Fatalf("Grund = %q (%v), want %s", r, err, ReasonLibsInvalid)
 			}
 		})
 	}
@@ -162,7 +160,7 @@ func FuzzParseLock(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		lock, err := ParseLock(data)
 		if err != nil {
-			if r := reasonOf(err); r != contract.ReasonLibsInvalid {
+			if r := reasonOf(err); r != ReasonLibsInvalid {
 				t.Fatalf("Fehler ohne libs_invalid: %v", err)
 			}
 			return

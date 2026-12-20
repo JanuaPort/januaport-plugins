@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 // MaxGlibcMinor ist die höchste glibc-Fassung 2.x, die ein manylinux-Tag
@@ -64,7 +62,7 @@ func ParseWheelName(file string) (Wheel, error) {
 		}
 	}
 	if !anyTagAllowed(strings.Split(tags[0], "."), strings.Split(tags[1], "."), strings.Split(tags[2], ".")) {
-		return Wheel{}, &Error{Reason: contract.ReasonLibsPlatform, Msg: "Wheel-Tags passen nicht zu Python 3.12 auf manylinux x86_64"}
+		return Wheel{}, &Error{Reason: ReasonLibsPlatform, Msg: "Wheel-Tags passen nicht zu Python 3.12 auf manylinux x86_64"}
 	}
 	return Wheel{File: file, Name: normalizeName(parts[0]), Version: parts[1]}, nil
 }
