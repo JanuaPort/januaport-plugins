@@ -68,21 +68,45 @@ func (d *DockerExecutor) LoadBasis(ctx context.Context, stateDir, archive, metad
 	}
 	ctx, cancel := context.WithTimeout(ctx, 900*time.Second)
 	defer cancel()
-	if _, err = d.CLI.Call(ctx, tmp, "load"); err != nil {
+	// Eine leere Liste unterscheidet einen fehlenden Tag vom Laufzeitfehler.
+	ref := sandboxRepository + ":" + b.Version
+	raw, err := d.CLI.Call(ctx, nil, "image", "ls", "--quiet", "--no-trunc", ref)
+	if err != nil {
 		return ErrRuntime
 	}
-	ref := sandboxRepository + ":" + b.Version
-	raw, err := d.CLI.Call(ctx, nil, "image", "inspect", "--format", "{{.Id}}", ref)
-	id := strings.TrimSpace(string(raw))
-	if runtime.podman && len(id) == 64 {
-		id = "sha256:" + id
+	bestand := strings.TrimSpace(string(raw))
+	previous := localImageID(bestand, runtime.podman)
+	if previous == "" && bestand != "" {
+		return ErrRuntime
 	}
-	if err == nil && (id == b.Index || id == b.Config) {
+	if previous == b.Index || previous == b.Config {
 		return nil
 	}
+
+	_, loadErr := d.CLI.Call(ctx, tmp, "load")
+	var id string
+	if loadErr == nil {
+		raw, err = d.CLI.Call(ctx, nil, "image", "inspect", "--format", "{{.Id}}", ref)
+		if err == nil {
+			id = localImageID(strings.TrimSpace(string(raw)), runtime.podman)
+			if id == b.Index || id == b.Config {
+				return nil
+			}
+		}
+	}
+	// Auch bei abgebrochenem Import die alte Zuordnung wiederherstellen.
+	// Ohne vollständige fremde ID ist keine gezielte Entfernung möglich.
 	cleanup, stop := context.WithTimeout(context.Background(), 15*time.Second)
 	defer stop()
-	if _, err = d.CLI.Call(cleanup, nil, "image", "rm", ref); err != nil {
+	if id != "" && id != previous {
+		_, err = d.CLI.Call(cleanup, nil, "image", "rm", id)
+	}
+	if previous != "" && previous != id {
+		if _, tagErr := d.CLI.Call(cleanup, nil, "tag", previous, ref); tagErr != nil {
+			return ErrRuntime
+		}
+	}
+	if loadErr != nil || err != nil || id == "" {
 		return ErrRuntime
 	}
 	return ErrHash

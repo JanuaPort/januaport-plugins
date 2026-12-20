@@ -1432,7 +1432,9 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   `runner.lock` aus. `internal/client/basis_linux.go` prüft und lädt dieselbe
   private Kopie (0600, sofort entlinkt). Ein Release-Tag im exakten Repository
   `ghcr.io/januaport/script-runner`, vollständige ID gleich Index oder Config.
-  Bei Prüfversagen nach load Entfernung per Referenz. Herkunft vor der Übergabe
+  Zeigt der Tag schon auf Index oder Config, entfällt `load` (#2076).
+  Bei Abweisung nur eine vollständige, abweichende ID entfernen und den
+  vorherigen Tag wiederherstellen. Herkunft vor der Übergabe
   prüfen ([Runbook](RUNBOOK-linux.md#basis-image-offline-installieren-2068)).
   Adaptertest `TestBasisLaden`. Die Pinprüfung beim Start bleibt bestehen.
 - **Kern vor Läufer aktualisieren.** #2068 gilt für Sandbox und Container,

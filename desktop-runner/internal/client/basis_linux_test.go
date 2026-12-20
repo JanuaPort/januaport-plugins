@@ -15,7 +15,7 @@ func TestBasisLaden(t *testing.T) {
 	const ref = "ghcr.io/januaport/script-runner:1.2.3"
 	index := "sha256:" + strings.Repeat("a", 64)
 	config := "sha256:" + strings.Repeat("b", 64)
-	for _, name := range []string{"DockerBestand", "PodmanBestand", "DockerRuecknahme", "PodmanRuecknahme", "BestandUnklar", "Index", "Config", "Podman", "Tausch", "KopieEntlinkt", "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "SymlinkImBlob", "Anhang", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
+	for _, name := range []string{"DockerBestand", "PodmanBestand", "DockerRuecknahme", "PodmanRuecknahme", "BestandUnklar", "BestandKurz", "Unveraendert", "Abbruch", "Index", "Config", "Podman", "Tausch", "KopieEntlinkt", "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "SymlinkImBlob", "Anhang", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("BASIS_DIR", dir)
@@ -49,6 +49,15 @@ func TestBasisLaden(t *testing.T) {
 					id = id[7:]
 				}
 			}
+			switch name {
+			case "BestandKurz":
+				alt = index[:19]
+			case "Unveraendert":
+				alt = fremd
+				id = alt
+			case "Abbruch":
+				alt = fremd
+			}
 			t.Setenv("IMAGE_ID", id)
 			write := func(file string, b []byte) {
 				t.Helper()
@@ -70,9 +79,9 @@ case "$1" in
    if [ "$FALL" = KopieEntlinkt ]; then ls -1A > bestand; fi
    cat > stdin
    printf %s "$IMAGE_ID" > tag
-   [ "$FALL" != LoadFehler ] ;;
+   [ "$FALL" != LoadFehler ] && [ "$FALL" != Abbruch ] ;;
  image) case "$2" in
-   ls) [ "$FALL" != BestandUnklar ]; cat tag ;;
+   ls) [ "$5" = "ghcr.io/januaport/script-runner:1.2.3" ]; [ "$FALL" != BestandUnklar ]; cat tag ;;
    inspect) [ "$FALL" != InspectFehler ]; cat tag ;;
    rm) : > tag ;;
    *) exit 1 ;;
@@ -174,7 +183,15 @@ esac
 					t.Fatalf("nicht vor load abgewiesen: %v %s", err, calls)
 				}
 				return
-			case "BestandUnklar":
+			case "Abbruch", "Unveraendert":
+				tag, readErr := os.ReadFile(dir + "/tag")
+				if readErr != nil || string(tag) != alt[7:] && string(tag) != alt || err == nil {
+					t.Fatalf("Alter Tag: %q, Fehler %v, %s", tag, err, calls)
+				}
+				if name == "Abbruch" {
+					want = "load\ntag " + alt + " " + ref + "\n"
+				}
+			case "BestandKurz", "BestandUnklar":
 				if err != ErrRuntime || bytes.Contains(calls, []byte("load")) {
 					t.Fatalf("Unklarer Bestand: %v %s", err, calls)
 				}

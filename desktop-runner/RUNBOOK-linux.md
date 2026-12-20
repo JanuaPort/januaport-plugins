@@ -46,9 +46,11 @@ printf 'Freigabe prüfen für %s, Index %s\n' "$tag" "$index"
 jnpt-runner image laden script-runner-basis.tar.gz --basis basis.json
 ```
 
-3. Der Läufer prüft lokal SHA-256 und Tags der privaten Kopie. Er lädt über
-   stdin und vergleicht die vollständige ID mit `index` oder `config`.
-   Bei fehlender oder falscher ID versucht er den Release-Tag zu entfernen.
+3. Der Läufer prüft lokal SHA-256 und Tags der privaten Kopie. Zeigt der Release-Tag
+   bereits auf `index` oder `config`, entfällt der Import. Sonst lädt er über
+   stdin und vergleicht die vollständige ID. Bei Abweisung versucht er,
+   ein fremdes Image per vollständiger ID zu entfernen und die vorige
+   Tag-Zuordnung wiederherzustellen. Ohne verlässliche ID bleibt das Image erhalten.
    Bei Fehler den lokalen Tag und freien Platz prüfen. Die Herkunftsprüfung
    erfolgt ausschließlich vor der Übergabe.
 4. **Nach dem Laden im Kern den Pin mit `"basis"` als Wert für `sandbox.image` anlegen.**
