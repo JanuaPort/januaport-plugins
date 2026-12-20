@@ -1,6 +1,6 @@
 # Linux-Betrieb der Sandbox-Bibliotheken (#2066)
 
-## Cache bereitstellen
+## Bibliotheken
 
 In [runner.json](systemd/runner.example.json) zeigt `libs_dir` auf einen eigenen
 lokalen Ordner für genau einen Läufer. Ohne Angabe verwendet der Läufer bei
@@ -11,11 +11,19 @@ fertige Baum unter dem Lock-Hash erhält 0755 für Ordner und 0644 für Dateien.
 Der Container sieht nur diesen Baum. Für eigene Pfade den Ordner mit 0700
 vorbereiten. Elternordner müssen root oder dem Läufer gehören. Schreibrechte für Gruppe oder andere erfordern das Sticky-Bit. Den Pfad in der Unit unter `ReadWritePaths` ergänzen.
 
-Die Quelle muss auf dem Host der Laufzeit liegen. Verwenden Sie für rootless
-Docker ein eigenes Dateisystem mit `nosuid,nodev,exec`. Ein Host-Bind-Mount
+Der Läufer prüft bei Docker und Podman vor jedem Lauf mit Bibliotheken per
+`statfs` auf `libs_dir` die Flags `ST_NOSUID` und `ST_NODEV`. Das gilt auch
+für den Standardort und bei Cache-Treffern. Fehlt ein Flag oder scheitert
+die Abfrage, endet der Lauf vor Startfreigabe und Image-Pull mit
+`refused/runtime` und der Meldung
+
+> libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)
+
+Die Quelle muss auf dem Host der Laufzeit liegen. Verwenden Sie für beide
+Laufzeiten ein eigenes Dateisystem mit `nosuid,nodev,exec`. Ein Host-Bind-Mount
 mit diesen Flags ist ebenfalls möglich. Vor dem Start des rootless Daemons
 einrichten und dauerhaft in der Host-Konfiguration hinterlegen. Prüfen Sie
-im Mount-Namespace des Dienstes mit `findmnt -T /var/lib/jnpt-runner-libs -o TARGET,OPTIONS`.
+im Mount-Namespace des Läufers und des Laufzeitdienstes mit `findmnt -T /var/lib/jnpt-runner-libs -o TARGET,OPTIONS`.
 Ein nur im Läuferdienst gesetztes Flag reicht dem separaten Daemon nicht.
 
 | Laufzeit | Argument und Grenzen |

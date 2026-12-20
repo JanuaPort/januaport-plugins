@@ -1427,7 +1427,11 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Paketdeckel 128 MiB. `wheels_linux.go` verwendet `laufkern/libs.NewPlan`
   und prüft die SHA-256 jedes Wheels auch beim Treffer. Nur `plan.Lock.Hash`
   (64 kleine Hexzeichen) bestimmt `job.Libs` und das Segment in `/libs/HASH`.
-  Der Pfad stammt aus der lokalen Konfiguration und diesem Hash. Der feste
+  Der Pfad stammt aus der lokalen Konfiguration und diesem Hash.
+  `libsMountOK` prüft vor jeder Startfreigabe mit Bibliotheken per `statfs`
+  auf `libs_dir` beide Flags ST_NOSUID und ST_NODEV für Docker und Podman.
+  Auch bei Cache-Treffern führen fehlende Flags und Lesefehler zu
+  `refused/runtime` (`TestWheelsHostMount`). Der feste
   Einstieg `mount_check.py` prüft im Job-Namespace ro,nosuid,nodev ohne noexec
   vor exec des Wächters. Docker bindet readonly, Podman mit :ro,nosuid,nodev.
   Kein pip, keine Verarbeitung von .pth. Siehe `probe/S2-Wheels.md`.
@@ -1503,8 +1507,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   (`TestLinuxDienstSperre`, `TestLinuxStartdiagnose`).
 - K1: Werkzeuglose Zeitpläne starten ohne runs/start und ohne Lauf-Token;
   Ad-hoc bleibt Claim → Start. Bestehende Offline-Grenzen bleiben erhalten.
-  P3 `desktopResult.validContract` verweigert bei Sandbox-Pins noch
-  `refused/state` und `limit/wall`.
+  Seit P3 (`eddb15110`) akzeptiert der Kern bei Sandbox-Pins
+  `refused/state` und `limit/wall` ohne `mounted_secret_names`.
   Keine stille Klassenumdeutung; abgelehnte Ergebnisse verwirft der Läufer nach
   zehn 400-Antworten gezählt (Invariante 9) statt den Rückstau zu blockieren.
 

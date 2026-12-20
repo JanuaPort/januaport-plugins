@@ -2,7 +2,7 @@
 
 ## 0.2.0 – Unveröffentlicht
 
-- #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft `ro,nosuid,nodev` vor dem Start. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).
+- #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).
 
 - Vertrag 6 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Container-Pins behalten ihren Startweg.
 - Sandbox-Pins aus dem Skript-Speicher laufen mit dem Go-Wächter als PID 1 und gerahmtem stdio. Werkzeuge vermittelt der Läufer. Die Sandbox erhält weder Netz noch Token.

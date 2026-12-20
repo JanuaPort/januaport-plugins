@@ -1342,7 +1342,11 @@ folgende Richtwerte für die gepackten Wheels einschließlich Laufzeitpaketen.
 Der Läufer holt das signierte Paket je Lauf und verwendet den entpackten Baum
 je Lock-Hash erneut. Der Cache belastet die Host-Platte außerhalb von `/work`.
 Vor dem ersten Einsatz [Mount-Flags und Plattenplatz prüfen](RUNBOOK-linux.md).
-Bei Docker muss schon die Quelle für den rootless Dienst `nosuid,nodev` tragen.
+Bei Docker und Podman prüft der Läufer vor jedem Bibliothekslauf mit
+`statfs`, ob `libs_dir` mit `nosuid,nodev` eingehängt ist. Das gilt auch
+für `/var/lib/jnpt-runner-libs` und Cache-Treffer. Fehlende Flags oder
+Lesefehler führen zu `refused/runtime`. Die [Prüfung im Job](RUNBOOK-linux.md#bibliotheken)
+bleibt zusätzlich aktiv.
 
 ### Container-Pins mit eigenem Image, Eingabe und Lauf-Token
 

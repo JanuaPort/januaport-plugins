@@ -4,7 +4,9 @@ Auf der Linux-VM im Ordner `desktop-runner` je einmal mit rootless Docker
 und Podman ausführen. Die [Quellflags](../RUNBOOK-linux.md) vor dem Start
 der Dienste setzen. Für die Probe erzeugt Go den Cache neben dem temporären
 Testzustand. Daher muss auch `TMPDIR` auf diesem für beide Dienste sichtbaren
-Dateisystem liegen und für den Testnutzer beschreibbar sein.
+Dateisystem liegen und für den Testnutzer beschreibbar sein. Für beide
+Laufzeiten müssen dort `nosuid,nodev` aktiv sein und `noexec` fehlen.
+Die Live-Probe verwendet die echte `statfs`-Abfrage des Läufers.
 
 Den veröffentlichten, geprüften Digest des script-runner-Images in `DIGEST`
 setzen (einschließlich `sha256:`). Einen freigegebenen Paketordner in `PAKET`
