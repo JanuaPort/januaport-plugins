@@ -67,4 +67,9 @@ block 'Prüfsummen prüfen' "$install"
     echo manipuliert >> jnpt-runner.service
     reject Unit
 )
+block 'Falscher Quell-Tag' "$install"
+grep -Fq -- '--source-ref "$1"' "$tmp/run"
+grep -Fq 'if verify_ref "refs/tags/linux-runner-v$VERSION-wrong"; then' "$tmp/run"
+grep -q '^  exit 1$' "$tmp/run"
+grep -Fxq 'verify_ref "refs/tags/linux-runner-v$VERSION"' "$tmp/run"
 echo 'Linux-Vorschau geprüft'
