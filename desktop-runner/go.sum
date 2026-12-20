@@ -1,7 +1,7 @@
 github.com/go-ole/go-ole v1.3.0 h1:Dt6ye7+vXGIKZ7Xtk4s6/xVdGDQynvom7xCFEdWr6uE=
 github.com/go-ole/go-ole v1.3.0/go.mod h1:5LS6F96DhAwUc7C+1HLexzMXY1xGRSryjyPPKW6zv78=
-github.com/januaport/januaport-plugins/laufkern v0.0.0-20261220132356-649d339821bf h1:oWhszrhoEwveNaLwIeawubm/MaQ5y/Poi7sKc/CaV9Y=
-github.com/januaport/januaport-plugins/laufkern v0.0.0-20261220132356-649d339821bf/go.mod h1:9gg5pZeqAaEbuHeqD+OS88vC5SzqtfrCxctGe1wNOdw=
+github.com/januaport/januaport-plugins/laufkern v0.0.0-20261220162604-ccb41777461e h1:xZPRtmzfTYgsLKQzvMfnTsTURnoZeiyjbgqBKqO5rSE=
+github.com/januaport/januaport-plugins/laufkern v0.0.0-20261220162604-ccb41777461e/go.mod h1:9gg5pZeqAaEbuHeqD+OS88vC5SzqtfrCxctGe1wNOdw=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e h1:Q3+PugElBCf4PFpxhErSzU3/PY5sFL5Z6rfv4AbGAck=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e/go.mod h1:alcuEEnZsY1WQsagKhZDsoPCRoOijYqhZvPwLG0kzVs=
 github.com/pjbgf/sha1cd v0.8.0 h1:DaMqV3j5helL3+K5evP+0WuAc/FFrzZJhOkSKjFrkBU=

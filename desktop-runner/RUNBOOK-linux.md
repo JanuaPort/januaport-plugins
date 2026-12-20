@@ -1,4 +1,31 @@
-# Linux-Betrieb der Sandbox-Bibliotheken (#2066)
+# Linux-Betrieb der Sandbox (#2066)
+
+## Rohstrom
+
+Prüfen Sie zuerst Vertrag 7, die rootless Laufzeit und `etl_stream` im
+signierten Pin sowie im Paket. Ohne Deklaration endet ein Stromrahmen mit
+`limit/frame`. Unter Vertrag 6 erhält das Skript beim Abruf `vertrag`.
+Unter Vertrag 7 steht der Status im Ergebnisfeld `stream`. Nur `fertig`
+bestätigt den vollständigen Empfang.
+
+Bei einer Abweisung enthält `etl_end` den Status `abgewiesen`, den HTTP-Code
+und gegebenenfalls `retry_after_s`. Das Python-SDK liefert diese Zahlen in
+`StreamRefused.code` und `StreamRefused.retry_after`. Der Bericht enthält
+nur Status und Zähler. Prüfen Sie die Ursache vor einem neuen Lauf.
+
+| Code | Prüfung |
+|---|---|
+| 401 | Kopplung, Gerätewiderruf und Ablauf des Lauf-Tokens prüfen. Keine Token in Diagnosen übernehmen. |
+| 403 | Freigabe der Abfrage, Datenfilter und Rechte des Laufs prüfen. |
+| 409 | Belegten Strom oder Konflikt mit einem laufenden Auftrag prüfen. |
+| 429 | Auslastung und Abrufgrenzen prüfen. |
+
+Warten Sie mindestens die angegebene Zahl Sekunden vor einem neuen Lauf.
+Fehlt sie, gibt der Kern keine Wartezeit vor. Keine Wiederholungsschleife
+im Skript. Bei Widerruf oder Verbindungsverlust Teilergebnisse verwerfen.
+Ein abgebrochener Strom führt bei sonst erfolgreichem Skript zu `error/stream`.
+`limit/wall` und `limit/sandbox_lost` bleiben erhalten. Für die Abnahme auf
+beiden Laufzeiten siehe [Probe](probe/strom.md).
 
 ## Bibliotheken
 

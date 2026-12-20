@@ -37,6 +37,7 @@ func serverAntwortAPI(t *testing.T, route, name string) *API {
 	if err := a.Server("rootless"); err != nil {
 		t.Fatal(err)
 	}
+	a.contract = 6 // Historischer Decoder-Test
 	return a
 }
 

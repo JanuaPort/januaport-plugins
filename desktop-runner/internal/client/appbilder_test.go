@@ -25,7 +25,7 @@ func TestAppBilderHeaderName(t *testing.T) {
 }
 
 // Der Kern liefert PC-Apps mit Bildern nur an Läufer, die den Header senden (#1723). Der Windows-Läufer sendet ihn auf jedem
-// Geräte-Request genau einmal; der Server-Läufer (Vertrag 6) nie.
+// Geräte-Request genau einmal; der Server-Läufer (Verträge 6 und 7) nie.
 func TestAppBilderHeaderAufJedemGeraeteRequest(t *testing.T) {
 	for _, server := range []bool{false, true} {
 		t.Run(fmt.Sprint("server=", server), func(t *testing.T) {

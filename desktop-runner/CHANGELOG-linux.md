@@ -6,7 +6,7 @@
 
 - #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).
 
-- Vertrag 6 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Container-Pins behalten ihren Startweg.
+- #2066 Vertrag 7 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Sandbox-Pins mit signiertem `etl_stream` lesen eine freigegebene Abfrage stückweise. Der Bericht enthält Status, Bytes und Zeilenzahl. Bei Rückfall auf Vertrag 6 entfällt der Strom. Container-Pins behalten ihren Startweg.
 - Sandbox-Pins aus dem Skript-Speicher laufen mit dem Go-Wächter als PID 1 und gerahmtem stdio. Werkzeuge vermittelt der Läufer. Die Sandbox erhält weder Netz noch Token.
 - Rootless Docker oder Podman ist für jeden Sandbox-Lauf Pflicht.
 - Sandbox-Container bleiben bis zur Prüfung von `OOMKilled` und `ExitCode` erhalten. Danach entfernt der Läufer sie mit `rm -f`, auch bei einem Fehler von `inspect`.

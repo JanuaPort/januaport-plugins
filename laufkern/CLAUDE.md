@@ -2,8 +2,8 @@
 
 ## Verantwortung
 
-Der Vermittler von [script-runner](../script-runner/CLAUDE.md) und der künftige
-Linux-Läufer brauchen dieselbe Entscheidung über Ende, Laufgrenzen und innere
+Der Vermittler von [script-runner](../script-runner/CLAUDE.md) und der
+[Linux-Läufer](../desktop-runner/CLAUDE.md) brauchen dieselbe Entscheidung über Ende, Laufgrenzen und innere
 Werkzeugaufrufe. Ein versioniertes Go-Modul hält diese Entscheidungen und ihre
 Tests zusammen. Eine zweite Implementierung könnte bei einer Sicherheitskorrektur
 abweichen. Das Modul verwendet ausschließlich die Standardbibliothek.
@@ -22,7 +22,7 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
 - `Spec` enthält den Wandzeitkanal, die deklarierte Werkzeugliste und die
   Grenzen für Ausgabe und Aufrufe. Auch abgewiesene Aufrufe zählen.
   `Werkzeuge.Call(ctx, name, args)` erhält JSON und beachtet den Abbruch.
-- Nur der Skript-Läufer setzt `etl.Session` als `Erweiterung` für `etl_open` und `etl_next`.
+- Skript-Läufer und Linux-Server verwenden `etl.Session` als `Erweiterung` für `etl_open` und `etl_next`.
   Der Haken erhält den geprüften Originalrahmen für seine eigene Größenprüfung.
   `Done` meldet Schreibabschlüsse, `Completed` gibt die nächste Anforderung frei.
   Ohne Haken endet ein ETL-Rahmen mit `limit/frame`.
@@ -77,7 +77,8 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
   Kein weiterer Versuch lässt einen Bericht mit `fertig` zu.
 
 Die [Adapterdokumentation](../script-runner/CLAUDE.md#etl-rohstrom-und-vertragsfassung-3-1215-p2)
-beschreibt Endsatz, Abweisungen und HTTP-Prüfungen.
+beschreibt Endsatz, Abweisungen und HTTP-Prüfungen. Für die Geräteroute gilt der
+[Server-Vertrag 7](../desktop-runner/contract/README.md#server-vertrag-7).
 
 ## Python-Bibliotheken (#2066 P1a)
 

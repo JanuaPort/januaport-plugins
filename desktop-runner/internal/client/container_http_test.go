@@ -32,6 +32,12 @@ func TestVertrag6AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	job.Limits.WallS = 30
 	starts, reports := 0, 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/pair") && r.Header.Get("X-Jnpt-Desktop-Contract") == "7" {
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"error":{"class":"contract","message":"alt"}}`)
+			return
+		}
 		if r.Header.Get("X-Jnpt-Desktop-Contract") != "6" {
 			t.Error("Header", r.Header)
 		}
@@ -151,6 +157,7 @@ func TestVertrag6VerweigertFremdeArtUndGeheimnisfelder(t *testing.T) {
 		}
 	}
 	api.Server("rootless")
+	api.contract = serverLegacy
 	for _, kind := range []string{"dedicated", "workstation", "unknown"} {
 		c := Config{Contract: 6, HeartbeatS: 60, PollHoldS: 25}
 		c.Device.ID = "synthetic"
@@ -204,7 +211,7 @@ func TestContainerHeartbeatAbbruchAmHTTPAdapter(t *testing.T) {
 	api, _ := NewAPI(Trust{URL: srv.URL}, "jnpt_synthetic", nil)
 	defer api.Close()
 	api.Server("rootless")
-	h, err := api.Heartbeat(context.Background(), Heartbeat{6, true, "test", 42})
+	h, err := api.Heartbeat(context.Background(), Heartbeat{7, true, "test", 42})
 	if err != nil {
 		t.Fatal(err)
 	}

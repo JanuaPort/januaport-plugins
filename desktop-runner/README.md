@@ -5,7 +5,7 @@ Der Server-Modus unterstützt Container-Pins und Sandbox-Skripte (JanuaPort/janu
 Implementiert und mit Fake-Kern, Linux-Race-Tests und nativen Windows-Sonden
 geprüft. Signiertes Windows-Release: `desktop-runner-v0.1.0` (#1163 D4).
 Gemeinsame Live-Abnahme mit der Anlage steht aus.
-Maßgeblich ist der [Draht-Vertrag](contract/README.md): historischer v1-D0-Vertrag und v6 für Linux-Server. Windows spricht ab 0.3.0
+Maßgeblich ist der [Draht-Vertrag](contract/README.md): historischer v1-D0-Vertrag und v7 mit Rückfall auf v6 für Linux-Server. Windows spricht ab 0.3.0
 **Vertrag 4**, mit K6b-1 (Fenster-Teil des PC-Fensters, JanuaPort/januaport#1048, noch ohne Release)
 **Vertrag 5** in Header und JSON; er braucht einen Kern mit K6a. Das D0-Modul und die alten Goldens bleiben eingefroren.
 
@@ -292,7 +292,7 @@ Schalter `sofortstart` des Geräts holt der Läufer ihn sofort ab. Der Schalter 
 
 - **Draht (Opt-in, wie beim Folgelauf):** Der Windows-Läufer sendet ab dieser Fassung auf jedem Geräte-Request den Header
   `X-Jnpt-Desktop-Sofortstart: 1`; erst damit meldet der Kern `sofortstart` in der Config und nimmt den Claim-Körper an. Der Server-Läufer
-  (Vertrag 6) sendet den Header nie. Läufer bis 0.6.x merken nichts, ihre Sofort-Aufträge warten wie heute auf den Leerlauf.
+  (Verträge 6 und 7) sendet den Header nie. Läufer bis 0.6.x merken nichts, ihre Sofort-Aufträge warten wie heute auf den Leerlauf.
 - **Claim:** Fehlt dem Gerät **allein der Leerlauf** und steht der Schalter auf `bestaetigen` oder `fern`, long-pollt der Läufer mit dem
   Körper `{"sofort":"bestaetigen"}` bzw. `{"sofort":"fern"}`: der Modus, den er anwenden wird. Nie gesendet wird er bei Halt, Pause, laufendem
   eigenem Auftrag, gesperrter oder fremder Sitzung, nicht bereiter Umgebung, scharfer Freigabe des Folgelaufs (sie hat Vorrang, nie beide
@@ -1104,7 +1104,7 @@ muss eine Kopie mit angehängtem Byte abgewiesen werden. Der entsprechende Mutan
 
 ## Linux-Server-Modus
 
-Nur Geräteart `server`, Startpolicy `always`, Vertrag 6. Zuerst den Kern aktualisieren. Der Läufer holt Manifest,
+Nur Geräteart `server`, Startpolicy `always`, Vertrag 7 mit Rückfall auf 6. Zuerst den Kern aktualisieren. Der Läufer holt Manifest,
 Aufträge und Abbrüche selbst ab; er öffnet keinen Port. Ein gemeinsamer Laufplatz
 für Ad-hoc und Zeitpläne, pro Lauf ein eigener Container. WTS und DPAPI entfallen. Python läuft bei Sandbox-Pins im Image.
 Nur die bisherige Form `container` hat immer leere `declared_tools`.
@@ -1315,6 +1315,32 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    `limit/output`, `limit/tool_calls` und `limit/wall`. Bei falscher Laufzeit,
    falschem Profil oder fehlgeschlagener Imageprüfung folgt `refused/runtime`,
    bei Paketabweichungen `refused/state`.
+
+#### ETL-Rohstrom für Sandbox-Pins (#2066)
+
+Mit Vertrag 7 können Ad-hoc-Läufe und Zeitpläne eine freigegebene Abfrage
+lesen. Tragen Sie `etl_stream` in die signierten `declared_tools` und in
+`tools` der `jnpt-desktop.yaml` ein. Im Skript genügt zum Zählen der Zeilen
+
+```python
+import januaport
+
+anzahl = sum(1 for _ in januaport.etl_stream("erp", "offene_posten"))
+januaport.log("Zeilen", anzahl)
+```
+
+Der Läufer öffnet die Geräteroute beim ersten Abruf. Die Sandbox bleibt
+ohne Netz und Token. Pro Lauf gibt es einen Strom mit höchstens 256 KiB
+Rohdaten je Abruf. Die Wandzeit des Laufs gilt auch beim Warten auf Daten.
+Das Arbeitsverzeichnis bleibt ein begrenztes tmpfs. Container-Pins mit
+eigenem Image und Windows erhalten keinen Rohstrom.
+
+**Die Daten sind roh.** Geben Sie keine Zeilen über stdout oder das Log
+aus. Übernehmen Sie das Ergebnis erst nach dem Endsatz `fertig`. Auch wenn
+das Skript einen Abbruch abfängt und erfolgreich endet, wertet der Kern den
+unvollständigen Strom als `error/stream`. Bei einem älteren Kern mit Vertrag 6
+endet der Abruf lokal mit `vertrag`. Siehe [Betrieb](RUNBOOK-linux.md#rohstrom)
+und [BOX-Probe](probe/strom.md).
 
 #### Python-Bibliotheken für Sandbox-Pins (#2066)
 

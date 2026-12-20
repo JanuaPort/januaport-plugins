@@ -1,6 +1,6 @@
 > Vertrag 1 und seine vorhandenen Goldens gelten unverändert für Windows.
-> Linux-Geräte der Art `server` verwenden ausschließlich Vertrag 6, siehe
-> [Server-Vertrag 6](#server-vertrag-6). Die folgenden Python-/DPAPI-Regeln
+> Linux-Geräte der Art `server` verwenden Vertrag 7 mit Rückfall auf 6, siehe
+> [Server-Vertrag 7](#server-vertrag-7). Die folgenden Python-/DPAPI-Regeln
 > beschreiben Vertrag 1, soweit dort keine gemeinsame Regel genannt wird.
 
 ## Windows-Vertrag 5 (PC-Apps)
@@ -53,9 +53,34 @@ bytegleich in `golden-v5/` (778 Byte, SHA-256
 `TestGoldenV5AusKern` und `SHA256SUMS` prüfen den Spiegel; `.gitattributes` verhindert
 Zeilenenden-Konvertierung für diese Datei. Alte Goldens bleiben unverändert.
 
+## Server-Vertrag 7
+
+Aufbau wie bei Vertrag 6. Pair und Heartbeat senden `contract: 7`, alle
+Geräteanfragen tragen `X-Jnpt-Desktop-Contract: 7`. Nur bei HTTP 400 mit
+Fehlerklasse `contract` versucht der Läufer Pair bzw. den ersten Heartbeat
+mit 6 erneut. Der erste Heartbeat läuft vor Config und Manifest. Beide
+müssen zur gewählten Fassung passen. Unter 6 gibt ein deklarierter
+Strom auf `etl_next` lokal `etl_end` mit Status `vertrag` zurück.
+
+Die Sandbox braucht `etl_stream` im signierten Pin. Beim ersten `etl_next`
+nach `etl_open` sendet der Läufer `POST /api/device/v1/etl/stream` mit
+Geräte-Bearer, genau einem `X-Jnpt-Run-Token` und Vertragsheader.
+JSON enthält `integration`, `query_id` und optional `params`. Die Antwort
+ist `application/x-ndjson`. Ein Abruf liefert ein Stück bis 256 KiB roh
+oder einen Endrahmen. `code` und `retry_after_s` gehören zur Abweisung
+im Rahmen. Das optionale Feld `stream` in `runs/result` enthält bei
+einem Stromversuch unter 7 nur `status`, `bytes` und `zeilen` ohne Endsatz
+im Zeilenzähler. Der Kern entscheidet über `error/stream`. Der Läufer
+sendet kein `detail` für `end: error`.
+
+[Vorläufige Goldens](golden-v7/) aus dem P2b-Arbeitsstand des Kerns,
+`internal/desktop/testdata/manifest_sandbox_v7_canonical.bin` und
+`cmd/jnpt/testdata/desktop_result_v7.json`. Der Adaptertest prüft den
+Bericht als JSON und die tatsächlichen Stromzähler gesondert.
+
 ## Server-Vertrag 6
 
-Linux ab 0.2.0 mit Geräteart `server` und Startregel `always` verwendet
+Beim Rückfall auf 6 mit Geräteart `server` und Startregel `always` verwendet der Läufer
 `X-Jnpt-Desktop-Contract: 6` für alle Routen. Pair und Heartbeat senden
 `contract: 6` und `container_runtime` als `rootless` oder `rootful`.
 Der Heartbeat sendet zusätzlich `local_limits` mit `cpu_millis`,
@@ -161,7 +186,7 @@ Authorization: Bearer jnpt_<id>_<secret>
 `pair` trägt **keinen Authorization-Header**, auch keinen leeren. Die
 Kopplung ersetzt die manuelle Tokenübergabe. Der Windows-Befehl `pair --code`
 nimmt den Kopplungscode per argv an; nur der Linux-Server liest ihn per stdin.
-Nur MCP verlangt zusätzlich
+Im historischen Vertrag 1 verlangt nur MCP zusätzlich
 `X-Jnpt-Run-Token`; das Lauf-Token ersetzt das Läufer-Token nicht.
 `runs/start` bindet den synchronisierten Stand zusätzlich mit
 `X-Jnpt-Manifest-Seq: <seq>` (positive uint64-Dezimalzahl ohne führende Nullen).
@@ -572,7 +597,7 @@ Für `sha256` gilt SHA-256. Ein passend geformter Kopf ersetzt keine Hashprüfun
 | `python` | **Pflicht** unter Windows und Linux. Relativer Pfad, unter Windows zur embeddable-ZIP im Pin-Ordner |
 
 Die sechs Basisfelder und `python` sind Pflicht. Im Linux-Server-Modus
-(Vertrag 6, Sandbox) kommt der Interpreter aus dem Image. Der relative
+(Verträge 6 und 7, Sandbox) kommt der Interpreter aus dem Image. Der relative
 `python`-Pfad bleibt ein Pflichtfeld. Hier gelten [manylinux x86_64 und
 Python 3.12](../README.md#python-bibliotheken-für-sandbox-pins-2066).
 Die Paketgrenze von 128 MiB schließt Lock und Wheels ein. Lock-, Tag- und SHA-256-Fehler ergeben bei Sandbox-Pins `refused/state`.

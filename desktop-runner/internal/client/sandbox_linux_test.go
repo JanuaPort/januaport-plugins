@@ -131,6 +131,8 @@ func TestSandboxCLI(t *testing.T) {
 		read()
 		exit := frame.Exited{Type: "exited"}
 		switch mode {
+		case "strom", "stromPlan", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromLesen", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
+			stromKind(mode, f, mustCLI)
 		case "escape":
 			mustCLI(frame.Write(os.Stdout, frame.Log{Type: "log", Data: strings.Repeat("<", 65536)}))
 		case "wall":
@@ -357,6 +359,10 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			files[k] = v
 		}
 	}
+	strom := strings.HasPrefix(mode, "strom")
+	if strom && mode != "stromOhne" {
+		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), []byte("etl_stream"))
+	}
 	commit, pkg := testfixture.Package(files, "")
 	if mode == "baum" {
 		pkg = bytes.Replace(pkg, []byte("pass"), []byte("evil"), 1)
@@ -365,9 +371,22 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		files["main.py"] = []byte("evil")
 		_, pkg = testfixture.Package(files, "")
 	}
-	raw := bytes.ReplaceAll(golden6(t), []byte(strings.Repeat("a", 64)), []byte(commit))
+	raw := golden6(t)
+	version := 6
+	if strom && mode != "strom6" {
+		version = 7
+		var err error
+		raw, err = os.ReadFile("../../contract/golden-v7/manifest_sandbox_v7_canonical.bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw = bytes.ReplaceAll(raw, []byte(strings.Repeat("a", 64)), []byte(commit))
 	raw = bytes.ReplaceAll(raw, []byte(probeDigest), []byte(digest))
-	plan := mode == "plan" || mode == "tausch" || mode == "eingabe"
+	if strom && mode != "stromOhne" && mode != "stromPaket" {
+		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_stream"))
+	}
+	plan := mode == "plan" || mode == "stromPlan" || mode == "tausch" || mode == "eingabe"
 	if plan {
 		m, err := ParseManifest(raw)
 		if err != nil {
@@ -387,17 +406,30 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	if mode == "calls" {
 		j.Limits.ToolCalls = 0
 	}
-	if mode == "wall" {
+	if mode == "wall" || mode == "stromWall" || mode == "stromLesen" {
 		j.Limits.WallS = 1
 	}
 	var calls atomic.Int32
 	api := l1API(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Jnpt-Desktop-Contract") != "6" {
+		if r.URL.Path == "/api/device/v1/heartbeat" {
+			var h struct{ Contract int }
+			if json.NewDecoder(r.Body).Decode(&h) != nil || fmt.Sprint(h.Contract) != r.Header.Get("X-Jnpt-Desktop-Contract") {
+				t.Error("Heartbeat-Vertrag")
+			}
+			if version == 6 && r.Header.Get("X-Jnpt-Desktop-Contract") == "7" {
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"error":{"class":"contract","message":"alt"}}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"cancel":[],"manifest_seq_current":42}`)
+			return
+		}
+		if r.Header.Get("X-Jnpt-Desktop-Contract") != fmt.Sprint(version) {
 			t.Error("Vertrag")
 		}
 		switch r.URL.Path {
 		case "/api/device/v1/config":
-			_, _ = fmt.Fprint(w, `{"contract":6,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`)
+			_, _ = fmt.Fprintf(w, `{"contract":%d,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`, version)
 		case "/api/device/v1/manifest":
 			_ = json.NewEncoder(w).Encode(env)
 		case "/api/device/v1/jobs/claim":
@@ -409,7 +441,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
 			_, _ = w.Write(pkg)
 		case "/api/device/v1/runs/start":
-			if mode != "plan" || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
+			if !plan || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
 				t.Error("Zeitplan")
 			}
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
@@ -419,6 +451,8 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 				return
 			}
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
+		case "/api/device/v1/etl/stream":
+			stromKern(t, mode, w, r)
 		case "/api/device/v1/mcp":
 			calls.Add(1)
 			if mode == "libs" && (&DockerExecutor{LibsDir: dir + "-libs"}).PruneLibs() == nil {
@@ -450,6 +484,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"antwort"}]}}`, req.ID)
 		case "/api/device/v1/runs/result":
 			b, _ := io.ReadAll(r.Body)
+			if strom {
+				pruefeStromErgebnis(t, mode, b)
+			}
 			var result Result
 			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || mode == "ok" && len(result.Log) == 0 {
 				t.Error("Bericht")
@@ -464,6 +501,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		t.Fatal("Proxy")
 	}
 	if err := api.Server("rootless"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.Heartbeat(t.Context(), Heartbeat{Contract: api.Contract()}); err != nil {
 		t.Fatal(err)
 	}
 	if mode == "lokal" {
@@ -498,6 +538,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		}
 	} else {
 		j.Input = encode(map[string]string{"core": api.base})
+		if strom {
+			j.Input = json.RawMessage(`{"declared_tools":["etl_stream"]}`)
+		}
 		if len(extra) > 0 && mode != "s2" {
 			j.Input = encode(map[string]string{"libs": strings.Repeat("f", 64), "path": "../,--privileged" + os.Getenv("P3A_FUZZ")})
 		}
@@ -616,7 +659,7 @@ func TestSandboxHeartbeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ServerLimits(l, func(context.Context) (string, error) { return "rootful", nil })
-	if _, err := a.Heartbeat(t.Context(), Heartbeat{Contract: 6}); err != nil {
+	if _, err := a.Heartbeat(t.Context(), Heartbeat{Contract: 7}); err != nil {
 		t.Fatal(err)
 	}
 }

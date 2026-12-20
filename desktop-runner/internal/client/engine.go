@@ -139,7 +139,7 @@ func (e *Engine) Sync(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if m.Contract != e.API.Contract() || (m.Contract == ServerContract) != (e.Container != nil) {
+	if m.Contract != e.API.Contract() || serverContract(m.Contract) != (e.Container != nil) {
 		return ErrManifest
 	}
 	envs := map[string]Environment{}
@@ -290,7 +290,7 @@ func (e *Engine) isReady() bool {
 		if s, ok := e.Container.(interface{ Blocked() bool }); ok && s.Blocked() {
 			return false
 		}
-		return b.Config.Contract == ServerContract && b.Config.Device.Kind == "server" && b.Config.StartPolicy.Mode == "always"
+		return serverContract(b.Config.Contract) && b.Config.Contract == e.API.Contract() && b.Config.Device.Kind == "server" && b.Config.StartPolicy.Mode == "always"
 	}
 	if b.Config.Contract != WindowsContract {
 		return false
@@ -1015,7 +1015,7 @@ func (e *Engine) Run(ctx context.Context) error {
 		if verifyErr != nil {
 			return verifyErr
 		}
-		oldServer := e.Container != nil && m.Contract == 2
+		oldServer := e.Container != nil && (m.Contract == 2 || serverContract(m.Contract))
 		oldWindows := e.Container == nil && (m.Contract == 1 || m.Contract == 3 || m.Contract == 4)
 		if m.Contract != e.API.Contract() && !oldServer && !oldWindows {
 			return ErrManifest
@@ -1027,17 +1027,48 @@ func (e *Engine) Run(ctx context.Context) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	// Der Kern schaltet bestehende Geräte beim Heartbeat um. Erst danach
+	// dürfen Sync und Journal mit dem ausgehandelten Header starten.
+	if e.Container != nil {
+		var seq uint64
+		if m, err := ParseManifest(cached.Manifest.Envelope.Manifest); err == nil {
+			seq = m.Seq
+		}
+		for {
+			h, err := e.API.Heartbeat(ctx, Heartbeat{e.API.Contract(), false, e.Version, seq})
+			if err == nil {
+				e.applyCancellations(h)
+				break
+			}
+			if errors.Is(err, ErrRevoked) {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Minute):
+			}
+		}
+	}
 	syncNeeded := make(chan struct{}, 1)
 	go func() {
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
+		// Der Server hat seinen ersten Heartbeat bereits gesendet.
+		if e.Container != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
 		for {
 			b := e.view()
 			var seq uint64
 			if m, err := ParseManifest(b.Manifest.Envelope.Manifest); err == nil {
 				seq = m.Seq
 			}
-			h, err := e.API.Heartbeat(ctx, Heartbeat{e.API.Contract(), e.isReady(), e.Version, seq})
+			h, err := e.API.heartbeat(ctx, Heartbeat{e.API.Contract(), e.isReady(), e.Version, seq}, false)
 			e.observePanelNetwork(err)
 			e.pruneStored() // lokal, auch offline: räumt entzogene Apps nach, deren Ordner beim Sync noch gesperrt war
 			if err == nil {

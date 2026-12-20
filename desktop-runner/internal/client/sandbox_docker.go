@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/etl"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/laufkern/kanal"
 )
@@ -86,6 +87,7 @@ func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, dige
 		return fail
 	}
 	defer func() { _ = stdout.Close() }()
+	// Stderr bleibt nil (/dev/null), auch bei Stromfehlern.
 	if cmd.Start() != nil {
 		return fail
 	}
@@ -143,7 +145,7 @@ func (d *DockerExecutor) sandboxOOM(name string, aborted bool) bool {
 	return err == nil && fields[0] == "true"
 }
 
-func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.Job, spec laufkern.Spec, tools laufkern.Werkzeuge) laufkern.Ergebnis {
+func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.Job, spec laufkern.Spec, tools *sandboxTools) laufkern.Ergebnis {
 	b, err := frame.Read(stdout, frame.MaxFromSandbox)
 	if errors.Is(err, frame.ErrTooLarge) || errors.Is(err, frame.ErrEmpty) {
 		return laufkern.Ergebnis{End: "limit", Detail: "frame"}
@@ -160,5 +162,19 @@ func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.
 	if frame.Write(stdin, job) != nil {
 		return lost
 	}
-	return laufkern.Run(ctx, kanal.New(ctx, stdout, stdin), spec, tools, nil)
+	k := kanal.New(ctx, stdout, stdin)
+	if !slices.Contains(tools.declared, laufkern.ETLScope) {
+		return laufkern.Run(ctx, k, spec, tools, nil)
+	}
+	w, ok := stdin.(etl.Writer)
+	if !ok {
+		return lost
+	}
+	session := etl.New(tools.opener, w, tools.opener != nil, tools.declared)
+	defer session.Shutdown()
+	result := laufkern.Run(ctx, k, spec, tools, session)
+	if tools.opener != nil {
+		tools.report = session.Report(result.End == "ok" || result.End == "error")
+	}
+	return result
 }
