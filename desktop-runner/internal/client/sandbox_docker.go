@@ -29,7 +29,7 @@ func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool) []st
 	return []string{
 		"run", "-i", "--read-only", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile,
-		"--user", "65532", "--network", "none", "--pids-limit", "128",
+		"--user", "65532:65532", "--network", "none", "--pids-limit", "128",
 		"--cpus", fmt.Sprintf("%d.%03d", l.CPU/1000, l.CPU%1000),
 		"--memory", memory, "--memory-swap", memory,
 		"--tmpfs", fmt.Sprintf("/work:size=%d,noexec,nosuid,nodev,mode=0700,%s", l.Disk, owner),

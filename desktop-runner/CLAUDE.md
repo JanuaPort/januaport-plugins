@@ -1403,7 +1403,7 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
   beschreiben nur die Altform. Gemischtes Golden unter `contract/golden-v6`.
 - A1(c) prüft vor jedem Sandbox-Job erneut Docker SecurityOptions oder
   Podman host.security.rootless. Ohne rootless endet der Job vor dem Start
-  mit `refused/runtime`. UID 65532, Netz none, ohne init, Wächter PID 1.
+  mit `refused/runtime`. UID/GID 65532, Netz none, ohne init, Wächter PID 1.
 - A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern. Nur der
   laufgebundene MCP-Adapter besitzt das Lauf-Token. Deklaration zweimal prüfen.
   Keine Rahmenwerte in CLI, Pfaden oder URL. Werkzeugargumente bleiben freie

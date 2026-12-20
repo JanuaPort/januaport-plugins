@@ -19,6 +19,7 @@ CASES = [
     ("Rootless", S, 'runtime != "rootless"', 'runtime == ""', "rootful"),
     ("Profil", D, 'hello.Profile != "jnpt"', "false", "profil"),
     ("Seccomp", D, "hello.Seccomp != 2", "false", "seccomp"),
+    ("Gruppe", D, '"--user", "65532:65532"', '"--user", "65532"', "TestSandboxArgumenteLaufzeit"),
     ("Netz", D, '"--network", "none"', '"--network", "host"', "name"),
     ("Argumente", D, '"run", "-i"', '"run", "-i", "--privileged"', "pfad"),
     ("Digest", D, "!repoDigestMatches(", "false && !repoDigestMatches(", "digest"),

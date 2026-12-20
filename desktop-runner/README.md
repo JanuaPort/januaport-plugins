@@ -1193,7 +1193,7 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    einschließlich Werkzeugliste. Maximal 1000 Dateien mit zusammen 4 MiB,
    ohne Wheels. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
 2. Der Läufer zieht das Image per Digest, prüft die RepoDigests und startet
-   mit `--pull never`. Der Wächter ist PID 1, UID 65532, Netzwerk `none`,
+   mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
    128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten oder Host-Mounts.
    Erst nach `hello` mit Profil `jnpt` und Seccomp 2 folgt der gerahmte Job.
 3. Der Läufer vermittelt deklarierte Werkzeuge über die feste MCP-Route.
