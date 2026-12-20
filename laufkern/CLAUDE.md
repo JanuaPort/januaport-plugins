@@ -22,7 +22,7 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
 - `Spec` enthält den Wandzeitkanal, die deklarierte Werkzeugliste und die
   Grenzen für Ausgabe und Aufrufe. Auch abgewiesene Aufrufe zählen.
   `Werkzeuge.Call(ctx, name, args)` erhält JSON und beachtet den Abbruch.
-- Nur der Skript-Läufer setzt die `Erweiterung` für `etl_open` und `etl_next`.
+- Nur der Skript-Läufer setzt `etl.Session` als `Erweiterung` für `etl_open` und `etl_next`.
   Der Haken erhält den geprüften Originalrahmen für seine eigene Größenprüfung.
   `Done` meldet Schreibabschlüsse, `Completed` gibt die nächste Anforderung frei.
   Ohne Haken endet ein ETL-Rahmen mit `limit/frame`.
@@ -57,6 +57,27 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
   über Tags nach dem Schema `laufkern/vX` (etwa `laufkern/v1.0.0`).
   Bis zur Veröffentlichung pinnt der Auftraggeber nach dem Push die
   Pseudo-Version des eigenständigen Modul-Commits im konsumierenden Modul.
+
+## ETL-Rohstrom (#2066 P1b)
+
+`etl.New(opener, writer, enabled, tools)` hält die Freigabe und das Recht
+`etl_stream` bei Laufbeginn fest. Der Adapter übergibt die Sitzung an
+`Run`, liest danach `Session.Report` und ruft immer `Session.Shutdown` auf.
+`StreamReport` und die sechs Statuswerte liegen im Paket `laufkern`.
+
+- Nur der `Opener` kennt das Token. Er bestimmt die Route, entfernt die
+  Anfrage aus der Antwort und bricht auch Lesezugriffe bei Kontextende ab.
+  Der Stromkern nutzt nur Status, Inhaltstyp, Retry-After und Körper.
+  Fehlertexte und Zeilen gelangen weder ins Log noch in den Bericht.
+- Pull beginnt mit dem ersten `etl_next`. Pro Anforderung liest die Sitzung
+  höchstens ein Stück (256 KiB roh). Ein zweites gleichzeitiges Lesen ist
+  ein Vertragsbruch. Kanalverlust beendet die Anfrage auch mitten im Stück.
+- Nur das erste `etl_open` kann eine Anfrage auslösen. Bis zu acht weitere
+  IDs erhalten auf Abruf `abgewiesen`, unbekannte IDs danach `vertrag`.
+  Kein weiterer Versuch lässt einen Bericht mit `fertig` zu.
+
+Die [Adapterdokumentation](../script-runner/CLAUDE.md#etl-rohstrom-und-vertragsfassung-3-1215-p2)
+beschreibt Endsatz, Abweisungen und HTTP-Prüfungen.
 
 ## Python-Bibliotheken (#2066 P1a)
 

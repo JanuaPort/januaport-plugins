@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- #2066 P1b nutzt `laufkern/etl` für die Stromsitzung. HTTP-Zugriff, Lauf-Token
+  und Wahl der Vertragsfassung bleiben im Vermittler. Der Drahtvertrag bleibt gleich.
+
 ## 1.4.0 — 2026-12-20 (JanuaPort/januaport#2065)
 
 - **JanuaPort/januaport#2065** — Der Wächter läuft auf Wunsch als PID 1 eines

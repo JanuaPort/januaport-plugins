@@ -128,6 +128,9 @@ func (g *fakeGuard) etlRead() etlReply {
 	case frame.TypeETLEnd:
 		_ = json.Unmarshal(raw, &r.end)
 	}
+	if bytes.Contains(r.raw, []byte(tokenCanary)) || bytes.Contains(r.data, []byte(tokenCanary)) {
+		g.t.Error("Token im Stromrahmen")
+	}
 	return r
 }
 
@@ -783,6 +786,7 @@ func TestETLOpenValidation(t *testing.T) {
 		{"Parameter keine Objekt-Form", func(g *fakeGuard) {
 			g.send(map[string]any{"type": "etl_open", "id": 1, "integration": "erp_db", "query_id": "q", "params": []int{1}})
 		}, frame.ETLStatusVertrag},
+		{"Query zu lang", func(g *fakeGuard) { g.etlOpen(1, "erp_db", strings.Repeat("q", 257), nil) }, frame.ETLStatusVertrag},
 		{"Integration zu lang", func(g *fakeGuard) { g.etlOpen(1, strings.Repeat("i", 300), "q", nil) }, frame.ETLStatusVertrag},
 	}
 	for _, tt := range tests {
@@ -962,6 +966,7 @@ func TestETLRejectionsFixedClasses(t *testing.T) {
 		{"429 ohne Wartezeit", 429, "", "application/json", frame.ETLStatusAbgewiesen, 429, 0},
 		{"429 Wartezeit kein Zahlenwert", 429, "Wed, 21 Oct 2026 07:28:00 GMT", "application/json", frame.ETLStatusAbgewiesen, 429, 0},
 		{"429 Wartezeit negativ", 429, "-5", "application/json", frame.ETLStatusAbgewiesen, 429, 0},
+		{"429 über einem Tag", 429, "86401", "application/json", frame.ETLStatusAbgewiesen, 429, 0},
 		{"429 Wartezeit riesig", 429, "99999999999", "application/json", frame.ETLStatusAbgewiesen, 429, 0},
 		{"503 Audit", 503, "30", "application/json", frame.ETLStatusAbgewiesen, 503, 30},
 		{"401", 401, "", "application/json", frame.ETLStatusAbgewiesen, 401, 0},
@@ -1124,4 +1129,153 @@ func TestETLCanaries(t *testing.T) {
 		t.Fatalf("Log ohne Strom-Zähler:\n%s", e.logs.String())
 	}
 	assertStream(t, res, contract.StreamFertig, int64(len(body)), 51)
+}
+
+func TestETLOpenerGrenze(t *testing.T) {
+	for _, code := range []int{200, 307} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "POST" || r.RequestURI != "/api/etl/stream" || len(r.Header.Values("Authorization")) != 1 || r.Header.Get("Authorization") != "Bearer "+tokenCanary {
+					t.Error("falsche Anfrage")
+				}
+				w.Header().Set("X-Secret", tokenCanary)
+				w.Header().Set("Location", "/redirect/"+tokenCanary)
+				w.WriteHeader(code)
+			}))
+			defer server.Close()
+			t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+			op := etlOpener{client: newETLClient(server.URL), token: tokenCanary}
+			if tr, ok := op.client.http.Transport.(*http.Transport); !ok || tr.Proxy != nil {
+				t.Fatal("Strom-Client erlaubt Proxy")
+			}
+			resp, err := op.Open(t.Context(), []byte("{}"))
+			if code == 307 {
+				if resp != nil || err != errRedirect {
+					t.Fatal("Umleitung oder Fehlertext durchgereicht")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			if resp.Request != nil || resp.Header.Get("X-Secret") != "" || resp.Header.Get("Location") != "" {
+				t.Fatal("Anfrage oder fremde Header im Laufkern")
+			}
+		})
+	}
+}
+
+func TestETLAchtAbweisungen(t *testing.T) {
+	var hits atomic.Int64
+	e := newETLEnv(t, etlCoreVersion, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		serveBody(ndjsonRows(1, "fertig"))(w, r)
+	})
+	res, wait := e.runScript(func(g *fakeGuard) {
+		g.etlOpen(1, "erp_db", "q", nil)
+		g.etlDrain(1)
+		for id := int64(2); id <= 10; id++ {
+			g.etlOpen(id, "erp_db", "q", nil)
+			got := g.etlPull(id)
+			want := "abgewiesen"
+			if id == 10 {
+				want = "vertrag"
+			}
+			if got.typ != "etl_end" || got.end.ID != id || got.end.Status != want {
+				t.Errorf("ID %d: %+v", id, got.end)
+			}
+		}
+	})
+	wait()
+	assertEnd(t, res, contract.EndOK, "")
+	if hits.Load() != 1 || streamField(t, res)["status"] != "vertrag" {
+		t.Fatal("erneuter Zugriff oder falscher Bericht")
+	}
+}
+
+// Vor dem Antwortkopf kann nur der Kontext abbrechen. Bei 403 darf die
+// Sitzung nicht auf Fehlertext warten, bei 200 bleibt das Stück unvollständig.
+func TestETLAbbruch(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		code   int
+		lost   bool
+		status string
+	}{
+		{"vor_Kopf", 0, true, contract.StreamAbgebrochen},
+		{"close_vor_Kopf", 0, false, contract.StreamGeschlossen},
+		{"im_Stueck", 200, true, contract.StreamAbgebrochen},
+		{"zweiter_Pull", 200, false, contract.StreamVertrag},
+		{"Fehlertext", 403, false, contract.StreamAbgewiesen},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			started, closed := make(chan struct{}), make(chan struct{})
+			e := newETLEnv(t, etlCoreVersion, func(w http.ResponseWriter, r *http.Request) {
+				// Erst nach dem Lesen der Anfrage erkennt der HTTP-Server den Abbruch.
+				if _, err := io.Copy(io.Discard, r.Body); err != nil {
+					t.Error(err)
+				}
+				if tc.code != 0 {
+					w.Header().Set("Content-Type", "application/x-ndjson")
+					w.WriteHeader(tc.code)
+					if tc.code == 200 {
+						_, _ = io.WriteString(w, "halbe Zeile")
+					}
+					if err := http.NewResponseController(w).Flush(); err != nil {
+						t.Error(err)
+					}
+				}
+				close(started)
+				select {
+				case <-r.Context().Done():
+					close(closed)
+				case <-time.After(4 * time.Second):
+					t.Error("Anfrage blieb offen")
+				}
+			})
+			done := e.oneRun("etl", func(g *fakeGuard, _ frame.Job) {
+				g.etlOpen(1, "erp_db", "q", nil)
+				g.send(frame.ETLNext{Type: frame.TypeETLNext, ID: 1})
+				select {
+				case <-started:
+				case <-time.After(3 * time.Second):
+					t.Error("Anfrage fehlt")
+				}
+				if tc.lost {
+					_ = g.conn.Close()
+					return
+				}
+				if tc.code != 403 {
+					g.send(frame.ETLNext{Type: frame.TypeETLNext, ID: 1, Close: tc.code == 0})
+				}
+				if r := g.etlRead(); r.typ != "etl_end" || r.end.Status != tc.status || r.end.ID != 1 || tc.code == 403 && r.end.Code != 403 {
+					t.Errorf("Stromende: %+v", r)
+				}
+				// Der übergeordnete Laufkontext bleibt bis zum Nachweis aktiv.
+				select {
+				case <-closed:
+				case <-time.After(3 * time.Second):
+					t.Error("Anfrage bis zum Skriptende offen")
+				}
+				g.exited(0)
+				_ = g.waitEOF()
+			})
+			e.waitReady("etl_job")
+			e.waitContract(3)
+			res := e.mustCall("etl_job", map[string]any{})
+			<-done
+			select {
+			case <-closed:
+			case <-time.After(3 * time.Second):
+				t.Fatal("Abbruch fehlt")
+			}
+			if tc.lost {
+				assertEnd(t, res, contract.EndLimit, contract.DetailSandboxLost)
+			} else {
+				assertEnd(t, res, contract.EndOK, "")
+			}
+			assertStream(t, res, tc.status, 0, 0)
+		})
+	}
 }

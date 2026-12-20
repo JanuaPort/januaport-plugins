@@ -77,6 +77,12 @@ jobs:
         run: |
           cargo build --release --locked --target x86_64-unknown-linux-musl
           cp target/x86_64-unknown-linux-musl/release/jnpt-waechter "$RUNNER_TEMP/jnpt-waechter"
+      - name: Gepinnte Laufkern-Pakete prüfen
+        if: matrix.waechter == 'go'
+        run: >-
+          go test -mod=readonly -count=1
+          github.com/januaport/januaport-plugins/laufkern/libs
+          github.com/januaport/januaport-plugins/laufkern/etl
       - name: go test
         env:
           JNPT_GUARD_BIN: ${{ runner.temp }}/${{ matrix.bin }}

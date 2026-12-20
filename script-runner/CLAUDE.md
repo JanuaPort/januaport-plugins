@@ -67,7 +67,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 |---|---|
 | `main.go` | Unterbefehle, feste Orte im Container |
 | `internal/contract/contract.go`, `internal/contract/limits.go`, `internal/contract/core.go` | Draht-Vertrag: Namen, Ende-Klassen, feste Sätze, `tools/list`, Header-Prüfung; `core.go`: Rückfall auf Fassung 2 nach Kern-Version (`ForCoreVersion`, `MinCoreVersion`) |
-| [laufkern](../laufkern/CLAUDE.md) | Gemeinsame Laufschleife, Weg C, Werkzeugprüfung und Logpuffer. Hier bleiben Unix-Socket, Jobübergabe, Weg B und ETL-Adapter. |
+| [laufkern](../laufkern/CLAUDE.md) | Gemeinsame Laufschleife, Weg C, Werkzeugprüfung, Logpuffer und ETL-Sitzung. Hier bleiben Unix-Socket, Jobübergabe, Weg B und ETL-Adapter. |
 | `internal/gitref/gitref.go`, `internal/gitref/desktop.go` | Allowlist-Prüfer: Commit (40/64 Hex), ssh-URL (M7), Pin-Pfad, Pin-Name |
 | `internal/pins/pins.go`, `internal/pins/desktop.go` | Leser für `pins.json` (Nachtrag 2a) und separate `desktop-pins.json` (#1165 D2b) |
 | `internal/schedules/schedules.go` | Leser für `schedules.json` (#1039): streng, fail-closed, höchstens 20, Cron wie der Kern (`robfig/cron/v3`), `time/tzdata`, Sommerzeit-Lücken |
@@ -76,7 +76,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/store/store.go`, `internal/store/wheels.go`, `internal/store/desktop.go` | Senke: Tree-Walk mit Hash-Nachrechnung jedes Objekts (M5); `LoadSkippingWheels`, `ListWheels`, `CopyBlob` für lokale Wheels (#1041), `DesktopPackage` für Desktop-Pakete (#1165) |
 | [laufkern/libs](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a) | Bibliothekskern. `internal/mediator/libs.go` verbindet ihn mit Pins und Git-Store. |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Slot/V1, Lauf, Weg B |
-| `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Strom-Zustand je Lauf, Pull, Zeilenzähler, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
+| `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Opener je Lauf, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
 | `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
 | `internal/apphost/apphost.go`, `internal/apphost/package.go`, `internal/apphost/network.go` | Browser-Listener, tls-ask-Relay, verifizierte statische Apps und Browser-Anmeldung; eigener Gatewayadapter ohne Proxy-Umgebung oder Redirects |
@@ -505,8 +505,9 @@ HTTP-Aufruf macht der **vermittler** mit dem Lauf-Token (Weg B-Token, Weg C für
 |---|---|---|
 | Rahmen | `../laufkern/frame/etl.go` | `etl_open`, `etl_next` (Sandbox → vermittler), `etl_chunk`, `etl_end` (vermittler → Sandbox); `MaxETLChunkRaw` 256 KiB, `MaxETLOpen` 64 KiB, Status-Konstanten |
 | Wächter | `internal/guard/guard_linux.go` | `pumpBootstrap` reicht `etl_open`/`etl_next`, `pumpMediator` `etl_chunk`/`etl_end` durch, jeweils nur in dieser Richtung; er liest keinen Inhalt |
-| vermittler | `internal/mediator/etl.go` | Strom-Zustand, Client, Zeilenzähler, Versionsabfrage; `runSession` implementiert `laufkern.Erweiterung` |
-| Vertrag | `internal/contract/core.go`, `contract.go` | `Version` 3, `LegacyVersion` 2, `MinCoreVersion`, `ForCoreVersion`, `StreamReport`, `Run.Stream` |
+| vermittler | `internal/mediator/etl.go` | `etlOpener` mit Lauf-Token, HTTP-Client und Versionsabfrage |
+| [Stromkern](../laufkern/CLAUDE.md#etl-rohstrom-2066-p1b) | `../laufkern/etl`, `../laufkern/stream.go` | `etl.Session` implementiert `laufkern.Erweiterung`, prüft Pull und Endsatz und liefert `laufkern.StreamReport` |
+| Vertrag | `internal/contract/core.go`, `contract.go` | `Version` 3, `LegacyVersion` 2, `MinCoreVersion`, `ForCoreVersion`, Aliase für Stromstatus und `StreamReport`, `Run.Stream` |
 | SDK | `sandbox/bootstrap.py` | `etl_stream` (Generator), `StreamEnded`, `StreamRefused`; `_make_module` und `if __name__ == "__main__"`, damit die Tests das Modul laden |
 
 **Pull-Modell.** Auf jedes `etl_next` genau ein `etl_chunk` oder `etl_end`. Die HTTP-Anfrage geht erst
@@ -527,7 +528,7 @@ der Zeile `run`). Zeilen zählen weder in `r.out`/`bytes_out` noch in `tool_call
 **Kein Abbruch nach Budget (LEAD).** Der Deckel liegt allein im Gateway; der Zähler ist ein Beleg.
 
 **Ein Strom je Lauf.** Jeder weitere `etl_open` (auch nach dem Ende des ersten) ist `abgewiesen` und
-verhindert `fertig` (`etlSession.extra`). Der Strom entsteht auch bei einem lokal abgewiesenen
+verhindert `fertig` (`etl.Session`). Die Sitzung merkt acht abgewiesene IDs. Auf weitere unbekannte IDs folgt `vertrag`. Der Strom entsteht auch bei einem lokal abgewiesenen
 `etl_open` (Manifest ohne `etl_stream`, Größe, Form, Fassung 2); die Antwort kommt auf das erste `etl_next`.
 `etl_stream` in einem `tool_call` geht nie an das Gateway (Strom-Recht, kein Werkzeug).
 
@@ -537,9 +538,10 @@ darf in keinem Log, Fehler, Rahmen oder Ergebnisfeld erscheinen, `TestETLCanarie
 fester Pfad; `Proxy: nil`; kein `ProxyFromEnvironment`; Fehlerklassen aus dem Statuscode
 (`TestETLRejectionsFixedClasses`: 400/401/403/404/409/429/503 → `abgewiesen` mit Code und Zahl, alles
 andere und falscher Inhaltstyp → `vertrag`, Transportfehler → `abgebrochen`), der Antworttext wird nie gelesen.
+Vor der Rückgabe entfernt der Opener die Anfrage einschließlich Authorization und gibt nur Statuscode, Content-Type, Retry-After und Körper weiter (`TestETLOpenerGrenze`).
 Die einzige Stelle mit HTTP-Client für den Strom ist `internal/mediator/etl.go` (`TestNoDownloadClientInSource`).
 
-**Ausgang im Lauf-Ergebnis.** `end()` setzt `Run.Stream` (nur wenn ein Strom geöffnet oder versucht wurde):
+**Ausgang im Lauf-Ergebnis.** `Mediator.run` setzt mit `Session.Report` `Run.Stream` (nur wenn ein Strom geöffnet oder versucht wurde):
 Ist der Ausgang nicht entschieden, gilt beim Skriptende (`ok`, `error`) der Endsatz, falls gelesen, sonst
 `geschlossen`; jedes andere Ende (Wandzeit, Sandbox, Grenze, Kontext) ist `abgebrochen`. Der vermittler setzt
 das Lauf-Ende selbst nicht um: `ok` bleibt `ok`, der Kern wertet `error/stream`.
@@ -548,7 +550,7 @@ das Lauf-Ende selbst nicht um: `ok` bleibt `ok`, der Kern wertet `error/stream`.
 liest `version` streng (`contract.ForCoreVersion`) und wählt 3 nur ab `MinCoreVersion` (**0.100.0**, die nächste
 Minor nach dem Kern-Tag v0.99.0; das Gate bestätigt sie beim Kern-Release). Alles Unlesbare, jeder Fehler
 und der Zustand vor der ersten Antwort ergibt 2. Die Wahl wird je Lauf bei Laufbeginn festgehalten
-(`etlSession.enabled`); unter 2 antwortet der vermittler auf `etl_open` mit `vertrag`. Ein falsch hoher
+(`etl.New`); unter 2 antwortet der vermittler auf `etl_open` mit `vertrag`. Ein falsch hoher
 Wert für `MinCoreVersion` kostet nur die Fähigkeit, ein zu niedriger würde bei einem Kern ohne 3 den Läufer
 sperren: Der Wert ist ein Literal mit Test und im Gate-Bericht genannt.
 
@@ -564,9 +566,9 @@ sperren: Der Wert ist ein Literal mit Test und im Gate-Bericht genannt.
 |---|---|
 | Rahmen als Goldens, volles Stück passt durch jede Leserschranke | `TestETLFramesGolden`, `TestETLFullChunkFitsEveryFrameLimit`, `TestETLChunkEndForwardedToBootstrapOnly` |
 | Wächter reicht nur in der richtigen Richtung durch | `TestETLOpenNextForwardedToMediatorOnly`, `TestETLChunkEndForwardedToBootstrapOnly` (Linux) |
-| Ohne `etl_next` kein Lesen, nicht einmal die Anfrage; nie mehr als ein Stück im Puffer | `TestETLNoReadWithoutNext` |
-| Nur mit `etl_stream` im Manifest; ein Strom je Lauf; Form und 64 KiB | `TestETLRefusedWithoutManifestDeclaration`, `TestETLSecondStreamRefused`, `TestETLOpenValidation`, `TestETLNextWithoutOpenOrWrongID` |
-| Abbruch schließt die Anfrage: `close`, Skriptende, Wandzeit (auch beim Warten auf den Kern), Sandbox verloren, Kontext | `TestETLCloseClosesRequest`, `TestETLScriptEndClosesRequest`, `TestETLWallTimeClosesRequest`, `TestETLWallTimeWhileWaitingForKern`, `TestETLSandboxLostClosesRequest`, `TestETLRunContextClosesRequest`, `TestETLScriptThatNeverReadsCannotPastWall` |
+| Ohne `etl_next` kein Lesen, nicht einmal die Anfrage; nie mehr als ein Stück im Puffer | `TestETLNoReadWithoutNext`, `TestPullEinStueck` |
+| Nur mit `etl_stream` im Manifest; ein Strom je Lauf; Form und 64 KiB | `TestETLRefusedWithoutManifestDeclaration`, `TestETLSecondStreamRefused`, `TestETLAchtAbweisungen`, `FuzzCheckOpen`, `TestETLOpenValidation`, `TestETLNextWithoutOpenOrWrongID` |
+| Abbruch schließt die Anfrage: `close`, Skriptende, Wandzeit (auch beim Warten auf den Kern), Sandbox verloren, Kontext | `TestETLCloseClosesRequest`, `TestETLScriptEndClosesRequest`, `TestETLWallTimeClosesRequest`, `TestETLWallTimeWhileWaitingForKern`, `TestETLSandboxLostClosesRequest`, `TestETLAbbruch`, `TestKanalverlustMittenImStueck`, `TestETLRunContextClosesRequest`, `TestETLScriptThatNeverReadsCannotPastWall` |
 | `fertig` nur beim Endsatz `fertig` als letzte Zeile; Zähler stimmen | `TestETLEndLineClassification`, `TestETLStreamFertigHappyPath`, `TestETLScriptEndAfterEndLineIsFertig`, `TestETLConnectionCutMidStream` |
 | Strom-Bytes nicht in `bytes_out`, nicht als Werkzeugaufruf | `TestETLNotCountedAsToolCallNorOutput`, `TestETLStreamFertigHappyPath` |
 | Fester Fehlersatz, Redirect, Kanarien (Token, Zeile, Fehlertext, Adresse) | `TestETLRejectionsFixedClasses`, `TestETLRedirectNeverFollowed`, `TestETLCanaries`, `TestETLKernUnreachable`, `TestETLClientSourceInvariants`, `TestETLSourceNeverLogsErrorsOrTokens` |
