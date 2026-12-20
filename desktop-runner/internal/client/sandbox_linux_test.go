@@ -87,11 +87,15 @@ func TestSandboxCLI(t *testing.T) {
 		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
 	case "image":
 		if mode == "digest" {
-			fmt.Print(probeImageID + " [" + probeRepo + "@" + probeImageID + "]")
+			fmt.Print(probeDigest + " [" + probeRepo + "@" + probeImageID + "]")
 			os.Exit(0)
 		}
 		mustCLI(os.WriteFile(dir+"/image", encode(args), 0600))
-		fmt.Print(probeImageID + " [" + probeRepo + "@" + probeDigest + "]")
+		id := os.Getenv("P4_IMAGE_ID")
+		if id == "" {
+			id = probeDigest
+		}
+		fmt.Print(id + " [" + probeRepo + "@" + probeDigest + "]")
 	case "inspect":
 		mustCLI(os.WriteFile(dir+"/inspect", encode(args), 0600))
 		if _, err := os.Stat(dir + "/rm"); err == nil {
@@ -211,7 +215,7 @@ func TestSandboxCLI(t *testing.T) {
 
 func sandboxDockerGolden(profile string) []string {
 	name := containerName(probeID)
-	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532:65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeImageID, "guard", "--kanal", "stdio"}
+	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532:65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeDigest, "guard", "--kanal", "stdio"}
 }
 
 func TestSandboxArgumenteLaufzeit(t *testing.T) {
@@ -382,6 +386,31 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 
 func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
 	t.Helper()
+	image := sandboxTestImage{version: 6, index: digest, id: digest}
+	if strings.HasPrefix(mode, "strom") && mode != "strom6" {
+		image.version = 7
+	}
+	if mode == "s2" {
+		// Die Live-Sonde stellt ihren eigenen signierenden Testkern.
+		raw, err := d.CLI.Call(t.Context(), nil, "image", "inspect", "--format", "{{.Id}}", probeRepo+"@"+digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		image.version = 7
+		image.id = "sha256:" + strings.TrimPrefix(strings.TrimSpace(string(raw)), "sha256:")
+		image.config = image.id
+	}
+	return sandboxProbeImage(t, d, dir, mode, image, script, extra...)
+}
+
+type sandboxTestImage struct {
+	version           int
+	index, config, id string
+	refused           bool
+}
+
+func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image sandboxTestImage, script []byte, extra ...map[string][]byte) Result {
+	t.Helper()
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
 	case "ohneToken":
@@ -415,18 +444,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		files["main.py"] = []byte("evil")
 		_, pkg = testfixture.Package(files, "")
 	}
-	raw := golden6(t)
-	version := 6
-	if strom && mode != "strom6" {
-		version = 7
-		var err error
-		raw, err = os.ReadFile("../../contract/golden-v7/manifest_sandbox_v7_canonical.bin")
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	version := image.version
+	raw := image.manifest(t)
 	raw = bytes.ReplaceAll(raw, []byte(strings.Repeat("a", 64)), []byte(commit))
-	raw = bytes.ReplaceAll(raw, []byte(probeDigest), []byte(digest))
 	if strom && mode != "stromOhne" && mode != "stromPaket" {
 		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_stream"))
 	}
@@ -508,7 +528,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			if mode == "abweichendeTools" {
 				t.Error("Start trotz abweichender Werkzeuge")
 			}
-			if mode == "entzug" || mode == "digest" {
+			if image.refused || mode == "entzug" || mode == "digest" {
 				t.Error("Token angefordert")
 			}
 			if mode == "frist" {
@@ -575,7 +595,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 				pruefeStromErgebnis(t, mode, b)
 			}
 			var result Result
-			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || mode == "ok" && len(result.Log) == 0 {
+			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || !image.refused && mode == "ok" && len(result.Log) == 0 {
 				t.Error("Bericht")
 			}
 			reportedLog.Store(&result.Log)
@@ -641,7 +661,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		}
 	}
 	r := state.Journal().Results[0]
-	if r.End == "ok" && e.imageUse[probeImageID].IsZero() {
+	if r.End == "ok" && e.imageUse[image.id].IsZero() {
 		t.Fatal("Sandbox-Nutzung fehlt")
 	}
 	if err = state.Deliver(func(r Result) error { return api.Report(ctx, r) }); err != nil {
@@ -651,7 +671,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		t.Error("Lauf-Log im HTTP-Bericht fehlt oder weicht ab")
 	}
 	wantCalls := int32(0)
-	if gatewayProbe(mode) || slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+	if !image.refused && (gatewayProbe(mode) || slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode)) {
 		wantCalls = 1
 	}
 	if mode == "libs" && r.End == "ok" {

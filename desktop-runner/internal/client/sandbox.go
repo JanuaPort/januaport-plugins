@@ -26,7 +26,16 @@ const (
 func serverContract(v int) bool { return v == serverLegacy || v == ServerContract }
 
 type Sandbox struct {
-	Image string `json:"image"`
+	Image  string `json:"image"`
+	Config string `json:"config,omitempty"`
+}
+
+// Nur der Kern ordnet einem Index die attestierte Config zu.
+func (s Sandbox) configDigest(contract int) string {
+	if contract < 7 {
+		return ""
+	}
+	return s.Config
 }
 
 var sandboxDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
@@ -256,6 +265,9 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 		l.Wall = min(l.Wall, wall)
 	}
 	image, err := d.prepareImage(ctx, sandboxRepository+"@"+p.Sandbox.Image, runtime.podman)
+	if err == nil && image.id != p.Sandbox.Image && image.id != p.Sandbox.configDigest(e.API.Contract()) {
+		err = ErrHash
+	}
 	if err != nil {
 		return preparationFailure(r, err)
 	}

@@ -136,7 +136,7 @@ func testWheelArguments(t *testing.T) {
 				bind = []string{"-v", src + ":" + dst + ":ro,nosuid,nodev"}
 			}
 			want = append(want[:len(want)-4], bind...)
-			want = append(want, "--entrypoint", "/usr/local/bin/python3", probeImageID, "-I", "-S", "-B", "-c", mountCheck, dst)
+			want = append(want, "--entrypoint", "/usr/local/bin/python3", probeDigest, "-I", "-S", "-B", "-c", mountCheck, dst)
 			args, err := os.ReadFile(dir + "/args")
 			if err != nil || !bytes.Equal(args, encode(want)) {
 				t.Fatal(string(args), err)
