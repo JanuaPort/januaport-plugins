@@ -152,7 +152,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    (Pfad/Größe/SHA-256) nach Entpacken und vor jedem Start. Python-ZIP
    zusätzlich gegen ausgelieferte python.org-Allowlist (C1), nicht aus Pin;
    fehlend/falsch → refused/runtime. Paket-tools = signierte declared_tools.
-   **Wheel-Regel (#1392):** Native Wheels brauchen `win_amd64` und das Python-Tag `cp312` auf Python 3.12 bzw. `cp313` auf Python 3.13;
+   **Windows-Wheel-Regel (#1392):** Native Wheels brauchen `win_amd64` und das Python-Tag `cp312` auf Python 3.12 bzw. `cp313` auf Python 3.13;
    dazu passt ABI `none`, `abi3` oder das jeweilige Interpreter-Tag. Python 3.13 akzeptiert zusätzlich `cp312` mit ABI `abi3`.
    Zusätzlich gilt ein **reines** Wheel: Das Python-Tag (an `.` zerlegt) besteht nur aus `py2` und `py3` und enthält `py3`,
    das ABI ist genau `none`, die Plattform genau `any` (keine zusammengesetzte Plattform wie `any.win32`), Groß-/Kleinschreibung
@@ -1422,6 +1422,23 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 - A6 bindet `PackageFiles` an den signierten Commit, Algorithmus und Pfad,
   prüft den vollständigen Baum und die Werkzeugliste vor dem Start.
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
+- V3 (#2066) gilt auf beiden Wegen durch `executeSandbox`. `sandboxJob` trennt
+  `requirements.lock` und `wheels/` vor dem Rahmenlimit (1000 Dateien, 4 MiB).
+  Paketdeckel 128 MiB. `wheels_linux.go` verwendet `laufkern/libs.NewPlan`
+  und prüft die SHA-256 jedes Wheels auch beim Treffer. Nur `plan.Lock.Hash`
+  (64 kleine Hexzeichen) bestimmt `job.Libs` und das Segment in `/libs/HASH`.
+  Der Pfad stammt aus der lokalen Konfiguration und diesem Hash. Der feste
+  Einstieg `mount_check.py` prüft im Job-Namespace ro,nosuid,nodev ohne noexec
+  vor exec des Wächters. Docker bindet readonly, Podman mit :ro,nosuid,nodev.
+  Kein pip, keine Verarbeitung von .pth. Siehe `probe/S2-Wheels.md`.
+- `wheel_cache_linux.go` hält `libs_dir` außerhalb des von D6 geprüften
+  Elternbaums (Standard Elternpfad plus `-libs`). Wurzel 0700, fertiger Baum
+  0755/0644, Läufer-UID. Privates Staging auf demselben Dateisystem, Prüfung,
+  atomare Veröffentlichung per rename, HMAC-Siegel über Lock, Wheel-Auswahl
+  und Baum. Acquire prüft alle Inhalte und Modi erneut. Die gemeinsame
+  flock-Sperre bleibt bis nach dem Containerabbau, Ensure und Prune brauchen
+  die exklusive Sperre. Widerruf und Neukopplung räumen den Cache mit auf.
+  Tests `TestWheels*`, `FuzzWheelsArgumente` und `probe/mount_check_test.py`.
 - A7 nutzt `Recover` vor dem Journal. Sandbox ohne `--rm`, nach dem CLI-Ende
   `inspect` auf OOMKilled und ExitCode, dann `removeContainer` mit `rm -f`
   per Name auch bei Fehlern. Exit 137 allein ist kein OOM-Nachweis. A9 wird

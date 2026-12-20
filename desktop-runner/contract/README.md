@@ -550,11 +550,11 @@ Algorithmus 20 oder 32 rohe ID-Bytes, keine Hex-Zeichen.
    ausgeschlossen. Namen eines Baums müssen nach Unicode-Faltung
    `ToLower(ToUpper(r))` eindeutig sein. `path` besteht aus zulässigen,
    nichtleeren Segmenten; kein führender/abschließender `/`.
-5. Folge jeder Paket-/Git-Prüfabweichung: **`refused/hash`, kein Prozess**.
+5. Bei Paket-/Git-Prüfabweichungen startet kein Prozess. Windows meldet `refused/hash`, die Linux-Sandbox `refused/state`.
    Erst nach erfolgreicher Gesamtprüfung wird Inhalt zur Ausführung abgelegt.
 
 **SEC C3:** Bei `sha1` nutzt der Client **SHA-1DC mit Kollisionserkennung
-statt `crypto/sha1`**. Auch ein Kollisionsbefund ist `refused/hash`.
+statt `crypto/sha1`**. Auch bei einer Kollision gilt die Zuordnung aus Schritt 5.
 Der Artefakttest nutzt dafür `github.com/pjbgf/sha1cd` in gepinnter Fassung.
 Für `sha256` gilt SHA-256. Ein passend geformter Kopf ersetzt keine Hashprüfung.
 
@@ -569,9 +569,15 @@ Für `sha256` gilt SHA-256. Ein passend geformter Kopf ersetzt keine Hashprüfun
 | `tools` | Liste der freigegebenen Werkzeugnamen, darf leer sein |
 | `timeout_s` | ganze Sekunden, **1–86400** |
 | `requirements` | falls vorhanden ausschließlich **`requirements.lock`**, pip-Format mit `--hash=sha256:` je gesperrtem Paket |
-| `python` | **Pflicht**: relativer Pfad zur embeddable-ZIP im Pin-Ordner |
+| `python` | **Pflicht** unter Windows und Linux. Relativer Pfad, unter Windows zur embeddable-ZIP im Pin-Ordner |
 
-Die sechs Basisfelder und `python` sind Pflicht. Lock und Wheels werden
+Die sechs Basisfelder und `python` sind Pflicht. Im Linux-Server-Modus
+(Vertrag 6, Sandbox) kommt der Interpreter aus dem Image. Der relative
+`python`-Pfad bleibt ein Pflichtfeld. Hier gelten [manylinux x86_64 und
+Python 3.12](../README.md#python-bibliotheken-für-sandbox-pins-2066).
+Die Paketgrenze von 128 MiB schließt Lock und Wheels ein. Lock-, Tag- und SHA-256-Fehler ergeben bei Sandbox-Pins `refused/state`.
+
+Unter Windows werden Lock und Wheels
 mitgeliefert: `wheels/*.whl`, Plattform-Tags **`win_amd64` / `any`**, zur
 ausgewählten Python-Laufzeit passende Python-/ABI-Tags aus **`cp312`, `cp313`,
 `abi3`, `none`**.
@@ -591,6 +597,8 @@ Pfadangaben bleiben im Pin-Ordner. Manifestfehler ergeben `refused/manifest`,
 eine unpassende lokale Kontovorgabe `refused/account`, jeweils vor Prozessstart.
 
 ## Drei Hash-Stufen und Python-Herkunft
+
+Die folgenden Regeln zu Python-ZIP, Umgebungs-Manifest und Fehlerklassen gelten für Windows.
 
 1. **Git-IDs** binden Commit, Bäume, Skript, Lock, Wheels und Python-ZIP an
    den Auftrag; Prüfung vor jeder Ablage wie oben.
