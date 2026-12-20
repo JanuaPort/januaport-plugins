@@ -38,7 +38,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `rsrc_windows_amd64.syso`, `cmd/bedienfeld/rsrc_windows_amd64.syso`, `tools/icon/` | Windows-Icon-Ressource beider Exe (#1654, Invariante 30): eingecheckte `.syso` (nur im Windows/amd64-Bau), Erzeuger als eigenes Modul, siehe [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md) |
 | `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
 | `internal/platform/security_linux.go`, `server_linux.go`, `kopplung_linux.go` | Linux-HMAC/Dateirechte, Sperre, Server-Konfiguration und sichere Kopplungsmeldungen |
-| `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker-CLI, Startwege und Geheimnisgrenze |
+| `internal/client/bereitstellung.go`, `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker/Podman, Bereitstellung, T4, Startwege und Geheimnisgrenze |
 | `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke |
 | `internal/fensterio/gateway.go`, `internal/fensterio/lokal.go`, `internal/fensterio/host.go`, `internal/fensterio/exchange.go`, `internal/fensterio/runtime.go`, `internal/fensterio/events.go`, `internal/fensterio/webview_windows.go` | Hinter der Tür des Bedienfelds (K6b-2): Gateway (App-Token im RAM, Modus a: 401 → einmal neu; Modus b: nativer Login), Pipe-Wrapper mit drei Operationen (`status`, `anhalten`, `folgelauf`), `Host` (UI-Thread-sicher), `PanelExchange` über die vorhandene Verbindung, `Runtime` (Apps lesen, öffnen), Urteile für native Ereignisse, `Surface` (nur Windows) |
 | `internal/wv2com/com_windows.go` | Nur Windows: dünner COM-Adapter für NavigationStarting, NewWindowRequested, DownloadStarting, Quelle der Webnachricht, ClearBrowsingData |
@@ -122,7 +122,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    Setup-Beschriftungen über 40 Unicode-Zeichen ebenfalls.
 5. Takt auf dem Gerät: 1 min vor jedem geplanten Lauf Manifest und bei
    neuem Commit unter Windows das Paket voll prüfen; Server prüfen vor Start
-   Pull und Image-Digest. Offline nur ohne declared_tools und
+   Image-ID, Digest und Freigabe erneut online (T4). Windows offline nur ohne declared_tools und
    `max(Uhr, persistente Uhrmarke) − letzter erfolgreicher Sync < grace_hours`
    (1–72 h), sonst
    `refused/offline`. **Offline heißt Netzfehler oder HTTP 5xx des Kerns** (`IsOffline`, #1537): Ein 5xx beim Sync
@@ -1403,6 +1403,20 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
+- **Kern vor Läufer aktualisieren.** #2068 gilt für Sandbox und Container,
+  Ad-hoc und Zeitpläne. `bereitstellung.go` begrenzt Inspektion, möglichen
+  Digest-Pull und erneute Inspektion zusammen auf feste 900 Sekunden vor
+  `API.Start` und Wandzeit. Lokal kein Pull. Bei Fristablauf `refused/runtime`
+  mit fester Meldung und ohne Tokenabruf. Docker und Podman liefern `.Id` und
+  `.RepoDigests` in einem Aufruf für dieselbe Referenz. Nur die vollständige
+  lokale ID `sha256:<64 kleine Hex-Zeichen>` geht an `run --pull never`.
+  Podmans 64-stellige Hex-ID erhält bei Bedarf das Präfix `sha256:`.
+- T4 (`recheckStart`) prüft danach die Stornoliste des Kerns, das neu
+  gelesene Manifest mit derselben Signatur- und Sequenzprüfung wie `Sync`,
+  den vollständigen Pin samt Zeitplänen und bei Aufträgen `start_by`.
+  Fehlende Kernprüfung, Storno, Entzug oder Änderung sperren den Start.
+  Tests `TestBereitstellungImageID`, `TestBereitstellungVorStart`,
+  `TestBereitstellungSandboxEntzug` und `probe/container_mutations.py`.
 - Server Vertrag 7 mit Rückfall auf 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
   Config-Geräteart und signiertes Manifest müssen zusammenpassen. Container-Pins:
   SHA256-Commit = Image-Digest, leerer Pfad, keine declared_tools, kein Paketweg.
@@ -1473,8 +1487,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Kein freier Mount, Env, Socket, entrypoint oder Host-Namespace aus dem Pin.
   Der Läufer setzt fest --entrypoint /bin/sh; Image-ENTRYPOINTs werden überschrieben.
   Read-only, UID/GID 65532, ALL-Cap-Drop, no-new-privileges, init, rm, pids=128,
-  memory-swap=memory, Pin-Grenzen und noexec/nosuid/nodev-tmpfs sind fest. Pull nur Digest, Vergleich
-  der RepoDigests vor Start, danach pull=never. Vollständiges Argument-Golden.
+  memory-swap=memory, Pin-Grenzen und noexec/nosuid/nodev-tmpfs sind fest. Bereitstellung wie oben.
+  Das Argument-Golden bleibt bytegleich. Die Probe ersetzt nur die Referenz durch die erwartete ID.
   Nur am Token-tmpfs setzt Podman `mode=0700,U` für den festen Benutzer,
   weil 4.9.3 `uid=` ablehnt. Docker behält `uid=65532,gid=65532`.
   `TestLaufzeitArgumenteGolden` prüft die argv am Prozessadapter.
@@ -1524,7 +1538,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Für podman-remote privates RuntimeDirectory per Drop-in bei ProtectHome=read-only
   (`TestLinuxDienstSperre`, `TestLinuxStartdiagnose`).
 - K1: Werkzeuglose Zeitpläne starten ohne runs/start und ohne Lauf-Token;
-  Ad-hoc bleibt Claim → Start. Bestehende Offline-Grenzen bleiben erhalten.
+  Ad-hoc folgt Claim → Bereitstellung → T4 → Start. T4 erfordert auch bei Zeitplänen Kernkontakt.
   Seit P3 (`eddb15110`) akzeptiert der Kern bei Sandbox-Pins
   `refused/state` und `limit/wall` ohne `mounted_secret_names`.
   Keine stille Klassenumdeutung; abgelehnte Ergebnisse verwirft der Läufer nach

@@ -121,26 +121,9 @@ func (e *Engine) Sync(ctx context.Context) (err error) {
 		return err
 	}
 	old := e.view()
-	var seq uint64
-	if len(old.Manifest.Envelope.Manifest) > 0 {
-		m, err := ParseManifest(old.Manifest.Envelope.Manifest)
-		if err != nil {
-			return err
-		}
-		seq = m.Seq
-	}
-	minSeq := seq
-	if seq > 0 && sameEnvelope(signed, old.Manifest.Envelope) {
-		// SEC E2: Nur die Seq-Prüfung entfällt. Dieser Stand ist bereits verifiziert gespeichert; Signatur, Gerät,
-		// Vertrag, Uhrmarke und Speichern laufen unverändert.
-		minSeq = seq - 1
-	}
-	m, err := VerifyManifest(signed, e.Credential.Pubkey, e.Credential.DeviceID, minSeq)
+	m, err := e.verifyCurrentManifest(signed, old)
 	if err != nil {
 		return err
-	}
-	if m.Contract != e.API.Contract() || serverContract(m.Contract) != (e.Container != nil) {
-		return ErrManifest
 	}
 	envs := map[string]Environment{}
 	for _, p := range m.Pins {
@@ -768,7 +751,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 	}
 	// #1792 (Ilka c-7556483242, Bedingung 3): Der Not-Aus nimmt einen Pin aus dem Manifest. Gestartet wird nur, was
 	// das aktuelle, geprüfte Manifest für diesen Slot trägt, auch wenn der Aufrufer einen älteren Pin in der Hand hält.
-	if !pinCurrent(m, p) || (p.Sandbox != nil && !slices.ContainsFunc(p.Schedules, func(signed Schedule) bool { return slices.Equal(encode(signed), encode(s)) })) {
+	if !pinCurrent(m, p) || ((p.Sandbox != nil || p.Container != nil) && !slices.ContainsFunc(p.Schedules, func(signed Schedule) bool { return slices.Equal(encode(signed), encode(s)) })) {
 		return e.report(refused(r, ErrManifest))
 	}
 	if e.syncErr != nil {
@@ -798,7 +781,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 		return e.scheduledContainer(ctx, r, p, s)
 	}
 	if p.Sandbox != nil {
-		return e.report(e.executeSandbox(ctx, r, p, s.Input, 0, 10000))
+		return e.report(e.executeSandbox(ctx, r, p, s.Input, 0, 10000, time.Time{}))
 	}
 	env, ok := b.Environments[envKey(p)]
 	if !ok {
@@ -859,7 +842,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 // Slot bindet der Takt, der die Pins aus genau diesem Manifest liest.
 func pinCurrent(m Manifest, p Pin) bool {
 	return slices.ContainsFunc(m.Pins, func(q Pin) bool {
-		if q.Sandbox != nil || p.Sandbox != nil {
+		if q.Sandbox != nil || p.Sandbox != nil || q.Container != nil || p.Container != nil {
 			return slices.Equal(encode(p), encode(q))
 		}
 		return q.Pin == p.Pin && q.Commit == p.Commit && q.Path == p.Path
@@ -960,14 +943,10 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *
 		}
 	}
 	if pin.Sandbox != nil {
-		return e.report(e.executeSandbox(ctx, r, *pin, j.Input, j.Limits.WallS, j.Limits.ToolCalls))
+		return e.report(e.executeSandbox(ctx, r, *pin, j.Input, j.Limits.WallS, j.Limits.ToolCalls, deadline))
 	}
 	if pin.Container != nil {
-		start, err := e.API.Start(ctx, r)
-		if err != nil {
-			return e.report(refused(r, ErrRuntime))
-		}
-		return e.report(e.executeContainer(ctx, r, *pin, j.AllowedSecretNames, j.Input, start.RunToken, j.Limits.WallS))
+		return e.report(e.executeContainer(ctx, r, *pin, j.AllowedSecretNames, j.Input, deadline, j.Limits.WallS))
 	}
 	env, ok := b.Environments[envKey(*pin)]
 	if !ok {
@@ -1205,4 +1184,29 @@ func (e *Engine) ensureApps(ctx context.Context, m Manifest) {
 			e.logCode(LogAppFault, 1)
 		}
 	}
+}
+
+func (e *Engine) verifyCurrentManifest(signed SignedManifest, old Bundle) (Manifest, error) {
+	var seq uint64
+	if len(old.Manifest.Envelope.Manifest) > 0 {
+		m, err := ParseManifest(old.Manifest.Envelope.Manifest)
+		if err != nil {
+			return Manifest{}, err
+		}
+		seq = m.Seq
+	}
+	minSeq := seq
+	if seq > 0 && sameEnvelope(signed, old.Manifest.Envelope) {
+		// SEC E2: Nur die Seq-Prüfung entfällt. Dieser Stand ist bereits verifiziert gespeichert; Signatur, Gerät,
+		// Vertrag, Uhrmarke und Speichern laufen unverändert.
+		minSeq = seq - 1
+	}
+	m, err := VerifyManifest(signed, e.Credential.Pubkey, e.Credential.DeviceID, minSeq)
+	if err != nil {
+		return Manifest{}, err
+	}
+	if m.Contract != e.API.Contract() || serverContract(m.Contract) != (e.Container != nil) {
+		return Manifest{}, ErrManifest
+	}
+	return m, nil
 }

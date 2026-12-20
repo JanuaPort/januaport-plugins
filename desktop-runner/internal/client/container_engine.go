@@ -42,7 +42,7 @@ func (e *Engine) activeContainer(ctx context.Context, r Result) (context.Context
 	}
 }
 
-func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed []string, input []byte, token string, wall int) Result {
+func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed []string, input []byte, deadline time.Time, wall int) Result {
 	r = containerResult(r)
 	if !e.runMu.TryLock() {
 		return finish(r, "interrupted", "")
@@ -55,10 +55,29 @@ func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed 
 	if err != nil {
 		return refused(r, err)
 	}
+	image, err := e.Container.prepareContainer(ctx, p)
+	if err != nil {
+		return preparationFailure(r, err)
+	}
+	if err = e.recheckStart(ctx, r, p, deadline); err != nil {
+		return refused(r, err)
+	}
+	var token string
+	if r.JobID != "" {
+		start, err := e.API.Start(ctx, r)
+		if err != nil {
+			return refused(r, ErrRuntime)
+		}
+		token = start.RunToken
+	}
+	return e.runContainer(ctx, image, r, p, allowed, input, token, wall)
+}
+
+func (e *Engine) runContainer(ctx context.Context, image preparedImage, r Result, p Pin, allowed []string, input []byte, token string, wall int) Result {
 	// A crash marker must not claim that a merely planned mount happened.
 	// Recovery reports an empty (unknown) subset; the pin declaration remains
 	// part of the core's audit. Completed execution reports observed mounts.
-	if err = e.State.Mark(r, "started"); err != nil {
+	if err := e.State.Mark(r, "started"); err != nil {
 		return finish(r, "interrupted", "")
 	}
 	ctx, release := e.activeContainer(ctx, r)
@@ -68,7 +87,7 @@ func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed 
 	if wall > 0 {
 		c.WallS = min(wall, c.WallS)
 	}
-	names, err := e.Container.Run(ctx, r.Key(), p, allowed, input, token)
+	names, err := e.Container.runContainer(ctx, image, r.Key(), p, allowed, input, token)
 	r.MountedSecretNames = &names
 	switch {
 	case err == nil:
@@ -87,6 +106,6 @@ func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed 
 func (e *Engine) scheduledContainer(ctx context.Context, r Result, p Pin, s Schedule) error {
 	// K1 rejects runs/start for empty declared_tools, including containers.
 	// As on contract 1, the signed schedule itself is the grant. No run token
-	// is issued; offline still uses the historical grace window.
-	return e.report(e.executeContainer(ctx, containerResult(r), p, p.Container.SecretNames, s.Input, "", p.Container.WallS))
+	// is issued. T4 still requires a fresh check with the core.
+	return e.report(e.executeContainer(ctx, containerResult(r), p, p.Container.SecretNames, s.Input, time.Time{}, p.Container.WallS))
 }
