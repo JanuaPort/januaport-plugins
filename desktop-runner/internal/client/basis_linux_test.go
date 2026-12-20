@@ -101,7 +101,10 @@ case "$1" in
    rm) : > tag ;;
    *) exit 1 ;;
  esac ;;
- tag) printf %s "${2#sha256:}" > tag ;;
+ tag) case "$FALL" in
+   Podman*) printf %s "${2#sha256:}" > tag ;;
+   *) printf %s "$2" > tag ;;
+ esac ;;
  *) exit 1 ;;
 esac
 `))
@@ -200,7 +203,7 @@ esac
 				return
 			case "Abbruch", "Unveraendert":
 				tag, readErr := os.ReadFile(dir + "/tag")
-				if readErr != nil || string(tag) != alt[7:] && string(tag) != alt || err == nil {
+				if readErr != nil || string(tag) != alt || err == nil {
 					t.Fatalf("Alter Tag: %q, Fehler %v, %s", tag, err, calls)
 				}
 				if name == "Abbruch" {
