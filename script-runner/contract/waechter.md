@@ -26,7 +26,7 @@ Prüfsteine, sprachneutral von außen, gegen jeden Wächter lauffähig:
 | Größe | `MaxJobFrame` = 8 MiB (8 388 608 Byte) für jeden Rahmen, den der Wächter liest (job, `tool_result`, ETL-Rahmen, Rahmen des Skripts). Geprüft **am Längenpräfix, vor jeder Allokation und ohne den Körper zu lesen**; genau 8 MiB werden gelesen, 8 MiB + 1 nicht |
 | ungültiger oder abgeschnittener `job` | Länge 0, Überlänge, kein JSON, falscher `type`, EOF im Rahmen: Verbindung schließen, 200 ms warten, neu verbinden und **dieselbe** `instance` noch einmal melden; es läuft nichts |
 | `output` | stdout des Skripts in Stücken bis 64 KiB; ein angebrochenes UTF-8-Zeichen wandert ins nächste Stück; keine Summenkappe (die setzt der vermittler) |
-| `log` | `januaport.log` des Skripts, im Wächter auf 64 KiB samt Marke `[gekürzt]` gedeckelt, UTF-8 repariert, weitere Rahmen verworfen (`internal/runlog`) |
+| `log` | `januaport.log` des Skripts, im Wächter auf 64 KiB samt Marke `[gekürzt]` gedeckelt, UTF-8 repariert, weitere Rahmen verworfen (`laufkern/runlog`) |
 | Durchreichen | Skript → vermittler: `tool_call`, `etl_open`, `etl_next` unverändert; vermittler → Skript: `tool_result`, `etl_chunk`, `etl_end` unverändert; jeder andere Typ in beiden Richtungen wird verworfen. `error` gibt es nur zwischen Skript und Wächter (er behält `error_type`/`error_at` für `exited`) |
 | zweiter `job` | wird gelesen und verworfen; es startet nie ein zweites Skript (`conformance … zweiter_job_und_zweite_verbindung`). Der Wächter öffnet während des Laufs keine zweite Verbindung |
 | `exited` | `{type, code, signal?, error_type?, error_at?}`, siehe A.3 |
@@ -69,7 +69,7 @@ Der vermittler nimmt die nächste Verbindung erst nach dem EOF (V1).
 **Ernten (SEC F1, annehmbar):** Verwaiste Prozesse erntet der Wächter nur in `finish`, nicht während des Laufs. Ein Rust-Wächter ernte genauso und darf
 dabei nie den Status des direkten Kindes verschlucken (kein `wait4(-1)` neben dem Warten aufs Kind).
 
-**Klassifizierung Ende des Skripts → `exited` → Klasse beim vermittler** (gemessen am Go-Wächter über `waechter_ende`, lokal im Protokolltest; die Spalte „Klasse“ ist `internal/mediator/run.go`):
+**Klassifizierung Ende des Skripts → `exited` → Klasse beim vermittler** (gemessen am Go-Wächter über `waechter_ende`, lokal im Protokolltest; die Spalte „Klasse“ ist `laufkern/run.go`):
 
 | Skript beendet sich durch | `exited` | Klasse |
 |---|---|---|

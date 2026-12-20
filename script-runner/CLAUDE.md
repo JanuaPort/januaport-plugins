@@ -36,13 +36,27 @@ siehe „Python-Bibliotheken“), Skripte nur Python bis JanuaPort/januaport#192
 Webhook, keine GUI. Der Git-Anbieter wird ausschließlich mit `ls-remote`
 und `fetch` gelesen.
 
+## Gemeinsamer Laufkern (#2065)
+
+Pin und Probe münden nach der Freigabe in `Mediator.run`. Der Vermittler
+setzt die Laufgrenzen und übergibt nach dem Job den Unix-Kanal an
+[`laufkern.Run`](../laufkern/CLAUDE.md). Der Gateway-Client hält das Lauf-Token.
+Der Vermittler prüft `hello` mit demselben Decoder wie die Laufschleife.
+Die Aufteilung, die Rahmenprüfung und die Abbruchregeln stehen im Modulvertrag
+des Laufkerns. `TestProfilJNPT` vergleicht das eingebettete Profil mit der
+lokalen Datei per SHA-256.
+
+Das lokale `replace` in `go.mod` dient der Entwicklung. Vor dem Imagebau
+ersetzt der Auftraggeber es nach dem Push durch die Pseudo-Version des
+Laufkern-Commits. Der Build-Kontext enthält nur `script-runner`.
+
 ## Aufbau: Datei → Verantwortung
 
 | Pfad | Inhalt |
 |---|---|
 | `main.go` | Unterbefehle, feste Orte im Container |
 | `internal/contract/contract.go`, `internal/contract/limits.go`, `internal/contract/core.go` | Draht-Vertrag: Namen, Ende-Klassen, feste Sätze, `tools/list`, Header-Prüfung; `core.go`: Rückfall auf Fassung 2 nach Kern-Version (`ForCoreVersion`, `MinCoreVersion`) |
-| `internal/frame/frame.go`, `internal/frame/etl.go` | Rahmenprotokoll (Weg C): 4 Byte Länge BE + JSON; `etl.go`: ETL-Rahmen, Stückgröße und Status (Fassung 3) |
+| [laufkern](../laufkern/CLAUDE.md) | Gemeinsame Laufschleife, Weg C, Werkzeugprüfung und Logpuffer. Hier bleiben Unix-Socket, Jobübergabe, Weg B und ETL-Adapter. |
 | `internal/gitref/gitref.go`, `internal/gitref/desktop.go` | Allowlist-Prüfer: Commit (40/64 Hex), ssh-URL (M7), Pin-Pfad, Pin-Name |
 | `internal/pins/pins.go`, `internal/pins/desktop.go` | Leser für `pins.json` (Nachtrag 2a) und separate `desktop-pins.json` (#1165 D2b) |
 | `internal/schedules/schedules.go` | Leser für `schedules.json` (#1039): streng, fail-closed, höchstens 20, Cron wie der Kern (`robfig/cron/v3`), `time/tzdata`, Sommerzeit-Lücken |
@@ -74,7 +88,6 @@ und `fetch` gelesen.
 | `internal/mediator/probe.go`, `internal/probegrant/probegrant.go` | Probelauf (#1839): Zweig vor `findPin` für `probe_`, Prüfung und Bindungen der Probe-Freigabe, Einmal-Liste im RAM (Abschnitt „Probelauf“). |
 | `contract/golden/probe_grant*.json`, `probe/probe_grant_test.go` | Golden-Vektoren der Probe-Freigabe (gelten für Kern und Plugin gleich, öffentlicher Testschlüssel) und Docker-Sonde des Schlüssel-Mounts. |
 | `internal/mediator/schedules.go` | Verbindet Zeitplandatei, bereite Pins und Gateway-Auslösung mit dem Taktgeber. |
-| `internal/runlog/buffer.go` | Sammelt begrenzte Skript-Logausgabe mit Abschneidemarke. |
 
 ## Draht-Vertrag (Kurzfassung, maßgeblich ist das Ticket)
 
@@ -479,9 +492,9 @@ HTTP-Aufruf macht der **vermittler** mit dem Lauf-Token (Weg B-Token, Weg C für
 
 | Stelle | Datei | Aufgabe |
 |---|---|---|
-| Rahmen | `internal/frame/etl.go` | `etl_open`, `etl_next` (Sandbox → vermittler), `etl_chunk`, `etl_end` (vermittler → Sandbox); `MaxETLChunkRaw` 256 KiB, `MaxETLOpen` 64 KiB, Status-Konstanten |
+| Rahmen | `../laufkern/frame/etl.go` | `etl_open`, `etl_next` (Sandbox → vermittler), `etl_chunk`, `etl_end` (vermittler → Sandbox); `MaxETLChunkRaw` 256 KiB, `MaxETLOpen` 64 KiB, Status-Konstanten |
 | Wächter | `internal/guard/guard_linux.go` | `pumpBootstrap` reicht `etl_open`/`etl_next`, `pumpMediator` `etl_chunk`/`etl_end` durch, jeweils nur in dieser Richtung; er liest keinen Inhalt |
-| vermittler | `internal/mediator/etl.go` | Strom-Zustand, Client, Zeilenzähler, Versionsabfrage; Einbindung in `run.go` (`handle`, `end`, Select) |
+| vermittler | `internal/mediator/etl.go` | Strom-Zustand, Client, Zeilenzähler, Versionsabfrage; `runSession` implementiert `laufkern.Erweiterung` |
 | Vertrag | `internal/contract/core.go`, `contract.go` | `Version` 3, `LegacyVersion` 2, `MinCoreVersion`, `ForCoreVersion`, `StreamReport`, `Run.Stream` |
 | SDK | `sandbox/bootstrap.py` | `etl_stream` (Generator), `StreamEnded`, `StreamRefused`; `_make_module` und `if __name__ == "__main__"`, damit die Tests das Modul laden |
 
@@ -659,8 +672,8 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    zusätzlich Ausgabe über der Altgrenze und 60 erfolgreiche Aufrufe.
    `guard.MaxJobFrame` (8 MiB) begrenzt Job-/Bootstrap-Nachrichten, nicht die
    Ausgabe eines Laufs. Dieselbe Grenze gilt für das, was der vermittler an den
-   Wächter schreibt: Ein `tool_result` über `maxToolResultBytes`
-   (`guard.MaxJobFrame` minus 4 KiB Umschlag, `run.go`) wird nie geschrieben, sondern
+   Wächter schreibt: Ein `tool_result` über `laufkern.MaxToolResultBytes`
+   (`guard.MaxJobFrame` minus 4 KiB Umschlag, `../laufkern/run.go`) wird nie geschrieben, sondern
    zum festen Werkzeugfehler „Werkzeugergebnis zu groß (Grenze 8 MiB).“ ohne
    Inhalt; der Lauf geht weiter, kein `limit/sandbox_lost` (#1538; Auslöser: `get_file`
    einer Ablage ab etwa 6 MiB, Base64 4/3). Tests `TestToolResultFitsBoundary`,
