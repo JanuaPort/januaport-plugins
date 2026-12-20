@@ -1162,6 +1162,12 @@ alle Container mit Label `ai.januaport.run`.
    `jnpt-runner`, Modus 0700 anlegen. Credential, Integritätsschlüssel, Manifest,
    Journal und Sperrdatei erhalten 0600. Fremde Rechte oder Symlinks werden
    abgewiesen. Der Sperr-Inode liegt außerhalb des bei Widerruf gelöschten `state`.
+   Der Elternordner von `state_dir` gehört zum privaten Bereich. Der Läufer prüft
+   dort rekursiv auch Geschwister des Zustandsordners. Alle Ordner brauchen 0700,
+   alle Dateien 0600 und alles muss dem Läufer gehören. Eine `runner.json` mit
+   0644 oder Eigentümer root scheitert dort. Legen Sie sie deshalb getrennt unter
+   `/etc/jnpt-runner/runner.json` ab. Die Fehlermeldung nennt beide Pfade.
+
 4. Die geprüfte [systemd-Unit](systemd/jnpt-runner.service) installieren. Ein Drop-in setzt
    `Environment=DOCKER_HOST=unix:///run/user/<uid>/docker.sock` für den tatsächlichen
    Nutzer. Die Unit läuft ohne Fähigkeiten, mit `NoNewPrivileges`, read-only
@@ -1173,6 +1179,22 @@ alle Container mit Label `ai.januaport.run`.
    setzen. `--ca` oder `--fingerprint` funktionieren wie unter Windows.
    Dann `systemctl enable --now jnpt-runner` und
    `jnpt-runner status --config /etc/jnpt-runner/runner.json` prüfen.
+
+**Fehlermeldungen bei der Kopplung**
+
+| Meldung | Was tun? |
+|---|---|
+| Kopplungscode ungültig oder abgelaufen | Einen neuen Code anfordern und vollständig über stdin eingeben. |
+| Uhr des Servers weicht ab: `<Wert>` | Zeitsynchronisation von Läufer und Anlage prüfen. Bei TLS auch den Gültigkeitsbeginn des Zertifikats prüfen. |
+| Kern nicht erreichbar: `<Host>` | DNS, Netzwerk, Port und Erreichbarkeit des Kerns prüfen. |
+| TLS-Prüfung fehlgeschlagen: `<Klasse>`, Host `<Host>` | Hostnamen, Zertifikatskette, Gültigkeit und gegebenenfalls den hinterlegten Fingerabdruck prüfen. |
+| Desktop-Läufer: Vorgang fehlgeschlagen (E1). unbekannter Fehler | Konfiguration, Laufzeit und Anlagen-URL prüfen. Bei Rückfragen nur die Meldung weitergeben. |
+
+Die Zeitangabe vergleicht den Gültigkeitsbeginn eines noch nicht gültigen
+Zertifikats oder die Antwortzeit des Kerns (`Date`, ab einer Minute Differenz)
+mit der Läuferuhr. Ein Plus bedeutet, dass der Vergleichswert später liegt.
+Die Differenz allein zeigt nicht, welche Uhr falsch geht. Bei abgewiesenem
+Code bleibt die Meldung für unbekannte, abgelaufene und verbrauchte Codes gleich.
 
 Podman ab Version 4 kann als Docker-kompatibler CLI-Pfad konfiguriert werden.
 Für die gehärtete Unit einen separat gestarteten rootless Podman-API-Userdienst

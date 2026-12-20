@@ -37,7 +37,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/panel/instance.go`, `cmd/bedienfeld/instance_windows.go` | Einzelinstanz des Bedienfelds (#1653, Invariante 16): reines Urteil `InstanceName`/`Duplicate`, nativ das benannte Mutex (`CreateMutexW`) und die SID aus dem Token |
 | `rsrc_windows_amd64.syso`, `cmd/bedienfeld/rsrc_windows_amd64.syso`, `tools/icon/` | Windows-Icon-Ressource beider Exe (#1654, Invariante 30): eingecheckte `.syso` (nur im Windows/amd64-Bau), Erzeuger als eigenes Modul, siehe [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md) |
 | `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
-| `internal/platform/security_linux.go`, `server_linux.go` | Linux-HMAC/Dateirechte, Sperre und Server-Konfiguration |
+| `internal/platform/security_linux.go`, `server_linux.go`, `kopplung_linux.go` | Linux-HMAC/Dateirechte, Sperre, Server-Konfiguration und sichere Kopplungsmeldungen |
 | `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker-CLI, Startwege und Geheimnisgrenze |
 | `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke |
 | `internal/fensterio/gateway.go`, `internal/fensterio/lokal.go`, `internal/fensterio/host.go`, `internal/fensterio/exchange.go`, `internal/fensterio/runtime.go`, `internal/fensterio/events.go`, `internal/fensterio/webview_windows.go` | Hinter der Tür des Bedienfelds (K6b-2): Gateway (App-Token im RAM, Modus a: 401 → einmal neu; Modus b: nativer Login), Pipe-Wrapper mit drei Operationen (`status`, `anhalten`, `folgelauf`), `Host` (UI-Thread-sicher), `PanelExchange` über die vorhandene Verbindung, `Runtime` (Apps lesen, öffnen), Urteile für native Ereignisse, `Surface` (nur Windows) |
@@ -1435,6 +1435,12 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   tatsächlichen Sub-UID/Sub-GID-Abbildungen (Beispiel und Rechte im README).
   Ergebnis sendet mounted_secret_names, auch []. Marker meldet für interrupted nur die leere, unbekannte Teilmenge;
   nachgewiesene Starts melden die tatsächlichen Mount-Namen.
+- D6 (#2064): `SecureRoot` prüft den Elternordner von `state_dir` rekursiv einschließlich
+  der dort liegenden Konfiguration (eigene UID, Ordner 0700, Dateien 0600).
+  Nur im Fehlerfall nennt die CLI beide Pfade. Linux-`pair` liest stdin und meldet
+  401 unauthorized einheitlich. Nur feste Klassen, geprüfter Host und gemessene
+  Zeitdifferenz gelangen in Kopplungsdiagnosen, keine Antworttexte oder Geheimnisse.
+  Tests: TestLinuxElternordner, TestLinuxKopplungsfehler, TestFehlerCLI (Windows E1).
 - D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Datei und
   ihr Ordner gehören root oder dem Läufer (euid) und sind für Gruppe und andere nicht schreibbar
   (`mode & 022 == 0`); Symlinks werden aufgelöst, ein fehlendes `docker_path` ist ein Fehler.

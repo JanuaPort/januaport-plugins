@@ -19,10 +19,23 @@ import (
 
 var version = "0.3.0"
 
+const fehlerE1 = "Desktop-Läufer: Vorgang fehlgeschlagen (E1)."
+
+// Nur explizit freigegebene Diagnosen dürfen auf stderr.
+type serverMeldung string
+
+func (m serverMeldung) Error() string { return string(m) }
+
 func main() {
 	attachConsole()
-	if run(os.Args[1:], os.Stdout) != nil {
-		fmt.Fprintln(os.Stderr, "Desktop-Läufer: Vorgang fehlgeschlagen (E1).")
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		meldung := fehlerE1
+		if m, ok := err.(serverMeldung); ok {
+			meldung = string(m)
+		} else if runtime.GOOS == "linux" && len(os.Args) > 1 && os.Args[1] == "pair" {
+			meldung += " unbekannter Fehler"
+		}
+		fmt.Fprintln(os.Stderr, meldung)
 		os.Exit(1)
 	}
 }
