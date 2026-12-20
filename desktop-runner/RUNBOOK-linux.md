@@ -49,6 +49,11 @@ Prüfen Sie dort als Dienstnutzer mit `df -h`. Ist die Messung nicht möglich,
 bleibt die Frist bestehen. Fehlgeschlagene Löschungen können beim nächsten
 Durchgang erneut versucht werden.
 
+Der [Plattenstand im Heartbeat](contract/README.md#plattenstand-im-server-heartbeat)
+nutzt dieselbe Messung. Fehlt bei bestätigtem Opt-in nur `images`, prüfen
+Sie, ob der vom Daemon gemeldete absolute Pfad dem Dienst lokal zugänglich
+ist. Für `zustand` und `libs` prüfen Sie `state_dir` und `libs_dir` getrennt.
+
 ## Rohstrom
 
 Prüfen Sie zuerst Vertrag 7, die rootless Laufzeit und `etl_stream` im

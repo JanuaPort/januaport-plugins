@@ -1403,6 +1403,16 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
+- #2068 S3c `server_linux.go` verbindet `ServerHeartbeat` mit dem Executor.
+  `http.go` fragt die Fähigkeit beim Server-Config-GET an. Nur eine gültige
+  Bestätigung im RAM erlaubt die Messung. Erster Heartbeat vor Sync,
+  Takt und Nachprüfung der Bereitstellung nutzen denselben Adapter.
+  `platte_linux.go` teilt `diskSpace` und `imageFilesystem` mit dem Besen.
+  Nur feste Bereichsnamen und Zahlen sowie `Blocked()` als ja/nein,
+  keine Pfade, Zeitstempel oder Logeinträge. Maximal 1024 Byte insgesamt.
+  [Vertrag](contract/README.md#plattenstand-im-server-heartbeat).
+  Tests `TestPlatteOhneOptIn`, `TestPlatteWindows`, `TestPlatteHeartbeat`,
+  `TestPlatteGrenzen`, `TestPlatteStatfs`, `TestPlatteZuGross`.
 - #2068 S3a `image_besen_linux.go` im seriellen Takt nach erfolgreichem Sync.
   `runMu` umfasst Inventar und Entfernen sowie auf beiden Laufwegen Bereitstellung
   bis Laufende. Nur `image rm` per vollständiger Referenz im exakten

@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2068 Nach Bestätigung durch den Kern meldet der
+  Server-Heartbeat den [Plattenstand](contract/README.md#plattenstand-im-server-heartbeat)
+  für Images, Zustand und Bibliotheken sowie die Startsperre. Ältere Kerne
+  erhalten den bisherigen Heartbeat.
+
 - JanuaPort/januaport#2068 Der [Image-Besen](RUNBOOK-linux.md#image-besen-2068)
   entfernt ungenutzte Referenzen einschließlich eigener Tags in
   `ghcr.io/januaport/script-runner` nach 24 Stunden, bei Plattennot früher.

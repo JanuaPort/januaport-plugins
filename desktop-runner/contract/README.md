@@ -53,6 +53,31 @@ bytegleich in `golden-v5/` (778 Byte, SHA-256
 `TestGoldenV5AusKern` und `SHA256SUMS` prüfen den Spiegel; `.gitattributes` verhindert
 Zeilenenden-Konvertierung für diese Datei. Alte Goldens bleiben unverändert.
 
+## Plattenstand im Server-Heartbeat
+
+Unter Vertrag 7 und 6 fragt der Linux-Läufer mit genau einem Header
+`X-Jnpt-Desktop-Platte: 1` bei `GET /api/device/v1/config` an. Erst nach
+`"plattenstand":true` in einer gültigen Antwort ergänzt er bei
+`POST /api/device/v1/heartbeat` denselben Header und das Feld `plattenstand`.
+Beispiel für den Feldwert
+
+```json
+{"platte":[{"bereich":"zustand","frei":1024,"gesamt":4096}],"belegt":3072,"gesperrt":"nein"}
+```
+
+`platte` enthält je höchstens einmal `images` (DockerRootDir oder Podman
+store.graphRoot), `zustand` (state_dir) und `libs` (libs_dir).
+Bytewerte liegen zwischen 0 und 9 007 199 254 740 991 einschließlich.
+Der Läufer lässt Bereiche mit Messfehler, `gesamt = 0`, `frei > gesamt`
+oder übergroßen Werten weg. `belegt` ist `gesamt - frei` für `zustand`,
+ersatzweise für `images`, dann `libs`. `gesperrt` meldet die Startsperre
+als `ja` oder `nein`. Maßgeblich für die Bereitschaft bleibt `ready`.
+
+Vor der ersten Bestätigung, bei fehlendem Feld oder `false`, ohne
+messbaren Bereich oder bei Überschreitung der 1024 Byte mit Zusatz
+bleibt der Heartbeat bytegleich ohne Platten-Header. Überschreitet bereits
+der Grundkörper 1024 Byte, unterbleibt der Versand. Die Antwort bleibt gleich.
+
 ## Server-Vertrag 7
 
 Aufbau wie bei Vertrag 6. Pair und Heartbeat senden `contract: 7`, alle

@@ -1119,6 +1119,15 @@ Der [Image-Besen](RUNBOOK-linux.md#image-besen-2068) kann auch eigene Tags
 in `ghcr.io/januaport/script-runner` entfernen. Für ungeschützte Images
 gilt eine Frist von 24 Stunden seit letzter Nutzung, die bei Plattennot entfällt.
 
+Bestätigt der Kern den [Plattenstand](contract/README.md#plattenstand-im-server-heartbeat),
+meldet der Heartbeat freie und gesamte Bytes je Dateisystem für Images,
+`state_dir` und `libs_dir`. Die Image-Messung verwendet wie der Besen das
+lokale Docker- oder Podman-Verzeichnis. Nicht messbare Bereiche fehlen.
+`belegt` bezeichnet die Differenz aus Gesamtgröße und verfügbarem Platz
+auf dem Zustandsdateisystem, ersatzweise bei Images oder Bibliotheken.
+`gesperrt` zeigt die Startsperre des Executors an. Pfade und Zeitstempel
+bleiben lokal. Die Messung erzeugt keine Logeinträge.
+
 ### Linux-Vorschau herunterladen und prüfen
 
 Für linux/amd64 gibt es die eigene Tag-Linie `linux-runner-v0.Y.Z`
