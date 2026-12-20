@@ -13,6 +13,7 @@ ROOTLESS = True
 status = Path("/proc/self/status").read_text().splitlines()
 assert "Seccomp:\t2" in status
 assert os.getuid() == 65532
+assert os.getgid() == 65532
 assert b"script-runner" in Path("/proc/1/cmdline").read_bytes()
 mapping = Path("/proc/self/uid_map").read_text()
 host_uid = None

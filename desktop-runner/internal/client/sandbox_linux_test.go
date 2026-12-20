@@ -180,7 +180,7 @@ func TestSandboxCLI(t *testing.T) {
 
 func sandboxDockerGolden(profile string) []string {
 	name := containerName(probeID)
-	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
+	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532:65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
 }
 
 func TestSandboxArgumenteLaufzeit(t *testing.T) {
