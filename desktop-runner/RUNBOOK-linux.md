@@ -1,5 +1,8 @@
 # Linux-Betrieb von Sandbox und Containern
 
+Nach einem Update die Ausgabe von `jnpt-runner --version` mit der Version
+im ersten Heartbeat vergleichen. Beide und die Kopplung verwenden die Release-Version.
+
 ## Ad-hoc-Start nach Dienststart oder vorigem Lauf (#2076)
 
 Bei `refused/offline` im Dienstjournal nach `Nachhol-Sync` suchen.

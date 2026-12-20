@@ -255,6 +255,17 @@ func TestLinuxStartdiagnose(t *testing.T) {
 }
 
 func TestLinuxReleaseVersion(t *testing.T) {
+	cli := probeCLI
+	soll := version
+	if bin := os.Getenv("JNPT_RELEASE_BIN"); bin != "" {
+		soll = os.Getenv("JNPT_RELEASE_VERSION")
+		if soll == "" || os.Geteuid() == 0 || os.Geteuid() == 65532 {
+			t.Fatal("Release-Version und Läufer-UID erforderlich")
+		}
+		cli = func(t *testing.T, stdin string, status int, args ...string) string {
+			return probeProgramm(t, bin, stdin, status, args...)
+		}
+	}
 	cfg, state := probeKonfiguration(t, false, 0644)
 	probeDatei(t, filepath.Join(filepath.Dir(cfg), "docker"), `#!/bin/sh
 [ "$1" = ps ] && exit 0
@@ -266,8 +277,8 @@ echo '{"SecurityOptions":[],"ApiVersion":"1.41"}'
 		var body struct {
 			Version string `json:"runner_version"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Version != version {
-			t.Errorf("%s: Version %q, erwartet %q (%v)", r.URL.Path, body.Version, version, err)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Version != soll {
+			t.Errorf("%s: Version %q, erwartet %q (%v)", r.URL.Path, body.Version, soll, err)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -275,10 +286,10 @@ echo '{"SecurityOptions":[],"ApiVersion":"1.41"}'
 		_, _ = io.WriteString(w, `{"error":{"class":"revoked"}}`)
 	}))
 	defer srv.Close()
-	if got := probeCLI(t, "", 0, "--version"); got != version {
+	if got := cli(t, "", 0, "--version"); got != soll {
 		t.Fatal(got)
 	}
-	probeCLI(t, probeCode, 1, "pair", "--config", cfg, "--url", srv.URL)
+	cli(t, probeCode, 1, "pair", "--config", cfg, "--url", srv.URL)
 	cipher, err := platform.NewFileIntegrity(state)
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +301,7 @@ echo '{"SecurityOptions":[],"ApiVersion":"1.41"}'
 	if err = st.Save("credential", client.Credential{Trust: client.Trust{URL: srv.URL}, Pubkey: make([]byte, 32), Token: "jnpt_test"}); err != nil {
 		t.Fatal(err)
 	}
-	probeCLI(t, "", 1, "run", "--config", cfg)
+	cli(t, "", 1, "run", "--config", cfg)
 	if len(wege) != 2 || <-wege != "/api/device/v1/pair" || <-wege != "/api/device/v1/heartbeat" {
 		t.Fatal("Pair oder Heartbeat fehlt")
 	}

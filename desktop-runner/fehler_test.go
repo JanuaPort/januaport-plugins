@@ -30,7 +30,13 @@ func probeCLI(t *testing.T, stdin string, status int, args ...string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), bin, append([]string{"-test.run=^TestFehlerCLI$", "--"}, args...)...)
+	return probeProgramm(t, bin, stdin, status, append([]string{"-test.run=^TestFehlerCLI$", "--"}, args...)...)
+}
+
+// Auch das fertige Release wird über stdin, argv und den Prozessstatus geprüft.
+func probeProgramm(t *testing.T, bin, stdin string, status int, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), bin, args...)
 	cmd.Env = append(os.Environ(), "JNPT_TEST_FEHLER_CLI=1", "LOCALAPPDATA="+t.TempDir())
 	cmd.Stdin = strings.NewReader(stdin)
 	b, err := cmd.CombinedOutput()

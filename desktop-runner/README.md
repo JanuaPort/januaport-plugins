@@ -1164,7 +1164,8 @@ signierten Katalog oder dem Image-Tag nach grünen Sonden.
 `linux-runner-installtest.yml` prüft zusätzlich das Bundle und verlangt,
 dass ein falscher Quell-Tag scheitert. Eingabe ist die Version ohne `v`.
 Der abschließende Aufruf `./jnpt-runner-linux-amd64 --version` gibt die eingebettete
-Version auf stdout aus und endet mit Status 0. Er benötigt keine Konfiguration,
+Version auf stdout aus und endet mit Status 0. Pair und Heartbeat melden dieselbe Version.
+Der Versionsaufruf benötigt keine Konfiguration,
 greift auf keinen Läuferzustand zu und öffnet keine Netzwerkverbindung.
 
 ### Installation mit rootless Docker oder Podman

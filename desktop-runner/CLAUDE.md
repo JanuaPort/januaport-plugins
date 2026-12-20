@@ -1586,7 +1586,9 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   in Vertrag 6 und 7. Nur Container-Pins erlauben rootful.
 - D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
   Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
-  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
+  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). Dieselbe Variable versorgt
+  Pair und jeden Heartbeat. `linux-runner-release.yml` prüft alle drei Wege
+  am gebauten Programm gegen die Tag-Version (`TestLinuxReleaseVersion`, #2076). systemd: eigener Nutzer,
   ProtectSystem=strict, NoNewPrivileges, keine Fähigkeiten. State/Journal 0700/0600,
   HMAC-SHA256 mit eigener 0600-Schlüsseldatei. Legacy-Windows-Adapter sind unter
   Linux gesperrt. Dieselben Bestandsdeckel einschließlich HMAC, Marker und Zähler.

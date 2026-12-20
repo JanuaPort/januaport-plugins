@@ -22,8 +22,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var linuxVersion = "0.2.0"
-
 type serverConfig struct {
 	client.LocalLimits
 	Mode       string `json:"mode"`
@@ -217,7 +215,7 @@ func runServer(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), linuxVersion)
+		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), version)
 		if err != nil {
 			return kopplungsfehler(err, trust.URL)
 		}
@@ -249,7 +247,7 @@ func runServer(args []string, out io.Writer) error {
 		if err = state.Load("credential", &credential); err != nil {
 			return err
 		}
-		engine := &client.Engine{State: state, Credential: credential, Version: linuxVersion, Container: executor}
+		engine := &client.Engine{State: state, Credential: credential, Version: version, Container: executor}
 		api, err := client.NewAPI(credential.Trust, credential.Token, engine.Revoke)
 		if err != nil {
 			return err
