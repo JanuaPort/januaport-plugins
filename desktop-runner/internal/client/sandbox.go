@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -85,9 +86,17 @@ type sandboxTools struct {
 	token    string
 	declared []string
 	id       int64
+	gateway  atomic.Pointer[string] // Call kann bei Abbruch länger als der Lauf leben.
 }
 
-func gatewayReason(name string) string { return "" }
+var errGatewayRPC = fmt.Errorf("%w: JSON-RPC-Fehler", ErrProtocol)
+
+func gatewayReason(name string) string {
+	if laufkern.ValidToolName(name) {
+		return "Werkzeug " + name + ": Fehler vom Gateway"
+	}
+	return "Werkzeug: Fehler vom Gateway"
+}
 
 func (w *sandboxTools) denial(name string) string {
 	const denied = "Werkzeug nicht freigegeben"
@@ -112,7 +121,15 @@ func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessa
 		return nil, ErrProtocol
 	}
 	w.id++
-	return w.mcp(ctx, w.token, w.id, name, args)
+	result, err := w.mcp(ctx, w.token, w.id, name, args)
+	var status struct {
+		IsError bool `json:"isError"`
+	}
+	if err == errGatewayRPC || (err == nil && json.Unmarshal(result, &status) == nil && status.IsError) {
+		reason := gatewayReason(name)
+		w.gateway.CompareAndSwap(nil, &reason)
+	}
+	return result, err
 }
 
 var errMissingLock = errors.New("requirements.lock und Wheels fehlen")

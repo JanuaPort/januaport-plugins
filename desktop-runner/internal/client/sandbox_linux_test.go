@@ -354,7 +354,13 @@ func TestSandboxAdapter(t *testing.T) {
 				}
 				// Alle drei Aufrufe müssen das identische Docker-Golden oben
 				// erfüllen und eine erfolgreiche Werkzeugantwort erhalten.
-				success := slices.Contains([]string{"ok", "pfad", "flag"}, tc.mode)
+				if tc.mode == "ok" {
+					if !bytes.Contains(stdin, []byte(`"isError":false,"content":[{"type":"text","text":"antwort"}],"structuredContent":{"isError":true}`)) {
+						t.Error("Erfolgreiches Ergebnis verändert")
+					}
+					return
+				}
+				success := slices.Contains([]string{"pfad", "flag"}, tc.mode)
 				if success && (!bytes.Contains(stdin, []byte("antwort")) || bytes.Contains(stdin, []byte("isError"))) || !success && !bytes.Contains(stdin, []byte("isError")) {
 					t.Fatal("Werkzeugantwort")
 				}
@@ -531,6 +537,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 				reply := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":-32000,"message":"RPC_GEHEIM"}}`, req.ID)
 				if mode == "sseFehler" {
 					w.Header().Set("Content-Type", "text/event-stream")
+					w.Header().Set("Cache-Control", "no-cache, no-transform")
 					reply = "data: " + reply + "\n\n"
 				}
 				_, _ = io.WriteString(w, reply)
@@ -540,6 +547,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 				return
 			case "redirect":
 				http.Redirect(w, r, "/umleitung", http.StatusTemporaryRedirect)
+				return
+			case "ok":
+				_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"isError":false,"content":[{"type":"text","text":"antwort"}],"structuredContent":{"isError":true}}}`, req.ID)
 				return
 			}
 			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"antwort"}]}}`, req.ID)
@@ -693,6 +703,28 @@ func TestSandboxNeustart(t *testing.T) {
 
 func gatewayProbe(mode string) bool {
 	return slices.Contains([]string{"rpcFehler", "isError", "sseFehler", "falscheID"}, mode)
+}
+
+func TestSandboxGatewayProtokoll(t *testing.T) {
+	for mode, fields := range map[string]string{
+		"windows":    `"error":{"code":-32000,"message":"RPC_GEHEIM"}`,
+		"beides":     `"result":{},"error":{"code":-32000,"message":"RPC_GEHEIM"}`,
+		"keinObjekt": `"error":"RPC_GEHEIM"`,
+	} {
+		t.Run(mode, func(t *testing.T) {
+			a := l1API(t, func(w http.ResponseWriter, r *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,%s}`, fields)
+			})
+			if mode != "windows" {
+				if err := a.Server("rootless"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := a.MCP(t.Context(), "RUN_SECRET", 1, "erp_list", json.RawMessage(`{}`)); err != ErrProtocol {
+				t.Errorf("Erwartet unverändertes ErrProtocol, erhalten %v", err)
+			}
+		})
+	}
 }
 
 func TestSandboxGatewayName(t *testing.T) {

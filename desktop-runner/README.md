@@ -1307,8 +1307,11 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    Bei der ersten Abweisung steht am Anfang des Logs
    `Werkzeug nicht freigegeben: <name>`. Bei ungültigem Namen entfällt
    der Zusatz ab dem Doppelpunkt. Fehlt das Lauf-Token, lautet der Grund
-   `Werkzeugaufruf ohne Lauf-Token`. Diese Diagnose enthält keine Argumente,
-   Skripttexte oder Token.
+   `Werkzeugaufruf ohne Lauf-Token`. Beim ersten JSON-RPC-Fehler oder
+   Werkzeugergebnis mit `isError: true` meldet der Läufer zusätzlich
+   `Werkzeug <name>: Fehler vom Gateway`. Bei ungültigem Namen lautet die
+   Meldung `Werkzeug: Fehler vom Gateway`. Die Diagnosen enthalten keine
+   Fehlertexte, Argumente, Skripttexte oder Token.
 4. Die Sandbox startet ohne `--rm`. Nach dem Ende liest der Läufer per
    `inspect` die Felder `OOMKilled` und `ExitCode`. Anschließend entfernt er
    den Container per `rm -f <name>`, auch wenn die Abfrage fehlschlägt.

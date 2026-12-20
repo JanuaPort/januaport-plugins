@@ -226,7 +226,16 @@ func (w *sandboxTools) run(ctx context.Context, k laufkern.Kanal, spec laufkern.
 	close(stop)
 	<-done
 	// Vorgezogene, ungültige oder überzählige Rahmen zählt der Laufkern nicht.
-	if reason != "" && calls <= res.ToolCalls {
+	if calls > res.ToolCalls {
+		reason = ""
+	}
+	if gateway := w.gateway.Load(); gateway != nil {
+		if reason != "" {
+			reason += "\n"
+		}
+		reason += *gateway
+	}
+	if reason != "" {
 		var log runlog.Buffer
 		log.Collect(reason)
 		if res.Log != "" {

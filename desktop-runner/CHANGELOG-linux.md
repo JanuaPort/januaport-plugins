@@ -2,7 +2,7 @@
 
 ## Unveröffentlicht
 
-- JanuaPort/januaport#2075 Der Läufer nennt im Lauf-Log den Grund für abgewiesene Sandbox-Werkzeuge, fehlende Lauf-Token und abweichende Werkzeuglisten in Paket und Pin. Die Diagnose enthält höchstens einen geprüften Werkzeugnamen, keine Argumente oder Skripttexte.
+- JanuaPort/januaport#2075 Der Läufer nennt im Lauf-Log den Grund für abgewiesene Sandbox-Werkzeuge, fehlende Lauf-Token und abweichende Werkzeuglisten in Paket und Pin. Bei JSON-RPC-Fehlern und Werkzeugergebnissen mit `isError: true` meldet er „Fehler vom Gateway“. Die Diagnose enthält nur festen Text und gegebenenfalls den geprüften Werkzeugnamen. Fehlertexte, Argumente und Skripttexte bleiben außen vor.
 
 ## 0.2.0 — 2026-12-20
 

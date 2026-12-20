@@ -1426,9 +1426,16 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Laufkern gezählte Aufrufe zählen für die Diagnose. Beide Wege verwenden
   `sandboxTools.denial`. Ohne Lauf-Token bleibt der Satz namenlos, sonst
   darf nur ein nach `laufkern.ValidToolName` gültiger Name erscheinen.
-  Nie Argumente, Skripttext, Paketinhalt oder Token in die Diagnose übernehmen.
+  Zusätzlich meldet der Läufer den ersten Gateway-Fehler je Lauf mit
+  `Werkzeug <name>: Fehler vom Gateway`, bei ungültigem Namen mit
+  `Werkzeug: Fehler vom Gateway`. Für JSON und SSE gilt dieselbe Prüfung.
+  Nur ein JSON-RPC-Fehlerobjekt zur eigenen ID ohne Ergebnis oder ein
+  Werkzeugergebnis mit `isError: true` auf oberster Ebene löst den Hinweis aus.
+  Die Antwort an das Skript bleibt unverändert. Nie Fehlertexte, Argumente,
+  Skripttext, Paketinhalt oder Token in die Diagnose übernehmen.
   Die Grenzen von 64 KiB Log und 80 KiB Bericht gelten einschließlich Grund.
-  Tests: `TestSandboxWerkzeuggrund`, `TestSandboxAdapter`, `TestSandboxZweitePruefung`.
+  Tests: `TestSandboxWerkzeuggrund`, `TestSandboxGatewayName`,
+  `TestSandboxGatewayProtokoll`, `TestSandboxAdapter`, `TestSandboxZweitePruefung`.
 - P4 (#2066) handelt die Fassung bei Pair und beim ersten Heartbeat vor
   Sync aus. Ausschließlich 400 `contract` erlaubt den Rückfall auf 6.
   Ad-hoc und Zeitplan binden `etl_stream` an die signierten `declared_tools`.
