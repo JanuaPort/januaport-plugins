@@ -111,11 +111,14 @@ func (img storedImage) removableRefs(keep map[string]bool) []string {
 	return refs
 }
 
-func protectedDigests(m Manifest, base string) map[string]bool {
-	keep := map[string]bool{base: true}
+func protectedDigests(m Manifest) map[string]bool {
+	keep := map[string]bool{}
 	for _, p := range m.Pins {
 		if p.Sandbox != nil {
 			keep[p.Sandbox.Image] = true
+			if config := p.Sandbox.configDigest(m.Contract); config != "" {
+				keep[config] = true
+			}
 		}
 		if p.Container != nil {
 			_, digest, _ := strings.Cut(p.Container.Image, "@")
@@ -147,7 +150,7 @@ func (e *Engine) sweepImages(ctx context.Context, m Manifest, now time.Time) {
 	if err != nil {
 		return
 	}
-	keep := protectedDigests(m, d.BaseDigest)
+	keep := protectedDigests(m)
 	seen := map[string]time.Time{}
 	var remove []string
 	for _, key := range strings.Fields(string(raw)) {
@@ -163,7 +166,7 @@ func (e *Engine) sweepImages(ctx context.Context, m Manifest, now time.Time) {
 			last = now
 		}
 		seen[id] = last
-		if used[id] || (!urgent && now.Sub(last) < 24*time.Hour) {
+		if keep[id] || used[id] || (!urgent && now.Sub(last) < 24*time.Hour) {
 			continue
 		}
 		out, err := d.CLI.Call(ctx, nil, "image", "inspect", key)

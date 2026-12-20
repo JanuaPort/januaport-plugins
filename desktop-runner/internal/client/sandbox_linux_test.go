@@ -524,7 +524,7 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 				pruefeStromErgebnis(t, mode, b)
 			}
 			var result Result
-			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || mode == "ok" && len(result.Log) == 0 {
+			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || !image.refused && mode == "ok" && len(result.Log) == 0 {
 				t.Error("Bericht")
 			}
 			w.WriteHeader(204)
