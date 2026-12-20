@@ -59,6 +59,7 @@ func (e *Engine) executeContainer(ctx context.Context, r Result, p Pin, allowed 
 	if err != nil {
 		return preparationFailure(r, err)
 	}
+	defer func() { e.noteImageUse(image.id, time.Now()) }()
 	if err = e.recheckStart(ctx, r, p, deadline); err != nil {
 		return refused(r, err)
 	}

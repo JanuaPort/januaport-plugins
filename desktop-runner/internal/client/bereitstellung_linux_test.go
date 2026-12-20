@@ -143,6 +143,10 @@ func TestBereitstellungVorStart(t *testing.T) {
 					return w.Result(), nil
 				})
 				d.CLI = cliFunction(func(ctx context.Context, in io.Reader, a ...string) ([]byte, error) {
+					if (a[0] == "image" || a[0] == "run") && e.runMu.TryLock() {
+						e.runMu.Unlock()
+						t.Fatal("Laufplatz frei bei", a[0])
+					}
 					switch a[0] {
 					case "image":
 						trace = append(trace, "image")
@@ -201,6 +205,9 @@ func TestBereitstellungVorStart(t *testing.T) {
 				}
 				r := state.Journal().Results[0]
 				if mode == "lokal" || mode == "kalt" {
+					if e.imageUse[probeImageID] != time.Now() {
+						t.Fatal("Container-Nutzung fehlt")
+					}
 					want := []string{"image", "heartbeat", "manifest", "start", "run"}
 					if mode == "kalt" {
 						want = append([]string{"image", "pull"}, want...)

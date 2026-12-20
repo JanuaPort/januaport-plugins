@@ -90,3 +90,11 @@ func (e *Engine) recheckStart(ctx context.Context, r Result, p Pin, deadline tim
 	}
 	return ctx.Err()
 }
+
+// Unter runMu. Pro lokaler ID nur die letzte Nutzung bis zum Laufende.
+func (e *Engine) noteImageUse(id string, now time.Time) {
+	if e.imageUse == nil {
+		e.imageUse = make(map[string]time.Time)
+	}
+	e.imageUse[id] = now
+}

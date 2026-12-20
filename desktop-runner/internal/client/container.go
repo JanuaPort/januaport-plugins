@@ -144,6 +144,8 @@ type ContainerExecutor interface {
 	MountNames(Pin, []string) ([]string, error)
 }
 type DockerExecutor struct {
+	BaseDigest     string
+	imageSpace     func(string) (uint64, uint64, error)
 	CLI            DockerCLI
 	SecretsDir     string
 	LibsDir        string

@@ -569,6 +569,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		}
 	}
 	r := state.Journal().Results[0]
+	if r.End == "ok" && e.imageUse[probeImageID].IsZero() {
+		t.Fatal("Sandbox-Nutzung fehlt")
+	}
 	if err = state.Deliver(func(r Result) error { return api.Report(ctx, r) }); err != nil {
 		t.Fatal(err)
 	}

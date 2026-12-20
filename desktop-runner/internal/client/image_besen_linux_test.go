@@ -48,12 +48,20 @@ esac
 				t.Fatal(err)
 			}
 			d := &DockerExecutor{CLI: ExecDocker{Path: path}, BaseDigest: besenID("0")}
-			e := &Engine{Container: d}
+			e := &Engine{Container: d, API: &API{}}
 			m := Manifest{Pins: []Pin{{Sandbox: &Sandbox{Image: besenID("1")}}, {Container: &Container{Image: "registry.example/other@" + besenID("2")}}}}
 			now := time.Unix(100000, 0)
 			free, total := uint64(1<<30), uint64(20<<30)
 			measured := false
 			d.imageSpace = func(root string) (uint64, uint64, error) {
+				// Gegenrichtung: Beide Startwege müssen schon vor der Pin-Prüfung
+				// am belegten Laufplatz scheitern.
+				if r := e.executeSandbox(t.Context(), Result{}, Pin{}, nil, 0, 0, time.Time{}); r.End != "interrupted" {
+					t.Fatal("Sandbox während Besen", r.End)
+				}
+				if r := e.executeContainer(t.Context(), Result{}, Pin{}, nil, nil, time.Time{}, 0); r.End != "interrupted" {
+					t.Fatal("Container während Besen", r.End)
+				}
 				if root != "/images" {
 					t.Fatal(root)
 				}

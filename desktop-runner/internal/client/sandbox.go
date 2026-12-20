@@ -213,6 +213,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	if err != nil {
 		return preparationFailure(r, err)
 	}
+	defer func() { e.noteImageUse(image.id, time.Now()) }()
 	if err = e.recheckStart(ctx, r, p, deadline); err != nil {
 		return refused(r, err)
 	}
