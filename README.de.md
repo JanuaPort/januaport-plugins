@@ -55,6 +55,8 @@ fährt die Docker-Sonden gegen genau diesen Digest und setzt erst
 danach den Image-Tag `X.Y.Z`. Ein Schwachstellen-Bericht (Trivy) hängt am Lauf; er ist kein Gate.
 Die Attestierung belegt nur die Herkunft, keine Freigabe; freigegeben ist erst ein Digest mit
 Release-Tag oder im signierten Katalog, beide nach grünen Sonden.
+Für Linux-Läufer folgen die attestierten Release-Dateien `basis.json` und
+`script-runner-basis.tar.gz` zur [Offline-Installation](desktop-runner/RUNBOOK-linux.md#basis-image-offline-installieren-2068).
 Anlagen beziehen das Image nur per Digest aus dem signierten Plugin-Katalog von JanuaPort. Was je
 Digest geprüft wurde, steht vor dem Katalogeintrag im `CHANGELOG.md` des Beistellers.
 Aktuell getaggt ist `script-runner-v0.4.2`, mit Showcase-Beleg im CHANGELOG.

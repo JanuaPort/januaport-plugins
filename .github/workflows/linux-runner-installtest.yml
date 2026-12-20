@@ -23,10 +23,10 @@ jobs:
         run: |
           gh release download "linux-runner-v$VERSION" --repo JanuaPort/januaport-plugins \
             -p jnpt-runner-linux-amd64 -p jnpt-runner.service -p runner.example.json \
-            -p buildinfo.txt -p SHA256SUMS -p provenance.jsonl
+            -p buildinfo.txt -p basis.json -p SHA256SUMS -p provenance.jsonl
       - name: Herkunft und mitgeliefertes Bundle prüfen
         run: |
-          for file in jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt SHA256SUMS; do
+          for file in jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt SHA256SUMS basis.json; do
             gh attestation verify "$file" --repo JanuaPort/januaport-plugins \
               --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml \
               --source-ref "refs/tags/linux-runner-v$VERSION"

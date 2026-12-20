@@ -1222,12 +1222,16 @@ Diese Auslegungen aus dem Bau von P2 hat LEAD in Fassung 3 bestätigt —
 - **Strecke:** `.github/workflows/script-runner-release.yml` im Repo-Root.
   Auslöser **nur** der Tag `script-runner-vX.Y.Z` (Schema im Job `unit`
   geprüft), den das Quality Gate setzt. Jobs: `unit` → `build` → `probes` und
-  `scan` → `publish`.
+  `scan` (parallel). Nach `probes` folgt `publish`, danach `basis`.
+  Der Job `basis` zieht den geprüften Digest, sichert ihn mit Release-Tag und
+  attestiert Archiv und `basis.json`. Nur dieser Job erhält `contents: write`
+  für das GitHub-Release mit `--latest=false`. Siehe [Offline-Archiv](README.md#offline-archiv-für-den-linux-läufer)
+  und `TestBasisRelease`.
 - **Ein Build, per Digest, ohne Tag:** `build` pusht nur `linux/amd64` mit
   SBOM und Provenance `mode=max` nach `ghcr.io/januaport/script-runner`
   (`push-by-digest`). Im selben Job signiert `actions/attest-build-provenance`
   die Herkunft für den OCI-Index (`steps.build.outputs.digest`) und legt den
-  Nachweis auch in GHCR ab. Nur `build` erhält dafür `id-token: write` und
+  Nachweis auch in GHCR ab. Nur `build` und `basis` erhalten dafür `id-token: write` und
   `attestations: write` ([Prüfung](README.md#build-provenance-prüfen)).
   Die Attestierung belegt nur die Herkunft (wer, welcher Ref), keine Freigabe:
   Sie entsteht vor den Sonden. Freigegeben ist nur ein Digest aus dem signierten
