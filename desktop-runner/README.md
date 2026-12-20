@@ -1129,11 +1129,11 @@ Bei einem Fehler bricht die Subshell vor der Installation ab.
 ```bash
 (
 set -eu
-VERSION=0.1.1
+: "${VERSION:?Linux-Version mit Basis-Asset ohne v angeben}"
 gh release download "linux-runner-v$VERSION" --repo JanuaPort/januaport-plugins \
   -p jnpt-runner-linux-amd64 -p jnpt-runner.service -p runner.example.json \
-  -p buildinfo.txt -p SHA256SUMS -p provenance.jsonl
-for file in jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt SHA256SUMS; do
+  -p buildinfo.txt -p basis.json -p SHA256SUMS -p provenance.jsonl
+for file in jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt SHA256SUMS basis.json; do
   gh attestation verify "$file" --repo JanuaPort/januaport-plugins \
     --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml \
     --source-ref "refs/tags/linux-runner-v$VERSION"
@@ -1141,6 +1141,12 @@ done
 sha256sum -c SHA256SUMS
 )
 ```
+
+Für Vorschauen vor Einführung der Basis entfällt `basis.json` in beiden Listen.
+Die [Offline-Installation](RUNBOOK-linux.md#basis-image-offline-installieren-2068)
+verwendet `jnpt-runner image laden script-runner-basis.tar.gz --basis basis.json`.
+Die Attestierung belegt die Herkunft. Die Freigabe ergibt sich aus dem
+signierten Katalog oder dem Image-Tag nach grünen Sonden.
 
 `provenance.jsonl` enthält den Nachweis. Der manuelle Workflow
 `linux-runner-installtest.yml` prüft zusätzlich das Bundle und verlangt,

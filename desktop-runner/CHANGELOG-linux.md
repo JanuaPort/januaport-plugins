@@ -6,6 +6,9 @@
   entfernt ungenutzte Referenzen einschließlich eigener Tags in
   `ghcr.io/januaport/script-runner` nach 24 Stunden, bei Plattennot früher.
   Bekannte Basis, Manifest-Pins und markierte Container bleiben geschützt.
+- JanuaPort/januaport#2068 — Das Release enthält die geprüfte `basis.json`.
+  [Offline-Import mit Docker und Podman](RUNBOOK-linux.md#basis-image-offline-installieren-2068)
+  über `image laden` mit Prüfung von Archiv, Tag und lokaler Image-ID.
 
 ## 0.2.0 — 2026-12-20
 
