@@ -68,13 +68,19 @@ func TestSandboxCLI(t *testing.T) {
 			fmt.Print("ab123")
 		}
 	case "info":
-		if mode == "rootful" {
+		if os.Getenv("P4_RUNTIME") == "Podman" {
+			fmt.Print(`{"host":{"security":{"rootless":true}}}`)
+		} else if mode == "rootful" {
 			fmt.Print(`{"SecurityOptions":[]}`)
 		} else {
 			fmt.Print(`{"SecurityOptions":["name=rootless"]}`)
 		}
 	case "version":
-		fmt.Print(`{"ApiVersion":"1.45"}`)
+		if os.Getenv("P4_RUNTIME") == "Podman" {
+			fmt.Print(`{"Version":"4.9.3"}`)
+		} else {
+			fmt.Print(`{"ApiVersion":"1.45"}`)
+		}
 	case "pull":
 		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
 	case "image":
@@ -150,6 +156,40 @@ func TestSandboxCLI(t *testing.T) {
 	os.Exit(0)
 }
 
+func sandboxDockerGolden(profile string) []string {
+	name := containerName(probeID)
+	return []string{"run", "--rm", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
+}
+
+func TestSandboxArgumenteLaufzeit(t *testing.T) {
+	for _, tc := range []struct{ runtime, work string }{
+		{"Docker", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532"},
+		{"Podman", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,U"},
+	} {
+		t.Run(tc.runtime, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", "ok")
+			t.Setenv("P4_RUNTIME", tc.runtime)
+			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+			r := sandboxProbe(t, cli, dir, "ok", probeDigest, []byte("pass"))
+			if r.End != "ok" {
+				t.Fatalf("%s/%s", r.End, r.Detail)
+			}
+			args, err := os.ReadFile(dir + "/args")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := sandboxDockerGolden(filepath.Join(dir, "jnpt-seccomp.json"))
+			want[slices.Index(want, "--tmpfs")+1] = tc.work
+			if !bytes.Equal(args, encode(want)) {
+				t.Fatalf("erwartet --tmpfs %s, erhalten %s", tc.work, args)
+			}
+		})
+	}
+}
+
 func TestSandboxAdapter(t *testing.T) {
 	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
 	for _, tc := range []struct{ mode, end, detail string }{
@@ -205,8 +245,7 @@ func TestSandboxAdapter(t *testing.T) {
 			if err != nil || string(b) != laufkern.JNPT() || fi.Mode().Perm() != 0600 {
 				t.Fatal("Profil", err)
 			}
-			name := containerName(probeID)
-			want := []string{"run", "--rm", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
+			want := sandboxDockerGolden(profile)
 			pull, _ := os.ReadFile(dir + "/pull")
 			if !bytes.Equal(args, encode(want)) || !bytes.Equal(pull, encode([]string{"pull", probeRepo + "@" + probeDigest})) {
 				t.Fatal(string(args), string(pull))
