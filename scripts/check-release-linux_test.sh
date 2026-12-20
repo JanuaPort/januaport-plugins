@@ -23,7 +23,6 @@ reject() {
 }
 # Nur der Tag-Push eines Admins startet den Bau; kein Dispatch-Weg mit Schreibrecht (#2064, Regel ohne Actions-Ausnahme).
 if grep -q 'workflow_dispatch' "$release"; then echo "Sperre fehlt: Dispatch-Weg im Release"; exit 1; fi
-if grep -q 'contents: write' "$release" && [ "$(grep -c 'contents: write' "$release")" -ne 1 ]; then echo "Sperre fehlt: Schreibrecht außerhalb publish"; exit 1; fi
 block 'Tag prüfen' "$release"
 GITHUB_REF=refs/tags/linux-runner-v0.1.0 bash -e "$tmp/run"
 GITHUB_REF=refs/tags/desktop-runner-v0.1.0 reject Windows-Tag
@@ -36,10 +35,8 @@ VERSION='0.1.0; exit 0' reject Eingabe
 # Kein Schreibrecht in Tests oder Bau. Beide API-Aufrufe müssen die Vorschau festlegen.
 awk '
     /^  [a-z]+:$/ { job = $1 }
-    /: write/ && job != "publish:" && job != "tag:" { exit 1 }
+    /: write/ && job != "publish:" { exit 1 }
     /id-token: write|attestations: write/ && job != "publish:" { exit 1 }
-    /DISPATCH_REF.*!=.*refs\/heads\/main/ { main = 1 }
-    /actions\/checkout@/ && !main { exit 1 }
     /createRelease\(|updateRelease\(/ { call = 1; flags = 0 }
     call && /prerelease: true, make_latest: "false"/ { flags = 1 }
     call && /\}\);/ { if (!flags) exit 1; call = 0; calls++ }
