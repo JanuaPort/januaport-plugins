@@ -1434,6 +1434,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   private Kopie (0600, sofort entlinkt). Ein Release-Tag im exakten Repository
   `ghcr.io/januaport/script-runner`, vollständige ID gleich Index oder Config.
   Zeigt der Tag schon auf Index oder Config, entfällt `load` (#2076).
+  `LoadBasis` meldet, ob importiert wurde. Die CLI unterscheidet Bestand und
+  Import bei gleichem Exitcode 0 (`TestBasisMeldung`).
   Bei Abweisung nur eine vollständige, abweichende ID entfernen und den
   vorherigen Tag wiederherstellen. Herkunft vor der Übergabe
   prüfen ([Runbook](RUNBOOK-linux.md#basis-image-offline-installieren-2068)).

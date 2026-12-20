@@ -191,7 +191,10 @@ esac
 			}
 			write("basis", fmt.Appendf(nil, `{"index":%q,"config":%q,"tar_sha256":%q,"script_runner_version":%q,"erstellt":"2026-12-20T00:00:00Z"}`, i, c, hash, v))
 			d := DockerExecutor{CLI: ExecDocker{Path: dir + "/cli"}}
-			err := d.LoadBasis(t.Context(), dir, dir+"/archiv", dir+"/basis")
+			geladen, err := d.LoadBasis(t.Context(), dir, dir+"/archiv", dir+"/basis")
+			if geladen != (err == nil && !strings.HasSuffix(name, "Bestand")) {
+				t.Fatalf("geladen=%v, Fehler=%v", geladen, err)
+			}
 			calls, _ := os.ReadFile(dir + "/calls")
 			stdin, _ := os.ReadFile(dir + "/stdin")
 			want := "load\nimage inspect --format {{.Id}} " + ref + "\n"

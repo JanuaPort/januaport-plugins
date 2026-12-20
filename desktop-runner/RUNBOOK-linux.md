@@ -50,8 +50,10 @@ jnpt-runner image laden script-runner-basis.tar.gz --basis basis.json
 ```
 
 3. Der Läufer prüft lokal SHA-256 und Tags der privaten Kopie. Zeigt der Release-Tag
-   bereits auf `index` oder `config`, entfällt der Import. Sonst lädt er über
-   stdin und vergleicht die vollständige ID. Bei Abweisung versucht er,
+   bereits auf `index` oder `config`, meldet er „Basis bereits vorhanden und
+   geprüft, Archiv nicht geladen.“ Sonst lädt er über
+   stdin und vergleicht die vollständige ID. Dann meldet er bei Erfolg
+   „Basis-Image geladen und geprüft.“ Beide Erfolge haben Exitcode 0. Bei Abweisung versucht er,
    ein fremdes Image per vollständiger ID zu entfernen und die vorige
    Tag-Zuordnung wiederherzustellen. Ohne verlässliche ID bleibt das Image erhalten.
    Bei Fehler den lokalen Tag und freien Platz prüfen. Die Herkunftsprüfung

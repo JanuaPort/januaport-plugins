@@ -6,7 +6,8 @@
   Nachholen des Manifests endet der Ad-hoc-Auftrag mit `refused/offline`.
   Die Ursache steht als feste Klasse im Dienstjournal. Der Offline-Import
   überspringt eine bereits passende Basis und stellt bei Abweisung den
-  vorherigen Tag nach Möglichkeit wieder her. Pair und Heartbeat melden
+  vorherigen Tag nach Möglichkeit wieder her. Die CLI unterscheidet
+  eine bereits vorhandene Basis vom erfolgreichen Import. Pair und Heartbeat melden
   dieselbe Release-Version wie `--version`.
 
 - JanuaPort/januaport#2068 Nach Bestätigung durch den Kern meldet der
