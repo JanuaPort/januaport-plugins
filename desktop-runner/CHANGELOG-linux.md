@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2076 Bei Drosselung, Netzfehlern oder HTTP 5xx beim
+  Nachholen des Manifests endet der Ad-hoc-Auftrag mit `refused/offline`.
+  Die Ursache steht als feste Klasse im Dienstjournal. Der Offline-Import
+  überspringt eine bereits passende Basis und stellt bei Abweisung den
+  vorherigen Tag nach Möglichkeit wieder her. Pair und Heartbeat melden
+  dieselbe Release-Version wie `--version`.
+
 - JanuaPort/januaport#2068 Nach Bestätigung durch den Kern meldet der
   Server-Heartbeat den [Plattenstand](contract/README.md#plattenstand-im-server-heartbeat)
   für Images, Zustand und Bibliotheken sowie die Startsperre. Ältere Kerne

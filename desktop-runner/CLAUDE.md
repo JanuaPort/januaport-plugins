@@ -125,12 +125,13 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    Image-ID, Digest und Freigabe erneut online (T4). Windows offline nur ohne declared_tools und
    `max(Uhr, persistente Uhrmarke) − letzter erfolgreicher Sync < grace_hours`
    (1–72 h), sonst
-   `refused/offline`. **Offline heißt Netzfehler oder HTTP 5xx des Kerns** (`IsOffline`, #1537): Ein 5xx beim Sync
+   `refused/offline`. **Für die Zeitplan-Kulanz zählt ein Netzfehler oder HTTP 5xx des Kerns** (`IsOffline`, #1537): Ein 5xx beim Sync
    ist eine Störung der Gegenseite, sie greift die Kulanz und bucht nie `refused/hash`; er ist nie ein Widerruf
    (das ist allein 401 `revoked`). Werkzeuge brauchen Box/Lauf-Token. Deterministischer
    `run_key = pin/schedule/UTC-Slot`; Online-Start mit Werkzeugen über
    `runs/start`, Standbindung per `X-Jnpt-Manifest-Seq`, veraltet 409 manifest.
    Ad-hoc bleibt claim → jobs/start; Job liefert seine Freigabe-manifest_seq und holt ein älteres lokales Manifest einmal nach (Invariante 21).
+   HTTP 429 ergibt dabei `refused/offline`, eröffnet aber keine Zeitplan-Kulanz.
    Windows K8: Pinfrist vor Gerätefrist, auch längere Pinfristen. Atomare
    DPAPI-Datei `clock`, fortgeschrieben bei Sync, Takt und Offline-Start. Während
    des Prozesses läuft die Marke monoton weiter; nach Neustart gilt mindestens

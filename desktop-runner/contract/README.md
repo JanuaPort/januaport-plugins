@@ -415,6 +415,9 @@ Ein zulässiger werkzeugloser Lauf benötigt auch online keinen Lauf-Token.
 
 Ad-hoc-Läufe über `start_desktop_run` gehen weiter ausschließlich über
 **`jobs/claim` → `jobs/{id}/start`**, ohne autonomen Offline-Start.
+Scheitert das einmalige Nachholen eines neueren Manifests an einem Netzfehler,
+HTTP 429 oder HTTP 5xx, meldet der Läufer `refused/offline` (#2076).
+Die Kulanz für geplante Läufe bleibt unverändert.
 
 ## Auftrag, Platz und Fristen
 

@@ -66,6 +66,8 @@ func TestBasisLaden(t *testing.T) {
 				}
 			}
 			write("tag", []byte(alt))
+			t.Setenv("BASIS_ALT", alt)
+			t.Setenv("BASIS_REF", sandboxRepository+"@"+index)
 			write("cli", []byte(`#!/bin/sh
 set -eu
 cd "$BASIS_DIR"
@@ -82,7 +84,20 @@ case "$1" in
    [ "$FALL" != LoadFehler ] && [ "$FALL" != Abbruch ] ;;
  image) case "$2" in
    ls) [ "$5" = "ghcr.io/januaport/script-runner:1.2.3" ]; [ "$FALL" != BestandUnklar ]; cat tag ;;
-   inspect) [ "$FALL" != InspectFehler ]; cat tag ;;
+   inspect)
+     [ "$FALL" != InspectFehler ]
+     if [ "$5" = "$BASIS_REF" ]; then
+       if [ "$(cat tag)" = "$BASIS_ALT" ]; then
+         echo "$BASIS_ALT [$BASIS_REF]"
+       elif [ "$FALL" = PodmanBestand ]; then
+         echo "$BASIS_ALT []"
+       else
+         echo "No such image" >&2
+         exit 1
+       fi
+     else
+       cat tag
+     fi ;;
    rm) : > tag ;;
    *) exit 1 ;;
  esac ;;
@@ -197,6 +212,13 @@ esac
 				}
 				return
 			case "DockerBestand", "PodmanBestand", "DockerRuecknahme", "PodmanRuecknahme":
+				if strings.HasSuffix(name, "Bestand") {
+					// Die echte Startprüfung muss die Basis weiter über den Index finden.
+					image, lookupErr := d.prepareImage(t.Context(), sandboxRepository+"@"+index, name == "PodmanBestand")
+					if lookupErr != nil || image.id != "sha256:"+strings.TrimPrefix(alt, "sha256:") {
+						t.Fatalf("Digest nicht mehr auflösbar: %v, ID %q", lookupErr, image.id)
+					}
+				}
 				tag, readErr := os.ReadFile(dir + "/tag")
 				if readErr != nil || strings.TrimPrefix(string(tag), "sha256:") != strings.TrimPrefix(alt, "sha256:") {
 					t.Fatalf("Basis nicht mehr auflösbar: %q %s", tag, calls)
