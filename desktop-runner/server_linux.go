@@ -79,6 +79,13 @@ func pathsOverlap(a, b string) bool {
 	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
 }
 func runServer(args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "--version" {
+		if len(args) != 1 {
+			return client.ErrProtocol
+		}
+		_, err := fmt.Fprintln(out, version)
+		return err
+	}
 	if len(args) == 0 || os.Geteuid() == 0 || os.Geteuid() == 65532 {
 		return client.ErrProtocol
 	}

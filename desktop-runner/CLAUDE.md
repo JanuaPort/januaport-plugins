@@ -1444,7 +1444,9 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
   nur in Vertrag 2. Rootful wird ehrlich gemeldet und nicht gesperrt.
-- D6: Linux-CLI verweigert UID 0 und Job-UID. systemd: eigener Nutzer,
+- D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
+  Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
+  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
   ProtectSystem=strict, NoNewPrivileges, keine Fähigkeiten. State/Journal 0700/0600,
   HMAC-SHA256 mit eigener 0600-Schlüsseldatei. Legacy-Windows-Adapter sind unter
   Linux gesperrt. Dieselben Bestandsdeckel einschließlich HMAC, Marker und Zähler.
