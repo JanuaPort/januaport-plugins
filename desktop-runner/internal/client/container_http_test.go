@@ -32,6 +32,12 @@ func TestVertrag6AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	job.Limits.WallS = 30
 	starts, reports := 0, 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/pair") && r.Header.Get("X-Jnpt-Desktop-Contract") == "7" {
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"error":{"class":"contract","message":"alt"}}`)
+			return
+		}
 		if r.Header.Get("X-Jnpt-Desktop-Contract") != "6" {
 			t.Error("Header", r.Header)
 		}
