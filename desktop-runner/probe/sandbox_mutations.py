@@ -13,6 +13,7 @@ K = "../../../laufkern/"
 C = "wheel_cache_linux.go"
 W = "wheels_linux.go"
 WHEELS = [
+    ("Hardlink", C, " || info.Sys().(*syscall.Stat_t).Nlink != 1", "", "TestWheelsCache"),
     ("Host-Mount", S, "if !d.libsMountOK()", "if false", "TestWheelsHostMount"),
     ("Host-nosuid", W, "unix.ST_NOSUID | unix.ST_NODEV", "unix.ST_NODEV", "TestWheelsHostMount"),
     ("Host-nodev", W, "unix.ST_NOSUID | unix.ST_NODEV", "unix.ST_NOSUID", "TestWheelsHostMount"),

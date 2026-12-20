@@ -196,6 +196,24 @@ func TestWheelsCache(t *testing.T) {
 	if !os.SameFile(before, after) {
 		t.Fatal("erneut entpackt")
 	}
+	// Nur Nlink ändert sich. Inhalt, Modus und versiegelter Baum bleiben gleich.
+	outside := filepath.Join(t.TempDir(), "alias.py")
+	if err := os.Link(mod, outside); err != nil {
+		t.Fatal(err)
+	}
+	linked, err := os.Stat(outside)
+	if err != nil || linked.Sys().(*syscall.Stat_t).Nlink != 2 || !os.SameFile(after, linked) {
+		t.Fatal("Hardlink außerhalb des Cache-Baums fehlt", err)
+	}
+	if release, err := cache.Acquire(hash); err == nil {
+		release()
+		t.Fatal("Leihe trotz Hardlink außerhalb des Cache-Baums")
+	}
+	run()
+	rebuilt, err := os.Stat(mod)
+	if err != nil || os.SameFile(linked, rebuilt) || rebuilt.Sys().(*syscall.Stat_t).Nlink != 1 {
+		t.Fatal("kein unabhängiger Neubau aus den Paketbytes", err)
+	}
 	release, err := cache.Acquire(hash)
 	if err != nil {
 		t.Fatal(err)
