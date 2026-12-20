@@ -1202,10 +1202,14 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    zusätzlich. Der stdio-Wächter führt stdout und stderr als Log. Die
    Ausgabegrenze gilt für `output`-Rahmen. Das Log umfasst höchstens 64 KiB,
    bei JSON-Escapes entsprechend weniger für den 80-KiB-Bericht.
-4. `exited` bestimmt das Ergebnis. Signal 9 oder ein bestätigtes OOM beim
-   Kanalverlust ergeben `limit/memory`. Ist der Container durch `--rm` schon
-   verschwunden, bleibt ohne OOM-Nachweis `limit/sandbox_lost`. Volles tmpfs
-   ergibt einen Schreibfehler im Skript. Weitere Grenzen sind `limit/frame`,
+4. Die Sandbox startet ohne `--rm`. Nach dem Ende liest der Läufer per
+   `inspect` die Felder `OOMKilled` und `ExitCode`. Anschließend entfernt er
+   den Container per `rm -f <name>`, auch wenn die Abfrage fehlschlägt.
+   Beim Neustart räumt er Reste über das Label `ai.januaport.run` auf.
+5. `exited` bestimmt das Ergebnis. Signal 9 im Rahmen oder ein bestätigtes
+   OOM bei Kanalverlust ergeben `limit/memory`. Exitcode 137 allein reicht
+   dafür nicht. Ohne Abschlussrahmen und OOM-Nachweis gilt `limit/sandbox_lost`.
+   Volles tmpfs ergibt einen Schreibfehler im Skript. Weitere Grenzen sind `limit/frame`,
    `limit/output`, `limit/tool_calls` und `limit/wall`. Bei falscher Laufzeit,
    falschem Profil oder fehlgeschlagener Imageprüfung folgt `refused/runtime`,
    bei Paketabweichungen `refused/state`.
@@ -1321,7 +1325,7 @@ diesem Netz verbinden. Das begrenzt externen Ausgang, ist aber keine Ziel-Allowl
 Andere Netzteilnehmer bleiben erreichbar. Weitere Ziele, Firewall und Routing
 verantwortet der Betreiber; der Kern prüft sie nicht. `none` isoliert das Netz.
 
-Abbruch, Wandzeit und normales Ende versuchen immer `kill` und `rm --force`.
+Bei der Altform `container` versucht der Läufer bei jedem Ende `kill` und `rm --force`.
 Neustart räumt zuerst gelabelte Container ab, dann journalisiert er offene Läufe
 als `interrupted`. Bei fehlgeschlagener Bereinigung startet der Dienst nicht.
 Keine Wiederholung alter Läufe. Ein fehlgeschlagener Cleanup sperrt weitere

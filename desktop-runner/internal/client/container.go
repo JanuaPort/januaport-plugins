@@ -268,6 +268,10 @@ func (d *DockerExecutor) cleanup(name string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	_, _ = d.CLI.Call(ctx, nil, "kill", name)
+	return d.removeContainer(ctx, name, "--force")
+}
+
+func (d *DockerExecutor) removeContainer(ctx context.Context, name, force string) error {
 	filter := "id=" + name
 	if strings.HasPrefix(name, "jnpt-run-") {
 		filter = "name=" + name
@@ -275,7 +279,7 @@ func (d *DockerExecutor) cleanup(name string) error {
 	// --rm can race with rm --force: "removal already in progress" is not
 	// absence. Keep checking until the daemon confirms disappearance.
 	for {
-		_, err := d.CLI.Call(ctx, nil, "rm", "--force", name)
+		_, err := d.CLI.Call(ctx, nil, "rm", force, name)
 		if err == nil {
 			return nil
 		}

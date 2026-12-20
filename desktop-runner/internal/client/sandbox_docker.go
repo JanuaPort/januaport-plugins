@@ -27,7 +27,7 @@ func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool) []st
 	}
 	memory := strconv.FormatInt(l.Memory+l.Disk, 10)
 	return []string{
-		"run", "--rm", "-i", "--read-only", "--cap-drop", "ALL",
+		"run", "-i", "--read-only", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile,
 		"--user", "65532", "--network", "none", "--pids-limit", "128",
 		"--cpus", fmt.Sprintf("%d.%03d", l.CPU/1000, l.CPU%1000),
@@ -75,9 +75,10 @@ func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, dige
 	}
 	name := containerName(key)
 	defer func() {
-		cancel()
-		_ = cmd.Wait()
-		if d.cleanup(name) != nil {
+		// Auch nach Abbruch oder fehlgeschlagenem inspect muss rm noch laufen.
+		cleanup, stop := context.WithTimeout(context.Background(), 15*time.Second)
+		defer stop()
+		if d.removeContainer(cleanup, name, "-f") != nil {
 			out = fail
 		}
 	}()
@@ -86,15 +87,39 @@ func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, dige
 	defer stop()
 	spec := laufkern.Spec{Tools: tools.declared, OutputBytes: l.Output, ToolCalls: calls}
 	out = stdioRun(ctx, stdout, stdin, job, spec, tools)
-	if out.Detail == "sandbox_lost" && ctx.Err() == nil {
-		inspect, stopInspect := context.WithTimeout(ctx, 3*time.Second)
-		defer stopInspect()
-		b, err := cli.Call(inspect, nil, "inspect", "--format", "{{.State.OOMKilled}}", name)
-		if err == nil && strings.TrimSpace(string(b)) == "true" {
-			out.Detail = "memory"
-		}
+
+	// EOF kann vor dem endgültigen Containerstatus eintreffen. Die CLI bei
+	// Kanalverlust nicht vorzeitig töten, aber auch nicht unbegrenzt warten.
+	_ = stdin.Close()
+	_ = stdout.Close()
+	if out.End == "refused" || (out.End == "limit" && out.Detail != "sandbox_lost" && out.Detail != "memory") {
+		cancel()
+	}
+	grace := time.AfterFunc(2*time.Second, cancel)
+	_ = cmd.Wait()
+	grace.Stop()
+	if d.sandboxOOM(name, ctx.Err() != nil) && out.Detail == "sandbox_lost" {
+		out.Detail = "memory"
 	}
 	return out
+}
+
+func (d *DockerExecutor) sandboxOOM(name string, aborted bool) bool {
+	// Die Wandzeit kann bereits abgelaufen sein. Ein abgebrochener CLI-Prozess
+	// lässt den Container unter Umständen weiterlaufen.
+	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	defer stop()
+	if aborted {
+		_, _ = d.CLI.Call(ctx, nil, "kill", name)
+	}
+	b, err := d.CLI.Call(ctx, nil, "inspect", "--format", "{{.State.OOMKilled}} {{.State.ExitCode}}", name)
+	fields := strings.Fields(string(b))
+	if err != nil || len(fields) != 2 {
+		return false
+	}
+	// Exit 137 allein belegt nur SIGKILL, nicht dessen Ursache.
+	_, err = strconv.Atoi(fields[1])
+	return err == nil && fields[0] == "true"
 }
 
 func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.Job, spec laufkern.Spec, tools laufkern.Werkzeuge) laufkern.Ergebnis {

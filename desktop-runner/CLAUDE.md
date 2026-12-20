@@ -1410,7 +1410,9 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
 - A6 bindet `PackageFiles` an den signierten Commit, Algorithmus und Pfad,
   prüft den vollständigen Baum und die Werkzeugliste vor dem Start.
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
-- A7 nutzt `Recover` vor dem Journal und `cleanup` nach dem Lauf. A9 wird
+- A7 nutzt `Recover` vor dem Journal. Sandbox ohne `--rm`, nach dem CLI-Ende
+  `inspect` auf OOMKilled und ExitCode, dann `removeContainer` mit `rm -f`
+  per Name auch bei Fehlern. Exit 137 allein ist kein OOM-Nachweis. A9 wird
   je Laufzeit durch `probe/s2.sh` belegt. `TestSandboxAdapter`,
   `TestSandboxZeitplan` und `probe/sandbox_mutations.py` prüfen die Grenzen.
 - D1: Container.Validate und dockerArguments bilden eine geschlossene Menge.
@@ -1427,7 +1429,7 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
   docker inspect. Image benötigt /bin/sh und tar; der ENTRYPOINT ist fest /bin/sh. docker cp ist
   wegen read-only/tmpfs-Semantik ungeeignet. Production führt kein docker exec aus;
   die Docker-Tests lesen damit die tatsächlichen Dateirechte im laufenden Job.
-- D3: Attached run vermeidet die --rm/docker-wait-Race. kill und rm bei Ende,
+- D3: Bei der Altform `container` vermeidet der angehängte Lauf die --rm/docker-wait-Race. kill und rm bei Ende,
   Abbruch und Wandzeit mit eigenem begrenzten Cleanup-Kontext. Neustart zuerst
   gelabelte Container entfernen, danach Journal Recover → interrupted; nie neu
   starten. Widerruf wartet auf Containerbereinigung, bevor State gelöscht wird.
