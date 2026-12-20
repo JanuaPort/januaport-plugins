@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2068 — Das Release enthält die geprüfte `basis.json`.
+  [Offline-Import mit Docker und Podman](RUNBOOK-linux.md#basis-image-offline-installieren-2068)
+  über `image laden` mit Prüfung von Archiv, Tag und lokaler Image-ID.
+
 ## 0.2.0 — 2026-12-20
 
 - #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).
