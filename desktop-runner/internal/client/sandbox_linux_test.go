@@ -131,6 +131,19 @@ func TestSandboxCLI(t *testing.T) {
 		read()
 		exit := frame.Exited{Type: "exited"}
 		switch mode {
+		case "nichtDeklariert", "ohneToken", "pfadName", "flagName", "langName", "reserviert":
+			ziel, err := os.Readlink("/proc/self/fd/2")
+			mustCLI(err)
+			mustCLI(os.WriteFile(dir+"/stderr", []byte(ziel), 0600))
+			_, _ = fmt.Fprint(os.Stderr, "STDERR_GEHEIM")
+			name := map[string]string{
+				"nichtDeklariert": "erp_write", "ohneToken": "erp_list",
+				"pfadName": "../x", "flagName": "--privileged",
+				"langName": strings.Repeat("x", 129), "reserviert": "admin_test",
+			}[mode]
+			mustCLI(frame.Write(os.Stdout, frame.ToolCall{Type: "tool_call", ID: 1, Name: name, Arguments: json.RawMessage(`{"x":"ARGUMENT_GEHEIM"}`)}))
+			read()
+			exit.Code = 1
 		case "strom", "stromPlan", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromLesen", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
 			stromKind(mode, f, mustCLI)
 		case "escape":
@@ -317,6 +330,9 @@ func TestSandboxAdapter(t *testing.T) {
 				return
 			}
 			if tc.end == "ok" {
+				if tc.mode == "fremd" && !strings.HasPrefix(r.Log, "Werkzeug nicht freigegeben: other\naaaa") {
+					t.Error("Grund oder Skriptlog fehlt bei vollem Log")
+				}
 				if len(r.Log) != 64<<10 {
 					t.Fatal(len(r.Log))
 				}
@@ -344,6 +360,10 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	t.Helper()
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
+	case "ohneToken":
+		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), nil)
+	case "abweichendeTools":
+		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), []byte("paket_geheim"))
 	case "wheel":
 		files["jnpt-desktop.yaml"] = append(files["jnpt-desktop.yaml"], []byte("requirements: requirements.lock\n")...)
 	case "anzahl":
@@ -386,11 +406,14 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	if strom && mode != "stromOhne" && mode != "stromPaket" {
 		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_stream"))
 	}
-	plan := mode == "plan" || mode == "stromPlan" || mode == "tausch" || mode == "eingabe"
+	plan := mode == "plan" || mode == "stromPlan" || mode == "tausch" || mode == "eingabe" || mode == "ohneToken"
 	if plan {
 		m, err := ParseManifest(raw)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if mode == "ohneToken" {
+			m.Pins[0].DeclaredTools = []string{}
 		}
 		m.Pins[0].Schedules = []Schedule{{Name: "minute", Cron: "* * * * *", TZ: "UTC", Input: json.RawMessage(`{}`)}}
 		raw, err = canonical(encode(m))
@@ -441,11 +464,14 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
 			_, _ = w.Write(pkg)
 		case "/api/device/v1/runs/start":
-			if !plan || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
+			if !plan || mode == "ohneToken" || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
 				t.Error("Zeitplan")
 			}
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
 		case "/api/device/v1/jobs/" + probeID + "/start":
+			if mode == "abweichendeTools" {
+				t.Error("Start trotz abweichender Werkzeuge")
+			}
 			if mode == "frist" {
 				_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2001-01-01T00:00:00Z", "/api/device/v1/mcp"})
 				return
@@ -623,6 +649,44 @@ func TestSandboxNeustart(t *testing.T) {
 	r := state.Journal().Results[0]
 	if r.End != "interrupted" || r.MountedSecretNames != nil {
 		t.Fatal(r)
+	}
+}
+
+func TestSandboxWerkzeuggrund(t *testing.T) {
+	for mode, want := range map[string]string{
+		"nichtDeklariert":  "Werkzeug nicht freigegeben: erp_write",
+		"pfadName":         "Werkzeug nicht freigegeben",
+		"flagName":         "Werkzeug nicht freigegeben",
+		"langName":         "Werkzeug nicht freigegeben",
+		"reserviert":       "Werkzeug nicht freigegeben",
+		"ohneToken":        "Werkzeugaufruf ohne Lauf-Token",
+		"abweichendeTools": "Werkzeugliste im Paket weicht vom Manifest-Pin ab",
+	} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", mode)
+			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+			r := sandboxProbe(t, cli, dir, mode, probeDigest, []byte("raise Exception('SKRIPT_GEHEIM')"))
+			if r.Log != want {
+				t.Errorf("Log %q, erwartet %q", r.Log, want)
+			}
+			if mode == "abweichendeTools" {
+				if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) || r.End != "refused" || r.Detail != "state" {
+					t.Fatal("Paket nicht vor dem Start abgewiesen", r.End, r.Detail)
+				}
+				return
+			}
+			stderr, err := os.ReadFile(dir + "/stderr")
+			if err != nil || string(stderr) != "/dev/null" {
+				t.Error("stderr", string(stderr), err)
+			}
+			stdin, err := os.ReadFile(dir + "/stdin")
+			if err != nil || !bytes.Contains(stdin, []byte(`"isError":true`)) || r.End != "error" || r.Detail != "" {
+				t.Fatal("Werkzeug nicht abgewiesen", r.End, r.Detail, err)
+			}
+		})
 	}
 }
 
