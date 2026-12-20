@@ -135,12 +135,12 @@ func (e *Engine) Sync(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if m.Contract != e.API.Contract() || (m.Contract == 2) != (e.Container != nil) {
+	if m.Contract != e.API.Contract() || (m.Contract == ServerContract) != (e.Container != nil) {
 		return ErrManifest
 	}
 	envs := map[string]Environment{}
 	for _, p := range m.Pins {
-		if p.Container != nil {
+		if p.Container != nil || p.Sandbox != nil {
 			continue
 		}
 		key := envKey(p)
@@ -286,7 +286,7 @@ func (e *Engine) isReady() bool {
 		if s, ok := e.Container.(interface{ Blocked() bool }); ok && s.Blocked() {
 			return false
 		}
-		return b.Config.Contract == 2 && b.Config.Device.Kind == "server" && b.Config.StartPolicy.Mode == "always"
+		return b.Config.Contract == ServerContract && b.Config.Device.Kind == "server" && b.Config.StartPolicy.Mode == "always"
 	}
 	if b.Config.Contract != WindowsContract {
 		return false
@@ -764,7 +764,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 	}
 	// #1792 (Ilka c-7556483242, Bedingung 3): Der Not-Aus nimmt einen Pin aus dem Manifest. Gestartet wird nur, was
 	// das aktuelle, geprüfte Manifest für diesen Slot trägt, auch wenn der Aufrufer einen älteren Pin in der Hand hält.
-	if !pinCurrent(m, p) {
+	if !pinCurrent(m, p) || (p.Sandbox != nil && !slices.ContainsFunc(p.Schedules, func(signed Schedule) bool { return slices.Equal(encode(signed), encode(s)) })) {
 		return e.report(refused(r, ErrManifest))
 	}
 	if e.syncErr != nil {
@@ -792,6 +792,9 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 	}
 	if p.Container != nil {
 		return e.scheduledContainer(ctx, r, p, s)
+	}
+	if p.Sandbox != nil {
+		return e.report(e.executeSandbox(ctx, r, p, s.Input, 0, 10000))
 	}
 	env, ok := b.Environments[envKey(p)]
 	if !ok {
@@ -851,7 +854,12 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 // pinCurrent sagt, ob das geprüfte Manifest denselben Pin (Name, Commit, Pfad) trägt (#1792). Den Zeitplan und den
 // Slot bindet der Takt, der die Pins aus genau diesem Manifest liest.
 func pinCurrent(m Manifest, p Pin) bool {
-	return slices.ContainsFunc(m.Pins, func(q Pin) bool { return q.Pin == p.Pin && q.Commit == p.Commit && q.Path == p.Path })
+	return slices.ContainsFunc(m.Pins, func(q Pin) bool {
+		if q.Sandbox != nil || p.Sandbox != nil {
+			return slices.Equal(encode(p), encode(q))
+		}
+		return q.Pin == p.Pin && q.Commit == p.Commit && q.Path == p.Path
+	})
 }
 
 func resolveSlot(m Manifest, pin, name string, slot time.Time) (Pin, Schedule, error) {
@@ -890,7 +898,7 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *
 		return nil
 	}
 	r := Result{JobID: j.JobID, ManifestSeq: j.ManifestSeq, Commit: j.Commit}
-	if e.Container != nil {
+	if e.Container != nil && j.Path == "" {
 		r = containerResult(r)
 	}
 	if err := e.State.Mark(r, "claimed"); err != nil {
@@ -947,6 +955,9 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *
 			return e.abschluss(r)
 		}
 	}
+	if pin.Sandbox != nil {
+		return e.report(e.executeSandbox(ctx, r, *pin, j.Input, j.Limits.WallS, j.Limits.ToolCalls))
+	}
 	if pin.Container != nil {
 		start, err := e.API.Start(ctx, r)
 		if err != nil {
@@ -994,14 +1005,16 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 	var cached Bundle
 	if err := e.State.Load("manifest", &cached); err == nil {
-		// Older verified Windows caches supply the sequence for the upgrade sync;
-		// they cannot authorize a claim or scheduled execution under the current Windows contract.
-		if m, verifyErr := VerifyManifest(cached.Manifest.Envelope, e.Credential.Pubkey, e.Credential.DeviceID, 0); verifyErr != nil || (m.Contract != e.API.Contract() && !(e.Container == nil && (m.Contract == 1 || m.Contract == 3 || m.Contract == 4))) {
-			if verifyErr == nil {
-				verifyErr = ErrManifest
-			}
-			err = verifyErr
-			return err
+		// Older verified caches supply the sequence for the upgrade sync;
+		// they cannot authorize a claim or scheduled execution under the current contract.
+		m, verifyErr := VerifyManifest(cached.Manifest.Envelope, e.Credential.Pubkey, e.Credential.DeviceID, 0)
+		if verifyErr != nil {
+			return verifyErr
+		}
+		oldServer := e.Container != nil && m.Contract == 2
+		oldWindows := e.Container == nil && (m.Contract == 1 || m.Contract == 3 || m.Contract == 4)
+		if m.Contract != e.API.Contract() && !oldServer && !oldWindows {
+			return ErrManifest
 		}
 		e.mu.Lock()
 		e.bundle = cached

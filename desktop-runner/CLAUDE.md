@@ -7,7 +7,7 @@ Kopplung, signiertes Manifest, lokaler Takt, Paket-/Runtimeprüfung,
 COM-Autostart und DPAPI-Journal sind implementiert. Fake-Kern, Linux-Race-Tests
 und native Windows-Sonden; signiertes Windows-Release `desktop-runner-v0.1.0`
 vorhanden, Live-Anlage steht aus. Manueller Installationstest: README „Installationstest“.
-Windows spricht Vertrag 5 (K6b-1: Vertrag 4 plus `apps`), Linux-Server unverändert Vertrag 2.
+Windows spricht Vertrag 5 (K6b-1: Vertrag 4 plus `apps`), Linux-Server Vertrag 6.
 Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 [contract/](contract/README.md) bleibt der eingefrorene historische D0-Vertrag 1.
 
@@ -50,7 +50,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/appprune.go` | Entzug (#1342): räumt nach jedem Sync und im Heartbeat-Takt Ablage, WebView-Profil und Siegel nicht mehr zugewiesener Apps gegen das gespeicherte, geprüfte Manifest ab (Invariante 20); liest es von der Platte unter der Zustandssperre (Sperr-Reihenfolge, Invariante 24) |
 | `contract/golden-v5/SHA256SUMS` | Prüfsummen des bytegleichen Kernspiegels von Vertrag 5 (Manifest und Routen). |
 | `contract/golden-v5/antworten/` | Decoder-Goldens Vertrag 5 (#1735): bytegleicher Spiegel der Kern-Goldens für Config, Manifest (auch Bild-App und PC-App mit/ohne App-Bilder-Header), Heartbeat, Claim (normal, Folgelauf, Sofort, 204, 400) und Start, mit und ohne Opt-in-Header; der Läufer liest sie strikt über seinen API-Weg (`vertrag5_antworten_test.go`). Herkunft und Normalisierung im README dort. |
-| `contract/golden-v2/antworten/` | Decoder-Goldens Server-Vertrag 2 (#1735): bytegleicher Spiegel der Kern-Goldens für Config, Heartbeat, Claim und Start eines Server-Geräts, mit und ohne Desktop-Opt-in-Header; der Läufer im Server-Modus liest sie strikt (`vertrag2_antworten_test.go`). Herkunft und Normalisierung im README dort. |
+| `contract/golden-v2/antworten/` | Decoder-Goldens Server-Vertrag 2 (#1735): bytegleicher Spiegel der Kern-Goldens für Config, Heartbeat, Claim und Start eines Server-Geräts, mit und ohne Desktop-Opt-in-Header; der Läufer prüft gemeinsame Antworten und verweigert die alte Config (`vertrag2_antworten_test.go`). Herkunft und Normalisierung im README dort. |
 | probe/k6b_mutations.py | Mutationen K6b-1 im Container mit Go und Python |
 | `internal/testfixture/package.go` | Synthetische Gitpakete nur für Tests |
 | probe/mutations.py | Negativtests unter entfernten Sperren, exakte Wiederherstellung |
@@ -178,7 +178,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    Alle anderen Fehler (409, 429, 503, Netz) verwerfen nie. Kein Tokenablauf-Cutoff.
 10. Box hält Ad-hoc-Aufträge persistent, löscht Eingabe bei Ende; Claim nach
     Box-Neustart funktioniert. Auch Start-/Ergebnis-/Manifesthistorie bleibt;
-    kein pauschales Neustart-404 mit Verwerfen. Windows: Contract 5 und unverändert Paketversion 1; Linux-Server: Contract 2,
+    kein pauschales Neustart-404 mit Verwerfen. Windows: Contract 5 und unverändert Paketversion 1; Linux-Server: Contract 6,
     Updates zuerst Kern, dann Läufer; geschlossene Klassen inkl. offline und idle.
 11. `refused/idle` (#1245 L): Die Startregel ist nicht erfüllt, weil nur der
     Leerlauf fehlt (Sitzung aktiv, Konto passt, Modus `idle`, Leerlauf kürzer als
@@ -824,7 +824,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     typischerweise noch gesperrt, und der Takt löscht es beim nächsten Durchlauf. Keine Netzanfrage. Ist das
     gespeicherte Manifest leer oder nicht prüfbar (Signatur, Gerät, Format), wird nichts gelöscht; nie nach
     Offline-, Parse-, Signatur-, Lese- oder Sequenzfehlern eines Sync (der speichert dann nichts Neues; auch nicht nach offline gescheitertem Paketabruf, Invariante 23); Server
-    (Vertrag 2, `apps` fehlt) räumen nichts ab. Das Manifest wird unter `State.Use` gelesen (Sperr-Reihenfolge: Invariante 24), damit der Takt keine
+    (Vertrag 6, `apps` fehlt) räumen nichts ab. Das Manifest wird unter `State.Use` gelesen (Sperr-Reihenfolge: Invariante 24), damit der Takt keine
     App löscht, die ein gleichzeitiges `Prepare` gerade gegen ein neueres Manifest ablegt. **Pfade nur aus lokaler Aufzählung:** Der Läufer zählt die direkten
     Einträge von `<Zustand>\apps` und `<Zustand>\webview` selbst auf (`os.ReadDir`), nie aus Servernamen. Gelöscht
     wird nur ein Eintrag mit gültigem App-Namen (`fenster.ValidAppName`, wie im Manifest), der nicht im geprüften
@@ -1292,8 +1292,9 @@ TestWindowsCIContext protokolliert nur erhöhte Rechte und Volumen-Gleichheit;
 kein Test benötigt einen interaktiven Desktop. Die Standardkonto-Taskprobe
 bleibt separat und verweigert weiterhin erhöhte Ausführung.
 
-Beide Plattformen verwerfen stdout/stderr und januaport.log; log auf dem Draht
-ist leer. Das Job Object ist keine Benutzer-/Netzwerksandbox (C4).
+Windows verwirft stdout/stderr und januaport.log. Das Drahtfeld log bleibt
+dort leer. Linux-Sandbox-Pins teilen das 64-KiB-Log zwischen stdout und
+`januaport.log`. stderr geht nach `/dev/null`. Das Job Object ist keine Benutzer-/Netzwerksandbox (C4).
 Zusätzliche Entpackdeckel und Pfadlängengrenzen stehen in README.md.
 
 ## Prüfen
@@ -1402,11 +1403,30 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 
 ## Linux-Server: zusätzliche Invarianten (JanuaPort/januaport#1195)
 
-- Server ausschließlich Vertrag 2, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
+- Server ausschließlich Vertrag 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
   Config-Geräteart und signiertes Manifest müssen zusammenpassen. Container-Pins:
   SHA256-Commit = Image-Digest, leerer Pfad, keine declared_tools, kein Paketweg.
   Kanonisierung unverändert; neues K1-Golden in contract/golden-v2 neben den
   unveränderten D0-Goldens und deren SHA256SUMS.
+- Sandbox (#2065, `internal/client/sandbox.go`, `sandbox_docker.go`) teilt
+  Laufplatz, Abbruch, Marker und Besen mit der Altform. D1, D2 und D4 unten
+  beschreiben nur die Altform. Gemischtes Golden unter `contract/golden-v6`.
+- A1(c) prüft vor jedem Sandbox-Job erneut Docker SecurityOptions oder
+  Podman host.security.rootless. Ohne rootless endet der Job vor dem Start
+  mit `refused/runtime`. UID/GID 65532, Netz none, ohne init, Wächter PID 1.
+- A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern. Nur der
+  laufgebundene MCP-Adapter besitzt das Lauf-Token. Deklaration zweimal prüfen.
+  Keine Rahmenwerte in CLI, Pfaden oder URL. Werkzeugargumente bleiben freie
+  JSON-Daten im MCP-Aufruf. Nur Job und Werkzeugantworten
+  auf stdin. Das eingebettete Profil landet atomar mit 0600 im Zustand.
+- A6 bindet `PackageFiles` an den signierten Commit, Algorithmus und Pfad,
+  prüft den vollständigen Baum und die Werkzeugliste vor dem Start.
+  Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
+- A7 nutzt `Recover` vor dem Journal. Sandbox ohne `--rm`, nach dem CLI-Ende
+  `inspect` auf OOMKilled und ExitCode, dann `removeContainer` mit `rm -f`
+  per Name auch bei Fehlern. Exit 137 allein ist kein OOM-Nachweis. A9 wird
+  je Laufzeit durch `probe/s2.sh` belegt. `TestSandboxAdapter`,
+  `TestSandboxZeitplan` und `probe/sandbox_mutations.py` prüfen die Grenzen.
 - D1: Container.Validate und dockerArguments bilden eine geschlossene Menge.
   Pin liefert ausschließlich Werte. CLI-Hostprozess über exec.CommandContext,
   nie Shell. Der feste Shell-Startcode IM Container entpackt ausschließlich den
@@ -1424,7 +1444,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   docker inspect. Image benötigt /bin/sh und tar; der ENTRYPOINT ist fest /bin/sh. docker cp ist
   wegen read-only/tmpfs-Semantik ungeeignet. Production führt kein docker exec aus;
   die Docker-Tests lesen damit die tatsächlichen Dateirechte im laufenden Job.
-- D3: Attached run vermeidet die --rm/docker-wait-Race. kill und rm bei Ende,
+- D3: Bei der Altform `container` vermeidet der angehängte Lauf die --rm/docker-wait-Race. kill und rm bei Ende,
   Abbruch und Wandzeit mit eigenem begrenzten Cleanup-Kontext. Neustart zuerst
   gelabelte Container entfernen, danach Journal Recover → interrupted; nie neu
   starten. Widerruf wartet auf Containerbereinigung, bevor State gelöscht wird.
@@ -1453,7 +1473,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   `…OrdnerFuerAndereSchreibbar`.
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
-  nur in Vertrag 2. Rootful wird ehrlich gemeldet und nicht gesperrt.
+  in Vertrag 6. Nur Container-Pins erlauben rootful.
 - D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
   Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
   `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
@@ -1466,8 +1486,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   (`TestLinuxDienstSperre`, `TestLinuxStartdiagnose`).
 - K1: Werkzeuglose Zeitpläne starten ohne runs/start und ohne Lauf-Token;
   Ad-hoc bleibt Claim → Start. Bestehende Offline-Grenzen bleiben erhalten.
-  **Offener Kern-Nachzug:** desktopResult.valid in cmd/jnpt/desktop_routes.go
-  verweigert noch refused/secret und limit/wall (und bis #1245 K refused/idle).
+  P3 `desktopResult.validContract` verweigert bei Sandbox-Pins noch
+  `refused/state` und `limit/wall`.
   Keine stille Klassenumdeutung; abgelehnte Ergebnisse verwirft der Läufer nach
   zehn 400-Antworten gezählt (Invariante 9) statt den Rückstau zu blockieren.
 
@@ -1478,7 +1498,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 | Cleanup, kein Wiederstart | TestVerwaisteContainerNachNeustart, TestAbbruchUndWandzeitKillRm, TestContainerFehlgeschlageneBereinigungSperrtNeustart, TestContainerCleanupWartetAufEntfernung, TestContainerHeartbeatAbbruchAmHTTPAdapter, TestContainerWiderrufStopptVorLoeschen, TestDockerAbbruchWandzeitUndNeustart (auch echter Docker) |
 | Geheimnis-Schnittmenge, Symlink, kein Env | TestGeheimnisseNurDeklariertUndOhneSymlink, TestGeheimnisseNieAlsEnv, TestKeinGeheimnisMountBeiFehlgeschlagenemStart, TestDockerGeheimnisMountReadOnlyUndInspect (echter Docker) |
 | Rootless und Mindestversion | TestRootlessErkennung, TestRuntimeFehltOderZuAlt |
-| E1/Vertrag, beide Startwege, alte Bytes | TestVertrag2ManifestGolden, TestVertrag1GoldensUnveraendert, TestVertragJeGeraeteart, TestVertrag2AmHTTPAdapterUndBeideStartwege, TestVertrag2VerweigertFremdeArtUndGeheimnisfelder |
+| E1/Vertrag, beide Startwege, alte Bytes | TestVertrag2ManifestGolden, TestVertrag1GoldensUnveraendert, TestVertragJeGeraeteart, TestVertrag6AmHTTPAdapterUndBeideStartwege, TestVertrag6VerweigertFremdeArtUndGeheimnisfelder |
 | Linux-Speicher, Rechte und Dienst | TestLinuxDateirechteJournalUndIntegritaet, TestLinuxPrivatePfadeVerweigernSymlinkUndFremdeRechte, TestLinuxDateiUndSperreAmAdapter, TestLinuxKonfigurationUndDienst |
 
 Linux-CI setzt JNPT_DOCKER_REQUIRED=1: kein Skip ohne Docker. Lokale Prüfung

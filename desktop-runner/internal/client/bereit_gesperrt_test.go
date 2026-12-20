@@ -11,7 +11,7 @@ func TestBereitschaftBeachtetSperre(t *testing.T) {
 	server := func(gesperrt bool) *Engine {
 		d := &DockerExecutor{}
 		d.blocked.Store(gesperrt)
-		cfg := Config{Contract: 2}
+		cfg := Config{Contract: ServerContract}
 		cfg.Device.Kind = "server"
 		cfg.StartPolicy.Mode = "always"
 		return &Engine{Container: d, bundle: Bundle{Manifest: ManifestState{Envelope: SignedManifest{Manifest: []byte(`{}`)}}, Config: cfg}}

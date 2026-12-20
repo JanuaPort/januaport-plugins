@@ -18,8 +18,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 )
 
 // ETL-Rohstrom über den vermittler (JanuaPort/januaport#1215, Paket P2,

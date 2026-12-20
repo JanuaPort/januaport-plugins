@@ -125,6 +125,8 @@ type API struct {
 	fristen          fristen
 	contract         int
 	containerRuntime string
+	limits           LocalLimits
+	runtimeProbe     func(context.Context) (string, error)
 	base             string
 	token            string
 	http             *http.Client
@@ -172,7 +174,7 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 			cert := s.PeerCertificates[0]
 			actual := sha256.Sum256(cert.Raw)
 			if subtle.ConstantTimeCompare(actual[:], expected) != 1 {
-				if api.Contract() == 2 && api.token == "" {
+				if api.Contract() == ServerContract && api.token == "" {
 					return ErrFingerprint
 				}
 				return ErrProtocol
@@ -287,7 +289,7 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	}
 	uhr := time.AfterFunc(lim.kopf, func() { cancel(errStillstand) })
 	defer uhr.Stop()
-	serverPair := endpoint == "pair" && a.Contract() == 2
+	serverPair := endpoint == "pair" && a.Contract() == ServerContract
 	res, e := a.http.Do(req)
 	if e != nil {
 		if serverPair && errors.Is(e, errStillstand) {
@@ -390,7 +392,7 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	return b, 200, res.Header.Get("Content-Type"), nil
 }
 
-// Lokale Diagnosen für Vertrag 2. Keine zusätzlichen Fehlerklassen auf der Leitung.
+// Lokale Diagnosen für den Server-Vertrag. Keine zusätzlichen Fehlerklassen auf der Leitung.
 var ErrFingerprint = errors.New("fingerprint")
 var ErrPairCode = errors.New("pair_code")
 
@@ -401,7 +403,7 @@ func (PairClockOffset) Error() string { return "pair_clock" }
 func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error) {
 	var out PairReply
 	if !regexp.MustCompile(`^[0-9a-f]{16}\.[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$`).MatchString(code) {
-		if a.Contract() == 2 {
+		if a.Contract() == ServerContract {
 			return out, ErrPairCode
 		}
 		return out, ErrProtocol
@@ -455,11 +457,20 @@ func (a *API) Heartbeat(ctx context.Context, h Heartbeat) (HeartbeatReply, error
 		return out, ErrProtocol
 	}
 	var body any = h
-	if a.Contract() == 2 {
+	if a.Contract() == ServerContract {
+		runtime := a.containerRuntime
+		if a.runtimeProbe != nil {
+			var err error
+			runtime, err = a.runtimeProbe(ctx)
+			if err != nil {
+				return out, err
+			}
+		}
 		body = struct {
 			Heartbeat
-			Runtime string `json:"container_runtime,omitempty"`
-		}{h, a.containerRuntime}
+			Limits  LocalLimits `json:"local_limits"`
+			Runtime string      `json:"container_runtime,omitempty"`
+		}{h, a.limits, runtime}
 	}
 	b, _, e := a.request(ctx, "POST", "heartbeat", body, 0, "", 64<<10)
 	if e != nil {
@@ -539,7 +550,7 @@ func (a *API) claim(ctx context.Context, body any) (*Job, error) {
 		return nil, ErrProtocol
 	}
 	j := out.Job
-	if !uuidRE.MatchString(j.JobID) || !safeName(j.Pin) || !validID(j.Algo, j.Commit) || ((a.Contract() != 2 && (!safePath(j.Path) || j.AllowedSecretNames != nil)) || (a.Contract() == 2 && (j.Path != "" || j.Algo != "sha256" || !secretNamesValid(j.AllowedSecretNames)))) || j.ManifestSeq == 0 || !inputOK(j.Input) || !utc(j.StartBy) || j.Limits.WallS < 1 || j.Limits.WallS > 86400 || j.Limits.ToolCalls < 0 {
+	if !uuidRE.MatchString(j.JobID) || !safeName(j.Pin) || !validID(j.Algo, j.Commit) || !a.validJobForm(j) || j.ManifestSeq == 0 || !inputOK(j.Input) || !utc(j.StartBy) || j.Limits.WallS < 1 || j.Limits.WallS > 86400 || j.Limits.ToolCalls < 0 {
 		return nil, ErrProtocol
 	}
 	return &j, nil
@@ -605,7 +616,11 @@ func (a *API) Report(ctx context.Context, r Result) error {
 	return a.report(ctx, r)
 }
 func (a *API) report(ctx context.Context, r Result) error {
-	if r.Log != "" || (a.Contract() != 2 && r.MountedSecretNames != nil) || (a.Contract() == 2 && (r.MountedSecretNames == nil || *r.MountedSecretNames == nil || !secretNamesValid(*r.MountedSecretNames))) {
+	if a.Contract() == ServerContract {
+		if r.Key() == "" || len(r.Log) > 64<<10 || len(encode(r)) > 80<<10 || (r.MountedSecretNames != nil && (r.Log != "" || *r.MountedSecretNames == nil || !secretNamesValid(*r.MountedSecretNames))) {
+			return ErrProtocol
+		}
+	} else if r.Log != "" || r.MountedSecretNames != nil {
 		return ErrProtocol
 	}
 	_, s, e := a.request(ctx, "POST", "runs/result", r, 0, "", 80<<10)
@@ -634,18 +649,19 @@ func (a *API) Server(runtime string) error {
 	if runtime != "rootless" && runtime != "rootful" {
 		return ErrRuntime
 	}
-	a.contract = 2
+	a.contract = ServerContract
+	a.limits = DefaultLimits()
 	a.containerRuntime = runtime
 	return nil
 }
 func (a *API) Contract() int {
-	if a.contract == 2 {
-		return 2
+	if a.contract == ServerContract {
+		return ServerContract
 	}
 	return WindowsContract
 }
 func (a *API) validDeviceConfig(c Config) bool {
-	if a.Contract() == 2 {
+	if a.Contract() == ServerContract {
 		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf && c.Sofortstart == ""
 	}
 	return c.ExpectedAccount != "" && (c.Device.Kind == "dedicated" || c.Device.Kind == "workstation")

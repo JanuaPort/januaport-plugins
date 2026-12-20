@@ -1,4 +1,4 @@
-package frame
+package frame_test
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	. "github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 func TestWriteReadRoundTrip(t *testing.T) {

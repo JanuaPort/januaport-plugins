@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 func TestParseSeccomp(t *testing.T) {

@@ -1,11 +1,11 @@
 # Desktop-Läufer
 
 Windows/amd64-Client und Linux-Server-Läufer für JanuaPort, Go ohne CGO.
-Der Server-Modus ergänzt Container-Pins (JanuaPort/januaport#1195).
+Der Server-Modus unterstützt Container-Pins und Sandbox-Skripte (JanuaPort/januaport#1195, #2065).
 Implementiert und mit Fake-Kern, Linux-Race-Tests und nativen Windows-Sonden
 geprüft. Signiertes Windows-Release: `desktop-runner-v0.1.0` (#1163 D4).
 Gemeinsame Live-Abnahme mit der Anlage steht aus.
-Maßgeblich ist der [Draht-Vertrag](contract/README.md): historischer v1-D0-Vertrag und v2 für Linux-Server. Windows spricht ab 0.3.0
+Maßgeblich ist der [Draht-Vertrag](contract/README.md): historischer v1-D0-Vertrag und v6 für Linux-Server. Windows spricht ab 0.3.0
 **Vertrag 4**, mit K6b-1 (Fenster-Teil des PC-Fensters, JanuaPort/januaport#1048, noch ohne Release)
 **Vertrag 5** in Header und JSON; er braucht einen Kern mit K6a. Das D0-Modul und die alten Goldens bleiben eingefroren.
 
@@ -292,7 +292,7 @@ Schalter `sofortstart` des Geräts holt der Läufer ihn sofort ab. Der Schalter 
 
 - **Draht (Opt-in, wie beim Folgelauf):** Der Windows-Läufer sendet ab dieser Fassung auf jedem Geräte-Request den Header
   `X-Jnpt-Desktop-Sofortstart: 1`; erst damit meldet der Kern `sofortstart` in der Config und nimmt den Claim-Körper an. Der Server-Läufer
-  (Vertrag 2) sendet den Header nie. Läufer bis 0.6.x merken nichts, ihre Sofort-Aufträge warten wie heute auf den Leerlauf.
+  (Vertrag 6) sendet den Header nie. Läufer bis 0.6.x merken nichts, ihre Sofort-Aufträge warten wie heute auf den Leerlauf.
 - **Claim:** Fehlt dem Gerät **allein der Leerlauf** und steht der Schalter auf `bestaetigen` oder `fern`, long-pollt der Läufer mit dem
   Körper `{"sofort":"bestaetigen"}` bzw. `{"sofort":"fern"}`: der Modus, den er anwenden wird. Nie gesendet wird er bei Halt, Pause, laufendem
   eigenem Auftrag, gesperrter oder fremder Sitzung, nicht bereiter Umgebung, scharfer Freigabe des Folgelaufs (sie hat Vorrang, nie beide
@@ -401,7 +401,7 @@ Job-Baum, keine über WMI, Aufgabenplanung oder COM außerhalb gestarteten Proze
 DPAPI und diese Schnittstelle bilden keine Grenze gegen andere Prozesse derselben
 Person. UIA-Skripte desselben Benutzers können das Bedienfeld bedienen; eine Pause
 kann das laufende Skript selbst aufheben, endgültig für den Baum ist nur Anhalten.
-Linux-Server und Vertrag 2 bleiben unverändert.
+Diese Windows-Regel gilt nur für Desktop-Geräte.
 
 Prüfung: `python probe/l2_mutations.py` im exklusiven Worktree mit Container
 `l2-test` (Go 1.26.12). Linux-Race-Tests prüfen die realen HTTP-/State-Adapter;
@@ -520,8 +520,7 @@ auf dem Testgerät, niemals lokale GUI-Proben auf dem Arbeitsrechner.
 
 Der Windows-Läufer bietet genau einen benannten Listener unter
 `\\.\pipe\JanuaPort.Bedienfeld.<SHA-256(SID)[:16]>` an; der Suffix sind die ersten
-16 kleinen Hex-Zeichen des Hashes der Benutzer-SID als UTF-8. Linux-Server und
-Vertrag 2 bleiben unverändert. L4 ergänzt Bedienfeld-Exe und Tray;
+16 kleinen Hex-Zeichen des Hashes der Benutzer-SID als UTF-8. Der Linux-Server verwendet keine Bedienfeld-Pipe. L4 ergänzt Bedienfeld-Exe und Tray;
 L5 ergänzt `bootstrap.py`; L6 ergänzt die gemeinsame Installation und Release-Bindung.
 
 **B1 / L3-1 / H1:** geschützte DACL nur für Benutzer- und Logon-SID mit
@@ -851,7 +850,7 @@ braucht, nimmt TEMP.
 januaport.input und januaport.call stehen zur Verfügung. MCP läuft über
 private vererbte Pipes und den Läufer. Lauf-Token bleiben außerhalb von
 Kind-Umgebung und Argumenten. stdout/stderr werden verworfen. januaport.log
-ist in dieser Fassung wirkungslos; das Drahtfeld log ist immer leer.
+ist im Windows-Läufer wirkungslos. Das Drahtfeld log bleibt dort leer.
 Das ist eine Einschränkung gegenüber dem erlaubten begrenzten Laufprotokoll.
 
 Zusätzliche Ressourcendeckel: 30.000 Dateien, 300 MiB entpackte Umgebung,
@@ -1105,10 +1104,10 @@ muss eine Kopie mit angehängtem Byte abgewiesen werden. Der entsprechende Mutan
 
 ## Linux-Server-Modus
 
-Nur Geräteart `server`, Startpolicy `always`, Vertrag 2. Der Läufer holt Manifest,
+Nur Geräteart `server`, Startpolicy `always`, Vertrag 6. Zuerst den Kern aktualisieren. Der Läufer holt Manifest,
 Aufträge und Abbrüche selbst ab; er öffnet keinen Port. Ein gemeinsamer Laufplatz
-für Ad-hoc und Zeitpläne, pro Lauf ein eigener Container. Python, WTS und DPAPI
-werden auf diesem Weg nicht verwendet. `declared_tools` bleibt in K1 leer.
+für Ad-hoc und Zeitpläne, pro Lauf ein eigener Container. WTS und DPAPI entfallen. Python läuft bei Sandbox-Pins im Image.
+Nur die bisherige Form `container` hat immer leere `declared_tools`.
 
 ### Linux-Vorschau herunterladen und prüfen
 
@@ -1240,14 +1239,76 @@ Variablennamen. Werte und Prozessausgaben bleiben privat. Bei der allgemeinen
 Laufzeitmeldung auch den API-Dienst, den CLI-Pfad und die Mindestversion prüfen.
 
 Der Läufer benötigt keine privilegierten Usernamespace-Helfer. Podman benötigt
-für `--init` auch seinen Init-Helfer. Die Rootless-Erkennung prüft Docker
+für die Altform mit `--init` auch seinen Init-Helfer. Die Rootless-Erkennung prüft Docker
 `SecurityOptions` bzw. Podman `host.security.rootless`, nicht den CLI-Namen.
-Kopplung und Heartbeat melden `rootless`/`rootful` ehrlich. Rootful bleibt erlaubt:
+Kopplung und Heartbeat melden `rootless`/`rootful` ehrlich. Rootful bleibt nur für `container` erlaubt.
 Wer den Läufer samt rootful Socket übernimmt, kann den Host übernehmen.
 Die lokalen Docker-Belege verwenden rootful Docker; Podman/rootless-Erkennung
 ist über synthetische Runtime-Antworten geprüft, kein Live-Podman-Beleg.
 
-### Image, Eingabe und Lauf-Token
+### Sandbox-Skripte im Server-Modus
+
+Ein Pin mit `sandbox.image` bindet das Skript im Skript-Speicher an einen
+Git-Commit, einen Pfad und ein Image. Das signierte Feld enthält `sha256:`
+und 64 kleine Hexziffern. Als Quelle dient `ghcr.io/januaport/script-runner`.
+Das Image muss den Go-Wächter mit stdio unterstützen. Vor jedem Lauf prüft
+der Läufer die tatsächliche Laufzeit. Nur rootless Docker oder Podman darf
+eine Sandbox starten. Die CPU-, Speicher- und PID-Controller müssen dem
+rootless Dienst zur Verfügung stehen. Prüfen Sie deren Delegation auf dem Host.
+
+Die fünf Zahlen in [runner.json](systemd/runner.example.json) setzt der Betreiber
+auf oberster Ebene. Fehlende Werte erhalten die Vorgaben. Nach Änderungen
+den Dienst neu starten. Ungültige Werte verhindern den Start. Der Heartbeat
+meldet die Werte als `local_limits` und fragt die Laufzeit erneut ab.
+
+| Feld | Vorgabe | Zulässiger Bereich |
+|---|---:|---:|
+| `cpu_millis` | 1000 | 10–16000 |
+| `memory_bytes` | 268435456 | 32 MiB–32 GiB |
+| `wall_s` | 300 | 1–21600 |
+| `platte_bytes` | 67108864 | 1 MiB–8 GiB |
+| `output_bytes` | 1048576 | 1–8388608 |
+
+Für das Sandbox-tmpfs unter `/work` setzt der Läufer bei Docker
+`mode=0700,uid=65532,gid=65532` und bei Podman `mode=0700,U`. Podman 4.9.3
+lehnt die expliziten UID- und GID-Optionen ab. Mit `U` setzt Podman den
+Containerbenutzer als Eigentümer von `/work`.
+
+Das tmpfs unter `/work` belastet den Speicher des Containers. Deshalb setzt
+der Läufer `--memory` und `--memory-swap` auf RAM plus Platte, standardmäßig
+320 MiB. Das ist eine gemeinsame Obergrenze. Das tmpfs selbst bleibt auf
+64 MiB begrenzt. Die Unit begrenzt separat den Läufer samt CLI mit
+`MemoryMax=1G` für Gitpaket, Objektprüfung und Go-Heap sowie `TasksMax=256`
+für Go-Threads und CLI-Prozesse auf einem Laufplatz.
+
+1. Ad-hoc und Zeitpläne verwenden das geprüfte Manifest. Der Läufer holt
+   das Paket online, prüft Commit, Baum und Pfad sowie `jnpt-desktop.yaml`
+   einschließlich Werkzeugliste. Maximal 1000 Dateien mit zusammen 4 MiB,
+   ohne Wheels. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
+2. Der Läufer zieht das Image per Digest, prüft die RepoDigests und startet
+   mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
+   128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten oder Host-Mounts.
+   Erst nach `hello` mit Profil `jnpt` und Seccomp 2 folgt der gerahmte Job.
+3. Der Läufer vermittelt deklarierte Werkzeuge über die feste MCP-Route.
+   Beide Token bleiben außerhalb der Sandbox. Die kürzeste Frist aus
+   lokalen Grenzen, Paket, Auftrag und Token gilt. Der Kern zählt Aufrufe
+   zusätzlich. Der stdio-Wächter führt stdout und `januaport.log` im
+   begrenzten Log. stderr geht nach `/dev/null`. Die
+   Ausgabegrenze gilt für `output`-Rahmen. Das Log umfasst höchstens 64 KiB,
+   bei JSON-Escapes entsprechend weniger für den 80-KiB-Bericht.
+4. Die Sandbox startet ohne `--rm`. Nach dem Ende liest der Läufer per
+   `inspect` die Felder `OOMKilled` und `ExitCode`. Anschließend entfernt er
+   den Container per `rm -f <name>`, auch wenn die Abfrage fehlschlägt.
+   Beim Neustart räumt er Reste über das Label `ai.januaport.run` auf.
+5. `exited` bestimmt das Ergebnis. Signal 9 im Rahmen oder ein bestätigtes
+   OOM bei Kanalverlust ergeben `limit/memory`. Exitcode 137 allein reicht
+   dafür nicht. Ohne Abschlussrahmen und OOM-Nachweis gilt `limit/sandbox_lost`.
+   Volles tmpfs ergibt einen Schreibfehler im Skript. Weitere Grenzen sind `limit/frame`,
+   `limit/output`, `limit/tool_calls` und `limit/wall`. Bei falscher Laufzeit,
+   falschem Profil oder fehlgeschlagener Imageprüfung folgt `refused/runtime`,
+   bei Paketabweichungen `refused/state`.
+
+### Container-Pins mit eigenem Image, Eingabe und Lauf-Token
 
 Nur `repo@sha256:<64 kleine Hex-Zeichen>`, ohne Tag. Vor jedem Lauf Pull per
 Digest und Vergleich von `.RepoDigests` mit dem freigegebenen Digest; bei
@@ -1289,7 +1350,7 @@ innerhalb der bisherigen Gnadenfrist. Die Token-Datei ist dabei leer. Ad-hoc
 verwendet Claim → Start. Ausgabe wird verworfen, Docker-Logging ist abgeschaltet.
 Registry-Zugriff für den Digest-Pull ist auch bei einem Offline-Lauf erforderlich.
 
-### Betreiber-Geheimnisse und Netz
+### Container-Pins mit Betreiber-Geheimnissen und Netz
 
 Geheimnisse sind kernseitig ab Werk aus. Das Betreiber-Verzeichnis, beispielsweise
 `/etc/jnpt-runner/secrets`, gehört `jnpt-runner` mit Modus 0700. Eine reguläre Datei
@@ -1361,7 +1422,7 @@ diesem Netz verbinden. Das begrenzt externen Ausgang, ist aber keine Ziel-Allowl
 Andere Netzteilnehmer bleiben erreichbar. Weitere Ziele, Firewall und Routing
 verantwortet der Betreiber; der Kern prüft sie nicht. `none` isoliert das Netz.
 
-Abbruch, Wandzeit und normales Ende versuchen immer `kill` und `rm --force`.
+Bei der Altform `container` versucht der Läufer bei jedem Ende `kill` und `rm --force`.
 Neustart räumt zuerst gelabelte Container ab, dann journalisiert er offene Läufe
 als `interrupted`. Bei fehlgeschlagener Bereinigung startet der Dienst nicht.
 Keine Wiederholung alter Läufe. Ein fehlgeschlagener Cleanup sperrt weitere
@@ -1380,10 +1441,10 @@ stets per Digest; optional `JNPT_TEST_IMAGE=repo@sha256:…` vorgeben.
 `python probe/container_mutations.py` prüft die neuen Sperren mit exakter
 Wiederherstellung, optional `--container <lokaler Linux-Prüfcontainer>`.
 
-**Bekannte K1-Lücke:** Auf `origin/feat/1195-server-container` verweigert
-`cmd/jnpt/desktop_routes.go:desktopResult.valid` noch `refused/secret` und
-`limit/wall`. Paket A sendet die beauftragten Klassen unverändert. Bis der Kern
-sie akzeptiert, wiederholt der Läufer diese Ergebnisse nach HTTP 400 zehnmal und
-verwirft sie dann gezählt (siehe „Ergebnisse“), damit der Rückstau nicht blockiert.
-Keine stille Umdeutung in `hash` oder `timeout`; der Kern benötigt vor Live-Abnahme
-den Nachzug.
+Für die Abnahme auf Linux mit einem veröffentlichten P2-Digest je einmal
+`sh probe/s2.sh docker sha256:…` und `sh probe/s2.sh podman sha256:…`
+ausführen. Die Probe prüft im Job Seccomp, UID-Abbildung, fehlenden Zugriff
+auf Netz, DNS, Socket und Token sowie den Aufruf beim Fake-Kern.
+`python3 probe/sandbox_mutations.py` prüft die Sperren über Go-Overlays.
+
+Der Kern nimmt Sandbox-Berichte ohne `mounted_secret_names` an (ab P3 `eddb15110`).

@@ -96,6 +96,7 @@ func required(b []byte, t reflect.Type) error {
 }
 
 type Pin struct {
+	Sandbox       *Sandbox   `json:"sandbox,omitempty"`
 	Setups        []Setup    `json:"setups,omitempty"`
 	GraceHours    *int       `json:"grace_hours,omitempty"`
 	Container     *Container `json:"container,omitempty"`
@@ -126,7 +127,7 @@ type Schedule struct {
 }
 
 // WindowsContract ist der Vertrag der Windows-Geräte (#1048 K6b, Vertrag 5:
-// Vertrag 4 plus die zugewiesenen PC-Apps). Linux-Server bleiben auf Vertrag 2.
+// Vertrag 4 plus die zugewiesenen PC-Apps). Linux-Server verwenden Vertrag 6.
 const WindowsContract = 5
 
 // appsContract ist der erste Vertrag mit dem Manifestfeld apps.

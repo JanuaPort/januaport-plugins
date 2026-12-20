@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
     ("windows-contract", "http.go", "return WindowsContract", "return 1", "TestVertragJeGeraeteart"),
-    ("server-contract", "http.go", "a.contract = 2", "a.contract = 4", "TestVertragJeGeraeteart"),
+    ("server-contract", "http.go", "a.contract = ServerContract", "a.contract = 4", "TestVertragJeGeraeteart"),
     ("strict-apps", "types.go", "d.DisallowUnknownFields()", "// mutation: accept unknown fields", "TestManifestV4StriktAmAdapter"),
     ("label40", "manifest.go", "!shortSetupText(s.Label, 40)", "false", "TestManifestV4StriktAmAdapter"),
     ("setup-schema", "manifest.go", "!validSetup(setup)", "false", "TestSetupSchemaAmAdapter"),
@@ -62,10 +62,10 @@ CASES = [
     ("offline-mark", "engine.go", "// Windows K8 also marks refusals for the core's offline counters.\n\t\tif e.Container == nil {", "// mutation\n\t\tif e.Container != nil {", "TestOfflineNachmeldungAmAdapter"),
     ("archive-longest", "manifest.go", "hours = max(hours, grace)", "hours = min(hours, grace)", "TestK8ArchivLaengsteWirksameFrist"),
     ("journal-replay", "engine.go", 'return e.API.ReportTest(ctx, r, e.Credential, order)', 'return e.API.Report(ctx, r)', "TestErgebnisNachNeustartMitSignierterFreigabe"),
-    ("claim-desktop-path", "http.go", 'a.Contract() != 2 && (!safePath(j.Path)', 'a.Contract() == 1 && (!safePath(j.Path)', "TestVertrag4ClaimUndErgebnisOhneServerfelder"),
-    ("report-desktop-fields", "http.go", 'a.Contract() != 2 && r.MountedSecretNames', 'a.Contract() == 1 && r.MountedSecretNames', "TestVertrag4ClaimUndErgebnisOhneServerfelder"),
+    ("claim-desktop-path", "sandbox.go", 'return safePath(j.Path) && j.AllowedSecretNames == nil', 'return true', "TestVertrag4ClaimUndErgebnisOhneServerfelder"),
+    ("report-desktop-fields", "http.go", 'else if r.Log != "" || r.MountedSecretNames != nil', 'else if r.Log != ""', "TestVertrag4ClaimUndErgebnisOhneServerfelder"),
     ("legacy-cache-readiness", "engine.go", "if b.Config.Contract != WindowsContract {", "if false {", "TestAlterCacheSperrtClaims"),
-    ("cache-upgrade", "engine.go", "!(e.Container == nil && (m.Contract == 1 || m.Contract == 3 || m.Contract == 4))", "true", "TestTestgeraetUpgradeSynchronisiertVertrag4"),
+    ("cache-upgrade", "engine.go", "!oldWindows", "(!oldWindows || oldWindows)", "TestTestgeraetUpgradeSynchronisiertVertrag4"),
 ]
 
 

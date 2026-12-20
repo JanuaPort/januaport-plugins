@@ -1,0 +1,603 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/testfixture"
+	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+)
+
+func golden6(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("../../contract/golden-v6/manifest_sandbox_canonical.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+func TestSandboxGolden(t *testing.T) {
+	b := golden6(t)
+	m, err := ParseManifest(b)
+	if err != nil || m.Contract != 6 || len(m.Pins) != 2 || !validContainerPin(m.Pins[1]) {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{strings.Replace(string(b), "sha256:b", "latest:b", 1), strings.Replace(string(b), `"contract":6`, `"contract":2`, 1), strings.Replace(string(b), `"path":"demo"`, `"path":"../demo"`, 1)} {
+		if _, err := ParseManifest([]byte(bad)); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}
+
+const probeDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+const probeRepo = "ghcr.io/januaport/script-runner"
+const probeID = "11111111-1111-4111-8111-111111111111"
+
+// Das Testprogramm ist die CLI am echten exec-Adapter. Es liest jeden
+// stdin-Rahmen vollständig, bevor es den nächsten schreibt.
+func TestSandboxCLI(t *testing.T) {
+	mustCLI := func(err error) {
+		if err != nil {
+			os.Exit(1)
+		}
+	}
+	dir := os.Getenv("P4_CLI")
+	if dir == "" {
+		return
+	}
+	mode := os.Getenv("P4_MODE")
+	args := os.Args[slices.Index(os.Args, "--")+1:]
+	switch args[0] {
+	case "ps":
+		if slices.Equal(args, []string{"ps", "--all", "--quiet", "--filter", "label=ai.januaport.run"}) {
+			fmt.Print("ab123")
+		}
+	case "info":
+		if os.Getenv("P4_RUNTIME") == "Podman" {
+			fmt.Print(`{"host":{"security":{"rootless":true}}}`)
+		} else if mode == "rootful" {
+			fmt.Print(`{"SecurityOptions":[]}`)
+		} else {
+			fmt.Print(`{"SecurityOptions":["name=rootless"]}`)
+		}
+	case "version":
+		if os.Getenv("P4_RUNTIME") == "Podman" {
+			fmt.Print(`{"Version":"4.9.3"}`)
+		} else {
+			fmt.Print(`{"ApiVersion":"1.45"}`)
+		}
+	case "pull":
+		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
+	case "image":
+		if mode == "digest" {
+			os.Exit(0)
+		}
+		fmt.Print(probeRepo + "@" + probeDigest)
+	case "inspect":
+		mustCLI(os.WriteFile(dir+"/inspect", encode(args), 0600))
+		if _, err := os.Stat(dir + "/rm"); err == nil {
+			mustCLI(os.WriteFile(dir+"/zu-spaet", nil, 0600))
+		}
+		if mode == "inspectfehler" {
+			os.Exit(1)
+		}
+		if mode == "oom" || mode == "eof" {
+			state, err := os.ReadFile(dir + "/state")
+			if err != nil {
+				os.Exit(1)
+			}
+			fmt.Print(string(state))
+		} else {
+			fmt.Print("false 0")
+		}
+	case "kill", "rm":
+		mustCLI(os.WriteFile(dir+"/"+args[0], encode(args), 0600))
+	case "run":
+		mustCLI(os.WriteFile(dir+"/args", encode(args), 0600))
+		hello := frame.Hello{Type: "hello", Instance: "probe", Isolation: "standard", Profile: "jnpt", Seccomp: 2}
+		if mode == "profil" {
+			hello.Profile = "other"
+		}
+		if mode == "seccomp" {
+			hello.Seccomp = 1
+		}
+		mustCLI(frame.Write(os.Stdout, hello))
+		f, err := os.Create(dir + "/stdin")
+		mustCLI(err)
+		read := func() {
+			if _, err := frame.Read(io.TeeReader(os.Stdin, f), frame.MaxJobFrame); err != nil {
+				os.Exit(1)
+			}
+		}
+		read()
+		exit := frame.Exited{Type: "exited"}
+		switch mode {
+		case "escape":
+			mustCLI(frame.Write(os.Stdout, frame.Log{Type: "log", Data: strings.Repeat("<", 65536)}))
+		case "wall":
+			time.Sleep(3 * time.Second)
+		case "oom", "eof", "inspectfehler":
+			// EOF kann vor dem Ende der CLI eintreffen. Erst dann ist der
+			// Exitstatus verfügbar, mit --rm wäre er bereits verloren.
+			mustCLI(os.Stdout.Close())
+			time.Sleep(100 * time.Millisecond)
+			if !slices.Contains(args, "--rm") {
+				mustCLI(os.WriteFile(dir+"/state", []byte(fmt.Sprintf("%t 137", mode == "oom")), 0600))
+			}
+			os.Exit(137)
+		case "kind":
+			exit.Signal = 9
+			exit.Code = -1
+		case "platte":
+			exit.Code = 1
+			exit.ErrorType = "OSError"
+			mustCLI(frame.Write(os.Stdout, frame.Log{Type: "log", Data: "ENOSPC"}))
+		case "gross":
+			mustCLI(binary.Write(os.Stdout, binary.BigEndian, uint32(frame.MaxFromSandbox+1)))
+			time.Sleep(10 * time.Second)
+		case "lokal":
+			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: "xx"}))
+		case "output":
+			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: strings.Repeat("x", 1<<20)}))
+			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: "!"}))
+		case "token", "job_id":
+			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "erp_list", "arguments": map[string]any{}, mode: "fremd"}))
+		default:
+			name, arg := "erp_list", "ok"
+			switch mode {
+			case "name":
+				name = "--privileged"
+			case "fremd":
+				name = "other"
+			case "pfad":
+				arg = "../"
+			case "flag":
+				arg = "--privileged"
+			}
+			mustCLI(frame.Write(os.Stdout, frame.ToolCall{Type: "tool_call", ID: 1, Name: name, Arguments: encode(map[string]string{"x": arg})}))
+			read()
+			mustCLI(frame.Write(os.Stdout, frame.Log{Type: "log", Data: strings.Repeat("a", 70000)}))
+		}
+		mustCLI(frame.Write(os.Stdout, exit))
+	}
+	os.Exit(0)
+}
+
+func sandboxDockerGolden(profile string) []string {
+	name := containerName(probeID)
+	return []string{"run", "-i", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt", "seccomp=" + profile, "--user", "65532:65532", "--network", "none", "--pids-limit", "128", "--cpus", "1.000", "--memory", "335544320", "--memory-swap", "335544320", "--tmpfs", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", "--label", "ai.januaport.run=" + probeID, "--log-driver", "none", "--name", name, "--pull", "never", probeRepo + "@" + probeDigest, "guard", "--kanal", "stdio"}
+}
+
+func TestSandboxArgumenteLaufzeit(t *testing.T) {
+	for _, tc := range []struct{ runtime, work string }{
+		{"Docker", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532"},
+		{"Podman", "/work:size=67108864,noexec,nosuid,nodev,mode=0700,U"},
+	} {
+		t.Run(tc.runtime, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", "ok")
+			t.Setenv("P4_RUNTIME", tc.runtime)
+			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+			r := sandboxProbe(t, cli, dir, "ok", probeDigest, []byte("pass"))
+			if r.End != "ok" {
+				t.Fatalf("%s/%s", r.End, r.Detail)
+			}
+			args, err := os.ReadFile(dir + "/args")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := sandboxDockerGolden(filepath.Join(dir, "jnpt-seccomp.json"))
+			want[slices.Index(want, "--tmpfs")+1] = tc.work
+			if !bytes.Equal(args, encode(want)) {
+				t.Fatalf("erwartet --tmpfs %s, erhalten %s", tc.work, args)
+			}
+		})
+	}
+}
+
+func TestSandboxAdapter(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+	for _, tc := range []struct{ mode, end, detail string }{
+		{"ok", "ok", ""},
+		{"digest", "refused", "runtime"},
+		{"wheel", "refused", "state"},
+		{"anzahl", "refused", "state"},
+		{"paket", "refused", "state"},
+		{"frist", "limit", "wall"},
+		{"lokal", "limit", "output"},
+		{"escape", "ok", ""},
+		{"calls", "limit", "tool_calls"},
+		{"baum", "refused", "state"},
+		{"profil", "refused", "runtime"},
+		{"seccomp", "refused", "runtime"},
+		{"rootful", "refused", "runtime"},
+		{"hash", "refused", "state"},
+		{"gross", "limit", "frame"},
+		{"output", "limit", "output"},
+		{"oom", "limit", "memory"},
+		{"kind", "limit", "memory"},
+		{"eof", "limit", "sandbox_lost"},
+		{"inspectfehler", "limit", "sandbox_lost"},
+		{"platte", "error", ""},
+		{"wall", "limit", "wall"},
+		{"token", "limit", "frame"},
+		{"job_id", "limit", "frame"},
+		{"name", "ok", ""},
+		{"pfad", "ok", ""},
+		{"flag", "ok", ""},
+		{"fremd", "ok", ""},
+		{"redirect", "ok", ""},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", tc.mode)
+			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+			r := sandboxProbe(t, cli, dir, tc.mode, probeDigest, []byte("pass"))
+			if r.End != tc.end || r.Detail != tc.detail {
+				t.Fatalf("%s/%s", r.End, r.Detail)
+			}
+			args, _ := os.ReadFile(dir + "/args")
+			if slices.Contains([]string{"hash", "baum", "digest", "rootful", "wheel", "anzahl", "paket", "frist"}, tc.mode) {
+				if len(args) != 0 || tc.mode == "rootful" && !strings.Contains(r.Log, "rootless") {
+					t.Fatal("Start oder fehlender Hinweis")
+				}
+				return
+			}
+			profile := filepath.Join(dir, "jnpt-seccomp.json")
+			b, err := os.ReadFile(profile)
+			fi, _ := os.Stat(profile)
+			if err != nil || string(b) != laufkern.JNPT() || fi.Mode().Perm() != 0600 {
+				t.Fatal("Profil", err)
+			}
+			inspect, _ := os.ReadFile(dir + "/inspect")
+			rm, _ := os.ReadFile(dir + "/rm")
+			name := containerName(probeID)
+			if !bytes.Equal(inspect, encode([]string{"inspect", "--format", "{{.State.OOMKilled}} {{.State.ExitCode}}", name})) || !bytes.Equal(rm, encode([]string{"rm", "-f", name})) {
+				t.Fatalf("inspect=%s rm=%s", inspect, rm)
+			}
+			if _, err := os.Stat(dir + "/zu-spaet"); !os.IsNotExist(err) {
+				t.Fatal("rm vor inspect")
+			}
+			if tc.mode == "wall" {
+				if _, err := os.Stat(dir + "/kill"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := sandboxDockerGolden(profile)
+			pull, _ := os.ReadFile(dir + "/pull")
+			if !bytes.Equal(args, encode(want)) || !bytes.Equal(pull, encode([]string{"pull", probeRepo + "@" + probeDigest})) {
+				t.Fatal(string(args), string(pull))
+			}
+			stdin, _ := os.ReadFile(dir + "/stdin")
+			if bytes.Contains(stdin, []byte("RUN_SECRET")) || bytes.Contains(stdin, []byte("jnpt_synthetic")) {
+				t.Fatal("Token auf stdin")
+			}
+			if tc.mode == "profil" || tc.mode == "seccomp" {
+				if len(stdin) > 0 {
+					t.Fatal("Job trotz hello")
+				}
+				return
+			}
+			if !bytes.Contains(stdin, []byte(`"type":"job"`)) {
+				t.Fatal("kein Job")
+			}
+			if tc.mode == "escape" {
+				if len(r.Log) == 0 || len(encode(r)) > 80<<10 {
+					t.Fatal("Escapes")
+				}
+				return
+			}
+			if tc.end == "ok" {
+				if len(r.Log) != 64<<10 {
+					t.Fatal(len(r.Log))
+				}
+				// Alle drei Aufrufe müssen das identische Docker-Golden oben
+				// erfüllen und eine erfolgreiche Werkzeugantwort erhalten.
+				success := slices.Contains([]string{"ok", "pfad", "flag"}, tc.mode)
+				if success && (!bytes.Contains(stdin, []byte("antwort")) || bytes.Contains(stdin, []byte("isError"))) || !success && !bytes.Contains(stdin, []byte("isError")) {
+					t.Fatal("Werkzeugantwort")
+				}
+			}
+		})
+	}
+}
+
+func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte) Result {
+	t.Helper()
+	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
+	switch mode {
+	case "wheel":
+		files["jnpt-desktop.yaml"] = append(files["jnpt-desktop.yaml"], []byte("requirements: requirements.lock\n")...)
+	case "anzahl":
+		for i := 0; i < 999; i++ {
+			files[fmt.Sprintf("a%d", i)] = []byte(fmt.Sprint(i))
+		}
+	case "paket":
+		files["data"] = make([]byte, 4<<20)
+	}
+	commit, pkg := testfixture.Package(files, "")
+	if mode == "baum" {
+		pkg = bytes.Replace(pkg, []byte("pass"), []byte("evil"), 1)
+	}
+	if mode == "hash" {
+		files["main.py"] = []byte("evil")
+		_, pkg = testfixture.Package(files, "")
+	}
+	raw := bytes.ReplaceAll(golden6(t), []byte(strings.Repeat("a", 64)), []byte(commit))
+	raw = bytes.ReplaceAll(raw, []byte(probeDigest), []byte(digest))
+	plan := mode == "plan" || mode == "tausch" || mode == "eingabe"
+	if plan {
+		m, err := ParseManifest(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Pins[0].Schedules = []Schedule{{Name: "minute", Cron: "* * * * *", TZ: "UTC", Input: json.RawMessage(`{}`)}}
+		raw, err = canonical(encode(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	pub, key, _ := ed25519.GenerateKey(nil)
+	env := SignedManifest{raw, base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw))}
+	j := Job{JobID: probeID, Pin: "demo", Commit: commit, Path: "demo", Algo: "sha256", ManifestSeq: 42, Input: json.RawMessage(`{}`), StartBy: time.Now().UTC().Add(time.Minute).Format(time.RFC3339)}
+	j.Limits.WallS = 30
+	j.Limits.ToolCalls = 2
+	if mode == "calls" {
+		j.Limits.ToolCalls = 0
+	}
+	if mode == "wall" {
+		j.Limits.WallS = 1
+	}
+	var calls atomic.Int32
+	api := l1API(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Jnpt-Desktop-Contract") != "6" {
+			t.Error("Vertrag")
+		}
+		switch r.URL.Path {
+		case "/api/device/v1/config":
+			_, _ = fmt.Fprint(w, `{"contract":6,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`)
+		case "/api/device/v1/manifest":
+			_ = json.NewEncoder(w).Encode(env)
+		case "/api/device/v1/jobs/claim":
+			_ = json.NewEncoder(w).Encode(map[string]Job{"job": j})
+		case "/api/device/v1/packages/" + commit:
+			if r.URL.Query().Get("path") != "demo" {
+				t.Error("Pfad")
+			}
+			w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
+			_, _ = w.Write(pkg)
+		case "/api/device/v1/runs/start":
+			if mode != "plan" || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
+				t.Error("Zeitplan")
+			}
+			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
+		case "/api/device/v1/jobs/" + probeID + "/start":
+			if mode == "frist" {
+				_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2001-01-01T00:00:00Z", "/api/device/v1/mcp"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
+		case "/api/device/v1/mcp":
+			calls.Add(1)
+			if mode == "s2" {
+				data, err := cli.Call(r.Context(), nil, "inspect", "--format", "{{json .Config}}", containerName(probeID))
+				if err != nil || len(data) == 0 || bytes.Contains(data, []byte("RUN_SECRET")) || bytes.Contains(data, []byte("jnpt_synthetic")) {
+					t.Error("S2 inspect", err)
+				}
+			}
+			var req struct {
+				ID     int64
+				Params struct {
+					Name      string
+					Arguments struct{ X string }
+				}
+			}
+			if json.NewDecoder(r.Body).Decode(&req) != nil || req.Params.Name != "erp_list" || r.Header.Get("X-Jnpt-Run-Token") != "RUN_SECRET" {
+				t.Error("Bindung")
+			}
+			if want, check := map[string]string{"ok": "ok", "pfad": "../", "flag": "--privileged"}[mode]; check && req.Params.Arguments.X != want {
+				t.Errorf("MCP-Argument %q statt %q", req.Params.Arguments.X, want)
+			}
+			if mode == "redirect" {
+				http.Redirect(w, r, "/umleitung", http.StatusTemporaryRedirect)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"antwort"}]}}`, req.ID)
+		case "/api/device/v1/runs/result":
+			b, _ := io.ReadAll(r.Body)
+			var result Result
+			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || mode == "ok" && len(result.Log) == 0 {
+				t.Error("Bericht")
+			}
+			w.WriteHeader(204)
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	})
+	if api.http.Transport.(*http.Transport).Proxy != nil {
+		t.Fatal("Proxy")
+	}
+	if err := api.Server("rootless"); err != nil {
+		t.Fatal(err)
+	}
+	if mode == "lokal" {
+		l := DefaultLimits()
+		l.Output = 1
+		api.ServerLimits(l, nil)
+	}
+	state, err := OpenState(dir, testCipher{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: &DockerExecutor{CLI: cli}}
+	ctx := context.Background()
+	if err = e.Sync(ctx); err != nil {
+		t.Fatal("sync", err)
+	}
+	if plan {
+		m, err := ParseManifest(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := m.Pins[0]
+		s := p.Schedules[0]
+		if mode == "tausch" {
+			p.Sandbox.Image = "sha256:" + strings.Repeat("c", 64)
+		}
+		if mode == "eingabe" {
+			s.Input = json.RawMessage(`{"evil":true}`)
+		}
+		if err = e.scheduled(ctx, p, s, time.Now().UTC().Truncate(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		j.Input = encode(map[string]string{"core": api.base})
+		job, err := api.Claim(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = e.adhoc(ctx, *job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := state.Journal().Results[0]
+	if err = state.Deliver(func(r Result) error { return api.Report(ctx, r) }); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls := int32(0)
+	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+		wantCalls = 1
+	}
+	if calls.Load() != wantCalls {
+		t.Errorf("MCP %d", calls.Load())
+	}
+	return r
+}
+
+func TestSandboxS2(t *testing.T) {
+	path := os.Getenv("JNPT_S2_CLI")
+	if path == "" {
+		t.Skip("probe/s2.sh")
+	}
+	script, err := os.ReadFile("../../probe/s2.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("JNPT_S2_SMOKE") == "1" {
+		script = bytes.ReplaceAll(script, []byte("ROOTLESS = True"), []byte("ROOTLESS = False"))
+	}
+	r := sandboxProbe(t, ExecDocker{Path: path}, t.TempDir(), "s2", os.Getenv("JNPT_S2_DIGEST"), script)
+	if r.End != "ok" || !strings.Contains(r.Log, "S2 OK") {
+		t.Fatalf("%s/%s %s", r.End, r.Detail, r.Log)
+	}
+	t.Log(r.Log)
+}
+
+func TestSandboxNeustart(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	t.Setenv("P4_CLI", dir)
+	cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+	state, err := OpenState(dir, testCipher{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = state.Mark(Result{JobID: probeID, Commit: strings.Repeat("a", 64), ManifestSeq: 42}, "started"); err != nil {
+		t.Fatal(err)
+	}
+	e := Engine{State: state, Container: &DockerExecutor{CLI: cli}}
+	if err = e.recoverContainers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rm, err := os.ReadFile(dir + "/rm")
+	if err != nil || string(rm) != `["rm","--force","ab123"]` {
+		t.Fatal(string(rm), err)
+	}
+	r := state.Journal().Results[0]
+	if r.End != "interrupted" || r.MountedSecretNames != nil {
+		t.Fatal(r)
+	}
+}
+
+func TestSandboxZweitePruefung(t *testing.T) {
+	a := l1API(t, func(w http.ResponseWriter, r *http.Request) { t.Error("Unzulässiger MCP-Aufruf") })
+	if err := a.Server("rootless"); err != nil {
+		t.Fatal(err)
+	}
+	tools := sandboxTools{mcp: a.MCP, declared: []string{"erp_list", "admin_test", "script_run", "etl_stream"}, token: "RUN_SECRET"}
+	for _, name := range []string{"fremd", "admin_test", "script_run", "etl_stream"} {
+		if _, err := tools.Call(t.Context(), name, json.RawMessage(`{}`)); err == nil {
+			t.Fatal(name)
+		}
+	}
+	tools.token = ""
+	if _, err := tools.Call(t.Context(), "erp_list", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("ohne Token")
+	}
+}
+
+func TestSandboxHeartbeat(t *testing.T) {
+	l := LocalLimits{550, 128 << 20, 25, 32 << 20, 17}
+	a := l1API(t, func(w http.ResponseWriter, r *http.Request) {
+		var h struct {
+			Limits  LocalLimits `json:"local_limits"`
+			Runtime string      `json:"container_runtime"`
+		}
+		if json.NewDecoder(r.Body).Decode(&h) != nil || h.Runtime != "rootful" || h.Limits != l {
+			t.Error(h)
+		}
+		_, _ = io.WriteString(w, `{"cancel":[],"manifest_seq_current":42}`)
+	})
+	if err := a.Server("rootless"); err != nil {
+		t.Fatal(err)
+	}
+	a.ServerLimits(l, func(context.Context) (string, error) { return "rootful", nil })
+	if _, err := a.Heartbeat(t.Context(), Heartbeat{Contract: 6}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSandboxZeitplan(t *testing.T) {
+	for _, mode := range []string{"plan", "tausch", "eingabe"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", mode)
+			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+			r := sandboxProbe(t, cli, dir, mode, probeDigest, []byte("pass"))
+			if mode == "plan" {
+				if r.End != "ok" || r.RunKey == "" {
+					t.Fatal(r.End, r.Detail)
+				}
+				return
+			}
+			if r.End != "refused" || r.Detail != "manifest" {
+				t.Fatal(r.End, r.Detail)
+			}
+			if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) {
+				t.Fatal("Start trotz Austausch")
+			}
+		})
+	}
+}

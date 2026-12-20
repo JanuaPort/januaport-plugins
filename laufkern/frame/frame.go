@@ -139,7 +139,7 @@ func Read(r io.Reader, max int) ([]byte, error) {
 	if n == 0 {
 		return nil, ErrEmpty
 	}
-	if uint64(n) > uint64(max) {
+	if max < 0 || uint64(n) > uint64(max) {
 		return nil, ErrTooLarge
 	}
 	body := make([]byte, n)

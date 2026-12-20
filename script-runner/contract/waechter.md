@@ -1,7 +1,7 @@
 # Wächter-Vertrag (Fassung 1, JanuaPort/januaport#1922)
 
 Der Wächter ist ein austauschbares Bauteil: PID 1 der Sandbox, ein Lauf je Instanz. Es gibt
-zwei Bauarten mit diesem Vertrag: den Go-Wächter (`script-runner guard`, Referenz und
+zwei Bauarten mit demselben Socket-Vertrag: den Go-Wächter (`script-runner guard`, Referenz und
 Standard) und seit S1 (#1923) den Rust-Wächter (`jnpt-waechter`, `waechter-rs/`, Abschnitt C).
 Dieses Dokument friert fest, was jeder Wächter erfüllen muss. A bis B beschreiben den
 **Go-Wächter** als Referenz; wo etwas nur gemessen ist, steht das dabei. Quelle der Wahrheit bleibt der Code (`internal/guard/`) und die Tests, die
@@ -15,6 +15,41 @@ Prüfsteine, sprachneutral von außen, gegen jeden Wächter lauffähig:
 - Docker-Sonden `probe/waechter_test.go` (`TestWaechterW1…W8`, Tag `docker`, laufen in der CI über
   `probe/run.sh`, SEC R2).
 
+## Kanal stdio (#2065)
+
+Die Abschnitte A bis C beschreiben den Socket-Betrieb. Für den Go-Wächter
+mit `script-runner guard --kanal stdio` oder `script-runner sandbox go --kanal stdio`
+gelten folgende Abweichungen. Die Compose-Dienste benutzen weiter den Socket.
+`sandbox rs --kanal stdio` endet vor dem exec mit Klartext auf stderr und Exit 1.
+
+1. PID 1 schreibt zuerst `hello` auf fd 1. Im JNPT-Profil melden die Selbsttests
+   `seccomp: 2` und `profile: "jnpt"`. Die Werte kommen wie in A.1 aus dem System.
+   Auf fd 0 folgt ein einzelner `job` mit dem Paket in `files`. Vier Byte Länge
+   in Netzwerkreihenfolge gehen jedem JSON-Rahmen voraus. `frame.Read` prüft
+   höchstens 8 MiB vor der Reservierung. `frame.DecodeToGuard` prüft die
+   Feldnamen einschließlich der Dateieinträge (A2). Es gelten 1000 Dateien
+   und insgesamt 4 MiB nach Base64-Dekodierung. Pfade und Lock-Hash wie in A.2.
+2. Das Kind liest ausschließlich `input` über eine eigene Pipe. Die M6-Ausnahme
+   gilt nur für stdout (fd 1). Es teilt sich auch bei Fehlern mit `januaport.log`
+   die 64 KiB für `log` einschließlich Kürzungsmarke. Es gibt kein `output`.
+   stderr (fd 2) geht nach `/dev/null`. Bei Ausnahmen meldet der Bootstrap
+   nur `error_type` und gegebenenfalls `error_at`.
+   Das Socketpaar hat `SOCK_CLOEXEC`. Nur sein Kindende steht in `ExtraFiles`
+   und wird fd 3. Keine der beiden Protokoll-Pipes gelangt ins Kind.
+3. Im Lauf sind auf fd 0 nur `tool_result`, `etl_chunk` und `etl_end` zulässig.
+   Das Lesen läuft auch bei blockierter Weitergabe weiter. Eine weitere Antwort
+   kann warten. Überlauf, zweiter Job, falsche Richtung, unbekannte Arten,
+   unbekannte oder doppelte Felder und EOF führen zum Abbruch (A7).
+   Der Wächter tötet das laufende Kind sofort mit SIGKILL, räumt den Prozessbaum
+   ab und endet ohne `exited` mit Exit 1 und `guard: sandbox_lost` auf stderr.
+   Der Läufer erkennt den Verlust am EOF vor `exited`.
+4. Regulär schließt `exited` den Rahmenstrom ab. Der Wächter räumt wie in A.3
+   den Prozessbaum ab. Der Prozess endet ohne Wartefrist und ohne
+   Wiederverbindung.
+
+Nachweise in `internal/guard/stdio_linux_test.go` und `sandbox_stdio_test.go`.
+Für `TestStdioProfil` die Tests mit `-run Stdio` im JNPT-Profil starten.
+
 ## A.1 Draht zum vermittler
 
 | Punkt | Festlegung |
@@ -26,7 +61,7 @@ Prüfsteine, sprachneutral von außen, gegen jeden Wächter lauffähig:
 | Größe | `MaxJobFrame` = 8 MiB (8 388 608 Byte) für jeden Rahmen, den der Wächter liest (job, `tool_result`, ETL-Rahmen, Rahmen des Skripts). Geprüft **am Längenpräfix, vor jeder Allokation und ohne den Körper zu lesen**; genau 8 MiB werden gelesen, 8 MiB + 1 nicht |
 | ungültiger oder abgeschnittener `job` | Länge 0, Überlänge, kein JSON, falscher `type`, EOF im Rahmen: Verbindung schließen, 200 ms warten, neu verbinden und **dieselbe** `instance` noch einmal melden; es läuft nichts |
 | `output` | stdout des Skripts in Stücken bis 64 KiB; ein angebrochenes UTF-8-Zeichen wandert ins nächste Stück; keine Summenkappe (die setzt der vermittler) |
-| `log` | `januaport.log` des Skripts, im Wächter auf 64 KiB samt Marke `[gekürzt]` gedeckelt, UTF-8 repariert, weitere Rahmen verworfen (`internal/runlog`) |
+| `log` | `januaport.log` des Skripts, im Wächter auf 64 KiB samt Marke `[gekürzt]` gedeckelt, UTF-8 repariert, weitere Rahmen verworfen (`laufkern/runlog`) |
 | Durchreichen | Skript → vermittler: `tool_call`, `etl_open`, `etl_next` unverändert; vermittler → Skript: `tool_result`, `etl_chunk`, `etl_end` unverändert; jeder andere Typ in beiden Richtungen wird verworfen. `error` gibt es nur zwischen Skript und Wächter (er behält `error_type`/`error_at` für `exited`) |
 | zweiter `job` | wird gelesen und verworfen; es startet nie ein zweites Skript (`conformance … zweiter_job_und_zweite_verbindung`). Der Wächter öffnet während des Laufs keine zweite Verbindung |
 | `exited` | `{type, code, signal?, error_type?, error_at?}`, siehe A.3 |
@@ -69,7 +104,7 @@ Der vermittler nimmt die nächste Verbindung erst nach dem EOF (V1).
 **Ernten (SEC F1, annehmbar):** Verwaiste Prozesse erntet der Wächter nur in `finish`, nicht während des Laufs. Ein Rust-Wächter ernte genauso und darf
 dabei nie den Status des direkten Kindes verschlucken (kein `wait4(-1)` neben dem Warten aufs Kind).
 
-**Klassifizierung Ende des Skripts → `exited` → Klasse beim vermittler** (gemessen am Go-Wächter über `waechter_ende`, lokal im Protokolltest; die Spalte „Klasse“ ist `internal/mediator/run.go`):
+**Klassifizierung Ende des Skripts → `exited` → Klasse beim vermittler** (gemessen am Go-Wächter über `waechter_ende`, lokal im Protokolltest; die Spalte „Klasse“ ist `laufkern/run.go`):
 
 | Skript beendet sich durch | `exited` | Klasse |
 |---|---|---|
@@ -104,7 +139,7 @@ Der Wortlaut der Planung „SigIgn/SigCgt leer“ gilt damit für Kindprozesse d
 ## C Der Rust-Wächter und der Schalter (S1, JanuaPort/januaport#1923)
 
 **Schalter (SEC T1).** Der Sandbox-Dienst startet `["sandbox", "${JNPT_SANDBOX_WAECHTER:-go}"]` (beide Compose-Dateien, die Box-Kopie
-ist byte-gleich). `script-runner sandbox` nimmt genau ein Argument, `go` oder `rs`; alles andere (leer, `mediator`, `apphost`, `go rs`,
+ist byte-gleich). `script-runner sandbox` nimmt im Socket-Betrieb genau ein Argument, `go` oder `rs`; alles andere (leer, `mediator`, `apphost`, `go rs`,
 Groß-/Kleinschreibung) beendet mit Exit 1, ohne etwas zu starten. `go` ruft den Go-Wächter, `rs` ersetzt den Prozess per
 `exec("/usr/local/bin/jnpt-waechter", ["jnpt-waechter"], leere Umgebung)` als erste Handlung; scheitert das, Exit 1.
 `.env` kann damit nie eine fremde Rolle (Unterbefehl) in die Sandbox bringen (`internal/hygiene`: `TestT1…`). Der Standard bleibt `go`;

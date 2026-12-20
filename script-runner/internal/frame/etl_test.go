@@ -1,4 +1,4 @@
-package frame
+package frame_test
 
 import (
 	"bytes"
@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	. "github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 const goldenDir = "../../contract/golden"

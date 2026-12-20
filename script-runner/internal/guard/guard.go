@@ -1,8 +1,8 @@
 // Package guard ist der Wächter: PID 1 der Sandbox. Er meldet sich beim
 // vermittler (hello), nimmt GENAU EINEN job an, startet `python -I` und
 // räumt danach den ganzen Prozessbaum ab, bevor er die Verbindung schließt
-// (Vertrag §5, §7, Fassung 2 V1/V3). Danach endet der Container; Dockers
-// Restart-Regel liefert eine neue Instanz mit leerem tmpfs.
+// (Vertrag §5, §7, Fassung 2 V1/V3). Danach endet der Container.
+// Im Socket-Pool liefert Dockers Restart-Regel eine neue Instanz mit leerem tmpfs.
 package guard
 
 import (
@@ -17,22 +17,23 @@ import (
 	"strings"
 	"time"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 )
 
-// MinLifetime hält jede Instanz mindestens so lange ab ihrem Start am
+// MinLifetime hält jede Socket-Instanz mindestens so lange ab ihrem Start am
 // Leben. Läuft ein Container ≥ 10 s, setzt dockerd den Restart-Backoff
 // zurück (Messung B1).
 const MinLifetime = 10500 * time.Millisecond
 
 // MaxJobFrame ist die Grenze des Wächters für den job-Rahmen und für
 // Rahmen des Bootstraps. Die Grenzen des Vertrags setzt der vermittler durch.
-const MaxJobFrame = 8 << 20
+const MaxJobFrame = frame.MaxJobFrame
 
-// Config sind die festen Orte in der Sandbox.
+// Config enthält die Kanalwahl und die festen Orte in der Sandbox.
 type Config struct {
+	Stdio      bool
 	SocketPath string
 	WorkDir    string
 	Python     string
@@ -84,6 +85,10 @@ func newInstanceID() string {
 // writeFiles legt die Dateien des Pins unter root ab. Nur relative Pfade
 // ohne Ausbruch; Dateien 0600, Ordner 0700 — nie ausführbar.
 func writeFiles(root string, files []frame.File) error {
+	return writeTree(root, files, -1)
+}
+
+func writeTree(root string, files []frame.File, remaining int) error {
 	for _, f := range files {
 		if !gitref.ValidPinPath(f.Path) {
 			return errors.New("guard: unzulässiger Dateipfad im job")
@@ -91,6 +96,12 @@ func writeFiles(root string, files []frame.File) error {
 		data, err := base64.StdEncoding.DecodeString(f.DataB64)
 		if err != nil {
 			return errors.New("guard: Datei nicht lesbar")
+		}
+		if remaining >= 0 {
+			if len(data) > remaining {
+				return errors.New("guard: Baum zu groß")
+			}
+			remaining -= len(data)
 		}
 		full := filepath.Join(root, filepath.FromSlash(f.Path))
 		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {

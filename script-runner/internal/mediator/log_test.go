@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/laufkern/runlog"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
-	"github.com/januaport/januaport-plugins/script-runner/internal/runlog"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

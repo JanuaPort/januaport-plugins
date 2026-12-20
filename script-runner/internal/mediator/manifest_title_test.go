@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 )
 
 // #1826 (Unteraufgabe von JanuaPort/januaport#1661): Ein lokaler Skript-Pin, dessen

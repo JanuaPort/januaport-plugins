@@ -17,8 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 )
 
 // ETL-Rohstrom (Vertragsfassung 3, JanuaPort/januaport#1215 P2).
@@ -38,7 +39,7 @@ const (
 	healthPath = "/healthz"
 	// etlScope ist das Strom-Recht im Manifest (`tools`). Es ist nie ein
 	// Werkzeug des Gateways.
-	etlScope = "etl_stream"
+	etlScope = laufkern.ETLScope
 
 	maxEndLine      = 512     // der Endsatz des Gateways ist deutlich kürzer
 	maxQueryName    = 256     // integration und query_id
@@ -547,7 +548,7 @@ func (e *etlSession) shutdown() {
 
 // writeSmall schreibt einen kleinen Rahmen mit Frist: Ein Skript, das nie liest,
 // hält die Schleife nicht auf.
-func (r *runner) writeSmall(v any) bool {
+func (r *runSession) writeSmall(v any) bool {
 	_ = r.sc.c.SetWriteDeadline(time.Now().Add(etlWriteTimeout))
 	err := frame.Write(r.sc.c, v)
 	_ = r.sc.c.SetWriteDeadline(time.Time{})
@@ -556,7 +557,7 @@ func (r *runner) writeSmall(v any) bool {
 
 // etlOpen nimmt ein etl_open an. Es antwortet nicht selbst: Auf jedes etl_next
 // folgt genau ein Rahmen, auch bei einem abgewiesenen Öffnen.
-func (r *runner) etlOpen(ctx context.Context, payload []byte) {
+func (r *runSession) etlOpen(ctx context.Context, payload []byte) {
 	var head struct {
 		ID int64 `json:"id"`
 	}
@@ -585,7 +586,7 @@ func (r *runner) etlOpen(ctx context.Context, payload []byte) {
 
 // checkOpen prüft ein etl_open lokal, vor jedem Netzaufruf. Reihenfolge: Fassung,
 // Manifest, Größe, Form.
-func (r *runner) checkOpen(payload []byte) (status, wire string, body []byte) {
+func (r *runSession) checkOpen(payload []byte) (status, wire string, body []byte) {
 	switch {
 	case !r.etl.enabled:
 		return contract.StreamVertrag, frame.ETLStatusVertrag, nil
@@ -617,7 +618,7 @@ func objectOrAbsent(raw json.RawMessage) bool {
 
 // etlNext beantwortet ein etl_next. Die Antwort kommt aus einem eigenen Lauf,
 // damit Wandzeit, verlorene Sandbox und Abbruch der Schleife nicht warten.
-func (r *runner) etlNext(payload []byte) (lost bool) {
+func (r *runSession) etlNext(payload []byte) (lost bool) {
 	var n frame.ETLNext
 	if json.Unmarshal(payload, &n) != nil {
 		r.etl.note(contract.StreamVertrag)
@@ -649,3 +650,16 @@ func (r *runner) etlNext(payload []byte) (lost bool) {
 	}()
 	return false
 }
+
+// ETL verarbeitet die beiden vom Laufkern geprüften Stromrahmen.
+func (r *runSession) ETL(ctx context.Context, typ string, payload []byte) error {
+	if typ == frame.TypeETLOpen {
+		r.etlOpen(ctx, payload)
+	} else if r.etlNext(payload) {
+		return io.ErrClosedPipe
+	}
+	return nil
+}
+
+func (r *runSession) Done() <-chan error { return r.etlDone }
+func (r *runSession) Completed()         { r.etl.pending = false }

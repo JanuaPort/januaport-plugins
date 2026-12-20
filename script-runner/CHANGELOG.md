@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2065** — Der Go-Wächter unterstützt mit
+  `--kanal stdio` einen einzelnen Lauf über stdin und stdout. Bei EOF
+  tötet er das Kind sofort. Der Socket bleibt Standard.
+
 ## 1.3.1 — 2026-12-16 (JanuaPort/januaport#1958)
 
 - **JanuaPort/januaport#1958** — Neue Live-Versionen aus dem

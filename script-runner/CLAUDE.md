@@ -20,7 +20,7 @@ Kommentaren und Tests verweisen darauf.
 | Unterbefehl | Dienst | Verantwortung |
 |---|---|---|
 | `mediator` | `script-runner` | vermittler: MCP-Server für das Gateway (Weg A, `:8090` im internen Netz `jnpt_plugins`), reicht ab Vertragsfassung 3 den ETL-Rohstrom des Kerns stückweise an die Sandbox (#1215), prüft `runtime-key` (R13), liest `pins.json` und `desktop-pins.json`, Speicherbote und Leser von `speicher/state.json` (#1277 S4b), einzige Senke für Code (R6, M5), hält den einen Slot, misst Wandzeit und Größen selbst (M2, M4), ruft innere Werkzeuge mit dem Lauf-Token (Weg B), `/healthz` auf `:8091`; Taktgeber für Zeitpläne (#1039 S1, liest `schedules.json`, löst über das Gateway aus) |
-| `guard` | `script-runner-sandbox` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Instanz 10,5 s (B1) |
+| `guard` | `script-runner-sandbox` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Socket-Instanz 10,5 s (B1) |
 | `fetcher` | `script-runner-fetcher` | abholer: prüft Git-Pins gegen den Standard-Zweig und holt Objekte per ssh in den Bare-Store, prüft `wanted/` und `repo_url` selbst (V2, M7); unabhängige Speicherprüfung alle 5 s (#1277 S4b) |
 | `apphost` | `script-runner-apphost` | optionales Profil `apps`, Browser `:8080`, internes tls-ask-Relay `:8081`, ausschließlich `jnpt_apps`, nur RAM und eigener Schlüsselordner |
 | `init-libs` | `script-runner-init` | kurzlebiger Volume-Init als 65532, ohne Netz; legt `ready` (0755) und `staging` (0700) an und beendet sich vor dem Sandbox-Start |
@@ -36,13 +36,38 @@ siehe „Python-Bibliotheken“), Skripte nur Python bis JanuaPort/januaport#192
 Webhook, keine GUI. Der Git-Anbieter wird ausschließlich mit `ls-remote`
 und `fetch` gelesen.
 
+## Gemeinsamer Laufkern (#2065)
+
+Pin und Probe münden nach der Freigabe in `Mediator.run`. Der Vermittler
+setzt die Laufgrenzen und übergibt nach dem Job den Unix-Kanal an
+[`laufkern.Run`](../laufkern/CLAUDE.md). Der Gateway-Client hält das Lauf-Token.
+Der Vermittler prüft `hello` mit demselben Decoder wie die Laufschleife.
+Die Aufteilung, die Rahmenprüfung und die Abbruchregeln stehen im Modulvertrag
+des Laufkerns. `TestProfilJNPT` vergleicht das eingebettete Profil mit der
+lokalen Datei per SHA-256.
+
+Das lokale `replace` in `go.mod` dient der Entwicklung. Vor dem Imagebau
+ersetzt der Auftraggeber es nach dem Push durch die Pseudo-Version des
+Laufkern-Commits. Der Build-Kontext enthält nur `script-runner`.
+
+## Kanal stdio (#2065)
+
+`guard --kanal stdio` und `sandbox go --kanal stdio` wählen den einmaligen
+Go-Lauf ohne Pool. fd 0 und 1 gehören dem Wächter. Nach `hello` nimmt er
+einen Inline-Job an. Das Kind bekommt eigene Pipes und fd 3. stderr geht nach
+`/dev/null`. stdout teilt das begrenzte Log mit `januaport.log`. EOF bricht mit SIGKILL und
+`sandbox_lost` ab. Regulär endet der Prozess nach `exited` und Bereinigung.
+[Vertrag und Tests](contract/waechter.md#kanal-stdio-2065) beschreiben die
+Abweichungen vom Socket-Betrieb. Die Angaben zu Weg C und Mindestlebenszeit
+des Pools beziehen sich auf den Socket-Betrieb.
+
 ## Aufbau: Datei → Verantwortung
 
 | Pfad | Inhalt |
 |---|---|
 | `main.go` | Unterbefehle, feste Orte im Container |
 | `internal/contract/contract.go`, `internal/contract/limits.go`, `internal/contract/core.go` | Draht-Vertrag: Namen, Ende-Klassen, feste Sätze, `tools/list`, Header-Prüfung; `core.go`: Rückfall auf Fassung 2 nach Kern-Version (`ForCoreVersion`, `MinCoreVersion`) |
-| `internal/frame/frame.go`, `internal/frame/etl.go` | Rahmenprotokoll (Weg C): 4 Byte Länge BE + JSON; `etl.go`: ETL-Rahmen, Stückgröße und Status (Fassung 3) |
+| [laufkern](../laufkern/CLAUDE.md) | Gemeinsame Laufschleife, Weg C, Werkzeugprüfung und Logpuffer. Hier bleiben Unix-Socket, Jobübergabe, Weg B und ETL-Adapter. |
 | `internal/gitref/gitref.go`, `internal/gitref/desktop.go` | Allowlist-Prüfer: Commit (40/64 Hex), ssh-URL (M7), Pin-Pfad, Pin-Name |
 | `internal/pins/pins.go`, `internal/pins/desktop.go` | Leser für `pins.json` (Nachtrag 2a) und separate `desktop-pins.json` (#1165 D2b) |
 | `internal/schedules/schedules.go` | Leser für `schedules.json` (#1039): streng, fail-closed, höchstens 20, Cron wie der Kern (`robfig/cron/v3`), `time/tzdata`, Sommerzeit-Lücken |
@@ -52,7 +77,7 @@ und `fetch` gelesen.
 | `internal/libs/lock.go`, `internal/libs/wheel.go`, `internal/libs/plan.go`, `internal/libs/extract.go`, `internal/libs/manager.go` | Python-Bibliotheken (#1041): Lock-Parser, Wheel-Tags, 1:1-Plan, gehärtetes Entpacken, `.jnpt-manifest`, Cache `libs/<lockhash>/` (`Manager`); kennt weder Git noch Netz |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Slot/V1, Lauf, Weg B |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Strom-Zustand je Lauf, Pull, Zeilenzähler, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
-| `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
+| `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
 | `internal/apphost/apphost.go`, `internal/apphost/package.go`, `internal/apphost/network.go` | Browser-Listener, tls-ask-Relay, verifizierte statische Apps und Browser-Anmeldung; eigener Gatewayadapter ohne Proxy-Umgebung oder Redirects |
 | `internal/apphost/secretrules.go`, `contract/golden/app_geheimnisregeln.json` | Benannte Geheimnisregeln des Apphost mit Wortgrenze und Mindestlängen, `RejectedError{Datei, Regel}`; Golden-Vektoren, die der Kern bytegleich übernimmt (#1942) |
@@ -74,7 +99,6 @@ und `fetch` gelesen.
 | `internal/mediator/probe.go`, `internal/probegrant/probegrant.go` | Probelauf (#1839): Zweig vor `findPin` für `probe_`, Prüfung und Bindungen der Probe-Freigabe, Einmal-Liste im RAM (Abschnitt „Probelauf“). |
 | `contract/golden/probe_grant*.json`, `probe/probe_grant_test.go` | Golden-Vektoren der Probe-Freigabe (gelten für Kern und Plugin gleich, öffentlicher Testschlüssel) und Docker-Sonde des Schlüssel-Mounts. |
 | `internal/mediator/schedules.go` | Verbindet Zeitplandatei, bereite Pins und Gateway-Auslösung mit dem Taktgeber. |
-| `internal/runlog/buffer.go` | Sammelt begrenzte Skript-Logausgabe mit Abschneidemarke. |
 
 ## Draht-Vertrag (Kurzfassung, maßgeblich ist das Ticket)
 
@@ -479,9 +503,9 @@ HTTP-Aufruf macht der **vermittler** mit dem Lauf-Token (Weg B-Token, Weg C für
 
 | Stelle | Datei | Aufgabe |
 |---|---|---|
-| Rahmen | `internal/frame/etl.go` | `etl_open`, `etl_next` (Sandbox → vermittler), `etl_chunk`, `etl_end` (vermittler → Sandbox); `MaxETLChunkRaw` 256 KiB, `MaxETLOpen` 64 KiB, Status-Konstanten |
+| Rahmen | `../laufkern/frame/etl.go` | `etl_open`, `etl_next` (Sandbox → vermittler), `etl_chunk`, `etl_end` (vermittler → Sandbox); `MaxETLChunkRaw` 256 KiB, `MaxETLOpen` 64 KiB, Status-Konstanten |
 | Wächter | `internal/guard/guard_linux.go` | `pumpBootstrap` reicht `etl_open`/`etl_next`, `pumpMediator` `etl_chunk`/`etl_end` durch, jeweils nur in dieser Richtung; er liest keinen Inhalt |
-| vermittler | `internal/mediator/etl.go` | Strom-Zustand, Client, Zeilenzähler, Versionsabfrage; Einbindung in `run.go` (`handle`, `end`, Select) |
+| vermittler | `internal/mediator/etl.go` | Strom-Zustand, Client, Zeilenzähler, Versionsabfrage; `runSession` implementiert `laufkern.Erweiterung` |
 | Vertrag | `internal/contract/core.go`, `contract.go` | `Version` 3, `LegacyVersion` 2, `MinCoreVersion`, `ForCoreVersion`, `StreamReport`, `Run.Stream` |
 | SDK | `sandbox/bootstrap.py` | `etl_stream` (Generator), `StreamEnded`, `StreamRefused`; `_make_module` und `if __name__ == "__main__"`, damit die Tests das Modul laden |
 
@@ -659,8 +683,8 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    zusätzlich Ausgabe über der Altgrenze und 60 erfolgreiche Aufrufe.
    `guard.MaxJobFrame` (8 MiB) begrenzt Job-/Bootstrap-Nachrichten, nicht die
    Ausgabe eines Laufs. Dieselbe Grenze gilt für das, was der vermittler an den
-   Wächter schreibt: Ein `tool_result` über `maxToolResultBytes`
-   (`guard.MaxJobFrame` minus 4 KiB Umschlag, `run.go`) wird nie geschrieben, sondern
+   Wächter schreibt: Ein `tool_result` über `laufkern.MaxToolResultBytes`
+   (`guard.MaxJobFrame` minus 4 KiB Umschlag, `../laufkern/run.go`) wird nie geschrieben, sondern
    zum festen Werkzeugfehler „Werkzeugergebnis zu groß (Grenze 8 MiB).“ ohne
    Inhalt; der Lauf geht weiter, kein `limit/sandbox_lost` (#1538; Auslöser: `get_file`
    einer Ablage ab etwa 6 MiB, Base64 4/3). Tests `TestToolResultFitsBoundary`,
@@ -703,7 +727,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
 5. **M6 — Sandbox-Text nur über die festgelegten Ergebniskanäle.** stderr des
    Skripts geht nach `/dev/null`. Fehler liefern feste Sätze, `error_type`
    (Regex-geprüft) und `error_at` (nur `<Datei im Pin>:<Zeile>`, sonst weg).
-   stdout erscheint nur bei `ok`. Der einzige zusätzliche Textkanal ist
+   Im Socket-Betrieb erscheint stdout nur bei `ok`. Die M6-Ausnahme für
+   `--kanal stdio` (#2065) betrifft allein stdout. Auch bei einem Fehler
+   teilt es das 64-KiB-Log mit `januaport.log`. stderr bleibt bei `/dev/null`
+   (`TestStdioAusnahmeOhneStderr`). Im Socket-Betrieb ist der einzige zusätzliche Textkanal
    `januaport.log`: begrenzt im Wächter auf 64 KiB, ausschließlich als `log`
    in `_meta["januaport.ai/run"]`, auch bei Fehlern nach dem Start. Er endet
    dort, nie in `content`, `structuredContent`, slog oder Fehlermeldungen des
@@ -872,7 +899,7 @@ Größen-/Aufrufgrenzen und `internal` (abgebrochener Kontext). Es steht nur als
 additives String-Feld `log` in `_meta["januaport.ai/run"]`; leer fehlt es
 (`omitempty`), vor dem Start ebenso. Das Log-Feld bleibt additiv; der Läufer
 meldet seit #1040 P3 Contract 2 und braucht Gateway 0.77.0 oder neuer.
-M6 gilt unverändert für stdout bei Fehlern und stderr. Das Lauf-Protokoll
+Im Socket-Betrieb gilt M6 unverändert für stdout bei Fehlern und stderr. Das Lauf-Protokoll
 erscheint nie im Dienstlog oder in dessen Fehlertexten. Nach `detach` wird
 auch `log` verworfen (M4).
 
@@ -1401,7 +1428,7 @@ unterscheidet sich nicht auffällig vom Median.
   `BlockingIOError`). Deckel 128.
 - **G2:** tmpfs ohne `mode/uid/gid` ist nach einem Neustart root:755.
 - **B1:** dockerd verdoppelt den Restart-Backoff für Instanzen < 10 s; der
-  Wächter hält jede Instanz ≥ 10,5 s ab Start. Folge: ≈ 6 Läufe je Minute in
+  Wächter hält jede Pool-Instanz ≥ 10,5 s ab Start. Folge: ≈ 6 Läufe je Minute in
   Folge, Aufrufe dazwischen bekommen `busy` (Grenze v1).
 - **gVisor und `/proc/1/fd`:** Das Auflisten der fd-Nummern von PID 1 ist unter
   runsc trotz `PR_SET_DUMPABLE 0` möglich, das Öffnen nicht (M2 hält).

@@ -1,7 +1,6 @@
 package mediator
 
 import (
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -9,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 // sandboxes hält HÖCHSTENS EINE Verbindung zum Wächter (Fassung 2, V1).
@@ -35,22 +34,26 @@ type sbConn struct {
 	eof       chan struct{}
 
 	mu       sync.Mutex
-	att      *attachment
+	att      *socketAttachment
 	lost     chan struct{}
 	lostOnce sync.Once
 }
 
-// attachment verbindet einen Lauf mit dem Lesestrom. Ist done geschlossen,
+// socketAttachment verbindet einen Lauf mit dem Lesestrom. Ist done geschlossen,
 // verwirft der Leser jeden weiteren Rahmen.
-type attachment struct {
-	frames chan inFrame
+type socketAttachment struct {
+	frames chan frame.Input
 	done   chan struct{}
 }
 
-type inFrame struct {
-	payload []byte
-	err     error
+type unixKanal struct {
+	sc *sbConn
+	a  *socketAttachment
 }
+
+func (k unixKanal) Frames() <-chan frame.Input     { return k.a.frames }
+func (k unixKanal) Lost() <-chan struct{}          { return k.sc.lost }
+func (k unixKanal) Write(v frame.ToolResult) error { return frame.Write(k.sc.c, v) }
 
 func (s *sandboxes) accept(ln *net.UnixListener) error {
 	for {
@@ -92,7 +95,7 @@ func (s *sandboxes) serve(sc *sbConn) {
 	}
 	for {
 		payload, err := frame.Read(sc.c, frame.MaxFromSandbox)
-		sc.deliver(inFrame{payload: payload, err: err})
+		sc.deliver(frame.Input{Payload: payload, Err: err})
 		if err != nil {
 			// Nach einem zu großen Rahmen ist der Strom nicht mehr synchron:
 			// bis EOF verwerfen. Erst dann ist die Instanz nachweislich leer.
@@ -110,8 +113,9 @@ func (s *sandboxes) handshake(sc *sbConn) bool {
 	if err != nil {
 		return false
 	}
-	var h frame.Hello
-	if json.Unmarshal(payload, &h) != nil || h.Type != frame.TypeHello {
+	msg, err := frame.Decode(payload)
+	h, ok := msg.(*frame.Hello)
+	if err != nil || !ok {
 		return false
 	}
 	usable := s.onHello(h.Isolation, h.Seccomp, h.Profile)
@@ -166,8 +170,8 @@ func (s *sandboxes) acquire(done <-chan struct{}, wait time.Duration) (*sbConn, 
 	}
 }
 
-func (sc *sbConn) attach() *attachment {
-	a := &attachment{frames: make(chan inFrame, 16), done: make(chan struct{})}
+func (sc *sbConn) attach() *socketAttachment {
+	a := &socketAttachment{frames: make(chan frame.Input, 16), done: make(chan struct{})}
 	sc.mu.Lock()
 	sc.att = a
 	sc.mu.Unlock()
@@ -176,7 +180,7 @@ func (sc *sbConn) attach() *attachment {
 
 // detach beendet den Lauf auf dieser Verbindung: alle weiteren Rahmen
 // werden verworfen, der Wächter bekommt EOF und räumt ab.
-func (sc *sbConn) detach(a *attachment) {
+func (sc *sbConn) detach(a *socketAttachment) {
 	sc.mu.Lock()
 	sc.att = nil
 	sc.mu.Unlock()
@@ -187,7 +191,7 @@ func (sc *sbConn) detach(a *attachment) {
 	_ = sc.c.CloseWrite()
 }
 
-func (sc *sbConn) deliver(f inFrame) {
+func (sc *sbConn) deliver(f frame.Input) {
 	sc.mu.Lock()
 	a := sc.att
 	sc.mu.Unlock()

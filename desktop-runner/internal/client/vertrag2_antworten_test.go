@@ -10,7 +10,7 @@ import (
 )
 
 // Decoder-Goldens Server-Vertrag 2 (JanuaPort/januaport#1735, Läuferteil): Kern-Goldens für Config, Heartbeat, Claim und Start
-// eines Server-Geräts. Der Läufer im Server-Modus liest sie strikt über seinen echten API-Weg. Herkunft und Grenzen:
+// eines Server-Geräts. Der API-Adapter muss die alte Config abweisen und die gemeinsamen Formen lesen. Herkunft und Grenzen:
 // contract/golden-v2/antworten/README.md.
 const antwortenV2Dir = "../../contract/golden-v2/antworten"
 
@@ -43,13 +43,13 @@ func serverAntwortAPI(t *testing.T, route, name string) *API {
 func TestVertrag2AntwortenStrikt(t *testing.T) {
 	ctx := context.Background()
 	for _, datei := range []string{"server2_config_ohne_optin.json", "server2_config_fremde_optin.json"} {
-		c, err := serverAntwortAPI(t, "config", datei).Config(ctx)
-		if err != nil || c.Contract != 2 || c.Device.Kind != "server" || c.Folgelauf || c.Sofortstart != "" {
-			t.Fatalf("%s abgelehnt oder falsch gelesen: %v %+v", datei, err, c)
+		_, err := serverAntwortAPI(t, "config", datei).Config(ctx)
+		if err == nil {
+			t.Fatal("Downgrade akzeptiert", datei)
 		}
 	}
 	for _, datei := range []string{"server2_heartbeat_ohne_optin.json", "server2_heartbeat_fremde_optin.json"} {
-		if _, err := serverAntwortAPI(t, "heartbeat", datei).Heartbeat(ctx, Heartbeat{Contract: 2}); err != nil {
+		if _, err := serverAntwortAPI(t, "heartbeat", datei).Heartbeat(ctx, Heartbeat{Contract: 6}); err != nil {
 			t.Fatal(datei, err)
 		}
 	}

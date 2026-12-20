@@ -212,7 +212,7 @@ func TestSofortstartHeaderName(t *testing.T) {
 }
 
 // Der Kern meldet `sofortstart` nur, wenn der Läufer es mit dem Header anfragt. Der Windows-Läufer sendet ihn deshalb auf
-// jedem Geräte-Request genau einmal (wie den Folgelauf-Header); der Server-Läufer (Vertrag 2) nie.
+// jedem Geräte-Request genau einmal (wie den Folgelauf-Header); der Server-Läufer (Vertrag 6) nie.
 func TestSofortstartHeaderAufJedemGeraeteRequest(t *testing.T) {
 	for _, server := range []bool{false, true} {
 		t.Run(fmt.Sprint("server=", server), func(t *testing.T) {
@@ -302,13 +302,13 @@ func TestConfigSofortstartOptionalUndStreng(t *testing.T) {
 	}
 }
 
-// Ein Container-Läufer (Server, Vertrag 2) kennt den Schalter nicht: Jedes Feld dort ist ein Protokollfehler.
+// Ein Container-Läufer (Server, Vertrag 6) kennt den Schalter nicht: Jedes Feld dort ist ein Protokollfehler.
 func TestConfigSofortstartNieAmServerLaeufer(t *testing.T) {
 	for _, v := range []string{"aus", "bestaetigen", "fern"} {
 		a := l1API(t, func(w http.ResponseWriter, r *http.Request) {
-			io.WriteString(w, `{"contract":2,"device":{"id":"aaaaaaaaaaaaaaaa","name":"S","kind":"server"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25,"sofortstart":"`+v+`"}`)
+			_, _ = io.WriteString(w, `{"contract":6,"device":{"id":"aaaaaaaaaaaaaaaa","name":"S","kind":"server"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25,"sofortstart":"`+v+`"}`)
 		})
-		a.contract = 2
+		a.contract = 6
 		if _, err := a.Config(context.Background()); !errors.Is(err, ErrProtocol) {
 			t.Fatal(v, err)
 		}

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 // The real bootstrap adapter must cap retained storage before buffering,

@@ -47,7 +47,7 @@ func TestLinuxKonfigurationUndDienst(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, required := range []string{"User=jnpt-runner", "Group=jnpt-runner", "ProtectSystem=strict", "ProtectHome=read-only\n", "NoNewPrivileges=yes", "UMask=0077", "StateDirectoryMode=0700", "CapabilityBoundingSet=\n", "ReadWritePaths=/var/lib/jnpt-runner"} {
+	for _, required := range []string{"MemoryMax=1G", "TasksMax=256", "User=jnpt-runner", "Group=jnpt-runner", "ProtectSystem=strict", "ProtectHome=read-only\n", "NoNewPrivileges=yes", "UMask=0077", "StateDirectoryMode=0700", "CapabilityBoundingSet=\n", "ReadWritePaths=/var/lib/jnpt-runner"} {
 		if !strings.Contains(string(b), required) {
 			t.Fatal("Diensthärtung fehlt", required)
 		}
@@ -132,5 +132,36 @@ func TestLinuxKonfigurationOrdnerFuerAndereSchreibbar(t *testing.T) {
 	}
 	if _, err := loadServerConfig(conf); err == nil {
 		t.Fatal("schreibbarer Ordner akzeptiert: die Datei ließe sich ersetzen")
+	}
+}
+
+func TestSandboxGrenzen(t *testing.T) {
+	path, docker := rechteKonfig(t, 0700, 0600)
+	b, err := os.ReadFile("systemd/runner.example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := strings.Replace(string(b), "/usr/bin/docker", docker, 1)
+	for _, key := range []string{"cpu_millis", "memory_bytes", "wall_s", "platte_bytes", "output_bytes"} {
+		for _, v := range []string{"0", "-1", "null", "99999999999999"} {
+			start := strings.Index(good, `"`+key+`": `)
+			if start < 0 {
+				t.Fatal(key)
+			}
+			start += len(key) + 4
+			end := start + strings.IndexAny(good[start:], ",\n")
+			if err := os.WriteFile(path, []byte(good[:start]+v+good[end:]), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadServerConfig(path); err == nil {
+				t.Fatal(key, v)
+			}
+		}
+	}
+	if err := os.WriteFile(path, []byte(good), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadServerConfig(path); err != nil {
+		t.Fatal(err)
 	}
 }
