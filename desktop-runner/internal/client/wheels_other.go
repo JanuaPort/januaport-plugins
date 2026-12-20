@@ -10,3 +10,5 @@ func (*DockerExecutor) prepareWheels(_ context.Context, _ Cipher, files map[stri
 	}
 	return wheelMount{}, func() {}, nil
 }
+
+func (*DockerExecutor) libsMountOK() bool { return false }

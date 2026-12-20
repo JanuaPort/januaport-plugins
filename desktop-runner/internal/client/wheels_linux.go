@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/januaport/januaport-plugins/laufkern/libs"
+	"golang.org/x/sys/unix"
 )
 
 // Nur geprüfte Paketbytes, auch bei bereits vorhandenem Cache-Eintrag.
@@ -143,4 +144,24 @@ func unpackWheels(ctx context.Context, tmp string, plan libs.Plan, source libs.S
 		case <-tick.C:
 		}
 	}
+}
+
+// V3 prüft den Quellmount je Lauf erneut, auch nach einem Cache-Treffer.
+// Die Prüfung im Mount-Namespace des Jobs bleibt davon unabhängig.
+func (d *DockerExecutor) libsMountOK() bool {
+	statfs := d.statfs
+	if statfs == nil {
+		statfs = mountFlags
+	}
+	flags, err := statfs(d.LibsDir)
+	const required = unix.ST_NOSUID | unix.ST_NODEV
+	return err == nil && flags&required == required
+}
+
+func mountFlags(path string) (uint64, error) {
+	var stat unix.Statfs_t
+	if err := unix.Statfs(path, &stat); err != nil {
+		return 0, err
+	}
+	return uint64(stat.Flags), nil
 }

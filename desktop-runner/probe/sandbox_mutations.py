@@ -13,6 +13,10 @@ K = "../../../laufkern/"
 C = "wheel_cache_linux.go"
 W = "wheels_linux.go"
 WHEELS = [
+    ("Host-Mount", S, "if !d.libsMountOK()", "if false", "TestWheelsHostMount"),
+    ("Host-nosuid", W, "unix.ST_NOSUID | unix.ST_NODEV", "unix.ST_NODEV", "TestWheelsHostMount"),
+    ("Host-nodev", W, "unix.ST_NOSUID | unix.ST_NODEV", "unix.ST_NOSUID", "TestWheelsHostMount"),
+    ("Host-statfs", W, "return err == nil && flags&required", "_ = err; return flags&required", "TestWheelsHostMount"),
     ("Hashform", C, "if !lockName.MatchString(hash) {\n\t\treturn nil,", "if false {\n\t\treturn nil,", "TestWheelsHashVorPlattenzugriff"),
     ("Wheel-Auswahl", C, 'hash, c.binding)', 'hash, "")', "TestWheelsCache"),
     ("Elternpfad", C, "info.Mode().Perm()&0022 != 0", "false", "TestWheelsCachePfad"),

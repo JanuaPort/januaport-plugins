@@ -187,6 +187,11 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 				}
 			}
 		}()
+		if !d.libsMountOK() {
+			r = refused(r, ErrRuntime)
+			r.Log = "libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)"
+			return r
+		}
 		job.Libs = mount.hash
 	}
 	if len(encode(job)) > frame.MaxJobFrame {
