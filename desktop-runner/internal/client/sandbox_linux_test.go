@@ -21,6 +21,7 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/testfixture"
 	"github.com/januaport/januaport-plugins/laufkern"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"golang.org/x/sys/unix"
 )
 
 func golden6(t *testing.T) []byte {
@@ -330,6 +331,15 @@ func TestSandboxAdapter(t *testing.T) {
 
 func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
 	t.Helper()
+	d := &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}
+	if mode == "libs" {
+		d.statfs = func(string) (uint64, error) { return unix.ST_NOSUID | unix.ST_NODEV, nil }
+	}
+	return sandboxProbeExecutor(t, d, dir, mode, digest, script, extra...)
+}
+
+func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
+	t.Helper()
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
 	case "wheel":
@@ -415,7 +425,7 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 				t.Error("Prune während des Jobs")
 			}
 			if mode == "s2" {
-				data, err := cli.Call(r.Context(), nil, "inspect", "--format", "{{json .Config}}", containerName(probeID))
+				data, err := d.CLI.Call(r.Context(), nil, "inspect", "--format", "{{json .Config}}", containerName(probeID))
 				if err != nil || len(data) == 0 || bytes.Contains(data, []byte("RUN_SECRET")) || bytes.Contains(data, []byte("jnpt_synthetic")) {
 					t.Error("S2 inspect", err)
 				}
@@ -465,7 +475,7 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}}
+	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: d}
 	ctx := context.Background()
 	if err = e.Sync(ctx); err != nil {
 		t.Fatal("sync", err)

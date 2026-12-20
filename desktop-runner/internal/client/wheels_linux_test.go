@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"golang.org/x/sys/unix"
 )
 
 const sampleWheel = "wheels/demo-1-cp312-cp312-manylinux_2_41_x86_64.whl"
@@ -423,5 +424,66 @@ func TestWheelsHashVorPlattenzugriff(t *testing.T) {
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Fatal("Plattenzugriff trotz falschem Hash")
 		}
+	}
+}
+
+func TestWheelsHostMount(t *testing.T) {
+	const both = unix.ST_NOSUID | unix.ST_NODEV
+	const want = "libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)"
+	for _, rt := range []string{"Docker", "Podman"} {
+		t.Run(rt, func(t *testing.T) {
+			for _, tc := range []struct {
+				name  string
+				flags uint64
+				err   error
+			}{
+				{"ohne", 0, nil}, {"nur-nosuid", unix.ST_NOSUID, nil}, {"nur-nodev", unix.ST_NODEV, nil}, {"Lesefehler", both, unix.EIO},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					dir := t.TempDir()
+					t.Setenv("GORACE", "atexit_sleep_ms=0")
+					t.Setenv("P4_CLI", dir)
+					t.Setenv("P4_RUNTIME", rt)
+					t.Setenv("P4_MODE", "ok")
+					d := &DockerExecutor{CLI: ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}, LibsDir: dir + "-libs"}
+					flags := uint64(both | unix.ST_RELATIME)
+					var readErr error
+					calls := 0
+					d.statfs = func(path string) (uint64, error) {
+						calls++
+						if path != dir+"-libs" {
+							t.Fatalf("statfs auf %q", path)
+						}
+						return flags, readErr
+					}
+					files := wheelFiles(t)
+					run := func() Result { return sandboxProbeExecutor(t, d, dir, "libs", probeDigest, []byte("pass"), files) }
+					if r := run(); r.End != "ok" {
+						t.Fatalf("gültiger Mount: %s/%s %s", r.End, r.Detail, r.Log)
+					}
+					for _, name := range []string{"pull", "args"} {
+						if err := os.Remove(dir + "/" + name); err != nil {
+							t.Fatal(err)
+						}
+					}
+					flags, readErr = tc.flags, tc.err
+					r := run()
+					if r.End != "refused" || r.Detail != "runtime" || r.Log != want {
+						t.Fatalf("Cache-Treffer: %s/%s, %.96q, statfs-Aufrufe %d", r.End, r.Detail, r.Log, calls)
+					}
+					if calls != 2 {
+						t.Fatalf("statfs-Aufrufe %d", calls)
+					}
+					for _, name := range []string{"pull", "args"} {
+						if _, err := os.Stat(dir + "/" + name); !os.IsNotExist(err) {
+							t.Fatal("Containeraufruf trotz unsicherem Mount", name)
+						}
+					}
+					if r = sandboxProbeExecutor(t, d, dir, "ok", probeDigest, []byte("pass")); r.End != "ok" || calls != 2 {
+						t.Fatalf("Lauf ohne Libs: %s, statfs-Aufrufe %d", r.End, calls)
+					}
+				})
+			}
+		})
 	}
 }
