@@ -1416,6 +1416,9 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Read-only, UID/GID 65532, ALL-Cap-Drop, no-new-privileges, init, rm, pids=128,
   memory-swap=memory, Pin-Grenzen und noexec/nosuid/nodev-tmpfs sind fest. Pull nur Digest, Vergleich
   der RepoDigests vor Start, danach pull=never. Vollständiges Argument-Golden.
+  Nur am Token-tmpfs setzt Podman `mode=0700,U` für den festen Benutzer,
+  weil 4.9.3 `uid=` ablehnt. Docker behält `uid=65532,gid=65532`.
+  `TestLaufzeitArgumenteGolden` prüft die argv am Prozessadapter.
 - D2/Frage 3: Kein Gerätetoken-/Läuferverzeichnis im Job. Lauf-Token kommt über
   stdin-Tar in /run/jnpt/token, 0400, UID/GID 65532, nur tmpfs; kein Token in
   docker inspect. Image benötigt /bin/sh und tar; der ENTRYPOINT ist fest /bin/sh. docker cp ist
@@ -1438,7 +1441,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
 - D6 (#2064): `SecureRoot` prüft den Elternordner von `state_dir` rekursiv einschließlich
   der dort liegenden Konfiguration (eigene UID, Ordner 0700, Dateien 0600).
   Nur im Fehlerfall nennt die CLI beide Pfade. Linux-`pair` liest stdin und meldet
-  401 unauthorized einheitlich. Nur feste Klassen, geprüfter Host und gemessene
+  401 unauthorized einheitlich. Nur bei HTTP folgt der feste Loopback-Hinweis
+  auf die Code-Meldung (#2072). Nur feste Klassen, geprüfter Host und gemessene
   Zeitdifferenz gelangen in Kopplungsdiagnosen, keine Antworttexte oder Geheimnisse.
   Tests: TestLinuxElternordner, TestLinuxKopplungsfehler, TestFehlerCLI (Windows E1).
 - D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Datei und
@@ -1456,7 +1460,10 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   ProtectSystem=strict, NoNewPrivileges, keine Fähigkeiten. State/Journal 0700/0600,
   HMAC-SHA256 mit eigener 0600-Schlüsseldatei. Legacy-Windows-Adapter sind unter
   Linux gesperrt. Dieselben Bestandsdeckel einschließlich HMAC, Marker und Zähler.
-  Persistente Sperre außerhalb des widerrufbaren Zustands.
+  Persistente Sperre außerhalb des widerrufbaren Zustands, auch für `status`.
+  Bei Belegung feste Diagnose. Laufzeitfehler nennen höchstens Variablennamen.
+  Für podman-remote privates RuntimeDirectory per Drop-in bei ProtectHome=read-only
+  (`TestLinuxDienstSperre`, `TestLinuxStartdiagnose`).
 - K1: Werkzeuglose Zeitpläne starten ohne runs/start und ohne Lauf-Token;
   Ad-hoc bleibt Claim → Start. Bestehende Offline-Grenzen bleiben erhalten.
   **Offener Kern-Nachzug:** desktopResult.valid in cmd/jnpt/desktop_routes.go

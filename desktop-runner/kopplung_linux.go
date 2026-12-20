@@ -44,7 +44,11 @@ func kopplungsfehler(err error, adresse string) error {
 	var klasse string
 	switch {
 	case errors.Is(err, client.ErrPairCode), errors.As(err, &httpErr) && httpErr.Status == 401 && httpErr.Class == "unauthorized":
-		return serverMeldung("Kopplungscode ungültig oder abgelaufen")
+		meldung := serverMeldung("Kopplungscode ungültig oder abgelaufen")
+		if u.Scheme == "http" {
+			meldung += "\nKlartext-HTTP nimmt der Kern nur über Loopback an; Läufer und Kern auf einem Host: HTTPS oder Host-Netz verwenden."
+		}
+		return meldung
 	case errors.As(err, &offset):
 		return uhrMeldung(time.Duration(offset))
 	case errors.Is(err, client.ErrFingerprint):

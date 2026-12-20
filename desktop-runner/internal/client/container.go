@@ -146,11 +146,17 @@ type secretMount struct{ Name, Path string }
 const containerBootstrap = `tar -xf - -C /run/jnpt || exit 125; exec "$@"`
 
 func containerName(key string) string { return "jnpt-run-" + sum([]byte(key))[:32] }
-func dockerArguments(key string, c Container, mounts []secretMount) ([]string, error) {
+func dockerArguments(key string, c Container, mounts []secretMount, podman bool) ([]string, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	a := []string{"run", "--interactive", "--rm", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65532:65532", "--pids-limit", "128", "--memory", strconv.FormatInt(c.MemoryBytes, 10), "--memory-swap", strconv.FormatInt(c.MemoryBytes, 10), "--cpus", fmt.Sprintf("%d.%03d", c.CPUMillis/1000, c.CPUMillis%1000), "--network", c.Network, "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=67108864", "--tmpfs", "/run/jnpt:rw,noexec,nosuid,nodev,size=1048576,mode=0700,uid=65532,gid=65532", "--pull", "never", "--init", "--log-driver", "none", "--name", containerName(key), "--label", "ai.januaport.run=" + key}
+	const tokenBase = "/run/jnpt:rw,noexec,nosuid,nodev,size=1048576,mode=0700"
+	tokenTmpfs := tokenBase + ",uid=65532,gid=65532"
+	if podman {
+		// Podman 4 rejects uid/gid. U assigns the mount to the fixed --user.
+		tokenTmpfs = tokenBase + ",U"
+	}
+	a := []string{"run", "--interactive", "--rm", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65532:65532", "--pids-limit", "128", "--memory", strconv.FormatInt(c.MemoryBytes, 10), "--memory-swap", strconv.FormatInt(c.MemoryBytes, 10), "--cpus", fmt.Sprintf("%d.%03d", c.CPUMillis/1000, c.CPUMillis%1000), "--network", c.Network, "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=67108864", "--tmpfs", tokenTmpfs, "--pull", "never", "--init", "--log-driver", "none", "--name", containerName(key), "--label", "ai.januaport.run=" + key}
 	for _, m := range mounts {
 		if !secretNamesValid([]string{m.Name}) || !filepath.IsAbs(m.Path) || strings.ContainsAny(m.Path, ",\n\r") {
 			return nil, ErrSecret
@@ -190,73 +196,79 @@ func (d *DockerExecutor) MountNames(p Pin, allowed []string) ([]string, error) {
 	}
 	return names, err
 }
-func parseContainerRuntime(raw []byte) (string, error) {
+
+type runtimeInfo struct {
+	mode   string
+	podman bool
+}
+
+func parseContainerRuntime(raw []byte) (runtimeInfo, error) {
 	var v struct {
 		SecurityOptions *[]string
 		Host            struct{ Security struct{ Rootless *bool } }
 	}
 	if json.Unmarshal(raw, &v) != nil {
-		return "", ErrRuntime
+		return runtimeInfo{}, ErrRuntime
 	}
 	if v.Host.Security.Rootless != nil {
+		mode := "rootful"
 		if *v.Host.Security.Rootless {
-			return "rootless", nil
+			mode = "rootless"
 		}
-		return "rootful", nil
+		return runtimeInfo{mode: mode, podman: true}, nil
 	}
 	if v.SecurityOptions == nil {
-		return "", ErrRuntime
+		return runtimeInfo{}, ErrRuntime
 	}
 	for _, option := range *v.SecurityOptions {
 		if option == "rootless" || option == "name=rootless" {
-			return "rootless", nil
+			return runtimeInfo{mode: "rootless"}, nil
 		}
 	}
-	return "rootful", nil
+	return runtimeInfo{mode: "rootful"}, nil
 }
 func (d *DockerExecutor) Runtime(ctx context.Context) (string, error) {
+	info, err := d.detectRuntime(ctx)
+	return info.mode, err
+}
+
+func (d *DockerExecutor) detectRuntime(ctx context.Context) (runtimeInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	info, err := d.CLI.Call(ctx, nil, "info", "--format", "{{json .}}")
 	if err != nil {
-		return "", ErrRuntime
+		return runtimeInfo{}, ErrRuntime
 	}
 	runtime, err := parseContainerRuntime(info)
 	if err != nil {
-		return "", err
-	}
-	var podman struct {
-		Host struct{ Security struct{ Rootless *bool } }
-	}
-	if json.Unmarshal(info, &podman) != nil {
-		return "", ErrRuntime
+		return runtimeInfo{}, err
 	}
 	format := "{{json .Server}}"
-	if podman.Host.Security.Rootless != nil {
+	if runtime.podman {
 		format = "{{json .Client}}"
 	}
 	b, err := d.CLI.Call(ctx, nil, "version", "--format", format)
 	if err != nil {
-		return "", ErrRuntime
+		return runtimeInfo{}, ErrRuntime
 	}
 	var v struct {
 		APIVersion string `json:"ApiVersion"`
 		Version    string
 	}
 	if json.Unmarshal(b, &v) != nil {
-		return "", ErrRuntime
+		return runtimeInfo{}, ErrRuntime
 	}
-	if podman.Host.Security.Rootless != nil {
+	if runtime.podman {
 		major, _, ok := strings.Cut(v.Version, ".")
 		n, e := strconv.Atoi(major)
 		if !ok || e != nil || n < 4 {
-			return "", ErrRuntime
+			return runtimeInfo{}, ErrRuntime
 		}
 	} else {
 		major, minor, ok := strings.Cut(v.APIVersion, ".")
 		n, e := strconv.Atoi(minor)
 		if !ok || major != "1" || e != nil || n < 41 {
-			return "", ErrRuntime
+			return runtimeInfo{}, ErrRuntime
 		}
 	}
 	return runtime, nil
@@ -372,10 +384,6 @@ func (d *DockerExecutor) Run(ctx context.Context, key string, p Pin, allowed []s
 	if err != nil {
 		return names, err
 	}
-	args, err := dockerArguments(key, *p.Container, mounts)
-	if err != nil {
-		return names, err
-	}
 	archive, err := jobArchive(input, token)
 	if err != nil {
 		return names, err
@@ -391,7 +399,12 @@ func (d *DockerExecutor) Run(ctx context.Context, key string, p Pin, allowed []s
 			}
 		}
 	}()
-	if _, err = d.Runtime(ctx); err != nil {
+	runtime, err := d.detectRuntime(ctx)
+	if err != nil {
+		return names, err
+	}
+	args, err := dockerArguments(key, *p.Container, mounts, runtime.podman)
+	if err != nil {
 		return names, err
 	}
 	if _, err = d.CLI.Call(ctx, nil, "pull", p.Container.Image); err != nil {
