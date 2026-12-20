@@ -109,6 +109,9 @@ func TestSandboxCLI(t *testing.T) {
 		mustCLI(os.WriteFile(dir+"/"+args[0], encode(args), 0600))
 	case "run":
 		mustCLI(os.WriteFile(dir+"/args", encode(args), 0600))
+		if mode == "mountfehler" {
+			os.Exit(78)
+		}
 		hello := frame.Hello{Type: "hello", Instance: "probe", Isolation: "standard", Profile: "jnpt", Seccomp: 2}
 		if mode == "profil" {
 			hello.Profile = "other"
@@ -155,7 +158,7 @@ func TestSandboxCLI(t *testing.T) {
 		case "output":
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: strings.Repeat("x", 1<<20)}))
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: "!"}))
-		case "token", "job_id":
+		case "token", "job_id", "libs":
 			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "erp_list", "arguments": map[string]any{}, mode: "fremd"}))
 		default:
 			name, arg := "erp_list", "ok"
@@ -239,6 +242,7 @@ func TestSandboxAdapter(t *testing.T) {
 		{"wall", "limit", "wall"},
 		{"token", "limit", "frame"},
 		{"job_id", "limit", "frame"},
+		{"libs", "limit", "frame"},
 		{"name", "ok", ""},
 		{"pfad", "ok", ""},
 		{"flag", "ok", ""},
@@ -257,6 +261,9 @@ func TestSandboxAdapter(t *testing.T) {
 			}
 			args, _ := os.ReadFile(dir + "/args")
 			if slices.Contains([]string{"hash", "baum", "digest", "rootful", "wheel", "anzahl", "paket", "frist"}, tc.mode) {
+				if tc.mode == "wheel" && !strings.Contains(r.Log, "requirements.lock") {
+					t.Fatal("fehlender Lock ohne Hinweis")
+				}
 				if len(args) != 0 || tc.mode == "rootful" && !strings.Contains(r.Log, "rootless") {
 					t.Fatal("Start oder fehlender Hinweis")
 				}
@@ -404,6 +411,9 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
 		case "/api/device/v1/mcp":
 			calls.Add(1)
+			if mode == "libs" && (&DockerExecutor{LibsDir: dir + "-libs"}).PruneLibs() == nil {
+				t.Error("Prune während des Jobs")
+			}
 			if mode == "s2" {
 				data, err := cli.Call(r.Context(), nil, "inspect", "--format", "{{json .Config}}", containerName(probeID))
 				if err != nil || len(data) == 0 || bytes.Contains(data, []byte("RUN_SECRET")) || bytes.Contains(data, []byte("jnpt_synthetic")) {
@@ -479,7 +489,7 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	} else {
 		j.Input = encode(map[string]string{"core": api.base})
 		if len(extra) > 0 && mode != "s2" {
-			j.Input = encode(map[string]string{"libs": strings.Repeat("f", 64), "path": "../,--privileged"})
+			j.Input = encode(map[string]string{"libs": strings.Repeat("f", 64), "path": "../,--privileged" + os.Getenv("P3A_FUZZ")})
 		}
 		job, err := api.Claim(ctx)
 		if err != nil {
@@ -518,7 +528,19 @@ func TestSandboxS2(t *testing.T) {
 	if os.Getenv("JNPT_S2_SMOKE") == "1" {
 		script = bytes.ReplaceAll(script, []byte("ROOTLESS = True"), []byte("ROOTLESS = False"))
 	}
-	r := sandboxProbe(t, ExecDocker{Path: path}, t.TempDir(), "s2", os.Getenv("JNPT_S2_DIGEST"), script)
+	var extras []map[string][]byte
+	if root := os.Getenv("JNPT_S2_LIBS"); root != "" {
+		data, err := os.ReadFile("../../probe/s2_wheels.py")
+		if err != nil {
+			t.Fatal(err)
+		}
+		script = append(append(data, '\n'), script...)
+		extras = append(extras, s2Wheels(t, root))
+	}
+	r := sandboxProbe(t, ExecDocker{Path: path}, t.TempDir(), "s2", os.Getenv("JNPT_S2_DIGEST"), script, extras...)
+	if len(extras) > 0 && !strings.Contains(r.Log, "S2 LIBS OK") {
+		t.Fatalf("%s/%s %s", r.End, r.Detail, r.Log)
+	}
 	if r.End != "ok" || !strings.Contains(r.Log, "S2 OK") {
 		t.Fatalf("%s/%s %s", r.End, r.Detail, r.Log)
 	}

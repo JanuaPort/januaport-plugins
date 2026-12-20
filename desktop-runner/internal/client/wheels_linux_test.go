@@ -3,14 +3,19 @@ package client
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
-	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 const sampleWheel = "wheels/demo-1-cp312-cp312-manylinux_2_41_x86_64.whl"
@@ -50,12 +55,17 @@ func TestWheelsAblehnung(t *testing.T) {
 		{"demo-1-cp312-cp312-manylinux_2_42_x86_64.whl", "manylinux"},
 		{"demo.tar.gz", "kein Wheel"}, {"extra-1-py3-none-any.whl", "ohne Eintrag"},
 		{"demo-1-py3-none-any.whl", "zwei Wheels"},
-		{"hash", "SHA-256"}, {"lock", "requirements.lock"}, {"zip", "libs_invalid"},
+		{"pip-1-py3-none-any.whl", "Paketinstallation"}, {"hash", "SHA-256"}, {"lock", "requirements.lock"}, {"zip", "libs_invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := wheelFiles(t)
 			name := strings.TrimPrefix(sampleWheel, "wheels/")
 			switch tc.name {
+			case "pip-1-py3-none-any.whl":
+				name = tc.name
+				files["wheels/"+name] = files[sampleWheel]
+				delete(files, sampleWheel)
+				files["requirements.lock"] = bytes.Replace(files["requirements.lock"], []byte("demo"), []byte("pip"), 1)
 			case "hash":
 				files[sampleWheel] = []byte("falsch")
 			case "lock":
@@ -65,7 +75,7 @@ func TestWheelsAblehnung(t *testing.T) {
 				files["requirements.lock"] = []byte("demo==1 --hash=sha256:" + sum(files[sampleWheel]))
 			default:
 				name = tc.name
-				files["wheels/"+name] = files[sampleWheel]
+				files["wheels/"+name] = []byte(name)
 				if tc.why != "zwei Wheels" && tc.why != "ohne Eintrag" {
 					delete(files, sampleWheel)
 				}
@@ -82,7 +92,19 @@ func TestWheelsAblehnung(t *testing.T) {
 	}
 }
 
-func TestWheelsGolden(t *testing.T) {
+func FuzzWheelsArgumente(f *testing.F) {
+	f.Add("--mount=type=bind,src=/,dst=/libs")
+	f.Add("../" + strings.Repeat("a", 64) + ":rw")
+	f.Fuzz(func(t *testing.T, input string) {
+		if len(input) > 1024 || strings.ContainsRune(input, 0) {
+			t.Skip()
+		}
+		t.Setenv("P3A_FUZZ", input)
+		testWheelArguments(t)
+	})
+}
+func TestWheelsGolden(t *testing.T) { testWheelArguments(t) }
+func testWheelArguments(t *testing.T) {
 	for _, rt := range []string{"Podman", "Docker"} {
 		t.Run(rt, func(t *testing.T) {
 			dir := t.TempDir()
@@ -113,7 +135,7 @@ func TestWheelsGolden(t *testing.T) {
 				bind = []string{"-v", src + ":" + dst + ":ro,nosuid,nodev"}
 			}
 			want = append(want[:len(want)-4], bind...)
-			want = append(want, "--entrypoint", "/usr/local/bin/python3", probeRepo+"@"+probeDigest, "-I", "-S", "-B", "-c", "Prüfung", dst)
+			want = append(want, "--entrypoint", "/usr/local/bin/python3", probeRepo+"@"+probeDigest, "-I", "-S", "-B", "-c", mountCheck, dst)
 			args, err := os.ReadFile(dir + "/args")
 			if err != nil || !bytes.Equal(args, encode(want)) {
 				t.Fatal(string(args), err)
@@ -127,7 +149,8 @@ func TestWheelsCache(t *testing.T) {
 	files := wheelFiles(t)
 	hash := sum(files["requirements.lock"])
 	root := dir + "-libs"
-	cache := wheelCache{dir: root, cipher: testCipher{}}
+	_, binding, _ := wheelPlan(files)
+	cache := wheelCache{dir: root, cipher: testCipher{}, binding: binding}
 	tree := root + "/" + hash
 	mod := tree + "/demo/mod.py"
 	run := func() {
@@ -155,6 +178,16 @@ func TestWheelsCache(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+	wrong := cache
+	wrong.binding = sum([]byte("andere Wheel-Auswahl"))
+	if _, err := wrong.Acquire(hash); err == nil {
+		t.Fatal("andere Wheel-Auswahl akzeptiert")
+	}
+	for _, bad := range []string{"../" + filepath.Base(root) + "/" + hash, strings.ToUpper(hash), hash[:63]} {
+		if _, err := cache.Acquire(bad); err == nil {
+			t.Fatal("falscher Pfad", bad)
+		}
 	}
 	before, _ := os.Stat(mod)
 	run()
@@ -212,5 +245,183 @@ func TestWheelsAbbruch(t *testing.T) {
 	}
 	if _, err := os.Stat(dir + "-libs/" + sum(files["requirements.lock"])); !os.IsNotExist(err) {
 		t.Fatal("halber Baum")
+	}
+}
+
+func TestWheelsMountFehler(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	t.Setenv("P4_CLI", dir)
+	t.Setenv("P4_MODE", "mountfehler")
+	cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+	r := sandboxProbe(t, cli, dir, "libs", probeDigest, []byte("pass"), wheelFiles(t))
+	if r.End != "refused" || r.Detail != "runtime" || !strings.Contains(r.Log, "nosuid,nodev") {
+		t.Fatal(r.End, r.Detail, r.Log)
+	}
+	if _, err := os.Stat(dir + "/stdin"); !os.IsNotExist(err) {
+		t.Fatal("Job trotz Mountfehler")
+	}
+}
+
+func TestWheelsCacheTreffer(t *testing.T) {
+	dir := t.TempDir()
+	files := wheelFiles(t)
+	if r := wheelRun(t, dir, "Docker", files); r.End != "ok" {
+		t.Fatal(r.End, r.Detail, r.Log)
+	}
+	files[sampleWheel] = []byte("andere Bytes bei gleichem Lock")
+	r := wheelRun(t, dir, "Docker", files)
+	if r.End != "refused" || r.Detail != "state" || !strings.Contains(r.Log, "SHA-256") {
+		t.Fatal(r.End, r.Detail, r.Log)
+	}
+}
+
+func TestWheelsCachePfad(t *testing.T) {
+	for _, mode := range []string{"link", "schreibbar", "eltern"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			root := dir + "-libs"
+			switch mode {
+			case "eltern":
+				if err := os.Chmod(filepath.Dir(dir), 0777); err != nil {
+					t.Fatal(err)
+				}
+			case "link":
+				target := t.TempDir()
+				if err := os.Chmod(target, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, root); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := os.Mkdir(root, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(root, 0777); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := wheelRun(t, dir, "Docker", wheelFiles(t))
+			if r.End != "refused" || r.Detail != "state" || !strings.Contains(r.Log, "Bibliothekscache") {
+				t.Fatal(r.End, r.Detail, r.Log)
+			}
+		})
+	}
+}
+
+func s2Wheels(t *testing.T, root string) map[string][]byte {
+	t.Helper()
+	lock, err := os.ReadFile(filepath.Join(root, "requirements.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "wheels"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(root, "wheels", entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files["wheels/"+entry.Name()] = data
+	}
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	w, err := z.Create("kanarie.pth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.Write([]byte("import os; os.environ['JNPT_PTH']='aktiv'\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files["wheels/kanarie-1-py3-none-any.whl"] = b.Bytes()
+	files["requirements.lock"] = append(lock, "\nkanarie==1 --hash=sha256:"+sum(b.Bytes())+"\n"...)
+	return files
+}
+
+func TestWheelsWiderruf(t *testing.T) {
+	dir := t.TempDir()
+	files := wheelFiles(t)
+	if r := wheelRun(t, dir, "Podman", files); r.End != "ok" {
+		t.Fatal(r.End, r.Detail, r.Log)
+	}
+	state, err := OpenState(dir, testCipher{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := Engine{State: state, Container: &DockerExecutor{LibsDir: dir + "-libs"}}
+	if err = e.Revoke(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(dir + "-libs/" + sum(files["requirements.lock"])); !os.IsNotExist(err) {
+		t.Fatal("Cache nach Widerruf")
+	}
+}
+
+type crashSource struct{ wheelSource }
+
+func (s crashSource) Fetch(ctx context.Context, file string, dst io.Writer, max int64) error {
+	if strings.HasPrefix(file, "z-") {
+		os.Exit(73)
+	}
+	return s.wheelSource.Fetch(ctx, file, dst, max)
+}
+
+// Ein echter Prozessabbruch nach dem ersten entpackten Wheel umgeht alle defers.
+func TestWheelsAbsturz(t *testing.T) {
+	files := wheelFiles(t)
+	files["wheels/z-1-py3-none-any.whl"] = []byte("zweites")
+	files["requirements.lock"] = append(files["requirements.lock"], "z==1 --hash=sha256:"+sum([]byte("zweites"))+"\n"...)
+	plan, binding, err := wheelPlan(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := os.Getenv("JNPT_CRASH_LIBS")
+	if root != "" {
+		cache := wheelCache{dir: root, cipher: testCipher{}, binding: binding}
+		t.Fatal(cache.Ensure(t.Context(), plan, crashSource{files}))
+	}
+	root = filepath.Join(t.TempDir(), "libs")
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestWheelsAbsturz$")
+	cmd.Env = append(os.Environ(), "JNPT_CRASH_LIBS="+root)
+	var exit *exec.ExitError
+	if err = cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 73 {
+		t.Fatal(err)
+	}
+	staged, err := filepath.Glob(root + "/.build-*/stage/*/demo/mod.py")
+	if err != nil || len(staged) != 1 {
+		t.Fatal(staged, err)
+	}
+	if _, err = os.Stat(filepath.Join(root, plan.Lock.Hash)); !os.IsNotExist(err) {
+		t.Fatal("unfertiger Stand sichtbar")
+	}
+	cache := wheelCache{dir: root, cipher: testCipher{}, binding: binding}
+	if _, err = cache.Acquire(plan.Lock.Hash); err == nil {
+		t.Fatal("Leihe nach Absturz")
+	}
+	if err = cache.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(staged[0]); !os.IsNotExist(err) {
+		t.Fatal("Absturzrest")
+	}
+}
+
+func TestWheelsHashVorPlattenzugriff(t *testing.T) {
+	for _, hash := range []string{"../test", strings.Repeat("a", 63), strings.Repeat("A", 64)} {
+		dir := filepath.Join(t.TempDir(), "cache")
+		c := wheelCache{dir: dir}
+		if _, err := c.Acquire(hash); err == nil {
+			t.Fatal(hash)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatal("Plattenzugriff trotz falschem Hash")
+		}
 	}
 }

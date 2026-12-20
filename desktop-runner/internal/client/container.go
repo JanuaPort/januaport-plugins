@@ -135,6 +135,7 @@ type ContainerExecutor interface {
 type DockerExecutor struct {
 	CLI            DockerCLI
 	SecretsDir     string
+	LibsDir        string
 	blocked        atomic.Bool
 	cleanupTimeout time.Duration
 }
