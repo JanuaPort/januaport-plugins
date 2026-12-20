@@ -50,7 +50,8 @@ Versionsangabe bezeichnet ungetaggte Komponenten. Jeder Eintrag sagt, was genau 
 Images, die dieses Repository selbst baut, entstehen nur aus einem Versions-Tag, nie aus einem
 Branch. Für `script-runner` heißt der Tag `script-runner-vX.Y.Z`: Der Workflow fährt die Unit-Tests,
 baut ein Image für `linux/amd64` mit SBOM und Provenance, pusht es per Digest nach
-`ghcr.io/januaport/script-runner`, fährt die Docker-Sonden gegen genau diesen Digest und setzt erst
+`ghcr.io/januaport/script-runner`, [attestiert den OCI-Index](script-runner/README.md#build-provenance-prüfen),
+fährt die Docker-Sonden gegen genau diesen Digest und setzt erst
 danach den Image-Tag `X.Y.Z`. Ein Schwachstellen-Bericht (Trivy) hängt am Lauf; er ist kein Gate.
 Anlagen beziehen das Image nur per Digest aus dem signierten Plugin-Katalog von JanuaPort. Was je
 Digest geprüft wurde, steht vor dem Katalogeintrag im `CHANGELOG.md` des Beistellers.
