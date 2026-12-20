@@ -429,6 +429,13 @@ OCI-Index. Er enthält das Manifest für `linux/amd64` und die BuildKit-Nachweis
 Index-Digest (`sha256:…`) aus dem signierten Katalog und für `<x>` die
 zugehörige Version ohne `v`. Ersetzen Sie beide Platzhalter vor dem Aufruf.
 
+**Herkunft ist keine Freigabe.** Eine erfolgreiche `gh attestation verify`
+belegt nur, wer den Digest aus welchem Ref gebaut hat. Die Attestierung
+entsteht im Build, also vor den Docker-Sonden, und gilt auch für einen Digest,
+dessen Sonden später scheitern. Freigegeben ist nur ein Digest aus dem
+signierten Katalog oder mit Release-Tag `X.Y.Z`; beide entstehen erst nach
+grünen Sonden.
+
 ```sh
 gh attestation verify oci://ghcr.io/januaport/script-runner@<digest> --owner JanuaPort --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml --source-ref refs/tags/script-runner-v<x>
 ```

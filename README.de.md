@@ -53,6 +53,8 @@ baut ein Image für `linux/amd64` mit SBOM und Provenance, pusht es per Digest n
 `ghcr.io/januaport/script-runner`, [attestiert den OCI-Index](script-runner/README.md#build-provenance-prüfen),
 fährt die Docker-Sonden gegen genau diesen Digest und setzt erst
 danach den Image-Tag `X.Y.Z`. Ein Schwachstellen-Bericht (Trivy) hängt am Lauf; er ist kein Gate.
+Die Attestierung belegt nur die Herkunft, keine Freigabe; freigegeben ist erst ein Digest mit
+Release-Tag oder im signierten Katalog, beide nach grünen Sonden.
 Anlagen beziehen das Image nur per Digest aus dem signierten Plugin-Katalog von JanuaPort. Was je
 Digest geprüft wurde, steht vor dem Katalogeintrag im `CHANGELOG.md` des Beistellers.
 Aktuell getaggt ist `script-runner-v0.4.2`, mit Showcase-Beleg im CHANGELOG.
