@@ -1104,10 +1104,16 @@ muss eine Kopie mit angehängtem Byte abgewiesen werden. Der entsprechende Mutan
 
 ## Linux-Server-Modus
 
-Nur Geräteart `server`, Startpolicy `always`, Vertrag 7 mit Rückfall auf 6. Zuerst den Kern aktualisieren. Der Läufer holt Manifest,
+Nur Geräteart `server`, Startpolicy `always`, Vertrag 7 mit Rückfall auf 6. **Kern vor Läufer aktualisieren.** Der Läufer holt Manifest,
 Aufträge und Abbrüche selbst ab; er öffnet keinen Port. Ein gemeinsamer Laufplatz
 für Ad-hoc und Zeitpläne, pro Lauf ein eigener Container. WTS und DPAPI entfallen. Python läuft bei Sandbox-Pins im Image.
 Nur die bisherige Form `container` hat immer leere `declared_tools`.
+
+Für Sandbox und Container gilt die [Image-Bereitstellung](RUNBOOK-linux.md#image-bereitstellung-und-start-2068)
+mit insgesamt 900 Sekunden vor Tokenabruf und Wandzeit. Auf einen lokalen Treffer
+folgt kein Pull. Nach der Bereitstellung prüft der Läufer Stornoliste, Startfrist
+und den vollständigen Pin im frisch abgerufenen, signierten Manifest.
+Ohne erfolgreiche Kernprüfung startet auch ein werkzeugloser Zeitplan nicht.
 
 ### Linux-Vorschau herunterladen und prüfen
 
@@ -1292,8 +1298,8 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    das Paket online, prüft Commit, Baum und Pfad sowie `jnpt-desktop.yaml`
    einschließlich Werkzeugliste. Maximal 1000 Dateien mit zusammen 4 MiB,
    ohne `wheels/` und `requirements.lock`. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
-2. Der Läufer zieht das Image per Digest, prüft die RepoDigests und startet
-   mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
+2. Der Läufer prüft den Digest und startet mit der vollständigen lokalen
+   Image-ID aus derselben Inspektion und `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
    128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten.
    Als einzigen Host-Pfad kann der Läufer den geprüften Bibliotheksbaum einhängen.
    Erst nach `hello` mit Profil `jnpt` und Seccomp 2 folgt der gerahmte Job.
@@ -1378,9 +1384,10 @@ bleibt zusätzlich aktiv.
 
 ### Container-Pins mit eigenem Image, Eingabe und Lauf-Token
 
-Nur `repo@sha256:<64 kleine Hex-Zeichen>`, ohne Tag. Vor jedem Lauf Pull per
-Digest und Vergleich von `.RepoDigests` mit dem freigegebenen Digest; bei
-Abweichung `refused/hash`, ohne Jobstart. Der eigentliche Start verwendet
+Nur `repo@sha256:<64 kleine Hex-Zeichen>`, ohne Tag. Vor jedem Lauf müssen
+`.RepoDigests` den freigegebenen Digest enthalten und `.Id` eine vollständige
+Image-ID liefern. Bei Abweichung folgt `refused/hash`. Der Start verwendet die
+lokale ID `sha256:<64 kleine Hex-Zeichen>` und
 `--pull never`, Nicht-root UID/GID 65532, read-only Wurzel, `cap-drop ALL`,
 `no-new-privileges`, 128 Prozesse, Pin-CPU/RAM/Wandzeit, `--init` und `--rm`.
 `--memory-swap` ist gleich `--memory`: Das gemeinsame RAM-plus-Swap-Limit
@@ -1413,10 +1420,9 @@ Gerätetokens oder Docker-Sockets. Die echte Jobprobe belegt fehlenden Zugriff
 auf den Gerätetoken (im Job fehlt der Hostpfad) und beide üblichen Socketpfade.
 
 K1-Zeitpläne sind werkzeuglos und erhalten keinen Lauf-Token: K1 verweigert dann
-`runs/start`. Der Client startet aus dem signierten Manifest, auch offline nur
-innerhalb der bisherigen Gnadenfrist. Die Token-Datei ist dabei leer. Ad-hoc
-verwendet Claim → Start. Ausgabe wird verworfen, Docker-Logging ist abgeschaltet.
-Registry-Zugriff für den Digest-Pull ist auch bei einem Offline-Lauf erforderlich.
+`runs/start`. Der Client prüft die Freigabe online im signierten Manifest. Die Token-Datei ist dabei leer. Ad-hoc
+verwendet Claim → Bereitstellung → erneute Prüfung → Start. Ausgabe wird verworfen, Docker-Logging ist abgeschaltet.
+Ist das Image lokal vorhanden, benötigt der Läufer keinen Registry-Zugriff.
 
 ### Container-Pins mit Betreiber-Geheimnissen und Netz
 
@@ -1474,8 +1480,7 @@ Standard-Abbildung; bei weiteren Usernamespaces wieder die Job-Abbildung prüfen
 
 Ad-hoc bindet ausschließlich `allowed_secret_names` ∩ signierte `secret_names`.
 Fehlende/leere Claim-Liste bindet nichts; lokale Konfiguration erweitert keine
-Freigabe. Zeitpläne verwenden die signierte Deklaration, auch im historischen
-Offline-Fenster. K1-Namen: `[a-z0-9][a-z0-9_.-]{0,62}`, kein `..`, eindeutig,
+Freigabe. Zeitpläne verwenden die erneut geprüfte signierte Deklaration. K1-Namen: `[a-z0-9][a-z0-9_.-]{0,62}`, kein `..`, eindeutig,
 höchstens 16.
 Ergebnisse senden `mounted_secret_names`, ausdrücklich auch `[]`. Nur nachgewiesene Starts melden Mount-Namen. Bei einem Absturz vor der
 Ergebnissicherung meldet der Marker die leere, unbekannte Teilmenge; die signierte
@@ -1504,8 +1509,8 @@ Dateirechte schützen Vertraulichkeit. Der Integritätsschlüssel liegt separat 
 `JNPT_DOCKER_REQUIRED=1` macht fehlendes Docker zum Fehler; im Linux-CI-Job ist
 das gesetzt. Ohne Docker überspringen die echten Proben sichtbar. Docker-Tests
 prüfen Token/Inspect, Gerätetoken-/Socket-Isolation, read-only Geheimnisse sowie
-Abbruch, Wandzeit und Wiederanlauf. Synthetisches Testimage: Alpine, nach Pull
-stets per Digest; optional `JNPT_TEST_IMAGE=repo@sha256:…` vorgeben.
+Abbruch, Wandzeit und Wiederanlauf. Das synthetische Testimage Alpine wird per Digest geprüft
+und per lokaler ID gestartet. Optional `JNPT_TEST_IMAGE=repo@sha256:…` vorgeben.
 `python probe/container_mutations.py` prüft die neuen Sperren mit exakter
 Wiederherstellung, optional `--container <lokaler Linux-Prüfcontainer>`.
 
