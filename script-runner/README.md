@@ -333,7 +333,8 @@ fertige Verzeichnis einmal gegen sein Manifest und verwirft Abweichungen.
   Vertrag und Belege: [CLAUDE.md](CLAUDE.md#speicherpins-1277-s4b).
 - **Image:** `ghcr.io/januaport/script-runner`, gebaut von der
   Release-Strecke dieses Repos (Tag `script-runner-vX.Y.Z`, nur `linux/amd64`,
-  mit SBOM und Provenance). Die Anlage bezieht es nur per Digest aus dem
+  mit SBOM und [signierter Build-Provenance](#build-provenance-prüfen)).
+  Die Anlage bezieht es nur per Digest aus dem
   signierten Katalog; der Aktuator schreibt `JNPT_SCRIPT_RUNNER_IMAGE` in die
   `.env` (Beispiel: `deploy/.env.example`, Deskriptor:
   `deploy/script-runner.conf.example`). Was je Digest geprüft wurde, steht in
@@ -419,6 +420,34 @@ sh script-runner/probe/measure-libs.sh  # Messung: Bibliotheken im Sandbox-Image
 ```
 
 Einzelheiten für Entwickler: `CLAUDE.md`. Änderungen: `CHANGELOG.md`.
+
+### Build-Provenance prüfen
+
+Für Releases ab JanuaPort/januaport#2068 attestiert der Build den gepushten
+OCI-Index. Er enthält das Manifest für `linux/amd64` und die BuildKit-Nachweise
+(SBOM und Provenance). Verwenden Sie für `<digest>` den vollständigen
+Index-Digest (`sha256:…`) aus dem signierten Katalog und für `<x>` die
+zugehörige Version ohne `v`. Ersetzen Sie beide Platzhalter vor dem Aufruf.
+
+**Herkunft ist keine Freigabe.** Eine erfolgreiche `gh attestation verify`
+belegt nur, wer den Digest aus welchem Ref gebaut hat. Die Attestierung
+entsteht im Build, also vor den Docker-Sonden, und gilt auch für einen Digest,
+dessen Sonden später scheitern. Freigegeben ist nur ein Digest aus dem
+signierten Katalog oder mit Release-Tag `X.Y.Z`; beide entstehen erst nach
+grünen Sonden.
+
+```sh
+gh attestation verify oci://ghcr.io/januaport/script-runner@<digest> --owner JanuaPort --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml --source-ref refs/tags/script-runner-v<x>
+```
+
+**Negativprobe** nach erfolgreicher Prüfung mit demselben Digest und
+absichtlich falschem Quell-Ref. Der folgende Aufruf muss wegen des
+abweichenden Refs fehlschlagen (Exitcode ungleich null). Ein Fehler beim
+Registry-Zugriff zählt nicht als Nachweis.
+
+```sh
+gh attestation verify oci://ghcr.io/januaport/script-runner@<digest> --owner JanuaPort --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml --source-ref refs/heads/main
+```
 
 ## Browser-Apps mit `apphost`
 

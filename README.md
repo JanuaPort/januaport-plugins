@@ -50,8 +50,11 @@ a version identifies untagged components. Each entry says what exactly has been 
 Images that this repository builds itself are released only from a version tag, never from a branch.
 For `script-runner` the tag is `script-runner-vX.Y.Z`: the workflow runs the unit tests, builds one
 `linux/amd64` image with SBOM and provenance, pushes it by digest to `ghcr.io/januaport/script-runner`,
+[attests the OCI index](script-runner/README.md#build-provenance-prüfen),
 runs the Docker probes against exactly that digest, and only then sets the image tag `X.Y.Z`. A
-vulnerability report (Trivy) is attached to the run; it is not a gate. Installations obtain the image
+vulnerability report (Trivy) is attached to the run; it is not a gate. The attestation proves origin
+only, not approval; a digest is approved only once it carries the release tag or is in the signed
+catalog, both of which happen after green probes. Installations obtain the image
 only by digest from JanuaPort's signed plugin catalog. What was checked for each digest is recorded in
 the sidecar's `CHANGELOG.md` before it is catalogued.
 The current tag is `script-runner-v0.4.2`, with showcase proof in the CHANGELOG.
