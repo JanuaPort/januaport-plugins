@@ -144,10 +144,42 @@ os.write(1,b"x"*100000)
 		case *frame.Log:
 			log.WriteString(v.Data)
 		case *frame.Exited:
-			if v.Code != 0 || !strings.HasPrefix(log.String(), "stdoutstderr") || log.Len() > runlog.MaxBytes || !strings.HasSuffix(log.String(), runlog.Marker) {
+			if v.Code != 0 || !strings.HasPrefix(log.String(), "stdoutx") || strings.Contains(log.String(), "stderr") || log.Len() > runlog.MaxBytes || !strings.HasSuffix(log.String(), runlog.Marker) {
 				t.Fatalf("Ende %+v, Log %d", v, log.Len())
 			}
 			p.end(t, false, false)
+			return
+		default:
+			t.Fatalf("unerwarteter Rahmen %T", v)
+		}
+	}
+}
+
+func TestStdioAusnahmeOhneStderr(t *testing.T) {
+	p := startStdio(t)
+	// Den Traceback ausdrücklich nach fd 2 schreiben. Der Bootstrap fängt
+	// die erneut ausgelöste Ausnahme selbst ab und meldet nur Typ und Ort.
+	p.send(t, jobFrame(t, `import traceback
+print("sichtbar", flush=True)
+try:
+    raise ValueError("M6-KANARIE")
+except ValueError:
+    traceback.print_exc()
+    raise
+`, "{}"))
+	var log strings.Builder
+	for {
+		switch v := p.read(t).(type) {
+		case *frame.Log:
+			log.WriteString(v.Data)
+		case *frame.Exited:
+			p.end(t, false, false)
+			if v.Code != 1 || v.ErrorType != "ValueError" || v.ErrorAt != "main.py:4" {
+				t.Fatalf("Fehlermetadaten: %+v", v)
+			}
+			if log.String() != "sichtbar\n" {
+				t.Fatalf("stdout oder stderr im Log falsch, Kanarie enthalten: %v", strings.Contains(log.String(), "M6-KANARIE"))
+			}
 			return
 		default:
 			t.Fatalf("unerwarteter Rahmen %T", v)
