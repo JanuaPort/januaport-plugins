@@ -70,7 +70,7 @@ jobs:
           verify basis.json
           verify script-runner-basis.tar.gz
           hash=$(sha256sum script-runner-basis.tar.gz | cut -d' ' -f1)
-          digest=$(python - "$version" "$hash" <<'PY'
+          digest=$(python3 - "$version" "$hash" <<'PY'
           import json, sys
           with open("basis.json") as f:
               basis = json.load(f)

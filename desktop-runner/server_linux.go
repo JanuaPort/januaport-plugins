@@ -185,8 +185,8 @@ func runServer(args []string, out io.Writer) error {
 		if executor.LoadBasis(ctx, cfg.StateDir, args[2], args[4]) != nil {
 			return serverMeldung("Basis-Image konnte nicht geprüft oder geladen werden.")
 		}
-		fmt.Fprintln(out, "Basis-Image geladen und geprüft.")
-		return nil
+		_, err = fmt.Fprintln(out, "Basis-Image geladen und geprüft.")
+		return err
 	}
 	if args[0] == "prune-libs" {
 		return executor.PruneLibs()

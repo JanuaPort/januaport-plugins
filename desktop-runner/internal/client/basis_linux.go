@@ -34,7 +34,7 @@ func (d *DockerExecutor) LoadBasis(ctx context.Context, stateDir, archive, metad
 	if err != nil {
 		return ErrHash
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if !basisJSON(f, &b) || !sandboxDigest.MatchString(b.Index) || !sandboxDigest.MatchString(b.Config) || !basisVersion.MatchString(b.Version) || b.Created.IsZero() {
 		return ErrHash
 	}
@@ -42,12 +42,12 @@ func (d *DockerExecutor) LoadBasis(ctx context.Context, stateDir, archive, metad
 	if err != nil {
 		return ErrHash
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	tmp, err := os.CreateTemp(stateDir, "basis-*")
 	if err != nil {
 		return ErrRuntime
 	}
-	defer tmp.Close()
+	defer func() { _ = tmp.Close() }()
 	if os.Remove(tmp.Name()) != nil {
 		return ErrRuntime
 	}
@@ -106,7 +106,7 @@ func basisTags(r io.Reader, version string) bool {
 	if err != nil {
 		return false
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	seen := map[string]bool{}
 	ref := sandboxRepository + ":" + version
