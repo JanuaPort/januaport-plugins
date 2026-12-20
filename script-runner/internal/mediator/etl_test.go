@@ -1125,3 +1125,62 @@ func TestETLCanaries(t *testing.T) {
 	}
 	assertStream(t, res, contract.StreamFertig, int64(len(body)), 51)
 }
+
+func TestETLOpenerGrenze(t *testing.T) {
+	for _, code := range []int{200, 307} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "POST" || r.RequestURI != "/api/etl/stream" || len(r.Header.Values("Authorization")) != 1 || r.Header.Get("Authorization") != "Bearer "+tokenCanary {
+					t.Error("falsche Anfrage")
+				}
+				w.Header().Set("X-Secret", tokenCanary)
+				w.Header().Set("Location", "/redirect/"+tokenCanary)
+				w.WriteHeader(code)
+			}))
+			defer server.Close()
+			op := etlOpener{client: newETLClient(server.URL), token: tokenCanary}
+			resp, err := op.Open(t.Context(), []byte("{}"))
+			if code == 307 {
+				if resp != nil || err != errRedirect {
+					t.Fatal("Umleitung oder Fehlertext durchgereicht")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			if resp.Request != nil || resp.Header.Get("X-Secret") != "" || resp.Header.Get("Location") != "" {
+				t.Fatal("Anfrage oder fremde Header im Laufkern")
+			}
+		})
+	}
+}
+
+func TestETLAchtAbweisungen(t *testing.T) {
+	var hits atomic.Int64
+	e := newETLEnv(t, etlCoreVersion, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		serveBody(ndjsonRows(1, "fertig"))(w, r)
+	})
+	res, wait := e.runScript(func(g *fakeGuard) {
+		g.etlOpen(1, "erp_db", "q", nil)
+		g.etlDrain(1)
+		for id := int64(2); id <= 10; id++ {
+			g.etlOpen(id, "erp_db", "q", nil)
+			got := g.etlPull(id)
+			want := "abgewiesen"
+			if id == 10 {
+				want = "vertrag"
+			}
+			if got.typ != "etl_end" || got.end.ID != id || got.end.Status != want {
+				t.Errorf("ID %d: %+v", id, got.end)
+			}
+		}
+	})
+	wait()
+	assertEnd(t, res, contract.EndOK, "")
+	if hits.Load() != 1 || streamField(t, res)["status"] != "vertrag" {
+		t.Fatal("erneuter Zugriff oder falscher Bericht")
+	}
+}
