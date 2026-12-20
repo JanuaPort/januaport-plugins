@@ -191,6 +191,9 @@ func TestBereitstellungVorStart(t *testing.T) {
 					}
 					return f.Call(ctx, in, a...)
 				})
+				if line := map[string]string{"Signatur": "Startprüfung Signatur oder Inhalt", "Sequenz": "Startprüfung Sequenz", "Entzug": "Startprüfung Pin", "Planentzug": "Startprüfung Pin", "Aenderung": "Startprüfung Pin", "Planeingabe": "Zeitplan Pin"}[mode]; line != "" {
+					defer pruefeJournal(t, "Manifest: "+line)()
+				}
 				before := time.Now()
 				if strings.HasPrefix(mode, "Plan") {
 					if mode == "Planeingabe" {

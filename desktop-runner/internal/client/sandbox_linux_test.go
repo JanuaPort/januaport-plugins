@@ -84,8 +84,15 @@ func TestSandboxCLI(t *testing.T) {
 			fmt.Print(`{"ApiVersion":"1.45"}`)
 		}
 	case "pull":
+		if mode == "basisFehlt" {
+			mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
+			os.Exit(1)
+		}
 		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
 	case "image":
+		if mode == "basisFehlt" {
+			os.Exit(1)
+		}
 		if mode == "digest" {
 			fmt.Print(probeDigest + " [" + probeRepo + "@" + probeImageID + "]")
 			os.Exit(0)
@@ -499,6 +506,12 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		case "/api/device/v1/config":
 			_, _ = fmt.Fprintf(w, `{"contract":%d,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`, version)
 		case "/api/device/v1/manifest":
+			if _, err := os.Stat(dir + "/image"); err == nil && (mode == "zweiter429" || mode == "zweiter503" || mode == "zweiter400") {
+				status := map[string]int{"zweiter429": 429, "zweiter503": 503, "zweiter400": 400}[mode]
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, `{"error":{"class":"GEHEIM","message":"https://intern/?token=GEHEIM"}}`)
+				return
+			}
 			if _, err := os.Stat(dir + "/image"); mode == "entzug" && err == nil {
 				m, err := ParseManifest(raw)
 				if err != nil {
@@ -514,6 +527,10 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		case "/api/device/v1/jobs/claim":
 			_ = json.NewEncoder(w).Encode(map[string]Job{"job": j})
 		case "/api/device/v1/packages/" + commit:
+			if mode == "paketFehlt" {
+				w.WriteHeader(503)
+				return
+			}
 			if r.URL.Query().Get("path") != "demo" {
 				t.Error("Pfad")
 			}
@@ -625,6 +642,9 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 	}
 	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: d}
 	ctx := context.Background()
+	if strings.HasPrefix(mode, "zweiter") && e.claimRound(ctx).Tried {
+		t.Fatal("Claim ohne ersten Sync")
+	}
 	if err = e.Sync(ctx); err != nil {
 		t.Fatal("sync", err)
 	}
@@ -895,5 +915,48 @@ func TestBereitstellungSandboxEntzug(t *testing.T) {
 	}
 	if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) || r.End != "refused" {
 		t.Fatal(r, err)
+	}
+}
+
+func TestManifestJournalBasis(t *testing.T) {
+	for _, runtime := range []string{"Docker", "Podman"} {
+		for _, tc := range []struct{ mode, detail, line string }{
+			{"zweiter429", "offline", "Startprüfung: Drosselung"},
+			{"zweiter503", "offline", "Startprüfung: Netz- oder Serverfehler"},
+			{"zweiter400", "manifest", "Startprüfung: Prüfung fehlgeschlagen"},
+			{"entzug", "manifest", "Manifest: Startprüfung Pin"},
+			{"abweichendeTools", "state", "Manifest: Sandbox-Paket"},
+			{"anzahl", "state", "Manifest: Sandbox-Paket"},
+			{"paket", "state", "Manifest: Sandbox-Paket"},
+			{"wheel", "state", "Manifest: Sandbox-Paket"},
+			{"libs", "state", "Manifest: Wheels"},
+			{"basisFehlt", "runtime", ""}, {"paketFehlt", "runtime", ""},
+		} {
+			t.Run(runtime+"/"+tc.mode, func(t *testing.T) {
+				dir := t.TempDir()
+				t.Setenv("GORACE", "atexit_sleep_ms=0")
+				t.Setenv("P4_CLI", dir)
+				t.Setenv("P4_MODE", tc.mode)
+				t.Setenv("P4_RUNTIME", runtime)
+				t.Setenv("P4_IMAGE_ID", probeImageID)
+				cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+				im := sandboxTestImage{7, probeDigest, probeImageID, probeImageID, true}
+				var extra []map[string][]byte
+				if tc.mode == "libs" {
+					files := wheelFiles(t)
+					files[sampleWheel] = []byte("GEHEIM")
+					extra = append(extra, files)
+				}
+				journal := pruefeJournal(t, tc.line)
+				r := sandboxProbeImage(t, &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}, dir, tc.mode, im, []byte("pass"), extra...)
+				journal()
+				if r.End != "refused" || r.Detail != tc.detail || exists(dir+"/args") || exists(dir+"/pull") != (tc.mode == "basisFehlt") {
+					t.Fatalf("%s/%s, erwartet refused/%s", r.End, r.Detail, tc.detail)
+				}
+				if strings.HasPrefix(tc.mode, "zweiter") && !exists(dir+"/image") {
+					t.Fatal("lokale Basis nicht geprüft")
+				}
+			})
+		}
 	}
 }

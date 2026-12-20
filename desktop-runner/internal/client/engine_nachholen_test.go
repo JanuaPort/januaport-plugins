@@ -29,6 +29,7 @@ type nachholenFall struct {
 	serverSeq   uint64 // 0: Der Manifest-Weg antwortet 500
 	serverPin   bool
 	ablaufBeim  bool // StartBy läuft während des Nachholens ab
+	plan        bool
 	status      int
 	wantOffline bool
 	wantRefuse  bool // refused/manifest
@@ -40,6 +41,10 @@ func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atom
 	t.Helper()
 	pub, key, _ := ed25519.GenerateKey(nil)
 	p := Pin{Pin: "demo", Algo: "sha256", Commit: strings.Repeat("a", 64), Path: "demo", DeclaredTools: []string{}, Schedules: []Schedule{}}
+	if tc.plan {
+		p.DeclaredTools = []string{"demo"}
+		p.Schedules = []Schedule{{Name: "minute", Cron: "* * * * *", TZ: "UTC", Input: json.RawMessage(`{}`)}}
+	}
 	manifest := func(seq uint64, withPin bool) SignedManifest {
 		m := Manifest{Apps: &[]App{}, Contract: WindowsContract, DeviceID: "own", Seq: seq, IssuedAt: time.Now().UTC().Format(time.RFC3339), GraceHours: 24, Pins: []Pin{}}
 		if withPin {
@@ -57,7 +62,7 @@ func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atom
 	if err = os.MkdirAll(filepath.Join(st.Root, "envs", dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env := Environment{Origin: p, Dir: dir, Files: []FileSeal{}, Tools: []string{}}
+	env := Environment{Origin: p, Dir: dir, Files: []FileSeal{}, Tools: p.DeclaredTools}
 	cfg := Config{Contract: WindowsContract, ExpectedAccount: "own", HeartbeatS: 60, PollHoldS: 25}
 	cfg.Device.ID, cfg.Device.Kind = "own", "workstation"
 	cfg.StartPolicy.Mode = "always"
@@ -89,6 +94,10 @@ func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atom
 				return
 			}
 			_ = json.NewEncoder(w).Encode(manifest(tc.serverSeq, tc.serverPin))
+		case "/api/device/v1/runs/start":
+			starts.Add(1)
+			w.WriteHeader(409)
+			_, _ = w.Write([]byte(`{"error":{"class":"manifest","message":"GEHEIM"}}`))
 		case "/api/device/v1/jobs/" + nachholenJob + "/start":
 			starts.Add(1)
 			w.WriteHeader(500)
@@ -168,5 +177,112 @@ func TestNachholenDrossel(t *testing.T) {
 	}
 	if !strings.HasSuffix(journal.String(), "Nachhol-Sync: Drosselung\n") || strings.Contains(journal.String(), "GEHEIM") || strings.Contains(journal.String(), "token") || strings.Contains(journal.String(), "intern") {
 		t.Errorf("Journal %q", journal.String())
+	}
+}
+
+// Exakter Vergleich erfasst fehlende und doppelte Zeilen sowie fremde Inhalte.
+func pruefeJournal(t *testing.T, want string) func() {
+	t.Helper()
+	var buf strings.Builder
+	writer, flags := log.Writer(), log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(writer); log.SetFlags(flags) })
+	return func() {
+		t.Helper()
+		if want != "" {
+			want += "\n"
+		}
+		if buf.String() != want {
+			t.Errorf("Journal %q statt %q", buf.String(), want)
+		}
+	}
+}
+
+func TestManifestJournalLauf(t *testing.T) {
+	for _, tc := range []struct{ mode, line string }{
+		{"lokal", "Ad-hoc Bestand"}, {"pin", "Ad-hoc Pin"}, {"sequenz", "Ad-hoc Sequenz"},
+		{"plan", "Zeitplan Bestand"}, {"sync", "Zeitplan Sync"}, {"umgebung", "Umgebung"}, {"paket", "Paketmanifest"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			check := pruefeJournal(t, "Manifest: "+tc.line)
+			defer check()
+			if tc.mode == "umgebung" || tc.mode == "paket" {
+				b := newBed(t)
+				if tc.mode == "paket" {
+					b.env.Origin.DeclaredTools = []string{"GEHEIM"}
+				} else {
+					b.env.Entry = "GEHEIM"
+				}
+				if r := b.execute(); r.Detail != "manifest" {
+					t.Fatalf("%s/%s", r.End, r.Detail)
+				}
+				return
+			}
+			e, _, starts, j := nachholenBed(t, nachholenFall{localSeq: 1, localPin: true, jobSeq: 1, serverSeq: 2, serverPin: true})
+			var err error
+			switch tc.mode {
+			case "plan", "sync":
+				m, _ := ParseManifest(e.bundle.Manifest.Envelope.Manifest)
+				if tc.mode == "plan" {
+					e.bundle.Manifest.Envelope.Manifest = nil
+				} else {
+					e.syncErr = ErrManifest
+				}
+				err = e.scheduled(t.Context(), m.Pins[0], Schedule{Name: "demo"}, time.Now().UTC().Truncate(time.Minute))
+				if tc.mode == "plan" {
+					if err != ErrManifest {
+						t.Fatal(err)
+					}
+					return
+				}
+			default:
+				switch tc.mode {
+				case "lokal":
+					e.bundle.Manifest.Envelope.Manifest = nil
+				case "pin":
+					j.Pin = "GEHEIM"
+				case "sequenz":
+					j.ManifestSeq = 3
+				}
+				err = e.adhoc(t.Context(), j)
+			}
+			results := e.State.Journal().Results
+			if err != nil || starts.Load() != 0 || len(results) != 1 || results[0].Detail != "manifest" {
+				t.Fatal(err, results)
+			}
+		})
+	}
+}
+
+func TestManifestJournalPlan(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, detail string
+		status             int
+		pin                bool
+		starts             int32
+	}{
+		{"drossel", "Zeitplan-Abgleich: Drosselung", "offline", 429, false, 1},
+		{"fehler", "Zeitplan-Abgleich: Prüfung fehlgeschlagen", "manifest", 400, false, 1},
+		{"entzug", "Manifest: Zeitplan Slot", "manifest", 0, false, 1},
+		{"konflikt", "Manifest: Zeitplan Start", "manifest", 0, true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer pruefeJournal(t, tc.line)()
+			seq := uint64(2)
+			if tc.status != 0 {
+				seq = 0
+			}
+			e, syncs, starts, _ := nachholenBed(t, nachholenFall{plan: true, localSeq: 1, localPin: true, serverSeq: seq, serverPin: tc.pin, status: tc.status})
+			m, _ := ParseManifest(e.bundle.Manifest.Envelope.Manifest)
+			p := m.Pins[0]
+			if err := e.scheduled(t.Context(), p, p.Schedules[0], time.Now().UTC().Truncate(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			results := e.State.Journal().Results
+			if syncs.Load() != 1 || starts.Load() != tc.starts || len(results) != 1 || results[0].Detail != tc.detail {
+				t.Fatal(syncs.Load(), starts.Load(), results)
+			}
+		})
 	}
 }
