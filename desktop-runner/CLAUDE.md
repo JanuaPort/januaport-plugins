@@ -1393,8 +1393,8 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
 
 ## Release-Weg Linux-Vorschau (#2064)
 
-Voraussetzung ist das Ruleset `linux-runner-v*` mit Actions-Bypass. `linux-runner-release.yml`
-baut am Tag `linux-runner-v0.Y.Z` (Push oder Dispatch über main) nur linux/amd64.
+Den Tag `linux-runner-v0.Y.Z` setzt ein Admin (Regel `desktop-runner-tags-nur-admins`; eine Ausnahme nur für
+GitHub Actions lässt GitHub auf Repo-Ebene nicht zu, 422). `linux-runner-release.yml` baut am Tag-Push nur linux/amd64; kein Dispatch-Weg.
 Immer Pre-Release, nie Latest, kein Promote. `SHA256SUMS` umfasst `jnpt-runner-linux-amd64`,
 `jnpt-runner.service`, `runner.example.json` und `buildinfo.txt`. `provenance.jsonl` bezeugt alle fünf.
 Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml --source-ref "refs/tags/linux-runner-v$VERSION"`
