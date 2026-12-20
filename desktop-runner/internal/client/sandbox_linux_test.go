@@ -310,7 +310,10 @@ func TestSandboxAdapter(t *testing.T) {
 				if len(r.Log) != 64<<10 {
 					t.Fatal(len(r.Log))
 				}
-				if tc.mode == "ok" && !bytes.Contains(stdin, []byte("antwort")) || tc.mode != "ok" && !bytes.Contains(stdin, []byte("isError")) {
+				// Alle drei Aufrufe müssen das identische Docker-Golden oben
+				// erfüllen und eine erfolgreiche Werkzeugantwort erhalten.
+				success := slices.Contains([]string{"ok", "pfad", "flag"}, tc.mode)
+				if success && (!bytes.Contains(stdin, []byte("antwort")) || bytes.Contains(stdin, []byte("isError"))) || !success && !bytes.Contains(stdin, []byte("isError")) {
 					t.Fatal("Werkzeugantwort")
 				}
 			}
@@ -403,10 +406,16 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 			}
 			var req struct {
 				ID     int64
-				Params struct{ Name string }
+				Params struct {
+					Name      string
+					Arguments struct{ X string }
+				}
 			}
 			if json.NewDecoder(r.Body).Decode(&req) != nil || req.Params.Name != "erp_list" || r.Header.Get("X-Jnpt-Run-Token") != "RUN_SECRET" {
 				t.Error("Bindung")
+			}
+			if want, check := map[string]string{"ok": "ok", "pfad": "../", "flag": "--privileged"}[mode]; check && req.Params.Arguments.X != want {
+				t.Errorf("MCP-Argument %q statt %q", req.Params.Arguments.X, want)
 			}
 			if mode == "redirect" {
 				http.Redirect(w, r, "/umleitung", http.StatusTemporaryRedirect)
@@ -475,7 +484,11 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	if err = state.Deliver(func(r Result) error { return api.Report(ctx, r) }); err != nil {
 		t.Fatal(err)
 	}
-	if (mode == "ok" || mode == "redirect" || mode == "s2" || mode == "plan") != (calls.Load() == 1) || calls.Load() > 1 {
+	wantCalls := int32(0)
+	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+		wantCalls = 1
+	}
+	if calls.Load() != wantCalls {
 		t.Errorf("MCP %d", calls.Load())
 	}
 	return r
