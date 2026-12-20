@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.4.1 — 2026-12-20 (JanuaPort/januaport#2066, #2068)
+
 - JanuaPort/januaport#2068 — Der Release-Build attestiert den OCI-Index
   und veröffentlicht die signierte Build-Provenance auch in GHCR.
   Nach grünen Sonden und gesetztem Image-Tag liefert der Job `basis`
