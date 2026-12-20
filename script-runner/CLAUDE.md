@@ -1229,6 +1229,9 @@ Diese Auslegungen aus dem Bau von P2 hat LEAD in Fassung 3 bestätigt —
   die Herkunft für den OCI-Index (`steps.build.outputs.digest`) und legt den
   Nachweis auch in GHCR ab. Nur `build` erhält dafür `id-token: write` und
   `attestations: write` ([Prüfung](README.md#build-provenance-prüfen)).
+  Die Attestierung belegt nur die Herkunft (wer, welcher Ref), keine Freigabe:
+  Sie entsteht vor den Sonden. Freigegeben ist nur ein Digest aus dem signierten
+  Katalog oder mit Release-Tag; beide entstehen erst nach grünen Sonden.
   Erst `publish` setzt den Image-Tag `X.Y.Z` (kein
   `latest`) per `imagetools create` und prüft, dass er auf denselben Digest
   zeigt. Anlagen beziehen das Image nur per Digest aus dem signierten Katalog.
