@@ -40,7 +40,7 @@ func TestSandboxConfigGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "bf32b04e10d00b75f04cdffd82b3c2e3a8296a37db4510135db3ede8be5ea098" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "f9511c1de0e7933c923be8b0f941b5d1c0b88b03b6e6d8ecc026b212990ab6f2" {
 		t.Fatal(got)
 	}
 	m, err := ParseManifest(raw)
