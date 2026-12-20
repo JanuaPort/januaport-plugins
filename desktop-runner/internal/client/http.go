@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/januaport/januaport-plugins/laufkern/etl"
 )
 
 type Trust struct {
@@ -174,7 +176,7 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 			cert := s.PeerCertificates[0]
 			actual := sha256.Sum256(cert.Raw)
 			if subtle.ConstantTimeCompare(actual[:], expected) != 1 {
-				if api.Contract() == ServerContract && api.token == "" {
+				if api.containerRuntime != "" && api.token == "" {
 					return ErrFingerprint
 				}
 				return ErrProtocol
@@ -182,9 +184,20 @@ func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
 			return nil
 		}
 	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+		if plain {
+			port = "80"
+		}
+	}
+	target := net.JoinHostPort(host, port)
 	dialer := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: cfg, ForceAttemptHTTP2: false, TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 32 << 10,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if api.containerRuntime != "" && addr != target {
+				return nil, ErrProtocol
+			}
 			c, e := dialer.DialContext(ctx, network, addr)
 			if e != nil {
 				return nil, e
@@ -221,7 +234,7 @@ const (
 	sdkStreamCache = "no-cache, no-transform"
 )
 
-// exchange ist der eine HTTP-Weg. Der dritte Rückgabewert ist der geprüfte Inhaltstyp der
+// exchange bedient alle Geräteaufrufe außer dem ETL-Rohstrom. Der dritte Rückgabewert ist der geprüfte Inhaltstyp der
 // 200-Antwort; nur API.MCP wertet ihn aus.
 func (a *API) exchange(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int) ([]byte, int, string, error) {
 	if a.revoked.Load() {
@@ -289,7 +302,7 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	}
 	uhr := time.AfterFunc(lim.kopf, func() { cancel(errStillstand) })
 	defer uhr.Stop()
-	serverPair := endpoint == "pair" && a.Contract() == ServerContract
+	serverPair := endpoint == "pair" && serverContract(a.Contract())
 	res, e := a.http.Do(req)
 	if e != nil {
 		if serverPair && errors.Is(e, errStillstand) {
@@ -400,10 +413,21 @@ type PairClockOffset time.Duration
 
 func (PairClockOffset) Error() string { return "pair_clock" }
 
+// Nur die ausdrückliche Vertragsabweisung eines alten Kerns erlaubt
+// genau einen zweiten Versuch vor Freigabe der API für parallele Aufrufe.
+func (a *API) fallback(err error) bool {
+	var he *HTTPError
+	if a.Contract() != ServerContract || !errors.As(err, &he) || he.Status != http.StatusBadRequest || he.Class != "contract" {
+		return false
+	}
+	a.contract = serverLegacy
+	return true
+}
+
 func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error) {
 	var out PairReply
 	if !regexp.MustCompile(`^[0-9a-f]{16}\.[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$`).MatchString(code) {
-		if a.Contract() == ServerContract {
+		if serverContract(a.Contract()) {
 			return out, ErrPairCode
 		}
 		return out, ErrProtocol
@@ -414,6 +438,9 @@ func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error)
 		Version  string `json:"runner_version"`
 		Runtime  string `json:"container_runtime,omitempty"`
 	}{a.Contract(), code, version, a.containerRuntime}, 0, "", 16<<10)
+	if a.fallback(e) {
+		return a.Pair(ctx, code, version)
+	}
 	if e != nil {
 		return out, e
 	}
@@ -452,12 +479,15 @@ func (a *API) Manifest(ctx context.Context) (SignedManifest, error) {
 	return out, nil
 }
 func (a *API) Heartbeat(ctx context.Context, h Heartbeat) (HeartbeatReply, error) {
+	return a.heartbeat(ctx, h, true)
+}
+func (a *API) heartbeat(ctx context.Context, h Heartbeat, negotiate bool) (HeartbeatReply, error) {
 	var out HeartbeatReply
 	if h.Contract != a.Contract() {
 		return out, ErrProtocol
 	}
 	var body any = h
-	if a.Contract() == ServerContract {
+	if serverContract(a.Contract()) {
 		runtime := a.containerRuntime
 		if a.runtimeProbe != nil {
 			var err error
@@ -473,6 +503,10 @@ func (a *API) Heartbeat(ctx context.Context, h Heartbeat) (HeartbeatReply, error
 		}{h, a.limits, runtime}
 	}
 	b, _, e := a.request(ctx, "POST", "heartbeat", body, 0, "", 64<<10)
+	if negotiate && a.fallback(e) {
+		h.Contract = a.Contract()
+		return a.heartbeat(ctx, h, false)
+	}
 	if e != nil {
 		return out, e
 	}
@@ -616,7 +650,10 @@ func (a *API) Report(ctx context.Context, r Result) error {
 	return a.report(ctx, r)
 }
 func (a *API) report(ctx context.Context, r Result) error {
-	if a.Contract() == ServerContract {
+	if r.Stream != nil && (a.Contract() != ServerContract || r.MountedSecretNames != nil) {
+		return ErrProtocol
+	}
+	if serverContract(a.Contract()) {
 		if r.Key() == "" || len(r.Log) > 64<<10 || len(encode(r)) > 80<<10 || (r.MountedSecretNames != nil && (r.Log != "" || *r.MountedSecretNames == nil || !secretNamesValid(*r.MountedSecretNames))) {
 			return ErrProtocol
 		}
@@ -655,13 +692,13 @@ func (a *API) Server(runtime string) error {
 	return nil
 }
 func (a *API) Contract() int {
-	if a.contract == ServerContract {
-		return ServerContract
+	if serverContract(a.contract) {
+		return a.contract
 	}
 	return WindowsContract
 }
 func (a *API) validDeviceConfig(c Config) bool {
-	if a.Contract() == ServerContract {
+	if serverContract(a.Contract()) {
 		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf && c.Sofortstart == ""
 	}
 	return c.ExpectedAccount != "" && (c.Device.Kind == "dedicated" || c.Device.Kind == "workstation")
@@ -798,4 +835,41 @@ func (a *API) Screenshot(ctx context.Context, c Credential, o TestOrder, png []b
 		return ErrProtocol
 	}
 	return nil
+}
+
+// streamOpener lebt nur im aktuellen Sandbox-Lauf. Die Laufwandzeit und
+// Tokenfrist stecken im Kontext. Der Geräteclient hat keine Gesamtfrist.
+type streamOpener struct {
+	api   *API
+	token string
+}
+
+func (o *streamOpener) Open(ctx context.Context, body []byte) (*http.Response, error) {
+	a := o.api
+	if a.Contract() != ServerContract || a.revoked.Load() || a.token == "" || o.token == "" {
+		return nil, ErrProtocol
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+"etl/stream", bytes.NewReader(body))
+	if err != nil {
+		return nil, ErrProtocol
+	}
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	req.Header.Set("X-Jnpt-Run-Token", o.token)
+	req.Header.Set("X-Jnpt-Desktop-Contract", strconv.Itoa(a.Contract()))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/x-ndjson")
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := a.http.Do(req)
+	if err != nil {
+		if resp != nil && resp.StatusCode/100 == 3 {
+			return nil, etl.ErrRedirect
+		}
+		return nil, ErrProtocol
+	}
+	// Response.Request und fremde Header bleiben beim Adapter.
+	h := make(http.Header)
+	for _, key := range []string{"Content-Type", "Retry-After"} {
+		h.Set(key, resp.Header.Get(key))
+	}
+	return &http.Response{StatusCode: resp.StatusCode, Header: h, Body: resp.Body}, nil
 }

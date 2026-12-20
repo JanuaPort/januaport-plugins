@@ -14,7 +14,7 @@ func TestBereitschaftBeachtetSperre(t *testing.T) {
 		cfg := Config{Contract: ServerContract}
 		cfg.Device.Kind = "server"
 		cfg.StartPolicy.Mode = "always"
-		return &Engine{Container: d, bundle: Bundle{Manifest: ManifestState{Envelope: SignedManifest{Manifest: []byte(`{}`)}}, Config: cfg}}
+		return &Engine{API: &API{contract: ServerContract}, Container: d, bundle: Bundle{Manifest: ManifestState{Envelope: SignedManifest{Manifest: []byte(`{}`)}}, Config: cfg}}
 	}
 	windows := func() *Engine {
 		cfg := Config{Contract: WindowsContract}

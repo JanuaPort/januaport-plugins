@@ -131,7 +131,7 @@ func TestSandboxCLI(t *testing.T) {
 		read()
 		exit := frame.Exited{Type: "exited"}
 		switch mode {
-		case "strom", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
+		case "strom", "stromPlan", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromLesen", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
 			stromKind(mode, f, mustCLI)
 		case "escape":
 			mustCLI(frame.Write(os.Stdout, frame.Log{Type: "log", Data: strings.Repeat("<", 65536)}))
@@ -371,17 +371,22 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		files["main.py"] = []byte("evil")
 		_, pkg = testfixture.Package(files, "")
 	}
-	raw := bytes.ReplaceAll(golden6(t), []byte(strings.Repeat("a", 64)), []byte(commit))
-	raw = bytes.ReplaceAll(raw, []byte(probeDigest), []byte(digest))
+	raw := golden6(t)
 	version := 6
 	if strom && mode != "strom6" {
 		version = 7
-		raw = bytes.ReplaceAll(raw, []byte(`"contract":6`), []byte(`"contract":7`))
+		var err error
+		raw, err = os.ReadFile("../../contract/golden-v7/manifest_sandbox_v7_canonical.bin")
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
+	raw = bytes.ReplaceAll(raw, []byte(strings.Repeat("a", 64)), []byte(commit))
+	raw = bytes.ReplaceAll(raw, []byte(probeDigest), []byte(digest))
 	if strom && mode != "stromOhne" && mode != "stromPaket" {
 		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_stream"))
 	}
-	plan := mode == "plan" || mode == "tausch" || mode == "eingabe"
+	plan := mode == "plan" || mode == "stromPlan" || mode == "tausch" || mode == "eingabe"
 	if plan {
 		m, err := ParseManifest(raw)
 		if err != nil {
@@ -401,12 +406,16 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	if mode == "calls" {
 		j.Limits.ToolCalls = 0
 	}
-	if mode == "wall" || mode == "stromWall" {
+	if mode == "wall" || mode == "stromWall" || mode == "stromLesen" {
 		j.Limits.WallS = 1
 	}
 	var calls atomic.Int32
 	api := l1API(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/device/v1/heartbeat" {
+			var h struct{ Contract int }
+			if json.NewDecoder(r.Body).Decode(&h) != nil || fmt.Sprint(h.Contract) != r.Header.Get("X-Jnpt-Desktop-Contract") {
+				t.Error("Heartbeat-Vertrag")
+			}
 			if version == 6 && r.Header.Get("X-Jnpt-Desktop-Contract") == "7" {
 				w.WriteHeader(400)
 				_, _ = io.WriteString(w, `{"error":{"class":"contract","message":"alt"}}`)
@@ -432,7 +441,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
 			_, _ = w.Write(pkg)
 		case "/api/device/v1/runs/start":
-			if mode != "plan" || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
+			if !plan || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
 				t.Error("Zeitplan")
 			}
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})

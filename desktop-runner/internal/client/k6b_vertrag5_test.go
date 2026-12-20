@@ -167,7 +167,7 @@ func TestWindowsSprichVertrag5(t *testing.T) {
 		t.Fatal(a.Contract())
 	}
 	if err := a.Server("rootless"); err != nil || a.Contract() != 7 {
-		t.Fatal("Server verlangt Vertrag 6", err)
+		t.Fatal("Server verlangt Vertrag 7", err)
 	}
 }
 

@@ -212,7 +212,7 @@ func TestSofortstartHeaderName(t *testing.T) {
 }
 
 // Der Kern meldet `sofortstart` nur, wenn der Läufer es mit dem Header anfragt. Der Windows-Läufer sendet ihn deshalb auf
-// jedem Geräte-Request genau einmal (wie den Folgelauf-Header); der Server-Läufer (Vertrag 6) nie.
+// jedem Geräte-Request genau einmal (wie den Folgelauf-Header); der Server-Läufer (Verträge 6 und 7) nie.
 func TestSofortstartHeaderAufJedemGeraeteRequest(t *testing.T) {
 	for _, server := range []bool{false, true} {
 		t.Run(fmt.Sprint("server=", server), func(t *testing.T) {

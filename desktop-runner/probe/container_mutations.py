@@ -40,7 +40,7 @@ cases = [
     ("old-docker", "client/container.go", '|| n < 41 {', '|| (n < 0 && false) {', "client", "TestRuntimeFehltOderZuAlt"),
     ("old-podman", "client/container.go", '|| n < 4 {', '|| (n < 0 && false) {', "client", "TestRuntimeFehltOderZuAlt"),
     ("container-signature", "client/manifest.go", '!ed25519.Verify(pub, b, sig)', '(false && !ed25519.Verify(pub, b, sig))', "client", "TestVertrag2ManifestGolden"),
-    ("contract-downgrade", "client/engine.go", 'if m.Contract != e.API.Contract() || (m.Contract == ServerContract) != (e.Container != nil) {', 'if false {', "client", "TestVertrag6AmHTTPAdapterUndBeideStartwege"),
+    ("contract-downgrade", "client/engine.go", 'if m.Contract != e.API.Contract() || serverContract(m.Contract) != (e.Container != nil) {', 'if false {', "client", "TestVertrag6AmHTTPAdapterUndBeideStartwege"),
     ("mounted-names-required", "client/http.go", '*r.MountedSecretNames == nil ||', 'false ||', "client", "TestVertrag6VerweigertFremdeArtUndGeheimnisfelder"),
     ("linux-integrity", "platform/security_linux.go", 'if !hmac.Equal(m.Sum(nil), b[:sha256.Size]) {', 'if !hmac.Equal(m.Sum(nil), b[:sha256.Size]) && false {', "platform", "TestLinuxDateirechteJournalUndIntegritaet"),
     ("linux-private-mode", "platform/security_linux.go", '&& info.Mode().Perm() == mode', '&& (info.Mode().Perm() == mode || true)', "platform", "TestLinuxPrivatePfadeVerweigernSymlinkUndFremdeRechte"),

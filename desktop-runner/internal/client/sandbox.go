@@ -16,7 +16,12 @@ import (
 	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
-const ServerContract = 6
+const (
+	serverLegacy   = 6
+	ServerContract = 7
+)
+
+func serverContract(v int) bool { return v == serverLegacy || v == ServerContract }
 
 type Sandbox struct {
 	Image string `json:"image"`
@@ -51,7 +56,7 @@ func validPinForm(contract int, p Pin) bool {
 	switch contract {
 	case 2:
 		return validContainerPin(p)
-	case ServerContract:
+	case serverLegacy, ServerContract:
 		if p.Setups != nil {
 			return false
 		}
@@ -64,7 +69,7 @@ func validPinForm(contract int, p Pin) bool {
 	}
 }
 func (a *API) validJobForm(j Job) bool {
-	if a.Contract() == ServerContract && j.Path == "" {
+	if serverContract(a.Contract()) && j.Path == "" {
 		return j.Algo == "sha256" && secretNamesValid(j.AllowedSecretNames)
 	}
 	return safePath(j.Path) && j.AllowedSecretNames == nil
@@ -73,6 +78,8 @@ func (a *API) validJobForm(j Job) bool {
 // Keine Referenz auf Engine, Dateisystem oder CLI. Die Methode bindet die
 // Kernadresse und das Gerätecredential außerhalb der Laufkern-Schnittstelle.
 type sandboxTools struct {
+	opener   *streamOpener
+	report   *laufkern.StreamReport
 	mcp      func(context.Context, string, int64, string, json.RawMessage) (json.RawMessage, error)
 	token    string
 	declared []string
@@ -140,10 +147,10 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	}
 	defer e.runMu.Unlock()
 	d, ok := e.Container.(*DockerExecutor)
-	if !ok || d.blocked.Load() || e.API.Contract() != ServerContract || !e.API.limits.Valid() {
+	if !ok || d.blocked.Load() || !serverContract(e.API.Contract()) || !e.API.limits.Valid() {
 		return refused(r, ErrRuntime)
 	}
-	if p.Sandbox == nil || !validPinForm(ServerContract, p) || p.Commit != r.Commit {
+	if p.Sandbox == nil || !validPinForm(e.API.Contract(), p) || p.Commit != r.Commit {
 		return finish(r, "refused", "state")
 	}
 	runtime, err := d.detectRuntime(ctx)
@@ -209,6 +216,9 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 			return refused(r, ErrRuntime)
 		}
 		tools.token = start.RunToken
+		if e.API.Contract() == ServerContract && slices.Contains(p.DeclaredTools, laufkern.ETLScope) {
+			tools.opener = &streamOpener{api: e.API, token: start.RunToken}
+		}
 		expiry, _ := time.Parse(time.RFC3339, start.ExpiresAt)
 		var stop context.CancelFunc
 		ctx, stop = context.WithDeadline(ctx, expiry)
@@ -231,6 +241,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 		res.Detail = ""
 	}
 	r = finish(r, res.End, res.Detail)
+	r.Stream = tools.report
 	r.Log = res.Log
 	// JSON-Escapes können das 80-KiB-Limit auch bei 64 KiB Log überschreiten.
 	for len(encode(r)) > 80<<10 && len(r.Log) > 0 {
