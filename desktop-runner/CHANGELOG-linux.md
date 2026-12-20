@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2075 Der Läufer nennt im Lauf-Log den Grund für abgewiesene Sandbox-Werkzeuge, fehlende Lauf-Token und abweichende Werkzeuglisten in Paket und Pin. Die Diagnose enthält höchstens einen geprüften Werkzeugnamen, keine Argumente oder Skripttexte.
+
 ## 0.2.0 — 2026-12-20
 
 - #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).

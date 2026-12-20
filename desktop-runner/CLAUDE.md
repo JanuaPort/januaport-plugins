@@ -1420,6 +1420,15 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Pfaden oder URL. Werkzeugargumente bleiben freie JSON-Daten im MCP-Aufruf.
   Auf stdin gehen Job, Werkzeugantworten, `etl_chunk` und `etl_end`.
   Das eingebettete Profil landet atomar mit 0600 im Zustand.
+- #2075: Der Läufer stellt dem Lauf-Log den ersten festen Abweisungsgrund
+  voran. `sandboxTools.run` liest nur Rahmentyp und Namen mit, weil der
+  Laufkern fremde Namen schon vor `sandboxTools.Call` abweist. Nur vom
+  Laufkern gezählte Aufrufe zählen für die Diagnose. Beide Wege verwenden
+  `sandboxTools.denial`. Ohne Lauf-Token bleibt der Satz namenlos, sonst
+  darf nur ein nach `laufkern.ValidToolName` gültiger Name erscheinen.
+  Nie Argumente, Skripttext, Paketinhalt oder Token in die Diagnose übernehmen.
+  Die Grenzen von 64 KiB Log und 80 KiB Bericht gelten einschließlich Grund.
+  Tests: `TestSandboxWerkzeuggrund`, `TestSandboxAdapter`, `TestSandboxZweitePruefung`.
 - P4 (#2066) handelt die Fassung bei Pair und beim ersten Heartbeat vor
   Sync aus. Ausschließlich 400 `contract` erlaubt den Rückfall auf 6.
   Ad-hoc und Zeitplan binden `etl_stream` an die signierten `declared_tools`.
@@ -1439,6 +1448,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Live-Probe in `probe/strom.md`, Mutationen in `probe/sandbox_mutations.py`.
 - A6 bindet `PackageFiles` an den signierten Commit, Algorithmus und Pfad,
   prüft den vollständigen Baum und die Werkzeugliste vor dem Start.
+  Abweichende Werkzeuglisten in Paket und Sandbox-Pin führen vor dem Start
+  zu `refused/state` mit festem Grund im Lauf-Log (#2075).
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
 - V3 (#2066) gilt auf beiden Wegen durch `executeSandbox`. `sandboxJob` trennt
   `requirements.lock` und `wheels/` vor dem Rahmenlimit (1000 Dateien, 4 MiB).

@@ -21,6 +21,7 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/testfixture"
 	"github.com/januaport/januaport-plugins/laufkern"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/laufkern/runlog"
 	"golang.org/x/sys/unix"
 )
 
@@ -143,6 +144,10 @@ func TestSandboxCLI(t *testing.T) {
 			}[mode]
 			mustCLI(frame.Write(os.Stdout, frame.ToolCall{Type: "tool_call", ID: 1, Name: name, Arguments: json.RawMessage(`{"x":"ARGUMENT_GEHEIM"}`)}))
 			read()
+			if mode == "nichtDeklariert" {
+				mustCLI(frame.Write(os.Stdout, frame.ToolCall{Type: "tool_call", ID: 2, Name: "anderes", Arguments: json.RawMessage(`{}`)}))
+				read()
+			}
 			exit.Code = 1
 		case "strom", "stromPlan", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromLesen", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
 			stromKind(mode, f, mustCLI)
@@ -175,10 +180,12 @@ func TestSandboxCLI(t *testing.T) {
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: strings.Repeat("x", 1<<20)}))
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: "!"}))
 		case "token", "job_id", "libs":
-			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "erp_list", "arguments": map[string]any{}, mode: "fremd"}))
+			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "other", "arguments": map[string]any{}, mode: "fremd"}))
 		default:
 			name, arg := "erp_list", "ok"
 			switch mode {
+			case "calls":
+				name = "other"
 			case "name":
 				name = "--privileged"
 			case "fremd":
@@ -272,6 +279,12 @@ func TestSandboxAdapter(t *testing.T) {
 			t.Setenv("P4_MODE", tc.mode)
 			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
 			r := sandboxProbe(t, cli, dir, tc.mode, probeDigest, []byte("pass"))
+			if (tc.mode == "calls" || tc.mode == "token" || tc.mode == "job_id") && r.Log != "" {
+				t.Error("Werkzeuggrund trotz Aufrufgrenze oder ungültigem Rahmen")
+			}
+			if tc.mode == "ok" && r.Log != strings.Repeat("a", 64<<10-len(runlog.Marker))+runlog.Marker {
+				t.Error("Log bei freigegebenem Werkzeug verändert")
+			}
 			if r.End != tc.end || r.Detail != tc.detail {
 				t.Fatalf("%s/%s", r.End, r.Detail)
 			}
@@ -433,6 +446,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		j.Limits.WallS = 1
 	}
 	var calls atomic.Int32
+	var reportedLog atomic.Pointer[string]
 	api := l1API(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/device/v1/heartbeat" {
 			var h struct{ Contract int }
@@ -517,6 +531,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || mode == "ok" && len(result.Log) == 0 {
 				t.Error("Bericht")
 			}
+			reportedLog.Store(&result.Log)
 			w.WriteHeader(204)
 		default:
 			t.Error(r.URL.Path)
@@ -581,6 +596,9 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	r := state.Journal().Results[0]
 	if err = state.Deliver(func(r Result) error { return api.Report(ctx, r) }); err != nil {
 		t.Fatal(err)
+	}
+	if log := reportedLog.Load(); log == nil || *log != r.Log {
+		t.Error("Lauf-Log im HTTP-Bericht fehlt oder weicht ab")
 	}
 	wantCalls := int32(0)
 	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
