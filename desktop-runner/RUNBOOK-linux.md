@@ -19,12 +19,67 @@ die Abfrage, endet der Lauf vor Startfreigabe und Image-Pull mit
 
 > libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)
 
-Die Quelle muss auf dem Host der Laufzeit liegen. Verwenden Sie für beide
-Laufzeiten ein eigenes Dateisystem mit `nosuid,nodev,exec`. Ein Host-Bind-Mount
-mit diesen Flags ist ebenfalls möglich. Vor dem Start des rootless Daemons
-einrichten und dauerhaft in der Host-Konfiguration hinterlegen. Prüfen Sie
-im Mount-Namespace des Läufers und des Laufzeitdienstes mit `findmnt -T /var/lib/jnpt-runner-libs -o TARGET,OPTIONS`.
-Ein nur im Läuferdienst gesetztes Flag reicht dem separaten Daemon nicht.
+### Quellmount mit systemd einrichten
+
+Läufer und rootless Laufzeit müssen denselben lokalen Pfad sehen. Das
+[Beispiel](systemd/jnpt-runner-libs.example.mount) bindet das Cache-Verzeichnis
+auf sich selbst. `systemd-escape --path --suffix=mount /var/lib/jnpt-runner-libs`
+ergibt `var-lib-jnpt\x2drunner\x2dlibs.mount`. Der installierte Dateiname muss
+genau so lauten. Die Shell-Variable im Rezept erhält die Backslashes.
+
+1. Im Wartungsfenster die Läuferjobs beenden und `jnpt-runner.service` stoppen.
+   Vor dem ersten Start des rootless Daemons einrichten. Läuft er bereits,
+   als Dienstnutzer die verwendete Laufzeit einschließlich Socket anhalten
+   (Docker mit `systemctl --user stop docker.socket docker.service`, Podman
+   mit `systemctl --user stop podman.socket podman.service`, jeweils nur
+   installierte Units). Laufende Container vorher geordnet beenden.
+2. Als Administrator auf dem Host mit vorhandenem Konto `jnpt-runner` ausführen.
+   Den Ordner vorab anlegen, weil die Mount-Unit vor dem Läufer startet.
+   Am Ziel darf es keinen anderen Mount oder fstab-Eintrag geben.
+
+```sh
+set -eu
+cache=/var/lib/jnpt-runner-libs
+unit=$(systemd-escape --path --suffix=mount "$cache")
+sudo install -d -o jnpt-runner -g jnpt-runner -m 0700 "$cache"
+sudo tee "/etc/systemd/system/$unit" >/dev/null <<'UNIT'
+[Unit]
+Description=JanuaPort-Bibliothekscache mit nosuid und nodev
+Before=jnpt-runner.service
+
+[Mount]
+What=/var/lib/jnpt-runner-libs
+Where=/var/lib/jnpt-runner-libs
+Type=none
+Options=bind,nosuid,nodev,exec
+
+[Install]
+WantedBy=local-fs.target
+UNIT
+sudo systemd-analyze verify "/etc/systemd/system/$unit"
+sudo systemctl daemon-reload
+sudo systemctl enable --now "$unit"
+sudo systemctl is-active "$unit"
+findmnt --mountpoint "$cache" -o TARGET,SOURCE,VFS-OPTIONS
+```
+
+3. Prüfen, dass der Zielpfad selbst eingehängt ist und die VFS-Optionen
+   `nosuid,nodev` enthalten. `exec` zeigt sich durch das Fehlen von `noexec`.
+   Beim Booten startet systemd den Mount über `local-fs.target` vor den
+   regulären Benutzerdiensten. `Before=jnpt-runner.service` ordnet den
+   Läufer dahinter ein. Der rootless Docker-Daemon läuft im separaten
+   Benutzer-Manager. Beim Einrichten erst jetzt als Dienstnutzer
+   `systemctl --user start docker.service` oder
+   `systemctl --user start podman.socket` ausführen. Bleibt ein älterer
+   rootless Mount-Namespace bestehen, den Host im Wartungsfenster neu starten.
+4. Nach erfolgreicher [BOX-Abnahme](probe/S2-Wheels.md) den Läufer mit
+   `sudo systemctl start jnpt-runner.service` starten. Ein Flag nur im
+   Mount-Namespace des Läufers reicht dem separaten Daemon nicht.
+
+Für ein eigenes `libs_dir` die Variable `cache` sowie `What` und `Where` auf
+denselben absoluten Pfad setzen. Den Unit-Namen neu berechnen.
+
+### Prüfung im Container
 
 | Laufzeit | Argument und Grenzen |
 |---|---|
@@ -38,6 +93,21 @@ Wächter ersetzt. Fehlt der eindeutige Mount, fehlt ein Flag, ist ein Unterbaum
 (`refused/runtime`). Native Python-Module benötigen ausführbare Mappings.
 Bei einem Fehler Quellmount und Laufzeit prüfen, danach die
 [BOX-Probe](probe/S2-Wheels.md) wiederholen. Keine Flags abschalten.
+
+### Gegenproben auf der Test-VM
+
+- **Ohne Rezept** auf einem Dateisystem, dem mindestens eines der beiden
+  Flags fehlt, muss der Läufer vor dem Containerstart mit `refused/runtime`
+  und der oben angegebenen Meldung „libs_dir muss mit nosuid,nodev eingehängt
+  sein (Runbook Abschnitt Bibliotheken)“ abbrechen.
+- **Mit `noexec`** statt `exec` bleiben `nosuid,nodev` gesetzt. Die Hostprüfung
+  lässt den Start zu. Im Container muss `mount_check.py` mit **Exit 78** vor dem
+  Wächterstart abbrechen. Erwartet wird `refused/runtime` mit
+  „Mount /libs erfordert ro,nosuid,nodev und ausführbare Bibliotheken.“
+
+Die [Messanleitung](probe/S2-Wheels.md) beschreibt beide Laufzeiten und
+die Wiederherstellung. Vor einem Release mit Wheels müssen alle drei Fälle
+je Laufzeit belegt sein.
 
 ## Platz und Bereinigung
 
