@@ -22,6 +22,8 @@ func containerPin() Pin {
 	return Pin{Pin: "probe", Commit: strings.Repeat("a", 64), Algo: "sha256", DeclaredTools: []string{}, Schedules: []Schedule{}, Container: &Container{Image: "registry.example/jobs/import@sha256:" + strings.Repeat("a", 64), Command: []string{"/app/import", "--synthetic"}, Network: "none", CPUMillis: 1000, MemoryBytes: 268435456, WallS: 1, SecretNames: []string{}}}
 }
 
+var probeImageID = "sha256:" + strings.Repeat("d", 64)
+
 type dockerFake struct {
 	mu      sync.Mutex
 	calls   [][]string
@@ -46,7 +48,7 @@ func (f *dockerFake) Call(ctx context.Context, in io.Reader, args ...string) ([]
 	case "version":
 		return []byte(`{"ApiVersion":"1.41"}`), nil
 	case "image":
-		return []byte("[" + f.digest + "]"), nil
+		return []byte(probeImageID + " [" + f.digest + "]"), nil
 	case "ps":
 		return []byte("orphan\n"), nil
 	case "run":
