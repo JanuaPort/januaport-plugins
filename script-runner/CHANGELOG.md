@@ -4,6 +4,8 @@
 
 - JanuaPort/januaport#2068 — Der Release-Build attestiert den OCI-Index
   und veröffentlicht die signierte Build-Provenance auch in GHCR.
+  Nach grünen Sonden und gesetztem Image-Tag liefert der Job `basis`
+  das attestierte Offline-Archiv und `basis.json` als Release-Assets.
 
 - #2066 P1b nutzt `laufkern/etl` für die Stromsitzung. HTTP-Zugriff, Lauf-Token
   und Wahl der Vertragsfassung bleiben im Vermittler. Der Drahtvertrag bleibt gleich.

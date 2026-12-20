@@ -449,6 +449,22 @@ Registry-Zugriff zählt nicht als Nachweis.
 gh attestation verify oci://ghcr.io/januaport/script-runner@<digest> --owner JanuaPort --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml --source-ref refs/heads/main
 ```
 
+### Offline-Archiv für den Linux-Läufer
+
+Nach erfolgreichem `publish` sichert der Job `basis` das per Index-Digest
+gezogene Image mit genau dem Release-Tag über `docker save` und gzip.
+Das GitHub-Release `script-runner-vX.Y.Z` enthält zwei attestierte Dateien,
+`script-runner-basis.tar.gz` und `basis.json`. Die JSON-Datei enthält
+`index` und `config` mit `sha256:`, den Hash `tar_sha256` der komprimierten
+Bytes als Hexwert, `script_runner_version` ohne v und `erstellt` in UTC.
+Die Dateigrößen stehen in der Job-Zusammenfassung.
+
+Vor dem Linux-Release zuerst dieses Release abschließen. Maßgeblich ist
+die oberste nummerierte Version in diesem [Changelog](CHANGELOG.md) am
+Linux-Tag. Die Linux-Strecke prüft beide Dateien und den OCI-Index gegen
+Workflow und exakten Quell-Tag. Sie liefert dieselbe `basis.json` mit.
+[Prüfbefehle und Installation](../desktop-runner/RUNBOOK-linux.md#basis-image-offline-installieren-2068).
+
 ## Browser-Apps mit `apphost`
 
 Das optionale Compose-Profil `apps` startet `script-runner-apphost` aus demselben
