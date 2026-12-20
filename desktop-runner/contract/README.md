@@ -1,6 +1,6 @@
 > Vertrag 1 und seine vorhandenen Goldens gelten unverändert für Windows.
-> Linux-Geräte der Art `server` verwenden ausschließlich Vertrag 2; siehe
-> [Server-Vertrag 2](#server-vertrag-2). Die folgenden Python-/DPAPI-Regeln
+> Linux-Geräte der Art `server` verwenden ausschließlich Vertrag 6, siehe
+> [Server-Vertrag 6](#server-vertrag-6). Die folgenden Python-/DPAPI-Regeln
 > beschreiben Vertrag 1, soweit dort keine gemeinsame Regel genannt wird.
 
 ## Windows-Vertrag 5 (PC-Apps)
@@ -53,7 +53,33 @@ bytegleich in `golden-v5/` (778 Byte, SHA-256
 `TestGoldenV5AusKern` und `SHA256SUMS` prüfen den Spiegel; `.gitattributes` verhindert
 Zeilenenden-Konvertierung für diese Datei. Alte Goldens bleiben unverändert.
 
+## Server-Vertrag 6
+
+Linux ab 0.2.0 mit Geräteart `server` und Startregel `always` verwendet
+`X-Jnpt-Desktop-Contract: 6` für alle Routen. Pair und Heartbeat senden
+`contract: 6` und `container_runtime` als `rootless` oder `rootful`.
+Der Heartbeat sendet zusätzlich `local_limits` mit `cpu_millis`,
+`memory_bytes`, `wall_s`, `platte_bytes` und `output_bytes`.
+Config und signiertes Manifest müssen Version 6 haben. Ein alter verifizierter
+Cache darf die Sequenz für das Upgrade liefern, aber keine Ausführung erlauben.
+
+[Golden](golden-v6/manifest_sandbox_canonical.bin) aus
+`januaport@7d4851a85/internal/desktop/testdata/manifest_sandbox_canonical.bin`.
+`TestSandboxGolden` liest beide Formen. Die Form `container` behält die
+unten dokumentierten Regeln. Die Alternative `sandbox` enthält nur `image`
+als `sha256:` plus 64 kleine Hexziffern. Commit, Algo, Pfad, deklarierte
+Werkzeuge und Zeitpläne gehören zur Signatur. Der Paketabruf folgt dem
+Gitobjekt-Vertrag über `packages/<commit>?path=…`. Weder Geheimnisnamen
+noch das Testfeld `result` gehören in den Sandbox-Bericht.
+
+Neu unter `limit` sind `memory`, `output`, `frame`, `sandbox_lost` und
+`limits`. Das Log darf 64 KiB und der Bericht 80 KiB umfassen.
+Der P3-Decoder akzeptiert `refused/state` und `limit/wall` für Sandbox-Skripte
+noch nicht. Siehe [Betrieb und Grenzen](../README.md#linux-server-modus).
+
 ## Server-Vertrag 2
+
+Historischer Stand für ältere Geräte und das Format der Container-Pins.
 
 K1-Quelle: `januaport`, `origin/feat/1195-server-container`, Abschnitt
 „Server-Geräte und Container-Pins“, `internal/scriptpins/container.go` und
@@ -91,12 +117,6 @@ Ad-hoc bleibt Claim → Start. Die bisherigen Gnadenfristen gelten auch für Ser
 
 Zusätzliche Container-Fehler: `refused/hash`, `refused/runtime`, `refused/secret`,
 `limit/wall`, `interrupted`. Normales Ende bleibt `ok` oder `error`.
-**K1-Abweichung im Kerncode:** `cmd/jnpt/desktop_routes.go:desktopResult.valid`
-akzeptiert noch weder Detail `secret` unter refused noch `wall` unter limit.
-Diese beiden beauftragten Resultate werden nicht umbenannt; der Kern muss
-nachgezogen werden. Bis dahin wiederholt der Läufer HTTP-400-Ergebnisse zehnmal
-und verwirft sie dann gezählt, statt den Rückstau zu blockieren.
-
 Lokale Container-Konvention: Das Image stellt /bin/sh und tar bereit. Der Läufer
 setzt --entrypoint /bin/sh ausdrücklich und überschreibt Image-ENTRYPOINTs.
 --memory-swap entspricht --memory und erlaubt keinen zusätzlichen Swap.
