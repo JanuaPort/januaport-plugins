@@ -20,7 +20,7 @@ Kommentaren und Tests verweisen darauf.
 | Unterbefehl | Dienst | Verantwortung |
 |---|---|---|
 | `mediator` | `script-runner` | vermittler: MCP-Server für das Gateway (Weg A, `:8090` im internen Netz `jnpt_plugins`), reicht ab Vertragsfassung 3 den ETL-Rohstrom des Kerns stückweise an die Sandbox (#1215), prüft `runtime-key` (R13), liest `pins.json` und `desktop-pins.json`, Speicherbote und Leser von `speicher/state.json` (#1277 S4b), einzige Senke für Code (R6, M5), hält den einen Slot, misst Wandzeit und Größen selbst (M2, M4), ruft innere Werkzeuge mit dem Lauf-Token (Weg B), `/healthz` auf `:8091`; Taktgeber für Zeitpläne (#1039 S1, liest `schedules.json`, löst über das Gateway aus) |
-| `guard` | `script-runner-sandbox` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Instanz 10,5 s (B1) |
+| `guard` | `script-runner-sandbox` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Socket-Instanz 10,5 s (B1) |
 | `fetcher` | `script-runner-fetcher` | abholer: prüft Git-Pins gegen den Standard-Zweig und holt Objekte per ssh in den Bare-Store, prüft `wanted/` und `repo_url` selbst (V2, M7); unabhängige Speicherprüfung alle 5 s (#1277 S4b) |
 | `apphost` | `script-runner-apphost` | optionales Profil `apps`, Browser `:8080`, internes tls-ask-Relay `:8081`, ausschließlich `jnpt_apps`, nur RAM und eigener Schlüsselordner |
 | `init-libs` | `script-runner-init` | kurzlebiger Volume-Init als 65532, ohne Netz; legt `ready` (0755) und `staging` (0700) an und beendet sich vor dem Sandbox-Start |
@@ -50,6 +50,17 @@ Das lokale `replace` in `go.mod` dient der Entwicklung. Vor dem Imagebau
 ersetzt der Auftraggeber es nach dem Push durch die Pseudo-Version des
 Laufkern-Commits. Der Build-Kontext enthält nur `script-runner`.
 
+## Kanal stdio (#2065)
+
+`guard --kanal stdio` und `sandbox go --kanal stdio` wählen den einmaligen
+Go-Lauf ohne Pool. fd 0 und 1 gehören dem Wächter. Nach `hello` nimmt er
+einen Inline-Job an. Das Kind bekommt eigene Pipes und fd 3. stdout und stderr
+teilen das begrenzte Log mit `januaport.log`. EOF bricht mit SIGKILL und
+`sandbox_lost` ab. Regulär endet der Prozess nach `exited` und Bereinigung.
+[Vertrag und Tests](contract/waechter.md#kanal-stdio-2065) beschreiben die
+Abweichungen vom Socket-Betrieb. Die Angaben zu Weg C, M6 und Mindestlebenszeit
+des Pools beziehen sich auf den Socket-Betrieb.
+
 ## Aufbau: Datei → Verantwortung
 
 | Pfad | Inhalt |
@@ -66,7 +77,7 @@ Laufkern-Commits. Der Build-Kontext enthält nur `script-runner`.
 | `internal/libs/lock.go`, `internal/libs/wheel.go`, `internal/libs/plan.go`, `internal/libs/extract.go`, `internal/libs/manager.go` | Python-Bibliotheken (#1041): Lock-Parser, Wheel-Tags, 1:1-Plan, gehärtetes Entpacken, `.jnpt-manifest`, Cache `libs/<lockhash>/` (`Manager`); kennt weder Git noch Netz |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Slot/V1, Lauf, Weg B |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Strom-Zustand je Lauf, Pull, Zeilenzähler, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
-| `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
+| `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
 | `internal/apphost/apphost.go`, `internal/apphost/package.go`, `internal/apphost/network.go` | Browser-Listener, tls-ask-Relay, verifizierte statische Apps und Browser-Anmeldung; eigener Gatewayadapter ohne Proxy-Umgebung oder Redirects |
 | `internal/apphost/secretrules.go`, `contract/golden/app_geheimnisregeln.json` | Benannte Geheimnisregeln des Apphost mit Wortgrenze und Mindestlängen, `RejectedError{Datei, Regel}`; Golden-Vektoren, die der Kern bytegleich übernimmt (#1942) |
@@ -1414,7 +1425,7 @@ unterscheidet sich nicht auffällig vom Median.
   `BlockingIOError`). Deckel 128.
 - **G2:** tmpfs ohne `mode/uid/gid` ist nach einem Neustart root:755.
 - **B1:** dockerd verdoppelt den Restart-Backoff für Instanzen < 10 s; der
-  Wächter hält jede Instanz ≥ 10,5 s ab Start. Folge: ≈ 6 Läufe je Minute in
+  Wächter hält jede Pool-Instanz ≥ 10,5 s ab Start. Folge: ≈ 6 Läufe je Minute in
   Folge, Aufrufe dazwischen bekommen `busy` (Grenze v1).
 - **gVisor und `/proc/1/fd`:** Das Auflisten der fd-Nummern von PID 1 ist unter
   runsc trotz `PR_SET_DUMPABLE 0` möglich, das Öffnen nicht (M2 hält).

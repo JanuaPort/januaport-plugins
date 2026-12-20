@@ -38,7 +38,11 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
   prüft Richtung, Typ und exakte Feldnamen einschließlich doppelter Schlüssel.
   Unbekannte Felder wie `job_id` und `token` verwerfen den gesamten Rahmen.
   Freie JSON-Nutzdaten in `arguments` und `params` bleiben Nutzdaten.
-  `hello` gilt ausschließlich beim Handshake.
+  `hello` gilt ausschließlich beim Handshake. Für die Gegenrichtung prüft
+  `frame.DecodeToGuard` die Umschläge von Job und Antworten einschließlich
+  der Dateifelder. `input` und `result` bleiben freie Nutzdaten. Der
+  [Stdio-Wächter](../script-runner/contract/waechter.md#kanal-stdio-2065)
+  liest mit `frame.Read` bis 8 MiB und prüft die Phase.
 - **A3** — Lauf-ID, Zugangsdaten, Zieladresse und Prozessstart bleiben beim
   Adapter. Rahmenwerte liefern weder Pfad noch URL noch Prozessargument.
   Vor jedem Aufruf prüft der Kern Namensform und Deklaration. Die Präfixe

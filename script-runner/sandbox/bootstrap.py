@@ -5,7 +5,8 @@
 # januaport.call(name, arguments). Mit `etl_stream` im Manifest liest es einen
 # Rohstrom mit januaport.etl_stream(...) (Vertragsfassung 3, #1215), siehe dort.
 # januaport.log goes only to run _meta (M6).
-# stderr geht nirgendwohin: automatische Tracebacks bleiben drinnen (M6).
+# Socket-Betrieb: stderr geht nach /dev/null (M6). Im Kanal stdio gehen
+# stdout und stderr zusammen ins begrenzte Laufprotokoll (#2065).
 # Bei einer Ausnahme meldet der Bootstrap nur
 # den Klassennamen und die Stelle im gepinnten Baum.
 import base64

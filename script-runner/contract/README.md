@@ -232,6 +232,8 @@ das Längenpräfix vor der Körperreservierung. Der Handshake akzeptiert nur
 oder unbekannte Umschlagfelder (auch `job_id` und `token`) zu `limit/frame`.
 EOF vor dem Abschluss ergibt `limit/sandbox_lost`. Diese Prüfung betrifft die
 Richtung Wächter → Vermittler. Der Bootstrap-Kanal bleibt beim Wächter.
+Der separate [Kanal stdio](waechter.md#kanal-stdio-2065) prüft auch die
+Gegenrichtung beim Go-Wächter und bündelt beide Ausgaben des Kindes im Log.
 
 Die gesonderte Protokollgrenze je Rahmen bleibt **1 MiB + 4 KiB**. Sie ist
 keine Summengrenze für Ausgabe: der Wächter streamt stdout in 64-KiB-Stücken,

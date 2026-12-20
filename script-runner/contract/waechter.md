@@ -1,7 +1,7 @@
 # Wächter-Vertrag (Fassung 1, JanuaPort/januaport#1922)
 
 Der Wächter ist ein austauschbares Bauteil: PID 1 der Sandbox, ein Lauf je Instanz. Es gibt
-zwei Bauarten mit diesem Vertrag: den Go-Wächter (`script-runner guard`, Referenz und
+zwei Bauarten mit demselben Socket-Vertrag: den Go-Wächter (`script-runner guard`, Referenz und
 Standard) und seit S1 (#1923) den Rust-Wächter (`jnpt-waechter`, `waechter-rs/`, Abschnitt C).
 Dieses Dokument friert fest, was jeder Wächter erfüllen muss. A bis B beschreiben den
 **Go-Wächter** als Referenz; wo etwas nur gemessen ist, steht das dabei. Quelle der Wahrheit bleibt der Code (`internal/guard/`) und die Tests, die
@@ -14,6 +14,39 @@ Prüfsteine, sprachneutral von außen, gegen jeden Wächter lauffähig:
   braucht root oder `sudo -n` für `unshare --pid --fork --mount-proc`; bei `CI=true` nie Skip, SEC R1).
 - Docker-Sonden `probe/waechter_test.go` (`TestWaechterW1…W8`, Tag `docker`, laufen in der CI über
   `probe/run.sh`, SEC R2).
+
+## Kanal stdio (#2065)
+
+Die Abschnitte A bis C beschreiben den Socket-Betrieb. Für den Go-Wächter
+mit `script-runner guard --kanal stdio` oder `script-runner sandbox go --kanal stdio`
+gelten folgende Abweichungen. Die Compose-Dienste benutzen weiter den Socket.
+`sandbox rs --kanal stdio` endet vor dem exec mit Klartext auf stderr und Exit 1.
+
+1. PID 1 schreibt zuerst `hello` auf fd 1. Im JNPT-Profil melden die Selbsttests
+   `seccomp: 2` und `profile: "jnpt"`. Die Werte kommen wie in A.1 aus dem System.
+   Auf fd 0 folgt ein einzelner `job` mit dem Paket in `files`. Vier Byte Länge
+   in Netzwerkreihenfolge gehen jedem JSON-Rahmen voraus. `frame.Read` prüft
+   höchstens 8 MiB vor der Reservierung. `frame.DecodeToGuard` prüft die
+   Feldnamen einschließlich der Dateieinträge (A2). Es gelten 1000 Dateien
+   und insgesamt 4 MiB nach Base64-Dekodierung. Pfade und Lock-Hash wie in A.2.
+2. Das Kind liest ausschließlich `input` über eine eigene Pipe. Seine fd 1 und 2
+   schreiben in eine weitere Pipe. Ihre Daten teilen mit `januaport.log` die
+   64 KiB für `log` einschließlich Kürzungsmarke. Es gibt hier kein `output`.
+   Das Socketpaar hat `SOCK_CLOEXEC`. Nur sein Kindende steht in `ExtraFiles`
+   und wird fd 3. Keine der beiden Protokoll-Pipes gelangt ins Kind.
+3. Im Lauf sind auf fd 0 nur `tool_result`, `etl_chunk` und `etl_end` zulässig.
+   Das Lesen läuft auch bei blockierter Weitergabe weiter. Eine weitere Antwort
+   kann warten. Überlauf, zweiter Job, falsche Richtung, unbekannte Arten,
+   unbekannte oder doppelte Felder und EOF führen zum Abbruch (A7).
+   Der Wächter tötet das laufende Kind sofort mit SIGKILL, räumt den Prozessbaum
+   ab und endet ohne `exited` mit Exit 1 und `guard: sandbox_lost` auf stderr.
+   Der Läufer erkennt den Verlust am EOF vor `exited`.
+4. Regulär schließt `exited` den Rahmenstrom ab. Der Wächter räumt wie in A.3
+   den Prozessbaum ab. Der Prozess endet ohne Wartefrist und ohne
+   Wiederverbindung.
+
+Nachweise in `internal/guard/stdio_linux_test.go` und `sandbox_stdio_test.go`.
+Für `TestStdioProfil` die Tests mit `-run Stdio` im JNPT-Profil starten.
 
 ## A.1 Draht zum vermittler
 
@@ -104,7 +137,7 @@ Der Wortlaut der Planung „SigIgn/SigCgt leer“ gilt damit für Kindprozesse d
 ## C Der Rust-Wächter und der Schalter (S1, JanuaPort/januaport#1923)
 
 **Schalter (SEC T1).** Der Sandbox-Dienst startet `["sandbox", "${JNPT_SANDBOX_WAECHTER:-go}"]` (beide Compose-Dateien, die Box-Kopie
-ist byte-gleich). `script-runner sandbox` nimmt genau ein Argument, `go` oder `rs`; alles andere (leer, `mediator`, `apphost`, `go rs`,
+ist byte-gleich). `script-runner sandbox` nimmt im Socket-Betrieb genau ein Argument, `go` oder `rs`; alles andere (leer, `mediator`, `apphost`, `go rs`,
 Groß-/Kleinschreibung) beendet mit Exit 1, ohne etwas zu starten. `go` ruft den Go-Wächter, `rs` ersetzt den Prozess per
 `exec("/usr/local/bin/jnpt-waechter", ["jnpt-waechter"], leere Umgebung)` als erste Handlung; scheitert das, Exit 1.
 `.env` kann damit nie eine fremde Rolle (Unterbefehl) in die Sandbox bringen (`internal/hygiene`: `TestT1…`). Der Standard bleibt `go`;
