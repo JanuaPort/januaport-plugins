@@ -51,6 +51,9 @@ WHEELS = [
     ("Pfadsyntax", "../../server_linux.go", "!client.ValidLibsDir(c.LibsDir)", "false", "TestWheelsKonfiguration"),
 ]
 STROM = [
+    ("M1 X2", H, "a.Contract() != ServerContract || !errors.As(err, &he)", "!errors.As(err, &he)", "TestStromRueckfallNurVonSieben"),
+    ("M1 X1", "engine.go", "e.isReady(), e.Version, seq}, false)", "e.isReady(), e.Version, seq}, true)", "TestStromHeartbeatOhneNeuverhandlung"),
+    ("M1 X5", "engine.go", "b.Config.Contract == e.API.Contract() && ", "", "TestStromBereitNurBeiGleichemVertrag"),
     ("Deklaration", D, "!slices.Contains(tools.declared, laufkern.ETLScope)", "false", "TestStromAdapter/stromOhne"),
     ("Paket allein", "environment.go", "!slices.Equal(a, btools)", "false", "TestStromAdapter/stromPaket"),
     ("MCP-Strom", S, "name == laufkern.ETLScope", "false", "TestSandboxZweitePruefung"),
