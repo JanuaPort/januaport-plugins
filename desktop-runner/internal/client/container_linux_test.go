@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,7 +154,7 @@ func TestDockerEigenenEntrypointUeberschreiben(t *testing.T) {
 	}()
 
 	p.Container.Command = []string{"/bin/sh", "-c", `test "$(cat /run/jnpt/token)" = SYNTHETIC_ENTRYPOINT_TOKEN && test "$(cat /run/jnpt/input.json)" = '{"synthetic":true}' && test "$#" -eq 2 && test "$1" = 'a b' && test "$2" = '$(exit 72); --entrypoint /bad'`, "probe", "a b", "$(exit 72); --entrypoint /bad"}
-	args, err := dockerArguments(key, *p.Container, nil)
+	args, err := dockerArguments(key, *p.Container, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,5 +351,51 @@ func TestDockerGeheimnisMountReadOnlyUndInspect(t *testing.T) {
 	}
 	if _, e = d.CLI.Call(context.Background(), nil, "exec", "--user", "65532:65532", containerName(key), "touch", "/run/secrets/alpha"); e == nil {
 		t.Fatal("Geheimnis im Job schreibbar")
+	}
+}
+
+func TestLaufzeitArgumenteGolden(t *testing.T) {
+	gold, err := os.ReadFile("testdata/docker_arguments.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, info string
+		podman     bool
+	}{
+		{"Docker-rootless", `{"SecurityOptions":["name=rootless"]}`, false},
+		{"Docker-rootful", `{"SecurityOptions":[]}`, false},
+		{"Podman", `{"host":{"security":{"rootless":true}}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var want []string
+			if err := json.Unmarshal(gold, &want); err != nil {
+				t.Fatal(err)
+			}
+			if tc.podman {
+				for i, arg := range want {
+					want[i] = strings.Replace(arg, ",uid=65532,gid=65532", ",U", 1)
+				}
+			}
+			dir := t.TempDir()
+			cli := filepath.Join(dir, "cli")
+			p := containerPin()
+			script := "#!/bin/sh\ncase \"$1\" in\ninfo) echo '" + tc.info + "' ;;\nversion) echo '{\"ApiVersion\":\"1.41\",\"Version\":\"4.9.3\"}' ;;\nimage) echo '" + p.Container.Image + "' ;;\nrun) cat >/dev/null\nprintf '%s\\0' \"$@\" > \"$0.args\" ;;\nesac\n"
+			if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			d := DockerExecutor{CLI: ExecDocker{Path: cli}}
+			if _, err := d.Run(t.Context(), "probe", p, nil, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(cli + ".args")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+			if !slices.Equal(got, want) {
+				t.Errorf("Argumente: %q", got)
+			}
+		})
 	}
 }

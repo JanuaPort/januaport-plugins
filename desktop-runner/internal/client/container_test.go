@@ -78,7 +78,7 @@ func fakeExecutor() (*DockerExecutor, *dockerFake) {
 
 func TestDockerArgumenteGolden(t *testing.T) {
 	p := containerPin()
-	a, err := dockerArguments("probe", *p.Container, nil)
+	a, err := dockerArguments("probe", *p.Container, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestDockerVerboteneOptionen(t *testing.T) {
 			// An option in a command remains behind the image, never a daemon option.
 			c = *containerPin().Container
 			c.Command = []string{"/app/import", option}
-			a, e := dockerArguments("probe", c, nil)
+			a, e := dockerArguments("probe", c, nil, false)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -313,8 +313,8 @@ func TestRootlessErkennung(t *testing.T) {
 		{`{"host":{"security":{"rootless":true}}}`, "rootless"}, {`{"host":{"security":{"rootless":false}}}`, "rootful"},
 		{`{}`, ""}, {`{"SecurityOptions":["not-rootless"]}`, "rootful"}, {`{"host":{"security":{"rootless":"true"}}}`, ""},
 	} {
-		got, _, e := parseContainerRuntime([]byte(tc.raw))
-		if got != tc.want || (e != nil) != (tc.want == "") {
+		got, e := parseContainerRuntime([]byte(tc.raw))
+		if got.mode != tc.want || (e != nil) != (tc.want == "") {
 			t.Fatal(tc, got, e)
 		}
 	}

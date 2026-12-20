@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/client"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/platform"
+	"golang.org/x/sys/unix"
 )
 
 var linuxVersion = "0.2.0"
@@ -92,6 +94,26 @@ func loadServerConfig(path string) (serverConfig, error) {
 func pathsOverlap(a, b string) bool {
 	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
 }
+
+// Nur nach fehlgeschlagener Laufzeitprüfung. Weder Prozessausgabe noch
+// Umgebungswerte übernehmen, auch Socket-URLs können Zugangsdaten enthalten.
+func laufzeitFehler() error {
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() || unix.Access(dir, unix.W_OK|unix.X_OK) != nil {
+			return serverMeldung("Laufzeitordner nicht beschreibbar (XDG_RUNTIME_DIR).")
+		}
+	}
+	for _, key := range []string{"CONTAINER_HOST", "DOCKER_HOST"} {
+		path, ok := strings.CutPrefix(os.Getenv(key), "unix://")
+		if ok && filepath.IsAbs(path) {
+			if info, err := os.Stat(path); err != nil || info.Mode()&os.ModeSocket == 0 || unix.Access(path, unix.W_OK) != nil {
+				return serverMeldung("Laufzeit-Socket nicht erreichbar (" + key + ").")
+			}
+		}
+	}
+	return serverMeldung("Container-Laufzeit nicht verfügbar oder Version nicht unterstützt.")
+}
+
 func runServer(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "--version" {
 		if len(args) != 1 {
@@ -125,6 +147,9 @@ func runServer(args []string, out io.Writer) error {
 		return err
 	}
 	unlock, err := platform.LockFile(filepath.Join(parent, "runner.lock"))
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return serverMeldung("Zustand gesperrt: Ein anderer Läufer ist aktiv.")
+	}
 	if err != nil {
 		return err
 	}
@@ -142,7 +167,7 @@ func runServer(args []string, out io.Writer) error {
 	executor := &client.DockerExecutor{CLI: client.ExecDocker{Path: cfg.DockerPath}, SecretsDir: cfg.SecretsDir}
 	runtime, err := executor.Runtime(ctx)
 	if err != nil {
-		return err
+		return laufzeitFehler()
 	}
 	switch args[0] {
 	case "pair":

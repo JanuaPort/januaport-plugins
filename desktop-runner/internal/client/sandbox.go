@@ -126,8 +126,8 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	if p.Sandbox == nil || !validPinForm(ServerContract, p) || p.Commit != r.Commit {
 		return finish(r, "refused", "state")
 	}
-	runtime, podman, err := d.runtimeDetails(ctx)
-	if err != nil || runtime != "rootless" {
+	runtime, err := d.detectRuntime(ctx)
+	if err != nil || runtime.mode != "rootless" {
 		r = refused(r, ErrRuntime)
 		r.Log = "Sandbox-Skripte benötigen rootless Docker oder Podman."
 		return r
@@ -164,7 +164,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(l.Wall)*time.Second)
 	defer cancel()
-	res := d.runSandbox(ctx, e.State, r.Key(), p.Sandbox.Image, job, l, min(calls, 10000), tools, podman)
+	res := d.runSandbox(ctx, e.State, r.Key(), p.Sandbox.Image, job, l, min(calls, 10000), tools, runtime.podman)
 	switch {
 	case ctx.Err() == context.DeadlineExceeded || res.End == "timeout":
 		res.End, res.Detail = "limit", "wall"

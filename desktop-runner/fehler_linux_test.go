@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/platform"
 )
 
 func probeDatei(t *testing.T, path, inhalt string, mode os.FileMode) {
@@ -71,6 +74,7 @@ func TestLinuxElternordner(t *testing.T) {
 func TestLinuxKopplungsfehler(t *testing.T) {
 	const unbekannt = "Desktop-Läufer: Vorgang fehlgeschlagen (E1). unbekannter Fehler"
 	const ungueltig = "Kopplungscode ungültig oder abgelaufen"
+	const httpHinweis = ungueltig + "\nKlartext-HTTP nimmt der Kern nur über Loopback an; Läufer und Kern auf einem Host: HTTPS oder Host-Netz verwenden."
 	const netz = "Kern nicht erreichbar: 127.0.0.1"
 	const tlsFehler = "TLS-Prüfung fehlgeschlagen: "
 	for _, tc := range []struct {
@@ -78,9 +82,10 @@ func TestLinuxKopplungsfehler(t *testing.T) {
 		status       int
 		klasse, want string
 	}{
-		{"unbekannt", 401, "unauthorized", ungueltig},
-		{"abgelaufen", 401, "unauthorized", ungueltig},
-		{"Format", 0, "", ungueltig},
+		{"unbekannt", 401, "unauthorized", httpHinweis},
+		{"abgelaufen", 401, "unauthorized", httpHinweis},
+		{"Format", 0, "", httpHinweis},
+		{"HTTPS", 401, "unauthorized", ungueltig},
 		{"DNS", 0, "", "Kern nicht erreichbar: kern.invalid"},
 		{"Verbindung", 0, "", netz},
 		{"Timeout", 0, "", netz},
@@ -125,7 +130,7 @@ func TestLinuxKopplungsfehler(t *testing.T) {
 			defer s.Close()
 			args := []string{"pair", "--config", cfg}
 			switch tc.name {
-			case "CA", "Pin", "Zukunft", "abgelaufenesZertifikat":
+			case "HTTPS", "CA", "Pin", "Zukunft", "abgelaufenesZertifikat":
 				switch tc.name {
 				case "Zukunft":
 					s.TLS = probeTLS(t, time.Hour)
@@ -133,6 +138,9 @@ func TestLinuxKopplungsfehler(t *testing.T) {
 					s.TLS = probeTLS(t, -2*time.Hour)
 				}
 				s.StartTLS()
+				if tc.name == "HTTPS" {
+					args = append(args, "--fingerprint", fmt.Sprintf("%x", sha256.Sum256(s.Certificate().Raw)))
+				}
 				if tc.name == "Pin" {
 					args = append(args, "--fingerprint", strings.Repeat("0", 64))
 				}
@@ -192,4 +200,54 @@ func probeTLS(t *testing.T, beginn time.Duration) *tls.Config {
 		t.Fatal(err)
 	}
 	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: priv}}}
+}
+
+func TestLinuxDienstSperre(t *testing.T) {
+	cfg, state := probeKonfiguration(t, false, 0644)
+	unlock, err := platform.LockFile(filepath.Join(filepath.Dir(state), "runner.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	for _, cmd := range []string{"status", "run", "pair"} {
+		got := probeCLI(t, probeCode, 1, cmd, "--config", cfg)
+		if got != "Zustand gesperrt: Ein anderer Läufer ist aktiv." {
+			t.Errorf("%s: %q", cmd, got)
+		}
+	}
+}
+
+func TestLinuxStartdiagnose(t *testing.T) {
+	for _, tc := range []struct{ name, host, want string }{
+		{"Ordner", "", "Laufzeitordner nicht beschreibbar (XDG_RUNTIME_DIR)."},
+		{"Podman", "CONTAINER_HOST", "Laufzeit-Socket nicht erreichbar (CONTAINER_HOST)."},
+		{"Docker", "DOCKER_HOST", "Laufzeit-Socket nicht erreichbar (DOCKER_HOST)."},
+		{"Zugang", "", "Container-Laufzeit nicht verfügbar oder Version nicht unterstützt."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, _ := probeKonfiguration(t, false, 0644)
+			dir := filepath.Dir(cfg)
+			probeDatei(t, filepath.Join(dir, "docker"), "#!/bin/sh\necho jnpt_geheim >&2\nexit 125\n", 0700)
+			t.Setenv("CONTAINER_HOST", "")
+			t.Setenv("DOCKER_HOST", "")
+			t.Setenv("XDG_RUNTIME_DIR", dir)
+			switch tc.name {
+			case "Ordner":
+				d := filepath.Join(dir, probeCode)
+				if err := os.Mkdir(d, 0500); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("XDG_RUNTIME_DIR", d)
+			case "Zugang":
+				t.Setenv("CONTAINER_HOST", "ssh://user:jnpt_geheim@host")
+			default:
+				t.Setenv(tc.host, "unix://"+filepath.Join(dir, probeCode))
+			}
+			got := probeCLI(t, "", 1, "run", "--config", cfg)
+			pruefeGeheimnisse(t, got, probeCode)
+			if got != tc.want {
+				t.Errorf("Start: %q", got)
+			}
+		})
+	}
 }

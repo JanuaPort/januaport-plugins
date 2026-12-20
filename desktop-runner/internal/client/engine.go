@@ -282,6 +282,10 @@ func (e *Engine) isReady() bool {
 		return false
 	}
 	if e.Container != nil {
+		// #2074: Ein gesperrter Läufer lehnt jeden Lauf ab; „bereit“ würde den Alarm verdecken.
+		if s, ok := e.Container.(interface{ Blocked() bool }); ok && s.Blocked() {
+			return false
+		}
 		return b.Config.Contract == ServerContract && b.Config.Device.Kind == "server" && b.Config.StartPolicy.Mode == "always"
 	}
 	if b.Config.Contract != WindowsContract {

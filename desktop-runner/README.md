@@ -1119,7 +1119,7 @@ Bei einem Fehler bricht die Subshell vor der Installation ab.
 ```bash
 (
 set -eu
-VERSION=0.1.0
+VERSION=0.1.1
 gh release download "linux-runner-v$VERSION" --repo JanuaPort/januaport-plugins \
   -p jnpt-runner-linux-amd64 -p jnpt-runner.service -p runner.example.json \
   -p buildinfo.txt -p SHA256SUMS -p provenance.jsonl
@@ -1148,6 +1148,13 @@ Installationsanleitung mit Sub-UID/Sub-GID-Bereichen und dauerhaftem Userdienst
 einrichten. Kein gemeinsam genutzter Daemon: Beim Neustart entfernt der Läufer
 alle Container mit Label `ai.januaport.run`.
 
+Ubuntu 24.04 beschränkt unprivilegierte User-Namespaces mit
+`kernel.apparmor_restrict_unprivileged_userns=1`. Für rootless Docker braucht
+`rootlesskit` ein geladenes AppArmor-Profil für den tatsächlichen Programmpfad.
+Bei Paketinstallation das mitgelieferte Profil prüfen, bei manueller Installation
+das Profil nach der Docker-Anleitung für Rootless-Betrieb einrichten.
+Die systemweite Beschränkung bleibt aktiv.
+
 1. Nach erfolgreicher Prüfung `install -m 0755 jnpt-runner-linux-amd64 /usr/local/bin/jnpt-runner`
    ausführen. Für einen Eigenbau im Modulordner gilt `CGO_ENABLED=0 go build -trimpath -o jnpt-runner .`.
 2. Die geprüfte [Konfigurationsvorlage](systemd/runner.example.json) nach
@@ -1170,14 +1177,17 @@ alle Container mit Label `ai.januaport.run`.
 4. Die geprüfte [systemd-Unit](systemd/jnpt-runner.service) installieren. Ein Drop-in setzt
    `Environment=DOCKER_HOST=unix:///run/user/<uid>/docker.sock` für den tatsächlichen
    Nutzer. Die Unit läuft ohne Fähigkeiten, mit `NoNewPrivileges`, read-only
-   System und Schreibrecht ausschließlich im Zustandsverzeichnis. Keine
+   System und privatem Zustandsverzeichnis. Für Podman gilt das Rezept unten. Keine
    privilegierte Läufer-Installation; rootful erfordert allenfalls Socket-Gruppe.
 5. Als `jnpt-runner` vor Dienststart koppeln:
    `jnpt-runner pair --config /etc/jnpt-runner/runner.json --url https://anlage.example`.
-   Den Code über stdin eingeben, danach EOF; dieselbe Docker-Umgebung wie im Dienst
-   setzen. `--ca` oder `--fingerprint` funktionieren wie unter Windows.
-   Dann `systemctl enable --now jnpt-runner` und
-   `jnpt-runner status --config /etc/jnpt-runner/runner.json` prüfen.
+   Den Code über stdin eingeben, danach EOF. Denselben Laufzeit-Socket wie
+   im Dienst verwenden. `--ca` oder `--fingerprint` funktionieren wie unter Windows.
+   Vor dem Dienststart `jnpt-runner status --config /etc/jnpt-runner/runner.json`
+   als Dienstnutzer prüfen. Dann als Administrator `systemctl enable --now jnpt-runner`
+   ausführen und mit `systemctl status jnpt-runner` prüfen. Der laufende Dienst hält
+   `runner.lock` exklusiv. Auch `status` meldet dann „Zustand gesperrt: Ein anderer
+   Läufer ist aktiv.“
 
 **Fehlermeldungen bei der Kopplung**
 
@@ -1195,10 +1205,40 @@ mit der Läuferuhr. Ein Plus bedeutet, dass der Vergleichswert später liegt.
 Die Differenz allein zeigt nicht, welche Uhr falsch geht. Bei abgewiesenem
 Code bleibt die Meldung für unbekannte, abgelaufene und verbrauchte Codes gleich.
 
-Podman ab Version 4 kann als Docker-kompatibler CLI-Pfad konfiguriert werden.
+Nur bei einer Anlagen-URL mit `http://` ergänzt der Läufer bei dieser Meldung
+den Hinweis „Klartext-HTTP nimmt der Kern nur über Loopback an; Läufer und Kern auf einem Host: HTTPS oder Host-Netz verwenden.“
+Bei einem Kern im Container kann die Portweiterleitung die Quelladresse ändern.
+Das Host-Netz betrifft den Kern. Die Netzwerkregeln für Jobs bleiben unverändert.
+
+### Podman 4 ab 0.1.1
+
+`docker_path` auf den absoluten Pfad zu `podman-remote` setzen.
 Für die gehärtete Unit einen separat gestarteten rootless Podman-API-Userdienst
 und `podman-remote` verwenden; `CONTAINER_HOST` zeigt auf dessen lokalen Socket.
-So benötigt der Läufer keine privilegierten Usernamespace-Helfer. Podman benötigt
+Mit `systemctl edit jnpt-runner.service` folgendes Drop-in anlegen und
+`<uid>` durch die Ausgabe von `id -u jnpt-runner` ersetzen.
+
+```ini
+[Service]
+Environment=CONTAINER_HOST=unix:///run/user/<uid>/podman/podman.sock
+RuntimeDirectory=jnpt-runner
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/jnpt-runner
+```
+
+`ProtectHome=read-only` macht auch `/run/user/<uid>` im Dienst schreibgeschützt.
+Der Socket bleibt dort erreichbar. systemd legt für die Schreibzugriffe des
+Clients beim Dienststart `/run/jnpt-runner` privat an. Für manuelles Koppeln vor
+dem Start den Socket über `CONTAINER_HOST` setzen und das beschreibbare
+`XDG_RUNTIME_DIR` der Nutzersitzung beibehalten. Nach Änderungen
+`systemctl daemon-reload` und bei laufendem Dienst `systemctl restart jnpt-runner` ausführen.
+
+Scheitert die Laufzeitprüfung, benennt der Läufer einen nicht beschreibbaren
+Laufzeitordner oder einen fehlenden bzw. unzugänglichen Unix-Socket über den
+Variablennamen. Werte und Prozessausgaben bleiben privat. Bei der allgemeinen
+Laufzeitmeldung auch den API-Dienst, den CLI-Pfad und die Mindestversion prüfen.
+
+Der Läufer benötigt keine privilegierten Usernamespace-Helfer. Podman benötigt
 für die Altform mit `--init` auch seinen Init-Helfer. Die Rootless-Erkennung prüft Docker
 `SecurityOptions` bzw. Podman `host.security.rootless`, nicht den CLI-Namen.
 Kopplung und Heartbeat melden `rootless`/`rootful` ehrlich. Rootful bleibt nur für `container` erlaubt.
@@ -1279,6 +1319,9 @@ Abweichung `refused/hash`, ohne Jobstart. Der eigentliche Start verwendet
 entspricht dem RAM-Limit; zusätzlicher Swap ist damit ausgeschlossen.
 Die CPU-/RAM-/Wandzeit-Obergrenzen entsprechen K1: 16000 mCPU, 32 GiB, 86400 s.
 `/tmp` (64 MiB) und `/run/jnpt` (1 MiB) sind `noexec,nosuid,nodev`-tmpfs.
+Für `/run/jnpt` verwendet Docker `mode=0700,uid=65532,gid=65532`.
+Podman 4.9.3 weist `uid=` zurück. Daher setzt der Läufer bei Podman
+`mode=0700,U` für den festen Containerbenutzer 65532:65532.
 Der Containername ist `jnpt-run-` plus den ersten 32 Hex-Zeichen von SHA256 des
 Laufschlüssels; das Label enthält den ursprünglichen Schlüssel.
 

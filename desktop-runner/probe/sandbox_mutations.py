@@ -16,7 +16,7 @@ CASES = [
     ("Nullwert", "../../server_linux.go", 'if string(value) == "null"', 'if string(value) == "unbekannt"', "TestSandboxGrenzen"),
     ("Grenzen", "../../server_linux.go", "!c.Valid()", "false", "TestSandboxGrenzen"),
     ("Heartbeat", H, "runtime, err = a.runtimeProbe(ctx)", "runtime = a.containerRuntime", "TestSandboxHeartbeat"),
-    ("Rootless", S, 'runtime != "rootless"', 'runtime == ""', "rootful"),
+    ("Rootless", S, 'runtime.mode != "rootless"', 'runtime.mode == ""', "rootful"),
     ("Profil", D, 'hello.Profile != "jnpt"', "false", "profil"),
     ("Seccomp", D, "hello.Seccomp != 2", "false", "seccomp"),
     ("Gruppe", D, '"--user", "65532:65532"', '"--user", "65532"', "TestSandboxArgumenteLaufzeit"),

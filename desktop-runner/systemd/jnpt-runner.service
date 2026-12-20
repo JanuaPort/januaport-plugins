@@ -31,6 +31,12 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 ReadWritePaths=/var/lib/jnpt-runner
 # Rootless socket path is operator-specific; set DOCKER_HOST in a drop-in.
+# Für podman-remote stattdessen per systemctl edit im Abschnitt [Service]
+# die UID des Dienstnutzers einsetzen. ProtectHome bleibt read-only.
+# Environment=CONTAINER_HOST=unix:///run/user/<uid>/podman/podman.sock
+# RuntimeDirectory=jnpt-runner
+# RuntimeDirectoryMode=0700
+# Environment=XDG_RUNTIME_DIR=/run/jnpt-runner
 # Rootful requires a socket group via SupplementaryGroups, never User=root.
 
 [Install]
