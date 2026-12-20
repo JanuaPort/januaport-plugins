@@ -21,6 +21,7 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/testfixture"
 	"github.com/januaport/januaport-plugins/laufkern"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/laufkern/runlog"
 	"golang.org/x/sys/unix"
 )
 
@@ -133,6 +134,26 @@ func TestSandboxCLI(t *testing.T) {
 		read()
 		exit := frame.Exited{Type: "exited"}
 		switch mode {
+		case "nichtDeklariert", "ohneToken", "pfadName", "flagName", "langName", "reserviert",
+			"rpcFehler", "isError", "sseFehler", "falscheID":
+			ziel, err := os.Readlink("/proc/self/fd/2")
+			mustCLI(err)
+			mustCLI(os.WriteFile(dir+"/stderr", []byte(ziel), 0600))
+			_, _ = fmt.Fprint(os.Stderr, "STDERR_GEHEIM")
+			name := map[string]string{
+				"rpcFehler": "erp_list", "isError": "erp_list", "sseFehler": "erp_list", "falscheID": "erp_list",
+				"nichtDeklariert": "erp_write", "ohneToken": "erp_list",
+				"pfadName": "../x", "flagName": "--privileged",
+				"langName": strings.Repeat("x", 129), "reserviert": "admin_test",
+			}[mode]
+			mustCLI(frame.Write(os.Stdout, frame.ToolCall{Type: "tool_call", ID: 1, Name: name, Arguments: json.RawMessage(`{"x":"ARGUMENT_GEHEIM"}`)}))
+			read()
+			if mode == "nichtDeklariert" {
+				mustCLI(frame.Write(os.Stdout, frame.ToolCall{Type: "tool_call", ID: 2, Name: "anderes", Arguments: json.RawMessage(`{}`)}))
+				read()
+			}
+			exit.Code = 1
+			exit.ErrorType = "ToolError"
 		case "strom", "stromPlan", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromLesen", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
 			stromKind(mode, f, mustCLI)
 		case "escape":
@@ -164,10 +185,12 @@ func TestSandboxCLI(t *testing.T) {
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: strings.Repeat("x", 1<<20)}))
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: "!"}))
 		case "token", "job_id", "libs":
-			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "erp_list", "arguments": map[string]any{}, mode: "fremd"}))
+			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "other", "arguments": map[string]any{}, mode: "fremd"}))
 		default:
 			name, arg := "erp_list", "ok"
 			switch mode {
+			case "calls":
+				name = "other"
 			case "name":
 				name = "--privileged"
 			case "fremd":
@@ -261,6 +284,12 @@ func TestSandboxAdapter(t *testing.T) {
 			t.Setenv("P4_MODE", tc.mode)
 			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
 			r := sandboxProbe(t, cli, dir, tc.mode, probeDigest, []byte("pass"))
+			if (tc.mode == "calls" || tc.mode == "token" || tc.mode == "job_id") && r.Log != "" {
+				t.Error("Werkzeuggrund trotz Aufrufgrenze oder ungültigem Rahmen")
+			}
+			if tc.mode == "ok" && r.Log != strings.Repeat("a", 64<<10-len(runlog.Marker))+runlog.Marker {
+				t.Error("Log bei freigegebenem Werkzeug verändert")
+			}
 			if r.End != tc.end || r.Detail != tc.detail {
 				t.Fatalf("%s/%s", r.End, r.Detail)
 			}
@@ -319,12 +348,21 @@ func TestSandboxAdapter(t *testing.T) {
 				return
 			}
 			if tc.end == "ok" {
+				if tc.mode == "fremd" && !strings.HasPrefix(r.Log, "Werkzeug nicht freigegeben: other\naaaa") {
+					t.Error("Grund oder Skriptlog fehlt bei vollem Log")
+				}
 				if len(r.Log) != 64<<10 {
 					t.Fatal(len(r.Log))
 				}
 				// Alle drei Aufrufe müssen das identische Docker-Golden oben
 				// erfüllen und eine erfolgreiche Werkzeugantwort erhalten.
-				success := slices.Contains([]string{"ok", "pfad", "flag"}, tc.mode)
+				if tc.mode == "ok" {
+					if !bytes.Contains(stdin, []byte(`"isError":false,"content":[{"type":"text","text":"antwort"}],"structuredContent":{"isError":true}`)) {
+						t.Error("Erfolgreiches Ergebnis verändert")
+					}
+					return
+				}
+				success := slices.Contains([]string{"pfad", "flag"}, tc.mode)
 				if success && (!bytes.Contains(stdin, []byte("antwort")) || bytes.Contains(stdin, []byte("isError"))) || !success && !bytes.Contains(stdin, []byte("isError")) {
 					t.Fatal("Werkzeugantwort")
 				}
@@ -346,6 +384,10 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	t.Helper()
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
+	case "ohneToken":
+		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), nil)
+	case "abweichendeTools":
+		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), []byte("paket_geheim"))
 	case "wheel":
 		files["jnpt-desktop.yaml"] = append(files["jnpt-desktop.yaml"], []byte("requirements: requirements.lock\n")...)
 	case "anzahl":
@@ -388,11 +430,14 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	if strom && mode != "stromOhne" && mode != "stromPaket" {
 		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_stream"))
 	}
-	plan := mode == "plan" || mode == "stromPlan" || mode == "tausch" || mode == "eingabe"
+	plan := mode == "plan" || mode == "stromPlan" || mode == "tausch" || mode == "eingabe" || mode == "ohneToken"
 	if plan {
 		m, err := ParseManifest(raw)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if mode == "ohneToken" {
+			m.Pins[0].DeclaredTools = []string{}
 		}
 		m.Pins[0].Schedules = []Schedule{{Name: "minute", Cron: "* * * * *", TZ: "UTC", Input: json.RawMessage(`{}`)}}
 		raw, err = canonical(encode(m))
@@ -412,6 +457,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		j.Limits.WallS = 1
 	}
 	var calls atomic.Int32
+	var reportedLog atomic.Pointer[string]
 	api := l1API(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/device/v1/heartbeat" {
 			var h struct{ Contract int }
@@ -454,11 +500,14 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
 			_, _ = w.Write(pkg)
 		case "/api/device/v1/runs/start":
-			if !plan || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
+			if !plan || mode == "ohneToken" || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {
 				t.Error("Zeitplan")
 			}
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
 		case "/api/device/v1/jobs/" + probeID + "/start":
+			if mode == "abweichendeTools" {
+				t.Error("Start trotz abweichender Werkzeuge")
+			}
 			if mode == "entzug" || mode == "digest" {
 				t.Error("Token angefordert")
 			}
@@ -493,8 +542,30 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			if want, check := map[string]string{"ok": "ok", "pfad": "../", "flag": "--privileged"}[mode]; check && req.Params.Arguments.X != want {
 				t.Errorf("MCP-Argument %q statt %q", req.Params.Arguments.X, want)
 			}
-			if mode == "redirect" {
+			if gatewayProbe(mode) && req.Params.Arguments.X != "ARGUMENT_GEHEIM" {
+				t.Error("Argument fehlt am Gateway")
+			}
+			switch mode {
+			case "rpcFehler", "sseFehler", "falscheID":
+				if mode == "falscheID" {
+					req.ID++
+				}
+				reply := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":-32000,"message":"RPC_GEHEIM"}}`, req.ID)
+				if mode == "sseFehler" {
+					w.Header().Set("Content-Type", "text/event-stream")
+					w.Header().Set("Cache-Control", "no-cache, no-transform")
+					reply = "data: " + reply + "\n\n"
+				}
+				_, _ = io.WriteString(w, reply)
+				return
+			case "isError":
+				_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"isError":true,"content":[{"type":"text","text":"ERGEBNIS_GEHEIM"}]}}`, req.ID)
+				return
+			case "redirect":
 				http.Redirect(w, r, "/umleitung", http.StatusTemporaryRedirect)
+				return
+			case "ok":
+				_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"isError":false,"content":[{"type":"text","text":"antwort"}],"structuredContent":{"isError":true}}}`, req.ID)
 				return
 			}
 			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"antwort"}]}}`, req.ID)
@@ -507,6 +578,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			if len(b) > 80<<10 || strict(b, &result) != nil || result.MountedSecretNames != nil || len(result.Log) > 64<<10 || mode == "ok" && len(result.Log) == 0 {
 				t.Error("Bericht")
 			}
+			reportedLog.Store(&result.Log)
 			w.WriteHeader(204)
 		default:
 			t.Error(r.URL.Path)
@@ -572,8 +644,11 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 	if err = state.Deliver(func(r Result) error { return api.Report(ctx, r) }); err != nil {
 		t.Fatal(err)
 	}
+	if log := reportedLog.Load(); log == nil || *log != r.Log {
+		t.Error("Lauf-Log im HTTP-Bericht fehlt oder weicht ab")
+	}
 	wantCalls := int32(0)
-	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+	if gatewayProbe(mode) || slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
 		wantCalls = 1
 	}
 	if mode == "libs" && r.End == "ok" {
@@ -639,6 +714,85 @@ func TestSandboxNeustart(t *testing.T) {
 	r := state.Journal().Results[0]
 	if r.End != "interrupted" || r.MountedSecretNames != nil {
 		t.Fatal(r)
+	}
+}
+
+func gatewayProbe(mode string) bool {
+	return slices.Contains([]string{"rpcFehler", "isError", "sseFehler", "falscheID"}, mode)
+}
+
+func TestSandboxGatewayProtokoll(t *testing.T) {
+	for mode, fields := range map[string]string{
+		"windows":    `"error":{"code":-32000,"message":"RPC_GEHEIM"}`,
+		"beides":     `"result":{},"error":{"code":-32000,"message":"RPC_GEHEIM"}`,
+		"keinObjekt": `"error":"RPC_GEHEIM"`,
+	} {
+		t.Run(mode, func(t *testing.T) {
+			a := l1API(t, func(w http.ResponseWriter, r *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,%s}`, fields)
+			})
+			if mode != "windows" {
+				if err := a.Server("rootless"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := a.MCP(t.Context(), "RUN_SECRET", 1, "erp_list", json.RawMessage(`{}`)); err != ErrProtocol {
+				t.Errorf("Erwartet unverändertes ErrProtocol, erhalten %v", err)
+			}
+		})
+	}
+}
+
+func TestSandboxGatewayName(t *testing.T) {
+	for _, name := range []string{"../x", "--privileged", strings.Repeat("x", 129), "admin_test", ""} {
+		if got := gatewayReason(name); got != "Werkzeug: Fehler vom Gateway" {
+			t.Errorf("Ungültiger Name %q, Grund %q", name, got)
+		}
+	}
+}
+
+func TestSandboxWerkzeuggrund(t *testing.T) {
+	for mode, want := range map[string]string{
+		"rpcFehler":        "Werkzeug erp_list: Fehler vom Gateway",
+		"sseFehler":        "Werkzeug erp_list: Fehler vom Gateway",
+		"isError":          "Werkzeug erp_list: Fehler vom Gateway",
+		"falscheID":        "",
+		"nichtDeklariert":  "Werkzeug nicht freigegeben: erp_write",
+		"pfadName":         "Werkzeug nicht freigegeben",
+		"flagName":         "Werkzeug nicht freigegeben",
+		"langName":         "Werkzeug nicht freigegeben",
+		"reserviert":       "Werkzeug nicht freigegeben",
+		"ohneToken":        "Werkzeugaufruf ohne Lauf-Token",
+		"abweichendeTools": "Werkzeugliste im Paket weicht vom Manifest-Pin ab",
+	} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", mode)
+			cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+			r := sandboxProbe(t, cli, dir, mode, probeDigest, []byte("raise Exception('SKRIPT_GEHEIM')"))
+			if r.Log != want {
+				t.Errorf("Log %q, erwartet %q", r.Log, want)
+			}
+			if mode == "abweichendeTools" {
+				if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) || r.End != "refused" || r.Detail != "state" {
+					t.Fatal("Paket nicht vor dem Start abgewiesen", r.End, r.Detail)
+				}
+				return
+			}
+			stderr, err := os.ReadFile(dir + "/stderr")
+			if err != nil || string(stderr) != "/dev/null" {
+				t.Error("stderr", string(stderr), err)
+			}
+			stdin, err := os.ReadFile(dir + "/stdin")
+			if gatewayProbe(mode) && (bytes.Contains(stdin, []byte("RPC_GEHEIM")) || bytes.Contains(stdin, []byte("ERGEBNIS_GEHEIM")) != (mode == "isError")) {
+				t.Error("Werkzeugantwort an das Skript verändert")
+			}
+			if err != nil || !bytes.Contains(stdin, []byte(`"isError":true`)) || r.End != "error" || r.Detail != "" {
+				t.Fatal("Werkzeug nicht abgewiesen", r.End, r.Detail, err)
+			}
+		})
 	}
 }
 

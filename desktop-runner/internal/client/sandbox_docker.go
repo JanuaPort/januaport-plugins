@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/januaport/januaport-plugins/laufkern/etl"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/laufkern/kanal"
+	"github.com/januaport/januaport-plugins/laufkern/runlog"
 )
 
 const sandboxRepository = "ghcr.io/januaport/script-runner"
@@ -156,7 +158,7 @@ func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.
 	}
 	k := kanal.New(ctx, stdout, stdin)
 	if !slices.Contains(tools.declared, laufkern.ETLScope) {
-		return laufkern.Run(ctx, k, spec, tools, nil)
+		return tools.run(ctx, k, spec, nil)
 	}
 	w, ok := stdin.(etl.Writer)
 	if !ok {
@@ -164,9 +166,75 @@ func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.
 	}
 	session := etl.New(tools.opener, w, tools.opener != nil, tools.declared)
 	defer session.Shutdown()
-	result := laufkern.Run(ctx, k, spec, tools, session)
+	result := tools.run(ctx, k, spec, session)
 	if tools.opener != nil {
 		tools.report = session.Report(result.End == "ok" || result.End == "error")
 	}
 	return result
+}
+
+type sandboxChannel struct {
+	laufkern.Kanal
+	frames <-chan frame.Input
+}
+
+func (k sandboxChannel) Frames() <-chan frame.Input { return k.frames }
+
+// Der Laufkern weist fremde Namen schon vor Call ab. Nur Typ und Name
+// mitlesen und die unveränderten Rahmen ohne Puffer weiterreichen.
+func (w *sandboxTools) run(ctx context.Context, k laufkern.Kanal, spec laufkern.Spec, stream laufkern.Erweiterung) laufkern.Ergebnis {
+	frames := make(chan frame.Input)
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	var reason string
+	var calls int
+	go func() {
+		defer close(done)
+		defer close(frames)
+		for {
+			select {
+			case <-stop:
+				return
+			case f, ok := <-k.Frames():
+				if !ok {
+					return
+				}
+				if reason == "" {
+					var header struct{ Type, Name string }
+					if json.Unmarshal(f.Payload, &header) == nil && header.Type == frame.TypeToolCall {
+						calls++
+						reason = w.denial(header.Name)
+					}
+				}
+				select {
+				case frames <- f:
+				case <-stop:
+					return
+				}
+			}
+		}
+	}()
+	res := laufkern.Run(ctx, sandboxChannel{k, frames}, spec, w, stream)
+	close(stop)
+	<-done
+	// Vorgezogene, ungültige oder überzählige Rahmen zählt der Laufkern nicht.
+	if calls > res.ToolCalls {
+		reason = ""
+	}
+	if gateway := w.gateway.Load(); gateway != nil {
+		if reason != "" {
+			reason += "\n"
+		}
+		reason += *gateway
+	}
+	if reason != "" {
+		var log runlog.Buffer
+		log.Collect(reason)
+		if res.Log != "" {
+			log.Collect("\n")
+			log.Collect(res.Log)
+		}
+		res.Log = log.String()
+	}
+	return res
 }

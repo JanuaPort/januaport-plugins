@@ -638,7 +638,13 @@ func (a *API) MCP(ctx context.Context, token string, id int64, name string, args
 		Result  json.RawMessage `json:"result,omitempty"`
 		Error   json.RawMessage `json:"error,omitempty"`
 	}
-	if strict(b, &reply) != nil || reply.JSONRPC != "2.0" || reply.ID != id || len(reply.Result) == 0 || len(reply.Error) != 0 {
+	if strict(b, &reply) != nil || reply.JSONRPC != "2.0" || reply.ID != id {
+		return nil, ErrProtocol
+	}
+	if len(reply.Result) == 0 && len(reply.Error) > 0 && reply.Error[0] == '{' && serverContract(a.Contract()) {
+		return nil, errGatewayRPC
+	}
+	if len(reply.Result) == 0 || len(reply.Error) != 0 {
 		return nil, ErrProtocol
 	}
 	return reply.Result, nil

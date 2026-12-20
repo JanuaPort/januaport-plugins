@@ -1316,6 +1316,14 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    begrenzten Log. stderr geht nach `/dev/null`. Die
    Ausgabegrenze gilt für `output`-Rahmen. Das Log umfasst höchstens 64 KiB,
    bei JSON-Escapes entsprechend weniger für den 80-KiB-Bericht.
+   Bei der ersten Abweisung steht am Anfang des Logs
+   `Werkzeug nicht freigegeben: <name>`. Bei ungültigem Namen entfällt
+   der Zusatz ab dem Doppelpunkt. Fehlt das Lauf-Token, lautet der Grund
+   `Werkzeugaufruf ohne Lauf-Token`. Beim ersten JSON-RPC-Fehler oder
+   Werkzeugergebnis mit `isError: true` meldet der Läufer zusätzlich
+   `Werkzeug <name>: Fehler vom Gateway`. Bei ungültigem Namen lautet die
+   Meldung `Werkzeug: Fehler vom Gateway`. Die Diagnosen enthalten keine
+   Fehlertexte, Argumente, Skripttexte oder Token.
 4. Die Sandbox startet ohne `--rm`. Nach dem Ende liest der Läufer per
    `inspect` die Felder `OOMKilled` und `ExitCode`. Anschließend entfernt er
    den Container per `rm -f <name>`, auch wenn die Abfrage fehlschlägt.
@@ -1326,7 +1334,8 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    Volles tmpfs ergibt einen Schreibfehler im Skript. Weitere Grenzen sind `limit/frame`,
    `limit/output`, `limit/tool_calls` und `limit/wall`. Bei falscher Laufzeit,
    falschem Profil oder fehlgeschlagener Imageprüfung folgt `refused/runtime`,
-   bei Paketabweichungen `refused/state`.
+   bei Paketabweichungen `refused/state`. Unterscheiden sich die Werkzeuglisten,
+   steht im Log `Werkzeugliste im Paket weicht vom Manifest-Pin ab`.
 
 #### ETL-Rohstrom für Sandbox-Pins (#2066)
 
