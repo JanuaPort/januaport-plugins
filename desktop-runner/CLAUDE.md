@@ -1406,7 +1406,8 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
   mit `refused/runtime`. UID 65532, Netz none, ohne init, Wächter PID 1.
 - A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern. Nur der
   laufgebundene MCP-Adapter besitzt das Lauf-Token. Deklaration zweimal prüfen.
-  Keine Rahmenwerte in CLI, Pfaden oder URL. Nur Job und Werkzeugantworten
+  Keine Rahmenwerte in CLI, Pfaden oder URL. Werkzeugargumente bleiben freie
+  JSON-Daten im MCP-Aufruf. Nur Job und Werkzeugantworten
   auf stdin. Das eingebettete Profil landet atomar mit 0600 im Zustand.
 - A6 bindet `PackageFiles` an den signierten Commit, Algorithmus und Pfad,
   prüft den vollständigen Baum und die Werkzeugliste vor dem Start.

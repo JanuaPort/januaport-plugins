@@ -7,7 +7,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -82,28 +81,13 @@ func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessa
 	if w.token == "" || !laufkern.ValidToolName(name) || name == laufkern.ETLScope || !slices.Contains(w.declared, name) {
 		return nil, ErrProtocol
 	}
-	var obj map[string]any
-	if json.Unmarshal(args, &obj) != nil || obj == nil || unsafeArgument(obj) {
+	// Nur die Objektform prüfen. Die Werte gehen ausschließlich an MCP.
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(args, &obj) != nil || obj == nil {
 		return nil, ErrProtocol
 	}
 	w.id++
 	return w.mcp(ctx, w.token, w.id, name, args)
-}
-
-func unsafeArgument(v any) bool {
-	switch x := v.(type) {
-	case string:
-		return x == "--privileged" || strings.Contains(x, "../")
-	case []any:
-		return slices.ContainsFunc(x, unsafeArgument)
-	case map[string]any:
-		for k, val := range x {
-			if unsafeArgument(k) || unsafeArgument(val) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func sandboxJob(raw []byte, p Pin, input json.RawMessage) (frame.Job, int, error) {
