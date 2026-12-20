@@ -377,7 +377,9 @@ func TestReleaseWorkflowOrderAndC1(t *testing.T) {
 	}
 	// Kein `latest`: Anlagen beziehen per Digest aus dem Katalog.
 	for name, j := range w.Jobs {
-		if strings.Contains(strings.ToLower(j.text()), "latest") {
+		// --latest=false betrifft die GitHub-Release. Image-Tags bleiben verboten.
+		text := strings.ReplaceAll(j.text(), " --latest=false ", " ")
+		if strings.Contains(strings.ToLower(text), "latest") {
 			t.Errorf("Job %s setzt oder nennt latest", name)
 		}
 	}

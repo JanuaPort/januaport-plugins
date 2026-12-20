@@ -58,6 +58,9 @@ block 'Prüfsummen prüfen' "$install"
     done
     sha256sum jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt basis.json > SHA256SUMS
     bash -e run
+    echo manipuliert >> basis.json
+    reject Basis
+    echo original > basis.json
     echo manipuliert >> jnpt-runner.service
     reject Unit
 )
@@ -67,10 +70,14 @@ grep -Fq 'if verify_ref "refs/tags/linux-runner-v$VERSION-wrong"; then' "$tmp/ru
 grep -q '^  exit 1$' "$tmp/run"
 grep -Fxq 'verify_ref "refs/tags/linux-runner-v$VERSION"' "$tmp/run"
 # B3: echter Workflow-Block, nur der externe GitHub-Dienst ist ersetzt.
+grep -Fq 'buildinfo.txt basis.json > SHA256SUMS' "$release"
+grep -Fq "'SHA256SUMS', 'basis.json'" "$release"
+grep -Fq -- '-p basis.json' "$install"
+grep -Fq 'SHA256SUMS basis.json; do' "$install"
 block 'Basis prüfen' "$release"
 (
     cd "$tmp"
-    mkdir script-runner out
+    mkdir script-runner
     echo '## 1.2.3 — Test' > script-runner/CHANGELOG.md
     cat > probe <<'EOF'
 set -eu
@@ -83,6 +90,7 @@ gh() {
             digest=$(printf %064d 1)
             if [ "$FALL" = hand ]; then digest=$(printf %064d 2); fi
             printf '{"index":"sha256:%s","script_runner_version":"1.2.3","tar_sha256":"%s"}' "$digest" "$hash" > basis.json
+            if [ "$FALL" = version ]; then sed -i 's/1\.2\.3/9.9.9/' basis.json; fi
             if [ "$FALL" = hash ]; then echo tausch >> script-runner-basis.tar.gz; fi ;;
         'attestation verify')
             test "$*" = "attestation verify $3 --repo JanuaPort/januaport-plugins --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml --source-ref refs/tags/script-runner-v1.2.3" || return 1
@@ -97,8 +105,8 @@ gh() {
 source run
 EOF
     FALL=gut bash probe
-    cmp basis.json out/basis.json
-    for fall in hand hash basis.json script-runner-basis.tar.gz; do
+    cmp basis.json desktop-runner/out/basis.json
+    for fall in hand hash version basis.json script-runner-basis.tar.gz; do
         if FALL=$fall bash probe; then echo "Basis-Sperre fehlt: $fall"; exit 1; fi
     done
 )

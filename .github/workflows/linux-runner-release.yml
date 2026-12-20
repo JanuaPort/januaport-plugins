@@ -40,6 +40,10 @@ jobs:
   build:
     needs: tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -48,6 +52,37 @@ jobs:
         with:
           go-version-file: desktop-runner/go.mod
           cache: false
+      - name: Basis prüfen (T1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(awk '/^## [0-9]+\.[0-9]+\.[0-9]+ / {print $2; exit}' script-runner/CHANGELOG.md)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="script-runner-v$version"
+          repo=JanuaPort/januaport-plugins
+          gh release download "$tag" --repo "$repo" -p basis.json -p script-runner-basis.tar.gz
+          verify() {
+            gh attestation verify "$1" --repo "$repo" \
+              --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml \
+              --source-ref "refs/tags/$tag"
+          }
+          verify basis.json
+          verify script-runner-basis.tar.gz
+          hash=$(sha256sum script-runner-basis.tar.gz | cut -d' ' -f1)
+          digest=$(python - "$version" "$hash" <<'PY'
+          import json, sys
+          with open("basis.json") as f:
+              basis = json.load(f)
+          if basis["script_runner_version"] != sys.argv[1] or basis["tar_sha256"] != sys.argv[2]:
+              sys.exit("Version oder Archiv-Hash weicht ab")
+          print(basis["index"])
+          PY
+          )
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          verify "oci://ghcr.io/januaport/script-runner@$digest"
+          mkdir -p desktop-runner/out
+          cp basis.json desktop-runner/out/basis.json
       - name: Linux-Läufer bauen
         working-directory: desktop-runner
         env:
@@ -60,7 +95,7 @@ jobs:
           go version -m out/jnpt-runner-linux-amd64 > out/buildinfo.txt
           cp systemd/jnpt-runner.service systemd/runner.example.json out/
           cd out
-          sha256sum jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt > SHA256SUMS
+          sha256sum jnpt-runner-linux-amd64 jnpt-runner.service runner.example.json buildinfo.txt basis.json > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-linux-amd64
@@ -90,6 +125,7 @@ jobs:
             release/runner.example.json
             release/buildinfo.txt
             release/SHA256SUMS
+            release/basis.json
       - name: Release mit Provenance
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
@@ -100,10 +136,10 @@ jobs:
             const tag = context.ref.replace('refs/tags/', '');
             const release = await github.rest.repos.createRelease({
               ...context.repo, tag_name: tag, name: tag,
-              body: 'Linux-Server-Vorschau für linux/amd64, Vertrag 2. Rootless empfohlen.',
+              body: 'Linux-Server-Vorschau für linux/amd64, Vertrag 7 mit Rückfall auf 6. Rootless empfohlen.',
               draft: true, prerelease: true, make_latest: "false"
             });
-            for (const name of ['jnpt-runner-linux-amd64', 'jnpt-runner.service', 'runner.example.json', 'buildinfo.txt', 'SHA256SUMS']) {
+            for (const name of ['jnpt-runner-linux-amd64', 'jnpt-runner.service', 'runner.example.json', 'buildinfo.txt', 'SHA256SUMS', 'basis.json']) {
               await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name, data: fs.readFileSync('release/' + name)});
             }
             await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name: 'provenance.jsonl', data: fs.readFileSync(process.env.PROVENANCE)});
