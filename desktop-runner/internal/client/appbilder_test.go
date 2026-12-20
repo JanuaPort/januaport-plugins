@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -110,7 +111,7 @@ func TestAppBilderAbgewiesen(t *testing.T) {
 		{"grossgeschriebeneEndung", "a.PNG", pngBytes},
 		{"gif", "a.gif", []byte("GIF89a")},
 		{"webp", "a.webp", []byte("RIFF\x00\x00\x00\x00WEBP")},
-		{"geheimnisImBild", "a.png", append(append([]byte{}, pngBytes...), []byte("jnptpc_ABCDEFGH.IJKLMNOP")...)},
+		{"geheimnisImBild", "a.png", append(append([]byte{}, pngBytes...), []byte(" jnptpc_"+strings.Repeat("A", 20))...)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := goodApp()
