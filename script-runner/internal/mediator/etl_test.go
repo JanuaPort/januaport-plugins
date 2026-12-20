@@ -1204,6 +1204,7 @@ func TestETLAbbruch(t *testing.T) {
 		status string
 	}{
 		{"vor_Kopf", 0, true, contract.StreamAbgebrochen},
+		{"close_vor_Kopf", 0, false, contract.StreamGeschlossen},
 		{"im_Stueck", 200, true, contract.StreamAbgebrochen},
 		{"zweiter_Pull", 200, false, contract.StreamVertrag},
 		{"Fehlertext", 403, false, contract.StreamAbgewiesen},
@@ -1245,11 +1246,17 @@ func TestETLAbbruch(t *testing.T) {
 					_ = g.conn.Close()
 					return
 				}
-				if tc.code == 200 {
-					g.send(frame.ETLNext{Type: frame.TypeETLNext, ID: 1})
+				if tc.code != 403 {
+					g.send(frame.ETLNext{Type: frame.TypeETLNext, ID: 1, Close: tc.code == 0})
 				}
 				if r := g.etlRead(); r.typ != "etl_end" || r.end.Status != tc.status || r.end.ID != 1 || tc.code == 403 && r.end.Code != 403 {
-					t.Errorf("Abweisung: %+v", r)
+					t.Errorf("Stromende: %+v", r)
+				}
+				// Der übergeordnete Laufkontext bleibt bis zum Nachweis aktiv.
+				select {
+				case <-closed:
+				case <-time.After(3 * time.Second):
+					t.Error("Anfrage bis zum Skriptende offen")
 				}
 				g.exited(0)
 				_ = g.waitEOF()
