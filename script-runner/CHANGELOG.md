@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+## 1.4.0 — 2026-12-20 (JanuaPort/januaport#2065)
+
+- **JanuaPort/januaport#2065** — Der Wächter läuft auf Wunsch als PID 1 eines
+  Wegwerf-Containers und spricht mit dem Linux-Läufer über stdin/stdout
+  (`guard --kanal stdio`). Der Kindprozess erbt diese Kanäle nicht, sein stderr
+  geht nach /dev/null, und bricht der Kanal ab, endet der Lauf sofort. Rahmen,
+  Laufprotokoll und Lauf kommen aus dem gemeinsamen Modul `laufkern`. Der
+  bisherige Socket-Betrieb bleibt der Standard und ändert sich nicht.
+
 - **JanuaPort/januaport#2065** — Der Go-Wächter unterstützt mit
   `--kanal stdio` einen einzelnen Lauf über stdin und stdout. Bei EOF
   tötet er das Kind sofort. Der Socket bleibt Standard.
