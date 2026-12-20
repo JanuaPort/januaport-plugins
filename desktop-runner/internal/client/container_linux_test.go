@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -350,5 +351,51 @@ func TestDockerGeheimnisMountReadOnlyUndInspect(t *testing.T) {
 	}
 	if _, e = d.CLI.Call(context.Background(), nil, "exec", "--user", "65532:65532", containerName(key), "touch", "/run/secrets/alpha"); e == nil {
 		t.Fatal("Geheimnis im Job schreibbar")
+	}
+}
+
+func TestLaufzeitArgumenteGolden(t *testing.T) {
+	gold, err := os.ReadFile("testdata/docker_arguments.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, info string
+		podman     bool
+	}{
+		{"Docker-rootless", `{"SecurityOptions":["name=rootless"]}`, false},
+		{"Docker-rootful", `{"SecurityOptions":[]}`, false},
+		{"Podman", `{"host":{"security":{"rootless":true}}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var want []string
+			if err := json.Unmarshal(gold, &want); err != nil {
+				t.Fatal(err)
+			}
+			if tc.podman {
+				for i, arg := range want {
+					want[i] = strings.Replace(arg, ",uid=65532,gid=65532", ",U", 1)
+				}
+			}
+			dir := t.TempDir()
+			cli := filepath.Join(dir, "cli")
+			p := containerPin()
+			script := "#!/bin/sh\ncase \"$1\" in\ninfo) echo '" + tc.info + "' ;;\nversion) echo '{\"ApiVersion\":\"1.41\",\"Version\":\"4.9.3\"}' ;;\nimage) echo '" + p.Container.Image + "' ;;\nrun) cat >/dev/null\nprintf '%s\\0' \"$@\" > \"$0.args\" ;;\nesac\n"
+			if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			d := DockerExecutor{CLI: ExecDocker{Path: cli}}
+			if _, err := d.Run(t.Context(), "probe", p, nil, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(cli + ".args")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+			if !slices.Equal(got, want) {
+				t.Errorf("Argumente: %q", got)
+			}
+		})
 	}
 }
