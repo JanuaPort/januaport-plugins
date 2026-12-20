@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,16 +22,18 @@ import (
 const nachholenJob = "11111111-1111-4111-8111-111111111111"
 
 type nachholenFall struct {
-	name       string
-	localSeq   uint64
-	localPin   bool
-	jobSeq     uint64
-	serverSeq  uint64 // 0: Der Manifest-Weg antwortet 500
-	serverPin  bool
-	ablaufBeim bool // StartBy läuft während des Nachholens ab
-	wantRefuse bool // refused/manifest
-	wantSyncs  int32
-	wantStarts int32
+	name        string
+	localSeq    uint64
+	localPin    bool
+	jobSeq      uint64
+	serverSeq   uint64 // 0: Der Manifest-Weg antwortet 500
+	serverPin   bool
+	ablaufBeim  bool // StartBy läuft während des Nachholens ab
+	status      int
+	wantOffline bool
+	wantRefuse  bool // refused/manifest
+	wantSyncs   int32
+	wantStarts  int32
 }
 
 func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atomic.Int32, Job) {
@@ -76,6 +79,11 @@ func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atom
 				}
 			}
 			if tc.serverSeq == 0 {
+				if tc.status != 0 {
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(`{"error":{"class":"rate_limited","message":"https://intern/?token=GEHEIM"}}`))
+					return
+				}
 				w.WriteHeader(500)
 				_, _ = w.Write([]byte(`{"error":{"class":"internal","message":"Interner Fehler."}}`))
 				return
@@ -105,7 +113,7 @@ func TestAdhocHoltVeraltetesManifestEinmalNach(t *testing.T) {
 	for _, tc := range []nachholenFall{
 		{name: "Sequenz zu alt, Nachholen bringt das Manifest", localSeq: 1, localPin: true, jobSeq: 2, serverSeq: 2, serverPin: true, wantSyncs: 1, wantStarts: 1},
 		{name: "Pin steht erst im nachgeholten Manifest", localSeq: 1, localPin: false, jobSeq: 2, serverSeq: 2, serverPin: true, wantSyncs: 1, wantStarts: 1},
-		{name: "Nachholen scheitert", localSeq: 1, localPin: true, jobSeq: 2, serverSeq: 0, wantRefuse: true, wantSyncs: 1},
+		{name: "Nachholen scheitert", localSeq: 1, localPin: true, jobSeq: 2, serverSeq: 0, wantOffline: true, wantSyncs: 1},
 		{name: "Nachholen liefert keine neuere Sequenz", localSeq: 1, localPin: true, jobSeq: 2, serverSeq: 1, serverPin: true, wantRefuse: true, wantSyncs: 1},
 		{name: "Nachholen bringt noch immer eine zu alte Sequenz, kein zweiter Versuch", localSeq: 1, localPin: true, jobSeq: 3, serverSeq: 2, serverPin: true, wantRefuse: true, wantSyncs: 1},
 		{name: "Sequenz neu genug, Pin fehlt: kein Nachholen", localSeq: 2, localPin: false, jobSeq: 2, serverSeq: 3, serverPin: true, wantRefuse: true, wantSyncs: 0},
@@ -128,6 +136,12 @@ func TestAdhocHoltVeraltetesManifestEinmalNach(t *testing.T) {
 			if len(results) != 1 {
 				t.Fatalf("Ergebnisse: %+v", results)
 			}
+			if tc.wantOffline {
+				if results[0].End != "refused" || results[0].Detail != "offline" {
+					t.Fatalf("erwartet refused/offline, erhalten %s/%s", results[0].End, results[0].Detail)
+				}
+				return
+			}
 			refused := results[0].End == "refused" && results[0].Detail == "manifest"
 			if refused != tc.wantRefuse {
 				t.Fatalf("Ergebnis %s/%s, refused/manifest erwartet: %v", results[0].End, results[0].Detail, tc.wantRefuse)
@@ -136,5 +150,23 @@ func TestAdhocHoltVeraltetesManifestEinmalNach(t *testing.T) {
 				t.Fatalf("unerwartet abgelehnt: %+v", results[0])
 			}
 		})
+	}
+}
+
+func TestNachholenDrossel(t *testing.T) {
+	e, syncs, starts, j := nachholenBed(t, nachholenFall{localSeq: 1, localPin: true, jobSeq: 2, status: 429})
+	var journal strings.Builder
+	alt := log.Writer()
+	log.SetOutput(&journal)
+	defer log.SetOutput(alt)
+	if err := e.adhoc(t.Context(), j); err != nil {
+		t.Fatal(err)
+	}
+	r := e.State.Journal().Results
+	if syncs.Load() != 1 || starts.Load() != 0 || len(r) != 1 || r[0].End != "refused" || r[0].Detail != "offline" {
+		t.Errorf("Sync=%d Starts=%d Ergebnis=%+v Fehler=%v", syncs.Load(), starts.Load(), r, e.syncErr)
+	}
+	if !strings.HasSuffix(journal.String(), "Nachhol-Sync: Drosselung\n") || strings.Contains(journal.String(), "GEHEIM") || strings.Contains(journal.String(), "token") || strings.Contains(journal.String(), "intern") {
+		t.Errorf("Journal %q", journal.String())
 	}
 }
