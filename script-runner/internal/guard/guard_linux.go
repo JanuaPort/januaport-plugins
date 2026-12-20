@@ -58,7 +58,20 @@ func Run(cfg Config) int {
 		fmt.Fprintln(os.Stderr, "guard: nicht PID 1")
 		return 1
 	}
-	hello := frame.Hello{Type: frame.TypeHello, Instance: newInstanceID(), Isolation: unameIsolation(), Seccomp: selfSeccomp(), Profile: selfProfile()}
+	hello := selfHello()
+	if cfg.Stdio {
+		r := &runState{}
+		r.runStdio(cfg, hello, os.Stdin, os.Stdout)
+		immediate := finish(r, start, 0)
+		if r.aborted {
+			fmt.Fprintln(os.Stderr, "guard: sandbox_lost")
+			return 1
+		}
+		if immediate {
+			return 2
+		}
+		return 0
+	}
 	conn, job := waitForJob(cfg.SocketPath, hello)
 	r := &runState{conn: conn}
 	r.run(cfg, job)
@@ -66,6 +79,10 @@ func Run(cfg Config) int {
 		return 2
 	}
 	return 0
+}
+
+func selfHello() frame.Hello {
+	return frame.Hello{Type: frame.TypeHello, Instance: newInstanceID(), Isolation: unameIsolation(), Seccomp: selfSeccomp(), Profile: selfProfile()}
 }
 
 func unameIsolation() string {
@@ -136,13 +153,13 @@ func waitForJob(sock string, hello frame.Hello) (net.Conn, frame.Job) {
 
 // runState hält einen Lauf und setzt die finishOps um.
 type runState struct {
-	conn     net.Conn
+	conn     io.ReadWriteCloser
 	writeMu  sync.Mutex
 	aborted  bool
 	exited   *frame.Exited
 	errMu    sync.Mutex
 	scriptEr *frame.ScriptError
-	log      runlog.Buffer // only pumpBootstrap owns this fixed 64-KiB storage
+	log      runlog.Buffer
 }
 
 func (r *runState) send(v any) error {
@@ -159,7 +176,13 @@ func (r *runState) run(cfg Config, job frame.Job) {
 		r.exited = &frame.Exited{Type: frame.TypeExited, Code: 1}
 		return
 	}
-	if err := writeFiles(pinDir, job.Files); err != nil {
+	if cfg.Stdio {
+		err = writeStdioTree(pinDir, job)
+	} else {
+		err = writeFiles(pinDir, job.Files)
+	}
+	if err != nil {
+		r.aborted = cfg.Stdio
 		r.exited = &frame.Exited{Type: frame.TypeExited, Code: 1}
 		return
 	}
@@ -175,6 +198,7 @@ func (r *runState) run(cfg Config, job frame.Job) {
 	cmd := exec.Command(cfg.Python, args...) //nolint:gosec // feste Argumente; libs ist als Hex geprüft
 	cmd.Dir = pinDir
 	cmd.Env = childEnv()
+	// Nur das Kindende des CLOEXEC-Socketpaars wird zu fd 3.
 	cmd.ExtraFiles = []*os.File{theirs}
 	input := job.Input
 	if len(input) == 0 {
@@ -190,7 +214,11 @@ func (r *runState) run(cfg Config, job frame.Job) {
 	}
 	defer func() { _ = stdout.Close() }()
 	cmd.Stdout = stdoutW
-	// stderr bleibt leer (/dev/null): automatische stderr-Tracebacks bleiben
+	if cfg.Stdio {
+		cmd.Stderr = stdoutW
+		cmd.WaitDelay = 200 * time.Millisecond
+	}
+	// Im Socket-Betrieb: stderr bleibt leer (/dev/null): automatische stderr-Tracebacks bleiben
 	// drinnen (M6). Explizites januaport.log nutzt separat nur Lauf-_meta.
 	err = cmd.Start()
 	_ = stdoutW.Close()
@@ -201,11 +229,25 @@ func (r *runState) run(cfg Config, job frame.Job) {
 	}
 
 	outDone := make(chan struct{})
-	go func() { r.pumpOutput(stdout); close(outDone) }()
+	go func() {
+		defer close(outDone)
+		if cfg.Stdio {
+			r.pumpLog(stdout)
+		} else {
+			r.pumpOutput(stdout)
+		}
+	}()
 	bootDone := make(chan struct{})
 	go func() { r.pumpBootstrap(ours); close(bootDone) }()
 	connDone := make(chan struct{})
-	go func() { r.pumpMediator(ours); close(connDone) }()
+	go func() {
+		defer close(connDone)
+		if cfg.Stdio {
+			r.pumpStdio(ours)
+		} else {
+			r.pumpMediator(ours)
+		}
+	}()
 	waitDone := make(chan error, 1)
 	go func() { waitDone <- cmd.Wait() }()
 
@@ -221,9 +263,20 @@ func (r *runState) run(cfg Config, job frame.Job) {
 			}
 		}
 		cancel()
+		if cfg.Stdio {
+			select {
+			case <-connDone:
+				r.aborted = true
+			default:
+			}
+		}
 		r.exited = r.exitFrame(cmd, err)
 	case <-connDone:
 		r.aborted = true
+		if cfg.Stdio {
+			_ = cmd.Process.Kill()
+			r.exited = r.exitFrame(cmd, <-waitDone)
+		}
 	}
 }
 
@@ -285,16 +338,17 @@ func (r *runState) pumpBootstrap(ch io.Reader) {
 		}
 		switch typ {
 		case frame.TypeLog:
-			if r.log.Truncated() {
+			r.writeMu.Lock()
+			truncated := r.log.Truncated()
+			r.writeMu.Unlock()
+			if truncated {
 				continue
 			}
 			var msg frame.Log
 			if json.Unmarshal(payload, &msg) == nil {
 				// Cap and repair UTF-8 BEFORE retaining/forwarding (SEC B2).
-				if data := r.log.Append(msg.Data); data != "" {
-					if r.send(frame.Log{Type: frame.TypeLog, Data: data}) != nil {
-						return
-					}
+				if r.sendLog(msg.Data) != nil {
+					return
 				}
 			}
 		case frame.TypeToolCall, frame.TypeETLOpen, frame.TypeETLNext:
@@ -370,7 +424,13 @@ func (r *runState) SendExited() {
 	if r.aborted || r.exited == nil {
 		return
 	}
-	_ = r.send(r.exited)
+	r.writeMu.Lock()
+	defer r.writeMu.Unlock()
+	_ = frame.Write(r.conn, r.exited)
+	if stream, ok := r.conn.(*pipes); ok {
+		// Nach Ablauf der Gnadenfrist können Pumpen noch auf writeMu warten.
+		stream.Writer = io.Discard
+	}
 }
 
 func (r *runState) KillAll() { _ = syscall.Kill(-1, syscall.SIGKILL) }

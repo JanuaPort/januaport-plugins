@@ -2,7 +2,7 @@
 // Ein Binary für vier dauerhafte Dienste (apphost optional) und Volume-Init.
 //
 //	script-runner mediator   vermittler: MCP-Server für das Gateway, Senke, Slot
-//	script-runner guard      Wächter: PID 1 der Sandbox, genau ein Lauf je Instanz
+//	script-runner guard [--kanal stdio]  Wächter: PID 1 der Sandbox, genau ein Lauf je Instanz
 //	script-runner sandbox go|rs  Wächter der Sandbox nach Schalter: go = guard, rs = Rust-Wächter (#1923)
 //	script-runner fetcher    abholer: prüft Pins gegen den Standard-Zweig und holt Objekte per ssh in den Store
 //
@@ -26,7 +26,6 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/apphost"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/fetcher"
-	"github.com/januaport/januaport-plugins/script-runner/internal/guard"
 	"github.com/januaport/januaport-plugins/script-runner/internal/mediator"
 )
 
@@ -60,6 +59,9 @@ func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "sandbox" {
 		os.Exit(runSandbox(os.Args[2:], defaultSandboxStart()))
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "guard" {
+		os.Exit(runSandbox(append([]string{"go"}, os.Args[2:]...), defaultSandboxStart()))
+	}
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "Aufruf: script-runner mediator|guard|sandbox|fetcher|init-libs|apphost")
 		os.Exit(2)
@@ -67,8 +69,6 @@ func main() {
 	switch os.Args[1] {
 	case "mediator":
 		os.Exit(runMediator())
-	case "guard":
-		os.Exit(guard.Run(guard.DefaultConfig()))
 	case "fetcher":
 		os.Exit(runFetcher())
 	case "init-libs":
