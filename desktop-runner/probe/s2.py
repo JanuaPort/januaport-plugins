@@ -1,4 +1,5 @@
 """S2 läuft als Paket innerhalb des echten Wächters."""
+import errno
 import json
 import os
 from pathlib import Path
@@ -47,7 +48,18 @@ except OSError:
 else:
     raise AssertionError("DNS erreichbar")
 
+# Das tmpfs ist auf 64 MiB begrenzt. Ein Schreibfehler darf weder den
+# Prozess noch die nachfolgende Werkzeugvermittlung beenden.
+with open("/work/platz", "wb", buffering=0) as disk:
+    try:
+        for _ in range(65):
+            disk.write(bytes(1 << 20))
+    except OSError as exc:
+        assert exc.errno == errno.ENOSPC
+    else:
+        raise AssertionError("Plattengrenze nicht wirksam")
+os.unlink("/work/platz")
+
 answer = januaport.call("erp_list", {})
 assert answer["content"][0]["text"] == "antwort"
-januaport.log("S2 OK", json.dumps({"seccomp": 2, "host_uid": host_uid, "rootless": ROOTLESS}))
-
+januaport.log("S2 OK", json.dumps({"disk": "ENOSPC", "seccomp": 2, "host_uid": host_uid, "rootless": ROOTLESS}))

@@ -85,4 +85,3 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         for item in CASES:
             check(item, Path(directory))
-
