@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -915,7 +916,21 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *
 		// Schleife. Ohne das wäre ein frisch vergebener Pin abgelehnt, bis der Takt aufholt.
 		e.syncErr = e.Sync(ctx)
 		if e.syncErr != nil {
-			return e.report(refused(r, ErrManifest))
+			// Nur feste Klassen ins Dienstjournal. 429 erlaubt keinen Offline-Start.
+			var httpErr *HTTPError
+			switch {
+			case errors.As(e.syncErr, &httpErr) && httpErr.Status == 429:
+				log.Print("Nachhol-Sync: Drosselung")
+				return e.report(refused(r, ErrOffline))
+			case IsOffline(e.syncErr):
+				log.Print("Nachhol-Sync: Netz- oder Serverfehler")
+				return e.report(refused(r, ErrOffline))
+			case errors.Is(e.syncErr, ErrRevoked):
+				return e.syncErr
+			default:
+				log.Print("Nachhol-Sync: Prüfung fehlgeschlagen")
+				return e.report(refused(r, ErrManifest))
+			}
 		}
 		if !time.Now().Before(deadline) {
 			return e.report(finish(r, "internal", ""))

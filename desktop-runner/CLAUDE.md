@@ -862,10 +862,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 21. Ad-hoc holt das Manifest nach (#1343): Ist die lokale Manifest-Sequenz kleiner als `manifest_seq` des Auftrags,
     ruft `adhoc` genau **einmal** `Sync` auf, liest den Stand neu und prüft Pin (Name, Commit, Pfad, Algorithmus)
     und Sequenz mit denselben Regeln wie zuvor; erst danach gilt `refused/manifest`. Vorbild ist der
-    Zeitplan-Pfad bei `409 manifest`. Die Fehlerklasse bleibt `manifest`, auch wenn der Sync selbst scheitert (Netz,
-    Signatur, Sequenz). Läuft `StartBy` beim Nachholen ab, endet der Auftrag wie bisher (`internal`). Passt die
+    Zeitplan-Pfad bei `409 manifest`. Beim Nachholen ergeben Netzfehler, HTTP 5xx und 429 `refused/offline`
+    ohne Start, Signatur- und Sequenzfehler weiter `refused/manifest` (#2076). Das Dienstjournal erhält nur feste Klassen. Läuft `StartBy` beim Nachholen ab, endet der Auftrag wie bisher (`internal`). Passt die
     Sequenz und fehlt nur der Pin, gibt es kein Nachholen; es gibt keine Schleife und kein Kernfeld.
-    Tests: `TestAdhocHoltVeraltetesManifestEinmalNach`.
+    Tests: `TestAdhocHoltVeraltetesManifestEinmalNach`, `TestNachholenDrossel`.
 22. Tastenkürzel für Setups (#1240 F-T, nur Windows): Ein Kürzel tut genau das, was der Klick auf den Setup-Eintrag im
     Infobereich-Menü tut. **Einziger Weg:** `Model.PollHotkey` ruft `Choose("setup:"+pin+"/"+setup)`, also dieselbe Prüfung
     (online, nicht beschäftigt, nicht pausiert, nicht angehalten, Setup im geprüften Manifest, keine freien Felder); eine

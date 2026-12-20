@@ -1,5 +1,13 @@
 # Linux-Betrieb von Sandbox und Containern
 
+## Ad-hoc-Start nach Dienststart oder vorigem Lauf (#2076)
+
+Bei `refused/offline` im Dienstjournal nach `Nachhol-Sync` suchen.
+`Drosselung` bedeutet HTTP 429, `Netz- oder Serverfehler` einen Netzfehler oder HTTP 5xx.
+Der Läufer holt ein veraltetes Manifest einmal nach. Nach Behebung der Störung
+oder Ablauf der Drosselung den Auftrag erneut auslösen. Bei `refused/manifest`
+Sequenz, Signatur und Pin prüfen.
+
 ## Basis-Image offline installieren (#2068)
 
 **Attestierung belegt Herkunft, keine Freigabe.** Die Index-Attestierung
