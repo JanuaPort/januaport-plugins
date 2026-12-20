@@ -33,9 +33,20 @@ anlegen. Nach einem Neustart die Variablen erneut setzen.
 ```sh
 export TMPDIR=/var/lib/jnpt-runner-libs
 export GOTMPDIR="$HOME/.cache/jnpt-s2-go"
-mkdir -p "$GOTMPDIR"
+mkdir -m 0700 -p "$GOTMPDIR"
 findmnt -T "$GOTMPDIR" -o TARGET,VFS-OPTIONS
 ```
+
+`mkdir -m 0700` ist nötig, weil der Login-Umask unter Ubuntu `0002` ist.
+Ein Ordner mit 0775 wird zu Recht als gruppenbeschreibbarer Elternordner
+abgewiesen.
+
+`probe/s2-wheels.sh` baut das Testprogramm einmal mit `GOTMPDIR` und führt
+es dann **ohne** `GOTMPDIR` aus. Go 1.26 legt `t.TempDir()` unter
+`GOTMPDIR` an, nicht unter `TMPDIR`. Mit gesetztem `GOTMPDIR` läge der
+Test-Cache unter `$HOME/.cache` statt im Ziel der Unit, und Fall B scheiterte
+fälschlich mit `libs_dir muss mit nosuid,nodev eingehängt sein`. Das Skript
+legt `GOTMPDIR` selbst mit 0700 an und bricht ab, wenn `TMPDIR` fehlt.
 
 ## Messung je Variante
 
@@ -57,6 +68,14 @@ podman info --format '{{.Host.Security.Rootless}}'
 findmnt -T "$TMPDIR" -o TARGET,SOURCE,VFS-OPTIONS
 sh probe/s2-wheels.sh podman "$DIGEST" "$PAKET"
 ```
+
+Podman 4.9.3 hält einen eigenen rootless Mount-Namespace im Pause-Prozess
+(`catatonit -P`). Ein Remount auf dem Host erreicht ihn nicht. Nach jedem
+Mount-Wechsel (Rezept einrichten, Fall A, Fall C, Wiederherstellung) deshalb
+vor der Podman-Messung als `jnpt-runner` `podman system migrate` ausführen.
+Den wirksamen Stand belegt `nsenter -t <Pause-PID> -m findmnt --mountpoint
+/var/lib/jnpt-runner-libs`. Docker braucht das nicht, weil das Stoppen von
+`docker.service` den rootlesskit-Namespace beendet.
 
 Bei beiden Gegenproben muss der Go-Test scheitern. Da der Job keinen
 Werkzeugaufruf erreicht, kann zusätzlich `MCP 0` erscheinen. Entscheidend
@@ -108,7 +127,9 @@ sudo mount -o remount,bind,nosuid,nodev,noexec "$cache" "$cache"
 findmnt --mountpoint "$cache" -o TARGET,VFS-OPTIONS
 ```
 
-Die Ausgabe muss `nosuid,nodev,noexec` enthalten. Nach dem Start der
+Die Ausgabe muss `nosuid,nodev,noexec` enthalten. Für Podman danach
+`podman system migrate` als `jnpt-runner` ausführen, sonst misst der Lauf
+den alten Mount mit `exec` und besteht fälschlich. Nach dem Start der
 jeweiligen Laufzeit in einer zweiten Sitzung vor der Probe
 `docker events --filter event=die --format '{{json .}}'` bzw.
 `podman events --filter type=container --format json` mitlaufen lassen.
