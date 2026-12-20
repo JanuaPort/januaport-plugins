@@ -1,6 +1,8 @@
 # Linux-Server-Läufer
 
-## 0.2.0 – Unveröffentlicht
+## Unveröffentlicht
+
+## 0.2.0 — 2026-12-20
 
 - #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).
 
@@ -11,14 +13,11 @@
 - Das Sandbox-tmpfs unter `/work` verwendet bei Podman `U` für den Containerbenutzer. Docker behält `uid=65532,gid=65532`.
 - Betreiber setzen CPU, RAM, Wandzeit, Platte und Ausgabe in `runner.json`. Der Heartbeat meldet die lokalen Grenzen. Das Speicherlimit umfasst RAM und tmpfs.
 - Die systemd-Unit begrenzt den Läufer mit 1 GiB und 256 Tasks.
+- Ein gesperrter Läufer (Aufräumen verwaister Container gescheitert) meldet nicht mehr „bereit“; der Alarm „nicht bereit“ greift damit (JanuaPort/januaport#2074).
 
 Siehe [Server-Modus](README.md#linux-server-modus) und JanuaPort/januaport#2065.
 
-## Unveröffentlicht
-
-- Ein gesperrter Läufer (Aufräumen verwaister Container gescheitert) meldet nicht mehr „bereit“; der Alarm „nicht bereit“ greift damit (JanuaPort/januaport#2074).
-
-## 0.1.1 — 2026-12-20
+## 0.1.1 — 2026-12-20 (nicht einzeln veröffentlicht, in 0.2.0 enthalten)
 
 - B1 Bei abgewiesenem Kopplungscode über HTTP erklärt ein Hinweis die Loopback-Grenze. Unbekannte und abgelaufene Codes ergeben dieselbe Meldung.
 - B2 Podman 4 erhält für das Token-tmpfs `U`. Die Docker-Argumente bleiben gleich.
