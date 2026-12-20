@@ -87,6 +87,8 @@ type sandboxTools struct {
 	id       int64
 }
 
+func gatewayReason(name string) string { return "" }
+
 func (w *sandboxTools) denial(name string) string {
 	const denied = "Werkzeug nicht freigegeben"
 	switch {

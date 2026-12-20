@@ -132,12 +132,14 @@ func TestSandboxCLI(t *testing.T) {
 		read()
 		exit := frame.Exited{Type: "exited"}
 		switch mode {
-		case "nichtDeklariert", "ohneToken", "pfadName", "flagName", "langName", "reserviert":
+		case "nichtDeklariert", "ohneToken", "pfadName", "flagName", "langName", "reserviert",
+			"rpcFehler", "isError", "sseFehler", "falscheID":
 			ziel, err := os.Readlink("/proc/self/fd/2")
 			mustCLI(err)
 			mustCLI(os.WriteFile(dir+"/stderr", []byte(ziel), 0600))
 			_, _ = fmt.Fprint(os.Stderr, "STDERR_GEHEIM")
 			name := map[string]string{
+				"rpcFehler": "erp_list", "isError": "erp_list", "sseFehler": "erp_list", "falscheID": "erp_list",
 				"nichtDeklariert": "erp_write", "ohneToken": "erp_list",
 				"pfadName": "../x", "flagName": "--privileged",
 				"langName": strings.Repeat("x", 129), "reserviert": "admin_test",
@@ -149,6 +151,7 @@ func TestSandboxCLI(t *testing.T) {
 				read()
 			}
 			exit.Code = 1
+			exit.ErrorType = "ToolError"
 		case "strom", "stromPlan", "strom401", "strom403", "strom409", "strom429", "stromWiderruf", "stromWall", "stromLesen", "stromKanal", "stromUmlenkung", "stromOhne", "strom6", "stromTool":
 			stromKind(mode, f, mustCLI)
 		case "escape":
@@ -517,7 +520,25 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 			if want, check := map[string]string{"ok": "ok", "pfad": "../", "flag": "--privileged"}[mode]; check && req.Params.Arguments.X != want {
 				t.Errorf("MCP-Argument %q statt %q", req.Params.Arguments.X, want)
 			}
-			if mode == "redirect" {
+			if gatewayProbe(mode) && req.Params.Arguments.X != "ARGUMENT_GEHEIM" {
+				t.Error("Argument fehlt am Gateway")
+			}
+			switch mode {
+			case "rpcFehler", "sseFehler", "falscheID":
+				if mode == "falscheID" {
+					req.ID++
+				}
+				reply := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":-32000,"message":"RPC_GEHEIM"}}`, req.ID)
+				if mode == "sseFehler" {
+					w.Header().Set("Content-Type", "text/event-stream")
+					reply = "data: " + reply + "\n\n"
+				}
+				_, _ = io.WriteString(w, reply)
+				return
+			case "isError":
+				_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"isError":true,"content":[{"type":"text","text":"ERGEBNIS_GEHEIM"}]}}`, req.ID)
+				return
+			case "redirect":
 				http.Redirect(w, r, "/umleitung", http.StatusTemporaryRedirect)
 				return
 			}
@@ -601,7 +622,7 @@ func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest str
 		t.Error("Lauf-Log im HTTP-Bericht fehlt oder weicht ab")
 	}
 	wantCalls := int32(0)
-	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+	if gatewayProbe(mode) || slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
 		wantCalls = 1
 	}
 	if mode == "libs" && r.End == "ok" {
@@ -670,8 +691,24 @@ func TestSandboxNeustart(t *testing.T) {
 	}
 }
 
+func gatewayProbe(mode string) bool {
+	return slices.Contains([]string{"rpcFehler", "isError", "sseFehler", "falscheID"}, mode)
+}
+
+func TestSandboxGatewayName(t *testing.T) {
+	for _, name := range []string{"../x", "--privileged", strings.Repeat("x", 129), "admin_test", ""} {
+		if got := gatewayReason(name); got != "Werkzeug: Fehler vom Gateway" {
+			t.Errorf("Ungültiger Name %q, Grund %q", name, got)
+		}
+	}
+}
+
 func TestSandboxWerkzeuggrund(t *testing.T) {
 	for mode, want := range map[string]string{
+		"rpcFehler":        "Werkzeug erp_list: Fehler vom Gateway",
+		"sseFehler":        "Werkzeug erp_list: Fehler vom Gateway",
+		"isError":          "Werkzeug erp_list: Fehler vom Gateway",
+		"falscheID":        "",
 		"nichtDeklariert":  "Werkzeug nicht freigegeben: erp_write",
 		"pfadName":         "Werkzeug nicht freigegeben",
 		"flagName":         "Werkzeug nicht freigegeben",
@@ -701,6 +738,9 @@ func TestSandboxWerkzeuggrund(t *testing.T) {
 				t.Error("stderr", string(stderr), err)
 			}
 			stdin, err := os.ReadFile(dir + "/stdin")
+			if gatewayProbe(mode) && (bytes.Contains(stdin, []byte("RPC_GEHEIM")) || bytes.Contains(stdin, []byte("ERGEBNIS_GEHEIM")) != (mode == "isError")) {
+				t.Error("Werkzeugantwort an das Skript verändert")
+			}
 			if err != nil || !bytes.Contains(stdin, []byte(`"isError":true`)) || r.End != "error" || r.Detail != "" {
 				t.Fatal("Werkzeug nicht abgewiesen", r.End, r.Detail, err)
 			}
