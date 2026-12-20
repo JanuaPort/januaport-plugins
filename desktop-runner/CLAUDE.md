@@ -525,7 +525,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Mutant `leistentext-start` (lokal ohne GUI/Container).
     **App-Paket:** `AppStore.Ensure/Prepare/Open`. Erst `decodePackage` (Git-IDs, SHA-1DC/SHA-256,
     exakte Objektmenge, Namen), dann die kopierten apphost-Regeln (Modus nur 100644, ≤ 1000 Dateien,
-    ≤ 4 MiB, MIME-Liste, Geheimnismuster, keine aktive Markup). **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
+    ≤ 4 MiB, MIME-Liste, Geheimnisregeln, kein aktives Markup). Die sieben Regeln aus `script-runner/internal/apphost/secretrules.go`
+    (#1942 SEC R1) prüft `TestAppPaketGeheimnisregeln` mit den Golden-Vektoren am Paket. **Bilder (#1726, `appbilder.go`):** `.png`/`.jpg`/`.jpeg` (genau so
     geschrieben) nur mit passender Inhaltssignatur und ≤ 512 KiB je Bild, sonst `refused/hash` für das ganze Paket; Geheimnismuster und
     4-MiB-Grenze gelten auch für Bilder. Die MIME-Liste bleibt wortgleich mit der apphost (`TestCopiedApphostFunctions`); die Ergänzung steht
     nur in `loadAppPackage`. Header `X-Jnpt-Desktop-App-Bilder: 1` (Vertrag 5, `request()`) meldet die Fähigkeit dem Kern. Tests:

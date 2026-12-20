@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"encoding/json"
 	"go/ast"
 	"go/format"
 	"go/parser"
@@ -45,12 +46,17 @@ func TestCopiedApphostFunctions(t *testing.T) {
 		t.Fatal("safeMarkup weicht von der Quelle ab")
 	}
 	// loadPackage ist angepasst (Läufer-Pakete, Fenster-CSP); die Funktionsmenge ist geschlossen.
-	if len(copyFuncs) != 2 || copyFuncs["loadAppPackage"] == "" {
+	if len(copyFuncs) != 4 || copyFuncs["loadAppPackage"] == "" {
 		t.Fatal("Funktionsmenge der Kopie geändert", len(copyFuncs))
 	}
 	srcVars, copyVars := vars(t, source), vars(t, "copied_apphost.go")
-	for _, name := range []string{"mimeTypes", "secretPattern"} {
-		if srcVars[name] == "" || srcVars[name] != copyVars[name] {
+	if srcVars["mimeTypes"] == "" || srcVars["mimeTypes"] != copyVars["mimeTypes"] {
+		t.Fatal("mimeTypes weicht von der Quelle ab")
+	}
+	const rules = "../../../script-runner/internal/apphost/secretrules.go"
+	srcRules := functions(t, rules)
+	for _, name := range []string{"scanSecret", "hasDigitOrUpper"} {
+		if srcRules[name] == "" || srcRules[name] != copyFuncs[name] {
 			t.Fatalf("%s weicht von der Quelle ab", name)
 		}
 	}
@@ -58,8 +64,48 @@ func TestCopiedApphostFunctions(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(head), "// Kopie aus script-runner/internal/apphost/package.go") {
 		t.Fatal("Kopfzeile der Kopie fehlt")
 	}
+	// Auch Wortgrenze, Regeltyp und Reihenfolge der Muster müssen gleich bleiben.
+	raw, err := os.ReadFile(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, tail, start := strings.Cut(string(raw), "const lead =")
+	block, _, end := strings.Cut(tail, "func secretRuleNames")
+	if !start || !end || !strings.Contains(string(head), "const lead ="+block) {
+		t.Fatal("Geheimnisregeln weichen von der Quelle ab")
+	}
 	// Die apphost-CSP darf nie in den Läufer wandern.
 	if strings.Contains(string(head), "frame-ancestors") || strings.Contains(string(head), "form-action 'self'") {
 		t.Fatal("apphost-CSP in der Kopie")
+	}
+}
+
+func TestAppPaketGeheimnisregeln(t *testing.T) {
+	raw, err := os.ReadFile("../../../script-runner/contract/golden/app_geheimnisregeln.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Vektoren []struct {
+			Fall  string
+			Teile []string `json:"eingabe_teile"`
+			Regel string
+		}
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil || len(golden.Vektoren) == 0 {
+		t.Fatal("Geheimnisvektoren fehlen", err)
+	}
+	for _, v := range golden.Vektoren {
+		t.Run(v.Fall, func(t *testing.T) {
+			content := strings.Join(v.Teile, "")
+			if rule, found := scanSecret([]byte(content)); rule != v.Regel || found != (v.Regel != "") {
+				t.Fatalf("Regel %q, erwartet %q", rule, v.Regel)
+			}
+			app, pkg := buildApp(t, with1(goodApp(), "probe.txt", content), "")
+			_, err := loadAppPackage(pkg, app)
+			if v.Regel == "" && err != nil || v.Regel != "" && (err == nil || err.Error() != "probe.txt: secret") {
+				t.Fatalf("Paketprüfung für Regel %q: %v", v.Regel, err)
+			}
+		})
 	}
 }

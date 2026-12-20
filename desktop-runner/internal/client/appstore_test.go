@@ -174,7 +174,7 @@ func TestAppPaketAblehnungenLegenNichtsAb(t *testing.T) {
 		{"javascriptLink", with(func(f map[string][]byte) {
 			f["index.html"] = []byte("<html><head></head><body><a href=\"JaVa\tscript:x()\">a</a></body></html>")
 		}), ""},
-		{"geheimnisImSkript", with(func(f map[string][]byte) { f["app.js"] = []byte("const t='jnptpc_ABCDEFGH.IJKLMNOP'") }), ""},
+		{"geheimnisImSkript", with(func(f map[string][]byte) { f["app.js"] = []byte("const t='jnptpc_" + strings.Repeat("A", 20) + "'") }), ""},
 		{"privaterSchluessel", with(func(f map[string][]byte) { f["app.js"] = []byte("-----BEGIN PRIVATE KEY-----") }), ""},
 		{"zuGross", with(func(f map[string][]byte) { f["big.txt"] = []byte(strings.Repeat("a", 4<<20+1)) }), ""},
 		{"zuvieleDateien", with(func(f map[string][]byte) {
