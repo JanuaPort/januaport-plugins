@@ -41,23 +41,12 @@ findmnt -T "$GOTMPDIR" -o TARGET,VFS-OPTIONS
 Ein Ordner mit 0775 wird zu Recht als gruppenbeschreibbarer Elternordner
 abgewiesen.
 
-Das Testprogramm einmal vorab mit `GOTMPDIR` bauen und dann **ohne**
-`GOTMPDIR` ausführen. Go 1.26 legt `t.TempDir()` unter `GOTMPDIR` an, nicht
-unter `TMPDIR`. Mit gesetztem `GOTMPDIR` läge der Test-Cache unter
-`$HOME/.cache` statt im Ziel der Unit, und Fall B scheiterte fälschlich mit
-`libs_dir muss mit nosuid,nodev eingehängt sein`. `probe/s2-wheels.sh` setzt
-die Variablen nicht um. Deshalb die Messung mit den folgenden Zeilen fahren.
-
-```sh
-go test -c -o "$GOTMPDIR/client.test" ./internal/client
-s2() { # $1 = docker oder podman
-  (cd internal/client && env -u GOTMPDIR -u JNPT_S2_SMOKE \
-    JNPT_S2_LIBS="$(cd "$PAKET" && pwd -P)" \
-    JNPT_S2_CLI="$(command -v "$1")" \
-    JNPT_S2_DIGEST="$DIGEST" \
-    "$GOTMPDIR/client.test" -test.count=1 -test.v -test.run '^TestSandboxS2$')
-}
-```
+`probe/s2-wheels.sh` baut das Testprogramm einmal mit `GOTMPDIR` und führt
+es dann **ohne** `GOTMPDIR` aus. Go 1.26 legt `t.TempDir()` unter
+`GOTMPDIR` an, nicht unter `TMPDIR`. Mit gesetztem `GOTMPDIR` läge der
+Test-Cache unter `$HOME/.cache` statt im Ziel der Unit, und Fall B scheiterte
+fälschlich mit `libs_dir muss mit nosuid,nodev eingehängt sein`. Das Skript
+legt `GOTMPDIR` selbst mit 0700 an und bricht ab, wenn `TMPDIR` fehlt.
 
 ## Messung je Variante
 
@@ -70,14 +59,14 @@ Jeweils den passenden Block ausführen.
 docker version --format '{{.Server.Version}}'
 docker info --format '{{json .SecurityOptions}}'
 findmnt -T "$TMPDIR" -o TARGET,SOURCE,VFS-OPTIONS
-s2 docker
+sh probe/s2-wheels.sh docker "$DIGEST" "$PAKET"
 ```
 
 ```sh
 podman version
 podman info --format '{{.Host.Security.Rootless}}'
 findmnt -T "$TMPDIR" -o TARGET,SOURCE,VFS-OPTIONS
-s2 podman
+sh probe/s2-wheels.sh podman "$DIGEST" "$PAKET"
 ```
 
 Podman 4.9.3 hält einen eigenen rootless Mount-Namespace im Pause-Prozess
