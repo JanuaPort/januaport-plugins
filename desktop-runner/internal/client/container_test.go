@@ -80,7 +80,7 @@ func fakeExecutor() (*DockerExecutor, *dockerFake) {
 
 func TestDockerArgumenteGolden(t *testing.T) {
 	p := containerPin()
-	a, err := dockerArguments("probe", *p.Container, nil, false)
+	a, err := dockerArguments("probe", probeImageID, *p.Container, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestDockerArgumenteGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	var expected []string
-	if json.Unmarshal(want, &expected) != nil || !reflect.DeepEqual(a, expected) {
+	if json.Unmarshal(bytes.Replace(want, []byte(p.Container.Image), []byte(probeImageID), 1), &expected) != nil || !reflect.DeepEqual(a, expected) {
 		t.Fatalf("Argumente:\n%s", encode(a))
 	}
 }
@@ -113,13 +113,13 @@ func TestDockerVerboteneOptionen(t *testing.T) {
 			// An option in a command remains behind the image, never a daemon option.
 			c = *containerPin().Container
 			c.Command = []string{"/app/import", option}
-			a, e := dockerArguments("probe", c, nil, false)
+			a, e := dockerArguments("probe", probeImageID, c, nil, false)
 			if e != nil {
 				t.Fatal(e)
 			}
 			imageAt := 0
 			for i, s := range a {
-				if s == c.Image {
+				if s == probeImageID {
 					imageAt = i
 				}
 			}
@@ -155,6 +155,12 @@ func TestDigestVergleichNachPull(t *testing.T) {
 	for _, digest := range []string{containerPin().Container.Image, "normalized.example/import@sha256:" + strings.Repeat("a", 64), "registry.example/jobs/import@sha256:" + strings.Repeat("b", 64), "[]", "broken"} {
 		d, f := fakeExecutor()
 		f.digest = digest
+		d.CLI = cliFunction(func(ctx context.Context, in io.Reader, a ...string) ([]byte, error) {
+			if a[0] == "image" && !f.has("pull") {
+				return nil, ErrRuntime
+			}
+			return f.Call(ctx, in, a...)
+		})
 		_, e := d.Run(context.Background(), "probe", containerPin(), nil, nil, "")
 		good := strings.HasSuffix(digest, "@sha256:"+containerPin().Commit)
 		if good && e != nil || !good && (!errors.Is(e, ErrHash) || f.has("run")) || !f.has("pull") {
@@ -453,7 +459,7 @@ func TestContainerWiderrufStopptVorLoeschen(t *testing.T) {
 	e := Engine{State: st, Container: d}
 	done := make(chan Result, 1)
 	go func() {
-		done <- e.executeContainer(context.Background(), Result{JobID: "probe", Commit: containerPin().Commit}, containerPin(), nil, nil, "synthetic", 30)
+		done <- e.runContainer(context.Background(), preparedImage{id: probeImageID}, Result{JobID: "probe", Commit: containerPin().Commit}, containerPin(), nil, nil, "synthetic", 30)
 	}()
 	<-f.started
 	if err := e.Revoke(); err != nil {
@@ -483,7 +489,8 @@ func TestContainerBereinigungsfehlerSperrtFolgelauf(t *testing.T) {
 	if _, err := d.Run(context.Background(), "probe", containerPin(), nil, nil, ""); err != ErrRuntime {
 		t.Fatal(err)
 	}
-	if _, err := d.Run(context.Background(), "second", containerPin(), nil, nil, ""); err != ErrRuntime || runs != 1 {
+	before := len(f.calls)
+	if _, err := d.Run(context.Background(), "second", containerPin(), nil, nil, ""); err != ErrRuntime || runs != 1 || len(f.calls) != before {
 		t.Fatal("Folgelauf trotz Bereinigungsfehler", err, runs)
 	}
 }
@@ -524,4 +531,13 @@ func TestKeinGeheimnisMountBeiFehlgeschlagenemStart(t *testing.T) {
 	if err != ErrRuntime || len(names) != 0 {
 		t.Fatal("Nur geplanter Mount als ausgeführt gemeldet", names, err)
 	}
+}
+
+// Direkte Adapterproben ohne Kern durchlaufen dieselben beiden Schritte.
+func (d *DockerExecutor) Run(ctx context.Context, key string, p Pin, allowed []string, input []byte, token string) ([]string, error) {
+	image, err := d.prepareContainer(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return d.runContainer(ctx, image, key, p, allowed, input, token)
 }

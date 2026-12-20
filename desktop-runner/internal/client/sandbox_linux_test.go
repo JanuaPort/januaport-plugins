@@ -86,6 +86,7 @@ func TestSandboxCLI(t *testing.T) {
 		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
 	case "image":
 		if mode == "digest" {
+			fmt.Print(probeImageID + " [" + probeRepo + "@" + probeImageID + "]")
 			os.Exit(0)
 		}
 		mustCLI(os.WriteFile(dir+"/image", encode(args), 0600))

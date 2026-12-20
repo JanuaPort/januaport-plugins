@@ -154,17 +154,9 @@ func TestDockerEigenenEntrypointUeberschreiben(t *testing.T) {
 	}()
 
 	p.Container.Command = []string{"/bin/sh", "-c", `test "$(cat /run/jnpt/token)" = SYNTHETIC_ENTRYPOINT_TOKEN && test "$(cat /run/jnpt/input.json)" = '{"synthetic":true}' && test "$#" -eq 2 && test "$1" = 'a b' && test "$2" = '$(exit 72); --entrypoint /bad'`, "probe", "a b", "$(exit 72); --entrypoint /bad"}
-	args, err := dockerArguments(key, *p.Container, nil, false)
+	args, err := dockerArguments(key, imageID, *p.Container, nil, false)
 	if err != nil {
 		t.Fatal(err)
-	}
-	// This unpublished test image has no registry digest. Exercise the real
-	// argv builder and exec adapter with its immutable local ID; Run's separate
-	// pull/digest verification remains covered by TestDigestVergleichNachPull.
-	for i := range args {
-		if args[i] == p.Container.Image {
-			args[i] = imageID
-		}
 	}
 	archive, err := jobArchive([]byte(`{"synthetic":true}`), "SYNTHETIC_ENTRYPOINT_TOKEN")
 	if err != nil {
@@ -369,7 +361,7 @@ func TestLaufzeitArgumenteGolden(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var want []string
-			if err := json.Unmarshal(gold, &want); err != nil {
+			if err := json.Unmarshal(bytes.Replace(gold, []byte(containerPin().Container.Image), []byte(probeImageID), 1), &want); err != nil {
 				t.Fatal(err)
 			}
 			if tc.podman {
@@ -380,7 +372,11 @@ func TestLaufzeitArgumenteGolden(t *testing.T) {
 			dir := t.TempDir()
 			cli := filepath.Join(dir, "cli")
 			p := containerPin()
-			script := "#!/bin/sh\ncase \"$1\" in\ninfo) echo '" + tc.info + "' ;;\nversion) echo '{\"ApiVersion\":\"1.41\",\"Version\":\"4.9.3\"}' ;;\nimage) echo '" + p.Container.Image + "' ;;\nrun) cat >/dev/null\nprintf '%s\\0' \"$@\" > \"$0.args\" ;;\nesac\n"
+			id := probeImageID
+			if tc.podman {
+				id = id[7:]
+			}
+			script := "#!/bin/sh\ncase \"$1\" in\ninfo) echo '" + tc.info + "' ;;\nversion) echo '{\"ApiVersion\":\"1.41\",\"Version\":\"4.9.3\"}' ;;\nimage) echo '" + id + " [" + p.Container.Image + "]' ;;\nrun) cat >/dev/null\nprintf '%s\\0' \"$@\" > \"$0.args\" ;;\nesac\n"
 			if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}

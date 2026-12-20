@@ -21,7 +21,7 @@ func TestBereitstellungImageID(t *testing.T) {
 		name, id string
 		ok       bool
 	}{
-		{"voll", probeImageID, true}, {"fehlt", "", false}, {"Tag", "repo:latest", false}, {"Referenz", containerPin().Container.Image, false},
+		{"voll", probeImageID, true}, {"kalt", probeImageID, true}, {"fehlt", "", false}, {"Tag", "repo:latest", false}, {"Referenz", containerPin().Container.Image, false},
 		{"Praefix", probeImageID[:19], false}, {"63", probeImageID[:70], false}, {"65", probeImageID + "a", false},
 		{"Gross", strings.ToUpper(probeImageID), false}, {"keinHex", probeImageID[:70] + "x", false}, {"ohneAlgorithmus", probeImageID[7:], false},
 		{"Zusatz", probeImageID + " tag", false},
@@ -30,7 +30,22 @@ func TestBereitstellungImageID(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "cli")
 			p := containerPin()
-			script := "#!/bin/sh\ncase \"$1\" in\ninfo) echo '{\"SecurityOptions\":[]}' ;;\nversion) echo '{\"ApiVersion\":\"1.41\"}' ;;\nimage) echo \"$@\" >> \"$0.inspect\"; echo '" + tc.id + " [" + p.Container.Image + "]' ;;\npull) touch \"$0.pull\" ;;\nrun) cat >/dev/null; echo \"$@\" > \"$0.run\" ;;\nesac\n"
+			script := `#!/bin/sh
+case "$1" in
+info) echo '{"SecurityOptions":[]}' ;;
+version) echo '{"ApiVersion":"1.41"}' ;;
+image)
+  echo "$@" >> "$0.inspect"
+  if [ "$COLD" = yes ] && [ ! -f "$0.pull" ]; then exit 1; fi
+  echo '` + tc.id + " [" + p.Container.Image + `]' ;;
+pull) echo "$@" >> "$0.pull" ;;
+run) cat >/dev/null; echo "$@" > "$0.run" ;;
+esac
+`
+			t.Setenv("COLD", "no")
+			if tc.name == "kalt" {
+				t.Setenv("COLD", "yes")
+			}
 			if err := os.WriteFile(path, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -40,11 +55,18 @@ func TestBereitstellungImageID(t *testing.T) {
 			if (err == nil) != tc.ok || tc.ok && !strings.Contains(string(run), " /bin/sh "+probeImageID+" -c ") || !tc.ok && !os.IsNotExist(runErr) {
 				t.Fatalf("ID %q: %v, run %s", tc.id, err, run)
 			}
-			if _, err := os.Stat(path + ".pull"); !os.IsNotExist(err) {
+			want := "image inspect --format {{.Id}} {{.RepoDigests}} " + p.Container.Image + "\n"
+			pull, pullErr := os.ReadFile(path + ".pull")
+			if tc.name == "kalt" {
+				want += want
+				if string(pull) != "pull "+p.Container.Image+"\n" {
+					t.Fatal(string(pull))
+				}
+			} else if !os.IsNotExist(pullErr) {
 				t.Fatal("Pull trotz lokalem Image")
 			}
 			inspect, _ := os.ReadFile(path + ".inspect")
-			if string(inspect) != "image inspect --format {{.Id}} {{.RepoDigests}} "+p.Container.Image+"\n" {
+			if string(inspect) != want {
 				t.Fatal(string(inspect))
 			}
 		})
@@ -56,11 +78,15 @@ type bereitTransport func(*http.Request) (*http.Response, error)
 func (f bereitTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestBereitstellungVorStart(t *testing.T) {
-	for _, mode := range []string{"lokal", "kalt", "Frist", "Entzug", "Aenderung", "Storno", "Signatur", "Kernfehler", "StartBy", "Pullfehler", "Digest"} {
+	for _, mode := range []string{"lokal", "kalt", "Frist", "Entzug", "Aenderung", "Storno", "Signatur", "Kernfehler", "StartBy", "Pullfehler", "Digest", "Sequenz", "Planentzug", "Planeingabe", "Planoffline", "KurzID"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				pub, key, _ := ed25519.GenerateKey(nil)
 				p := containerPin()
+				plan := Schedule{Name: "minute", Cron: "* * * * *", TZ: "UTC", Input: []byte("{}")}
+				if strings.HasPrefix(mode, "Plan") {
+					p.Schedules = []Schedule{plan}
+				}
 				m := Manifest{Contract: 7, DeviceID: "aaaaaaaaaaaaaaaa", Seq: 42, IssuedAt: time.Now().UTC().Format(time.RFC3339), GraceHours: 24, Pins: []Pin{p}}
 				sign := func() SignedManifest {
 					raw, _ := canonical(encode(m))
@@ -91,23 +117,26 @@ func TestBereitstellungVorStart(t *testing.T) {
 					w.Header().Set("Content-Type", "application/json")
 					switch op {
 					case "heartbeat":
-						if mode == "Kernfehler" {
+						if mode == "Kernfehler" || mode == "Planoffline" {
 							w.WriteHeader(503)
 							break
 						}
 						h := HeartbeatReply{Cancel: []string{}, ManifestSeqCurrent: 42}
+						if mode == "Sequenz" {
+							h.ManifestSeqCurrent = 43
+						}
 						if mode == "Storno" {
 							h.Cancel = []string{probeID}
 						}
-						w.Write(encode(h))
+						_, _ = w.Write(encode(h))
 					case "manifest":
 						env := sign()
 						if mode == "Signatur" {
 							env.Sig = "kaputt"
 						}
-						w.Write(encode(env))
+						_, _ = w.Write(encode(env))
 					case "start":
-						w.Write(encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"}))
+						_, _ = w.Write(encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"}))
 					default:
 						t.Error(op)
 					}
@@ -122,7 +151,10 @@ func TestBereitstellungVorStart(t *testing.T) {
 								return nil, ErrRuntime
 							}
 						}
-						if mode == "Entzug" {
+						if mode == "KurzID" {
+							return []byte(probeImageID[:19] + " [" + p.Container.Image + "]"), nil
+						}
+						if mode == "Entzug" || mode == "Planentzug" {
 							m.Pins = []Pin{}
 							m.Seq++
 						}
@@ -156,7 +188,15 @@ func TestBereitstellungVorStart(t *testing.T) {
 					return f.Call(ctx, in, a...)
 				})
 				before := time.Now()
-				if err = e.adhoc(t.Context(), j); err != nil {
+				if strings.HasPrefix(mode, "Plan") {
+					if mode == "Planeingabe" {
+						plan.Input = []byte(`{"falsch":true}`)
+					}
+					err = e.scheduled(t.Context(), p, plan, before.UTC().Truncate(time.Minute))
+				} else {
+					err = e.adhoc(t.Context(), j)
+				}
+				if err != nil {
 					t.Fatal(err)
 				}
 				r := state.Journal().Results[0]
@@ -173,6 +213,9 @@ func TestBereitstellungVorStart(t *testing.T) {
 				}
 				if mode == "Frist" && (time.Since(before) != 900*time.Second || r.End != "refused" || !strings.Contains(r.Log, "900")) {
 					t.Fatal(trace, r, time.Since(before))
+				}
+				if mode == "Planentzug" && !slices.Contains(trace, "manifest") {
+					t.Fatal(trace, r)
 				}
 				if mode == "Digest" && slices.Contains(trace, "pull") {
 					t.Fatal(trace)

@@ -77,11 +77,21 @@ func (c Container) Validate() error {
 	return nil
 }
 func validContainerPin(p Pin) bool {
+	return validateContainerPin(p) == nil
+}
+
+func validateContainerPin(p Pin) error {
 	if p.Container == nil || p.Sandbox != nil {
-		return false
+		return ErrHash
+	}
+	if err := p.Container.Validate(); err != nil {
+		return err
 	}
 	_, digest, _ := strings.Cut(p.Container.Image, "@sha256:")
-	return p.Container.Validate() == nil && p.Algo == "sha256" && p.Path == "" && p.Commit == digest && len(p.DeclaredTools) == 0
+	if p.Algo != "sha256" || p.Path != "" || p.Commit != digest || len(p.DeclaredTools) != 0 {
+		return ErrHash
+	}
+	return nil
 }
 
 // DockerCLI is the sole process seam. Production uses exec with argv, no shell.
@@ -127,7 +137,8 @@ func (d ExecDocker) Call(ctx context.Context, in io.Reader, args ...string) ([]b
 }
 
 type ContainerExecutor interface {
-	Run(context.Context, string, Pin, []string, []byte, string) ([]string, error)
+	prepareContainer(context.Context, Pin) (preparedImage, error)
+	runContainer(context.Context, preparedImage, string, Pin, []string, []byte, string) ([]string, error)
 	Recover(context.Context) error
 	Runtime(context.Context) (string, error)
 	MountNames(Pin, []string) ([]string, error)
@@ -148,7 +159,7 @@ type secretMount struct{ Name, Path string }
 const containerBootstrap = `tar -xf - -C /run/jnpt || exit 125; exec "$@"`
 
 func containerName(key string) string { return "jnpt-run-" + sum([]byte(key))[:32] }
-func dockerArguments(key string, c Container, mounts []secretMount, podman bool) ([]string, error) {
+func dockerArguments(key, imageID string, c Container, mounts []secretMount, podman bool) ([]string, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
@@ -166,7 +177,7 @@ func dockerArguments(key string, c Container, mounts []secretMount, podman bool)
 		a = append(a, "--mount", "type=bind,src="+m.Path+",dst=/run/secrets/"+m.Name+",readonly")
 	}
 	a = append(a, "--entrypoint", "/bin/sh")
-	return append(append(a, c.Image, "-c", containerBootstrap, "jnpt-job"), c.Command...), nil
+	return append(append(a, imageID, "-c", containerBootstrap, "jnpt-job"), c.Command...), nil
 }
 
 func (d *DockerExecutor) mounts(p Pin, allowed []string) ([]secretMount, error) {
@@ -372,19 +383,13 @@ func repoDigestMatches(raw []byte, want string) bool {
 // Blocked meldet die Sperre nach gescheitertem Aufräumen; sie bleibt bis zum Neustart.
 func (d *DockerExecutor) Blocked() bool { return d.blocked.Load() }
 
-func (d *DockerExecutor) Run(ctx context.Context, key string, p Pin, allowed []string, input []byte, token string) (names []string, err error) {
+func (d *DockerExecutor) runContainer(ctx context.Context, image preparedImage, key string, p Pin, allowed []string, input []byte, token string) (names []string, err error) {
 	names = []string{}
 	if d.blocked.Load() {
 		return names, ErrRuntime
 	}
-	if p.Container == nil {
-		return names, ErrHash
-	}
-	if err = p.Container.Validate(); err != nil {
+	if err = validateContainerPin(p); err != nil {
 		return names, err
-	}
-	if !validContainerPin(p) {
-		return names, ErrHash
 	}
 	mounts, err := d.mounts(p, allowed)
 	if err != nil {
@@ -405,22 +410,9 @@ func (d *DockerExecutor) Run(ctx context.Context, key string, p Pin, allowed []s
 			}
 		}
 	}()
-	runtime, err := d.detectRuntime(ctx)
+	args, err := dockerArguments(key, image.id, *p.Container, mounts, image.podman)
 	if err != nil {
 		return names, err
-	}
-	args, err := dockerArguments(key, *p.Container, mounts, runtime.podman)
-	if err != nil {
-		return names, err
-	}
-	if _, err = d.CLI.Call(ctx, nil, "pull", p.Container.Image); err != nil {
-		return names, ErrRuntime
-	}
-	b, err := d.CLI.Call(ctx, nil, "image", "inspect", "--format", "{{index .RepoDigests}}", p.Container.Image)
-	// Docker normalizes repository aliases (docker.io/library/...). The
-	// inspected image is selected by the pinned reference; compare its digest.
-	if err != nil || !repoDigestMatches(b, p.Commit) {
-		return names, ErrHash
 	}
 	name := containerName(key)
 	defer func() {

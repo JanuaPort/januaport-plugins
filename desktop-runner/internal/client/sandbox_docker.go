@@ -55,25 +55,17 @@ func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool, moun
 	return append(args, "--entrypoint", "/usr/local/bin/python3", ref, "-I", "-S", "-B", "-c", mountCheck, dst)
 }
 
-func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, digest string, job frame.Job, mount wheelMount, l LocalLimits, calls int, tools *sandboxTools, podman bool) (out laufkern.Ergebnis) {
+func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, imageID string, job frame.Job, mount wheelMount, l LocalLimits, calls int, tools *sandboxTools, podman bool) (out laufkern.Ergebnis) {
 	fail := laufkern.Ergebnis{End: "refused", Detail: "runtime"}
 	cli, ok := d.CLI.(ExecDocker)
-	if !ok || !sandboxDigest.MatchString(digest) || !l.Valid() || d.blocked.Load() {
-		return fail
-	}
-	ref := sandboxRepository + "@" + digest
-	if _, err := cli.Call(ctx, nil, "pull", ref); err != nil {
-		return fail
-	}
-	raw, err := cli.Call(ctx, nil, "image", "inspect", "--format", "{{index .RepoDigests}}", ref)
-	if err != nil || !repoDigestMatches(raw, strings.TrimPrefix(digest, "sha256:")) {
+	if !ok || !l.Valid() || d.blocked.Load() {
 		return fail
 	}
 	const profile = "jnpt-seccomp.json"
 	if state.Use(func() error { return state.write(profile, []byte(laufkern.JNPT())) }) != nil {
 		return fail
 	}
-	args := sandboxArguments(key, filepath.Join(state.Root, profile), ref, l, podman, mount)
+	args := sandboxArguments(key, filepath.Join(state.Root, profile), imageID, l, podman, mount)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli.Path, append(slices.Clone(cli.prefix), args...)...)

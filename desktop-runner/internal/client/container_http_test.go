@@ -199,7 +199,7 @@ func TestContainerHeartbeatAbbruchAmHTTPAdapter(t *testing.T) {
 	engine := Engine{State: st, Container: d}
 	result := make(chan Result, 1)
 	go func() {
-		result <- engine.executeContainer(context.Background(), Result{JobID: "probe", Commit: containerPin().Commit}, containerPin(), nil, nil, "synthetic", 30)
+		result <- engine.runContainer(context.Background(), preparedImage{id: probeImageID}, Result{JobID: "probe", Commit: containerPin().Commit}, containerPin(), nil, nil, "synthetic", 30)
 	}()
 	<-f.started
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
