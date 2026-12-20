@@ -15,7 +15,7 @@ func TestBasisLaden(t *testing.T) {
 	const ref = "ghcr.io/januaport/script-runner:1.2.3"
 	index := "sha256:" + strings.Repeat("a", 64)
 	config := "sha256:" + strings.Repeat("b", 64)
-	for _, name := range []string{"Index", "Config", "Podman", "Tausch", "Hash", "Fremdtag", "Zweittag", "OCI", "Legacy", "Doppelmanifest", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
+	for _, name := range []string{"Index", "Config", "Podman", "Tausch", "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "Anhang", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("BASIS_DIR", dir)
@@ -71,7 +71,21 @@ esac
 			if name == "Zweittag" {
 				tags += `,"evil:latest"`
 			}
+			if name == "Version" {
+				tags = `"` + sandboxRepository + `:latest"`
+			}
 			manifest := `[{"RepoTags":[` + tags + `]}]`
+			if name == "Doppeltag" {
+				manifest = `[{"RepoTags":["fremd:x"],"RepoTags":[` + tags + `]}]`
+			}
+			if name == "Pfad" {
+				add("dir/../manifest.json", manifest)
+			}
+			if name == "Link" {
+				if err := tw.WriteHeader(&tar.Header{Name: "repositories", Typeflag: tar.TypeSymlink, Linkname: "manifest.json"}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			add("manifest.json", manifest)
 			if name == "Doppelmanifest" {
 				add("manifest.json", manifest)
@@ -83,9 +97,20 @@ esac
 			if name == "OCI" {
 				oci = "evil:latest"
 			}
-			add("index.json", `{"manifests":[{"annotations":{"io.containerd.image.name":"`+oci+`","org.opencontainers.image.ref.name":"1.2.3"}}]}`)
+			ociRef := "1.2.3"
+			if name == "Version" {
+				oci = sandboxRepository + ":latest"
+				ociRef = "latest"
+			}
+			if name == "OCIRef" {
+				ociRef = "evil:latest"
+			}
+			add("index.json", `{"manifests":[{"annotations":{"io.containerd.image.name":"`+oci+`","org.opencontainers.image.ref.name":"`+ociRef+`"}}]}`)
 			if tw.Close() != nil || gz.Close() != nil {
 				t.Fatal("Archiv")
+			}
+			if name == "Anhang" {
+				buf.Write(buf.Bytes())
 			}
 			write("archiv", buf.Bytes())
 			write("ersatz", []byte("fremd"))
@@ -93,14 +118,23 @@ esac
 			if name == "Hash" {
 				hash = strings.Repeat("0", 64)
 			}
-			write("basis", fmt.Appendf(nil, `{"index":%q,"config":%q,"tar_sha256":%q,"script_runner_version":"1.2.3","erstellt":"2026-12-20T00:00:00Z"}`, index, config, hash))
+			i, c, v := index, config, "1.2.3"
+			switch name {
+			case "KurzIndex":
+				i = i[:19]
+			case "KurzConfig":
+				c = c[:19]
+			case "Version":
+				v = "latest"
+			}
+			write("basis", fmt.Appendf(nil, `{"index":%q,"config":%q,"tar_sha256":%q,"script_runner_version":%q,"erstellt":"2026-12-20T00:00:00Z"}`, i, c, hash, v))
 			d := DockerExecutor{CLI: ExecDocker{Path: dir + "/cli"}}
 			err := d.LoadBasis(t.Context(), dir, dir+"/archiv", dir+"/basis")
 			calls, _ := os.ReadFile(dir + "/calls")
 			stdin, _ := os.ReadFile(dir + "/stdin")
 			want := "load\nimage inspect --format {{.Id}} " + ref + "\n"
 			switch name {
-			case "Hash", "Fremdtag", "Zweittag", "OCI", "Legacy", "Doppelmanifest":
+			case "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "Anhang":
 				if err == nil || bytes.Contains(calls, []byte("load")) {
 					t.Fatalf("nicht vor load abgewiesen: %v %s", err, calls)
 				}

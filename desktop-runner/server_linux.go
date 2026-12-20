@@ -140,7 +140,14 @@ func runServer(args []string, out io.Writer) error {
 	address := fs.String("url", "", "")
 	ca := fs.String("ca", "", "")
 	fingerprint := fs.String("fingerprint", "", "")
-	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 || (*ca != "" && *fingerprint != "") {
+	options := args[1:]
+	if args[0] == "image" {
+		if len(args) < 5 || args[1] != "laden" || args[3] != "--basis" {
+			return client.ErrProtocol
+		}
+		options = args[5:]
+	}
+	if fs.Parse(options) != nil || fs.NArg() != 0 || (*ca != "" && *fingerprint != "") {
 		return client.ErrProtocol
 	}
 	cfg, err := loadServerConfig(*path)
@@ -174,6 +181,13 @@ func runServer(args []string, out io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	executor := &client.DockerExecutor{CLI: client.ExecDocker{Path: cfg.DockerPath}, SecretsDir: cfg.SecretsDir, LibsDir: cfg.LibsDir}
+	if args[0] == "image" {
+		if executor.LoadBasis(ctx, cfg.StateDir, args[2], args[4]) != nil {
+			return serverMeldung("Basis-Image konnte nicht geprüft oder geladen werden.")
+		}
+		fmt.Fprintln(out, "Basis-Image geladen und geprüft.")
+		return nil
+	}
 	if args[0] == "prune-libs" {
 		return executor.PruneLibs()
 	}
