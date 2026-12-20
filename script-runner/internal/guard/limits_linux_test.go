@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 // Exercise the actual stdout and bootstrap adapters: the guard must forward

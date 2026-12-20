@@ -6,18 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/januaport/januaport-plugins/laufkern"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
-	"github.com/januaport/januaport-plugins/script-runner/internal/guard"
-	"github.com/januaport/januaport-plugins/script-runner/internal/runlog"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
 )
 
@@ -118,11 +116,9 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	}
 	a := sc.attach()
 	defer sc.detach(a)
-	r := &runner{
-		m: m, sc: sc, a: a, pin: p, tree: tree,
-		run:     contract.Run{Isolation: sc.isolation},
+	r := &runSession{
+		m: m, sc: sc, pin: p, tree: tree,
 		gw:      &gatewayClient{url: m.cfg.GatewayURL + "/mcp", token: runToken},
-		limits:  limits,
 		etlDone: make(chan error, 1),
 	}
 	// Die Fassung gilt ab Laufbeginn; ein späterer Wechsel der Kern-Version
@@ -144,7 +140,18 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	if p.manifest.HasTimeout {
 		wall = min(wall, p.manifest.TimeoutS)
 	}
-	return r.loop(ctx, m.cfg.NewWallTimer(time.Duration(wall)*time.Second))
+	timer := m.cfg.NewWallTimer(time.Duration(wall) * time.Second)
+	defer timer.Stop()
+	spec := laufkern.Spec{Wall: timer.C, Tools: p.manifest.Tools, OutputBytes: limits.OutputBytes, ToolCalls: limits.ToolCalls}
+	result := laufkern.Run(ctx, unixKanal{sc, a}, spec, r.gw, r)
+	run := contract.Run{Isolation: sc.isolation, End: result.End, Detail: result.Detail,
+		ToolCalls: result.ToolCalls, BytesOut: len(result.Output), Log: result.Log,
+		Stream: r.etl.report(result.End == contract.EndOK || result.End == contract.EndError)}
+	if result.ErrorType != "" {
+		run.ErrorType = contract.SanitizeErrorType(result.ErrorType)
+		run.ErrorAt = r.errorAt(result.ErrorAt)
+	}
+	return run, result.Output
 }
 
 func jobFiles(t store.Tree) []frame.File {
@@ -155,207 +162,29 @@ func jobFiles(t store.Tree) []frame.File {
 	return files
 }
 
-type runner struct {
-	m      *Mediator
-	sc     *sbConn
-	a      *attachment
-	pin    pinState
-	tree   store.Tree
-	run    contract.Run
-	out    []byte
-	log    runlog.Buffer
-	gw     *gatewayClient
-	limits contract.RunLimits
-
-	// ETL-Rohstrom (Fassung 3): Der Strom gehört dem Lauf; etlDone meldet das
-	// Ende eines etl_next, das in einem eigenen Lauf antwortet.
+type runSession struct {
+	m       *Mediator
+	sc      *sbConn
+	pin     pinState
+	tree    store.Tree
+	gw      *gatewayClient
 	etl     etlSession
 	etlDone chan error
 }
 
-func (r *runner) end(end, detail string) (contract.Run, []byte) {
-	r.run.End, r.run.Detail = end, detail
-	// Das Ende des Skripts (ok, error) lässt einen offenen Strom als verlassen
-	// gelten; jedes andere Ende (Wandzeit, Sandbox, Grenze, Kontext) bricht ihn ab.
-	r.run.Stream = r.etl.report(end == contract.EndOK || end == contract.EndError)
-	r.etl.shutdown()
-	r.run.Log = r.log.String() // every end after job: never pass this to slog
-	if end != contract.EndOK {
-		return r.run, nil
-	}
-	r.run.BytesOut = len(r.out)
-	return r.run, r.out
-}
-
-func (r *runner) loop(ctx context.Context, wall *time.Timer) (contract.Run, []byte) {
-	defer wall.Stop()
-	for {
-		select {
-		case f := <-r.a.frames:
-			if res, out, done := r.handle(ctx, f, wall); done {
-				return res, out
-			}
-		case err := <-r.etlDone:
-			r.etl.pending = false
-			if err != nil {
-				return r.end(contract.EndLimit, contract.DetailSandboxLost)
-			}
-		case <-wall.C:
-			return r.end(contract.EndTimeout, "")
-		case <-r.sc.lost:
-			return r.end(contract.EndLimit, contract.DetailSandboxLost)
-		case <-ctx.Done():
-			return r.end(contract.EndInternal, "")
-		}
-	}
-}
-
-// handle verarbeitet einen Rahmen; done heißt: der Lauf ist zu Ende.
-func (r *runner) handle(ctx context.Context, f inFrame, wall *time.Timer) (contract.Run, []byte, bool) {
-	if f.err != nil {
-		if errors.Is(f.err, frame.ErrTooLarge) {
-			res, out := r.end(contract.EndLimit, contract.DetailFrame)
-			return res, out, true
-		}
-		res, out := r.end(contract.EndLimit, contract.DetailSandboxLost)
-		return res, out, true
-	}
-	typ, err := frame.TypeOf(f.payload)
-	if err != nil {
-		return contract.Run{}, nil, false
-	}
-	switch typ {
-	case frame.TypeLog:
-		if !r.log.Truncated() {
-			var msg frame.Log
-			if json.Unmarshal(f.payload, &msg) == nil {
-				r.log.Collect(msg.Data) // defense against an untrusted guard, M4
-			}
-		}
-	case frame.TypeOutput:
-		var o frame.Output
-		if json.Unmarshal(f.payload, &o) != nil {
-			return contract.Run{}, nil, false
-		}
-		r.out = append(r.out, o.Data...)
-		if len(r.out) > r.limits.OutputBytes {
-			res, out := r.end(contract.EndLimit, contract.DetailOutput)
-			return res, out, true
-		}
-	case frame.TypeToolCall:
-		if r.run.ToolCalls >= r.limits.ToolCalls {
-			res, out := r.end(contract.EndLimit, contract.DetailToolCalls)
-			return res, out, true
-		}
-		r.run.ToolCalls++
-		if res, out, done := r.toolCall(ctx, f.payload, wall); done {
-			return res, out, true
-		}
-	case frame.TypeETLOpen:
-		// Kein Werkzeugaufruf: zählt nicht in tool_calls.
-		r.etlOpen(ctx, f.payload)
-	case frame.TypeETLNext:
-		if r.etlNext(f.payload) {
-			res, out := r.end(contract.EndLimit, contract.DetailSandboxLost)
-			return res, out, true
-		}
-	case frame.TypeExited:
-		var ex frame.Exited
-		if json.Unmarshal(f.payload, &ex) != nil {
-			res, out := r.end(contract.EndLimit, contract.DetailSandboxLost)
-			return res, out, true
-		}
-		res, out := r.exited(ex)
-		return res, out, true
-	}
-	return contract.Run{}, nil, false
-}
-
-// toolCall prüft die Manifest-Liste (M1, zweite Linie) und ruft sonst das
-// Gateway mit dem Lauf-Token (Weg B). Die Wandzeit läuft weiter.
-func (r *runner) toolCall(ctx context.Context, payload []byte, wall *time.Timer) (contract.Run, []byte, bool) {
-	var tc frame.ToolCall
-	if json.Unmarshal(payload, &tc) != nil {
-		return contract.Run{}, nil, false
-	}
-	var result json.RawMessage
-	if tc.Name == etlScope {
-		// Strom-Recht, nie ein Werkzeug (E2 im Kern): kein Weg B für diesen Namen.
-		result = errorResult("etl_stream ist ein Strom, kein Werkzeug.")
-	} else if !slices.Contains(r.pin.manifest.Tools, tc.Name) {
-		result = errorResult("Werkzeug nicht im Manifest deklariert.")
-	} else {
-		callCtx, cancel := context.WithCancel(ctx)
-		done := make(chan json.RawMessage, 1)
-		go func() { done <- r.gw.call(callCtx, tc.Name, tc.Arguments) }()
-		select {
-		case result = <-done:
-			cancel()
-		case <-wall.C:
-			cancel()
-			res, out := r.end(contract.EndTimeout, "")
-			return res, out, true
-		case <-r.sc.lost:
-			cancel()
-			res, out := r.end(contract.EndLimit, contract.DetailSandboxLost)
-			return res, out, true
-		}
-	}
-	if !toolResultFits(result) {
-		result = errorResult(toolResultTooLarge)
-	}
-	if err := frame.Write(r.sc.c, frame.ToolResult{Type: frame.TypeToolResult, ID: tc.ID, Result: result}); err != nil {
-		res, out := r.end(contract.EndLimit, contract.DetailSandboxLost)
-		return res, out, true
-	}
-	return contract.Run{}, nil, false
-}
-
-// toolResultEnvelope reserviert Platz für den Umschlag des tool_result-Rahmens
-// (type, id, Feldnamen; gemessen unter 100 Byte, wie MaxFromSandbox großzügig
-// auf 4 KiB gerundet).
-const toolResultEnvelope = 4 << 10
-
-// maxToolResultBytes ist das größte Werkzeugergebnis, das noch in einen Rahmen
-// passt, den der Wächter liest (guard.MaxJobFrame). Alles darüber ließe den
-// Wächter den Strom abbrechen und kostete die Instanz (limit/sandbox_lost).
-const maxToolResultBytes = guard.MaxJobFrame - toolResultEnvelope
-
-// toolResultTooLarge ist fest und enthält nichts aus dem Ergebnis.
-const toolResultTooLarge = "Werkzeugergebnis zu groß (Grenze 8 MiB)."
-
-func toolResultFits(result json.RawMessage) bool {
-	return len(result) <= maxToolResultBytes
-}
-
-// exited ordnet das Ende des Skripts einer Klasse zu. Ein SIGKILL, den der
-// vermittler nicht ausgelöst hat, kommt vom OOM-Killer.
-func (r *runner) exited(ex frame.Exited) (contract.Run, []byte) {
-	switch {
-	case ex.Signal == 9:
-		return r.end(contract.EndLimit, contract.DetailMemory)
-	case ex.Signal == 0 && ex.Code == 0:
-		return r.end(contract.EndOK, "")
-	case ex.ErrorType != "":
-		r.run.ErrorType = contract.SanitizeErrorType(ex.ErrorType)
-		r.run.ErrorAt = r.errorAt(ex.ErrorAt)
-		return r.end(contract.EndError, contract.DetailException)
-	}
-	return r.end(contract.EndError, contract.DetailExit)
-}
-
 // errorAt lässt nur `<datei im Pin>:<zeile>` durch und setzt den Pin-Pfad
 // davor; alles andere fällt weg (Vertrag §4, M6).
-func (r *runner) errorAt(at string) string {
+func (r *runSession) errorAt(at string) string {
 	i := strings.LastIndexByte(at, ':')
 	if i <= 0 {
 		return ""
 	}
 	rel, line := at[:i], at[i+1:]
-	if n, err := strconv.Atoi(line); err != nil || n < 1 || len(line) > 9 || r.tree.File(rel) == nil {
+	file := r.tree.File(rel)
+	if n, err := strconv.Atoi(line); err != nil || n < 1 || len(line) > 9 || file == nil {
 		return ""
 	}
-	return r.pin.pin.Path + "/" + rel + ":" + line
+	return r.pin.pin.Path + "/" + file.Path + ":" + line
 }
 
 func errorResult(text string) json.RawMessage {
@@ -407,6 +236,11 @@ func newGatewayHTTPClient(token string) *http.Client {
 		Transport:     bearer{token: token, base: directTransport()},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return errGatewayRedirect },
 	}
+}
+
+func (g *gatewayClient) Call(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
+	// Weg B bildet auch Transportfehler auf ein MCP-Werkzeugergebnis ab.
+	return g.call(ctx, name, args), nil
 }
 
 func (g *gatewayClient) call(ctx context.Context, name string, args json.RawMessage) json.RawMessage {

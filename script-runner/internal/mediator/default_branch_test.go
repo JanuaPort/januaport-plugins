@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/fetcher"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 )
 
 // Local transport is permitted only in this test adapter.

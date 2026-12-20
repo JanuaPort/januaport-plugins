@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 // Echter Wächter-Pfad mit echtem Python-Bootstrap: runState.run startet

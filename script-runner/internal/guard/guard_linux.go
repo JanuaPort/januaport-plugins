@@ -21,9 +21,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/laufkern/runlog"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
-	"github.com/januaport/januaport-plugins/script-runner/internal/runlog"
 )
 
 // ignoreTermination fängt die Beendigungssignale ab und verwirft sie. Als

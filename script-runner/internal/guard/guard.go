@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 )
 
@@ -29,7 +29,7 @@ const MinLifetime = 10500 * time.Millisecond
 
 // MaxJobFrame ist die Grenze des Wächters für den job-Rahmen und für
 // Rahmen des Bootstraps. Die Grenzen des Vertrags setzt der vermittler durch.
-const MaxJobFrame = 8 << 20
+const MaxJobFrame = frame.MaxJobFrame
 
 // Config sind die festen Orte in der Sandbox.
 type Config struct {

@@ -10,7 +10,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/frame"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 // Läuft nur unter Linux (Build-Tag), lokal unter Windows also nicht: dort in
