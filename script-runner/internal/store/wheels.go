@@ -19,7 +19,7 @@ import (
 const wheelsDir = "wheels"
 
 // MaxWheelFiles begrenzt die Zahl der Wheels eines Pins. Die Größe der
-// einzelnen Wheels und des entpackten Locks begrenzt internal/libs.
+// einzelnen Wheels und des entpackten Locks begrenzt laufkern/libs.
 const MaxWheelFiles = 256
 
 // WheelRef ist ein Wheel im Ordner wheels/ des Pin-Ordners: sein Dateiname und

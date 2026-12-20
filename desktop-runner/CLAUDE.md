@@ -1250,7 +1250,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 
 Übernommene Funktionen sind im Dateikopf markiert. Wächter vergleichen die
 vollständige Funktionsmenge und formatierten Funktionszeilen mit D0 bzw.
-script-runner/internal/libs. Dokumentierter Delta im Git-Prüfer: 30.000
+laufkern/libs. Dokumentierter Delta im Git-Prüfer: 30.000
 Baum-Besuche gegen wiederholte DAG-Expansion. Die eingebettete Allowlist wird
 byte-genau mit dem Vertrag verglichen. Der Windows-Bootstrap ist eigenständig
 für Pipes implementiert.

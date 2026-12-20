@@ -9,7 +9,7 @@
 #
 # Die Wheels werden zur Laufzeit per pip in einem Hilfscontainer geladen (nicht
 # im Repo, nicht im Produkt) und mit Pythons zipfile entpackt — nur für die
-# Messung. Das gehärtete Entpacken des Produkts ist internal/libs.
+# Messung. Das gehärtete Entpacken des Produkts ist laufkern/libs.
 #
 # Aufruf:           sh script-runner/probe/measure-libs.sh
 # Eigener Präfix:   P0_PREFIX=lead1041p1-p0 sh script-runner/probe/measure-libs.sh

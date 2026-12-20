@@ -27,7 +27,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/libs"
+	"github.com/januaport/januaport-plugins/laufkern/libs"
 )
 
 // tamperedLockHash ist der Lock-Hash der Sonde libs_tampered; setup() setzt

@@ -2,8 +2,6 @@ package libs
 
 import (
 	"testing"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 func TestParseWheelNameAccepts(t *testing.T) {
@@ -87,7 +85,7 @@ func TestParseWheelNamePlatform(t *testing.T) {
 	} {
 		t.Run(file, func(t *testing.T) {
 			_, err := ParseWheelName(file)
-			mustHaveReason(t, err, contract.ReasonLibsPlatform)
+			mustHaveReason(t, err, ReasonLibsPlatform)
 		})
 	}
 }
@@ -119,7 +117,7 @@ func TestParseWheelNameInvalid(t *testing.T) {
 	} {
 		t.Run(file, func(t *testing.T) {
 			_, err := ParseWheelName(file)
-			mustHaveReason(t, err, contract.ReasonLibsInvalid)
+			mustHaveReason(t, err, ReasonLibsInvalid)
 		})
 	}
 }

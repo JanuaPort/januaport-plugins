@@ -20,8 +20,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/januaport/januaport-plugins/laufkern/libs"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/libs"
 	"github.com/januaport/januaport-plugins/script-runner/internal/probegrant"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
 	"github.com/januaport/januaport-plugins/script-runner/internal/ticker"

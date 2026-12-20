@@ -2,8 +2,6 @@ package libs
 
 import (
 	"testing"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 const (
@@ -53,18 +51,18 @@ func TestNewPlanRejects(t *testing.T) {
 		wheels []string
 		reason string
 	}{
-		{"Lock-Eintrag ohne Wheel", both, []string{numpyWhl}, contract.ReasonLibsInvalid},
-		{"Wheel ohne Lock-Eintrag", lockOf(entryLine("numpy", "2.5.4", h1)), []string{numpyWhl, sixWhl}, contract.ReasonLibsInvalid},
-		{"gar keine Wheels", both, nil, contract.ReasonLibsInvalid},
-		{"andere Version", lockOf(entryLine("numpy", "2.5.3", h1)), []string{numpyWhl}, contract.ReasonLibsInvalid},
+		{"Lock-Eintrag ohne Wheel", both, []string{numpyWhl}, ReasonLibsInvalid},
+		{"Wheel ohne Lock-Eintrag", lockOf(entryLine("numpy", "2.5.4", h1)), []string{numpyWhl, sixWhl}, ReasonLibsInvalid},
+		{"gar keine Wheels", both, nil, ReasonLibsInvalid},
+		{"andere Version", lockOf(entryLine("numpy", "2.5.3", h1)), []string{numpyWhl}, ReasonLibsInvalid},
 		{"zwei Wheels für einen Eintrag", lockOf(entryLine("numpy", "2.5.4", h1)),
-			[]string{numpyWhl, "numpy-2.5.4-cp312-cp312-manylinux_2_17_x86_64.whl"}, contract.ReasonLibsInvalid},
-		{"sdist", lockOf(entryLine("numpy", "2.5.4", h1)), []string{"numpy-2.5.4.tar.gz"}, contract.ReasonLibsInvalid},
-		{"sdist neben Wheel", lockOf(entryLine("numpy", "2.5.4", h1)), []string{numpyWhl, "numpy-2.5.4.tar.gz"}, contract.ReasonLibsInvalid},
-		{"falsche Plattform", lockOf(entryLine("numpy", "2.5.4", h1)), []string{"numpy-2.5.4-cp312-cp312-manylinux_2_28_aarch64.whl"}, contract.ReasonLibsPlatform},
+			[]string{numpyWhl, "numpy-2.5.4-cp312-cp312-manylinux_2_17_x86_64.whl"}, ReasonLibsInvalid},
+		{"sdist", lockOf(entryLine("numpy", "2.5.4", h1)), []string{"numpy-2.5.4.tar.gz"}, ReasonLibsInvalid},
+		{"sdist neben Wheel", lockOf(entryLine("numpy", "2.5.4", h1)), []string{numpyWhl, "numpy-2.5.4.tar.gz"}, ReasonLibsInvalid},
+		{"falsche Plattform", lockOf(entryLine("numpy", "2.5.4", h1)), []string{"numpy-2.5.4-cp312-cp312-manylinux_2_28_aarch64.whl"}, ReasonLibsPlatform},
 		// Format und Plattform eines Wheels werden vor dem Abgleich geprüft.
-		{"falsche Plattform vor Abgleich", both, []string{"numpy-2.5.4-cp312-cp312-win_amd64.whl"}, contract.ReasonLibsPlatform},
-		{"Lock kaputt", []byte("numpy>=1\n"), []string{numpyWhl}, contract.ReasonLibsInvalid},
+		{"falsche Plattform vor Abgleich", both, []string{"numpy-2.5.4-cp312-cp312-win_amd64.whl"}, ReasonLibsPlatform},
+		{"Lock kaputt", []byte("numpy>=1\n"), []string{numpyWhl}, ReasonLibsInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

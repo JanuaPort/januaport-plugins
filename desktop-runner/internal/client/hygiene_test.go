@@ -59,8 +59,8 @@ func TestCopiedLibraryFunctions(t *testing.T) {
 		source, copy string
 		names        []string
 	}{
-		{"../../../script-runner/internal/libs/lock.go", "copied_lock.go", []string{"normalizeName", "ParseLock", "stripComment", "parseEntry"}},
-		{"../../../script-runner/internal/libs/extract.go", "copied_zip.go", []string{"checkStructure", "findEndRecord"}},
+		{"../../../laufkern/libs/lock.go", "copied_lock.go", []string{"normalizeName", "ParseLock", "stripComment", "parseEntry"}},
+		{"../../../laufkern/libs/extract.go", "copied_zip.go", []string{"checkStructure", "findEndRecord"}},
 	} {
 		source := functions(t, v.source)
 		copy := functions(t, v.copy)

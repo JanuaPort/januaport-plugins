@@ -11,8 +11,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 // extractAll entpackt die Wheels in ein frisches Wurzelverzeichnis und
@@ -112,7 +110,7 @@ func TestExtractRejectsUnsafeNames(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := zipOf(t, zent{name: tt.entry, data: []byte("x")})
 			_, err := extractAll(t, DefaultLimits, 0, w)
-			mustHaveReason(t, err, contract.ReasonLibsInvalid)
+			mustHaveReason(t, err, ReasonLibsInvalid)
 		})
 	}
 }
@@ -153,7 +151,7 @@ func TestExtractRejectsDuplicateNames(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := extractAll(t, DefaultLimits, 0, zipOf(t, tt.ents...))
-			mustHaveReason(t, err, contract.ReasonLibsInvalid)
+			mustHaveReason(t, err, ReasonLibsInvalid)
 		})
 	}
 }
@@ -164,10 +162,10 @@ func TestExtractRejectsCollisionAcrossWheels(t *testing.T) {
 	a := wheelBytes(t, "a", "1", map[string]string{"shared/__init__.py": "1"})
 	b := wheelBytes(t, "b", "1", map[string]string{"Shared/__init__.py": "2"})
 	_, err := extractAll(t, DefaultLimits, 0, a, b)
-	mustHaveReason(t, err, contract.ReasonLibsInvalid)
+	mustHaveReason(t, err, ReasonLibsInvalid)
 	c := wheelBytes(t, "c", "1", map[string]string{"shared/__init__.py": "3"})
 	_, err = extractAll(t, DefaultLimits, 0, a, c)
-	mustHaveReason(t, err, contract.ReasonLibsInvalid)
+	mustHaveReason(t, err, ReasonLibsInvalid)
 }
 
 // B4 (c): Symlinks und Gerätedateien über die externen Attribute.
@@ -198,7 +196,7 @@ func TestExtractRejectsSpecialFiles(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := extractAll(t, DefaultLimits, 0, zipOf(t, tt.ent))
-			mustHaveReason(t, err, contract.ReasonLibsInvalid)
+			mustHaveReason(t, err, ReasonLibsInvalid)
 		})
 	}
 }
@@ -234,7 +232,7 @@ func TestExtractRejectsZip64(t *testing.T) {
 	t.Run("Eintrag mit Zip64-Größen", func(t *testing.T) {
 		w := rawZip(t, zip.FileHeader{Name: "big.bin", Method: zip.Store, CompressedSize64: 4, UncompressedSize64: 5 << 30}, []byte("data"))
 		_, err := extractAll(t, DefaultLimits, 0, w)
-		mustHaveReason(t, err, contract.ReasonLibsInvalid)
+		mustHaveReason(t, err, ReasonLibsInvalid)
 	})
 	t.Run("Zip64-Verzeichnisende (über 65535 Einträge)", func(t *testing.T) {
 		var ents []zent
@@ -242,7 +240,7 @@ func TestExtractRejectsZip64(t *testing.T) {
 			ents = append(ents, zent{name: "d/f" + itoa(i), store: true})
 		}
 		_, err := extractAll(t, DefaultLimits, 0, zipOf(t, ents...))
-		mustHaveReason(t, err, contract.ReasonLibsInvalid)
+		mustHaveReason(t, err, ReasonLibsInvalid)
 	})
 }
 
@@ -268,7 +266,7 @@ func TestExtractRejectsEncryptedAndUnknownMethods(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := extractAll(t, DefaultLimits, 0, rawZip(t, h, []byte("data")))
-			mustHaveReason(t, err, contract.ReasonLibsInvalid)
+			mustHaveReason(t, err, ReasonLibsInvalid)
 		})
 	}
 }
@@ -285,7 +283,7 @@ func TestExtractRejectsNotAZip(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := extractAll(t, DefaultLimits, 0, b)
-			mustHaveReason(t, err, contract.ReasonLibsInvalid)
+			mustHaveReason(t, err, ReasonLibsInvalid)
 		})
 	}
 }
@@ -294,7 +292,7 @@ func TestExtractRejectsNotAZip(t *testing.T) {
 func TestExtractRejectsBadCRC(t *testing.T) {
 	h := zip.FileHeader{Name: "a.py", Method: zip.Store, CompressedSize64: 4, UncompressedSize64: 4, CRC32: 0xdeadbeef}
 	_, err := extractAll(t, DefaultLimits, 0, rawZip(t, h, []byte("data")))
-	mustHaveReason(t, err, contract.ReasonLibsInvalid)
+	mustHaveReason(t, err, ReasonLibsInvalid)
 }
 
 // B4 (a): Größen werden beim Streamen gezählt, Grenzen je Datei, Wheel, Lock
@@ -316,35 +314,35 @@ func TestExtractLimits(t *testing.T) {
 		{"Datei genau an der Grenze", small(func(l *Limits) { l.MaxFileBytes = 100 }), 0,
 			[][]byte{zipOf(t, zent{name: "a", data: blob(100)})}, ""},
 		{"Datei eins über der Grenze", small(func(l *Limits) { l.MaxFileBytes = 100 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: blob(102)})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: blob(102)})}, ReasonLibsTooLarge},
 		{"Datei gespeichert, über der Grenze", small(func(l *Limits) { l.MaxFileBytes = 100 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: blob(200), store: true})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: blob(200), store: true})}, ReasonLibsTooLarge},
 		{"Wheel an der Grenze", small(func(l *Limits) { l.MaxWheelBytes = 200 }), 0,
 			[][]byte{zipOf(t, zent{name: "a", data: blob(100)}, zent{name: "b", data: blob(100)})}, ""},
 		{"Wheel über der Grenze (Summe der Dateien)", small(func(l *Limits) { l.MaxWheelBytes = 150 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: blob(100)}, zent{name: "b", data: blob(100)})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: blob(100)}, zent{name: "b", data: blob(100)})}, ReasonLibsTooLarge},
 		{"Lock über der Grenze (zwei Wheels)", small(func(l *Limits) { l.MaxLockBytes = 150 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: blob(100)}), zipOf(t, zent{name: "b", data: blob(100)})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: blob(100)}), zipOf(t, zent{name: "b", data: blob(100)})}, ReasonLibsTooLarge},
 		{"Lock genau an der Grenze", small(func(l *Limits) { l.MaxLockBytes = 200 }), 0,
 			[][]byte{zipOf(t, zent{name: "a", data: blob(100)}), zipOf(t, zent{name: "b", data: blob(100)})}, ""},
 		{"gesamt: andere Locks belegen schon fast alles", small(func(l *Limits) { l.MaxTotalBytes = 1000 }), 950,
-			[][]byte{zipOf(t, zent{name: "a", data: blob(100)})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: blob(100)})}, ReasonLibsTooLarge},
 		{"gesamt: knapp genug", small(func(l *Limits) { l.MaxTotalBytes = 1000 }), 900,
 			[][]byte{zipOf(t, zent{name: "a", data: blob(100)})}, ""},
 		{"Wheel-Datei über der Grenze", small(func(l *Limits) { l.MaxWheelFileBytes = 100 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: blob(2000), store: true})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: blob(2000), store: true})}, ReasonLibsTooLarge},
 		{"Einträge je Wheel an der Grenze", small(func(l *Limits) { l.MaxWheelEntries = 3 }), 0,
 			[][]byte{zipOf(t, zent{name: "a", data: []byte("1")}, zent{name: "b", data: []byte("1")}, zent{name: "c", data: []byte("1")})}, ""},
 		{"Einträge je Wheel über der Grenze", small(func(l *Limits) { l.MaxWheelEntries = 3 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: []byte("1")}, zent{name: "b", data: []byte("1")}, zent{name: "c", data: []byte("1")}, zent{name: "d", data: []byte("1")})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: []byte("1")}, zent{name: "b", data: []byte("1")}, zent{name: "c", data: []byte("1")}, zent{name: "d", data: []byte("1")})}, ReasonLibsTooLarge},
 		{"Ordnereinträge zählen als Einträge", small(func(l *Limits) { l.MaxWheelEntries = 2 }), 0,
-			[][]byte{zipOf(t, zent{name: "d/"}, zent{name: "e/"}, zent{name: "d/a", data: []byte("1")})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "d/"}, zent{name: "e/"}, zent{name: "d/a", data: []byte("1")})}, ReasonLibsTooLarge},
 		{"Dateien je Lock über der Grenze (zwei Wheels)", small(func(l *Limits) { l.MaxLockFiles = 3 }), 0,
-			[][]byte{zipOf(t, zent{name: "a", data: []byte("1")}, zent{name: "b", data: []byte("1")}), zipOf(t, zent{name: "c", data: []byte("1")}, zent{name: "d", data: []byte("1")})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "a", data: []byte("1")}, zent{name: "b", data: []byte("1")}), zipOf(t, zent{name: "c", data: []byte("1")}, zent{name: "d", data: []byte("1")})}, ReasonLibsTooLarge},
 		{"Dateien je Lock an der Grenze", small(func(l *Limits) { l.MaxLockFiles = 4 }), 0,
 			[][]byte{zipOf(t, zent{name: "a", data: []byte("1")}, zent{name: "b", data: []byte("1")}), zipOf(t, zent{name: "c", data: []byte("1")}, zent{name: "d", data: []byte("1")})}, ""},
 		{"Kompressionsverhältnis über der Grenze", small(func(l *Limits) { l.MaxRatio = 10; l.RatioFloorBytes = 0 }), 0,
-			[][]byte{zipOf(t, zent{name: "z", data: make([]byte, 100_000)})}, contract.ReasonLibsTooLarge},
+			[][]byte{zipOf(t, zent{name: "z", data: make([]byte, 100_000)})}, ReasonLibsTooLarge},
 		{"Kompressionsverhältnis, kleine Wheels unterhalb des Sockels", small(func(l *Limits) { l.MaxRatio = 10; l.RatioFloorBytes = 1 << 20 }), 0,
 			[][]byte{zipOf(t, zent{name: "z", data: make([]byte, 100_000)})}, ""},
 	}
@@ -370,13 +368,13 @@ func TestExtractNeverTrustsHeaderSizes(t *testing.T) {
 	t.Run("Kopf deklariert viel, Inhalt klein", func(t *testing.T) {
 		h := zip.FileHeader{Name: "a", Method: zip.Store, CompressedSize64: 1, UncompressedSize64: 3 << 30}
 		_, err := extractAll(t, lim, 0, rawZip(t, h, []byte("x")))
-		mustHaveReason(t, err, contract.ReasonLibsTooLarge)
+		mustHaveReason(t, err, ReasonLibsTooLarge)
 	})
 	t.Run("Kopf deklariert wenig, Inhalt groß", func(t *testing.T) {
 		comp, crc := deflatedZeros(t, 100_000)
 		h := zip.FileHeader{Name: "a", Method: zip.Deflate, CompressedSize64: uint64(len(comp)), UncompressedSize64: 10, CRC32: crc}
 		root, err := extractAll(t, lim, 0, rawZip(t, h, comp))
-		if r := reasonOf(err); r != contract.ReasonLibsInvalid && r != contract.ReasonLibsTooLarge {
+		if r := reasonOf(err); r != ReasonLibsInvalid && r != ReasonLibsTooLarge {
 			t.Fatalf("Grund = %q (%v)", r, err)
 		}
 		if info, statErr := os.Stat(filepath.Join(root, "a")); statErr == nil && info.Size() > lim.MaxFileBytes {
@@ -449,7 +447,7 @@ func TestExtractBombPeakHeap(t *testing.T) {
 			tt.mut(&lim)
 			peak := measurePeakHeap(func() {
 				_, err := extractAll(t, lim, 0, tt.wheel)
-				mustHaveReason(t, err, contract.ReasonLibsTooLarge)
+				mustHaveReason(t, err, ReasonLibsTooLarge)
 			})
 			t.Logf("Spitzen-Heap-Zuwachs: %.1f MiB", float64(peak)/(1<<20))
 			if peak > heapCap {

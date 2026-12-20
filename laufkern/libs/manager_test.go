@@ -13,8 +13,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 // fakeSource ist die Senke: Wheels aus dem Speicher, zählt die Abrufe.
@@ -42,7 +40,7 @@ func (s *fakeSource) Fetch(ctx context.Context, file string, dst io.Writer, max 
 		return err
 	}
 	if int64(len(b)) > max {
-		return &Error{Reason: contract.ReasonLibsTooLarge, Msg: "Wheel zu groß"}
+		return &Error{Reason: ReasonLibsTooLarge, Msg: "Wheel zu groß"}
 	}
 	_, werr := dst.Write(b)
 	return werr
@@ -228,7 +226,7 @@ func TestEnsureTamperedWheelFailsClosed(t *testing.T) {
 	f.src.files["demo-1.0-py3-none-any.whl"] = evil
 	f.m.Ensure(f.plan, f.src)
 	s := waitState(t, f.m, f.plan.Lock.Hash, StatusFailed)
-	if s.Reason != contract.ReasonLibsHashMismatch || s.Retry {
+	if s.Reason != ReasonLibsHashMismatch || s.Retry {
 		t.Fatalf("Zustand = %+v", s)
 	}
 	if got := listDir(t, f.dir); len(got) != 0 {
@@ -236,7 +234,7 @@ func TestEnsureTamperedWheelFailsClosed(t *testing.T) {
 	}
 	// Dauerhaft: eine Wiederholung ändert nichts und ruft nichts erneut ab.
 	n := f.src.fetchCount()
-	if s := f.m.Ensure(f.plan, f.src); s.Status != StatusFailed || s.Reason != contract.ReasonLibsHashMismatch {
+	if s := f.m.Ensure(f.plan, f.src); s.Status != StatusFailed || s.Reason != ReasonLibsHashMismatch {
 		t.Fatalf("zweiter Ensure = %+v", s)
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -253,10 +251,10 @@ func TestEnsureFailureReasons(t *testing.T) {
 		mut   func(*Limits)
 		want  string
 	}{
-		{"Zip-Slip", zipSlip, nil, contract.ReasonLibsInvalid},
-		{"kein Zip", []byte("kein zip"), nil, contract.ReasonLibsInvalid},
+		{"Zip-Slip", zipSlip, nil, ReasonLibsInvalid},
+		{"kein Zip", []byte("kein zip"), nil, ReasonLibsInvalid},
 		{"zu groß", wheelBytes(t, "demo", "1.0", map[string]string{"demo/big.bin": strings.Repeat("x", 5000)}),
-			func(l *Limits) { l.MaxLockBytes = 1000 }, contract.ReasonLibsTooLarge},
+			func(l *Limits) { l.MaxLockBytes = 1000 }, ReasonLibsTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,10 +283,10 @@ func TestEnsureFailureReasons(t *testing.T) {
 func TestEnsureSourceErrors(t *testing.T) {
 	t.Run("Grund der Senke", func(t *testing.T) {
 		f := newLibFixture(t, nil)
-		f.src.err = &Error{Reason: contract.ReasonLibsTooLarge, Msg: "Wheel zu groß"}
+		f.src.err = &Error{Reason: ReasonLibsTooLarge, Msg: "Wheel zu groß"}
 		f.m.Ensure(f.plan, f.src)
 		s := waitState(t, f.m, f.plan.Lock.Hash, StatusFailed)
-		if s.Reason != contract.ReasonLibsTooLarge || s.Retry {
+		if s.Reason != ReasonLibsTooLarge || s.Retry {
 			t.Fatalf("Zustand = %+v", s)
 		}
 	})
@@ -334,7 +332,7 @@ func TestTotalLimitCountsOtherLocks(t *testing.T) {
 	waitState(t, f.m, first.Lock.Hash, StatusReady)
 	f.m.Ensure(second, f.src)
 	s := waitState(t, f.m, second.Lock.Hash, StatusFailed)
-	if s.Reason != contract.ReasonLibsTooLarge {
+	if s.Reason != ReasonLibsTooLarge {
 		t.Fatalf("Zustand = %+v", s)
 	}
 	if f.m.State(first.Lock.Hash).Status != StatusReady {
@@ -492,7 +490,7 @@ func TestWheelFileLimitIsEnforcedOnTheSink(t *testing.T) {
 	greedy := &greedySource{}
 	f.m.Ensure(f.plan, greedy)
 	s := waitState(t, f.m, f.plan.Lock.Hash, StatusFailed)
-	if s.Reason != contract.ReasonLibsTooLarge {
+	if s.Reason != ReasonLibsTooLarge {
 		t.Fatalf("Zustand = %+v", s)
 	}
 }
@@ -570,7 +568,7 @@ func TestEnsureChecksWheelsOfPinsSharingAPreparedLock(t *testing.T) {
 		t.Fatalf("guter Pin: %+v", st)
 	}
 	st := ensureEventually(t, f.m, f.plan, evil)
-	if st.Status != StatusFailed || st.Reason != contract.ReasonLibsHashMismatch || st.Retry {
+	if st.Status != StatusFailed || st.Reason != ReasonLibsHashMismatch || st.Retry {
 		t.Fatalf("manipulierter Pin: %+v, want Failed/libs_hash_mismatch", st)
 	}
 	if st := f.m.Ensure(f.plan, good); st.Status != StatusReady {
@@ -605,7 +603,7 @@ func TestEnsureTamperedFirstDoesNotPoisonLockForGoodPin(t *testing.T) {
 	evilFiles["helper-2.1-py3-none-any.whl"][10] ^= 0xff
 	evil := idSource{fakeSource: &fakeSource{files: evilFiles}, id: "boese"}
 
-	if st := ensureEventually(t, f.m, f.plan, evil); st.Status != StatusFailed || st.Reason != contract.ReasonLibsHashMismatch {
+	if st := ensureEventually(t, f.m, f.plan, evil); st.Status != StatusFailed || st.Reason != ReasonLibsHashMismatch {
 		t.Fatalf("manipulierter Pin: %+v", st)
 	}
 	if got := listDir(t, f.dir); len(got) != 0 {
@@ -614,7 +612,7 @@ func TestEnsureTamperedFirstDoesNotPoisonLockForGoodPin(t *testing.T) {
 	if st := ensureEventually(t, f.m, f.plan, good); st.Status != StatusReady {
 		t.Fatalf("guter Pin: %+v", st)
 	}
-	if st := f.m.Ensure(f.plan, evil); st.Status != StatusFailed || st.Reason != contract.ReasonLibsHashMismatch {
+	if st := f.m.Ensure(f.plan, evil); st.Status != StatusFailed || st.Reason != ReasonLibsHashMismatch {
 		t.Fatalf("manipulierter Pin danach: %+v", st)
 	}
 }

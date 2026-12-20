@@ -58,6 +58,83 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
   Bis zur Veröffentlichung pinnt der Auftraggeber nach dem Push die
   Pseudo-Version des eigenständigen Modul-Commits im konsumierenden Modul.
 
+## Python-Bibliotheken (#2066 P1a)
+
+`libs.NewPlan` prüft die Originalbytes von `requirements.lock` mit
+`ParseLock`, die Wheel-Namen und die 1:1-Zuordnung. Nur dieser unveränderte
+Plan geht an `Manager.Ensure`. Der Aufrufer liefert die Wheels über `Source`.
+Git, Netz, pip und Python bleiben außerhalb des Pakets.
+
+**V3 und A3.** Der einzige variable Pfadbestandteil im fertigen Cache ist
+`plan.Lock.Hash`, SHA-256 aller Lock-Bytes einschließlich Kommentaren als
+genau 64 kleine Hexzeichen. Ein Sandbox-Rahmen bestimmt keinen Cache-Pfad.
+`Manager.Path` verbindet Pfadteile und setzt einen geprüften Hash voraus.
+`Open` verwirft fremde Namen auch bei passendem Manifest (`TestCachePfadAusLock`).
+
+**Veröffentlichung und Leihen.** `Ensure` bereitet höchstens einen Lock
+zugleich im privaten Staging desselben Dateisystems vor. Erst nach Prüfung,
+atomarem Umbenennen und Sichern ist das Verzeichnis bereit. `Identifier`
+bindet die gemerkten Wheel-Prüfsummen an die jeweilige Inhaltskennung.
+Fehler gehören zum Plan, fertige Bäume zum Lock. `Acquire` prüft die
+Verfügbarkeit unter demselben Schloss wie `Prune`. Bis zur Freigabe bleibt
+der Baum erhalten. `BeginReset` sperrt neue Leihen und Vorbereitungen sofort
+und wartet im Hintergrund auf die Rückgaben.
+
+Die vier Konstanten `libs.ReasonLibs*` liefern die Werte für die Aliase
+in `script-runner/internal/contract`.
+
+| Grund | Wann |
+|---|---|
+| `libs_invalid` | Lock oder Wheel-Datei formal falsch, Datei nicht Wheel (sdist, egg, README), Lock-Eintrag ohne Wheel oder Wheel ohne Eintrag, `requirements.lock` fehlt, Zip beschädigt, unsichere Namen, Symlink, Zip64, Verschlüsselung, Kollisionen |
+| `libs_hash_mismatch` | SHA-256 des Wheels steht nicht im Lock (ein Git-Objekt, das nicht zu seinem Hash passt, meldet wie bisher `hash_mismatch`) |
+| `libs_platform` | Tags außerhalb der festen Menge (anderes Python, arm64, musllinux, Windows, glibc über 2.41) |
+| `libs_too_large` | eine der Grenzen unten |
+
+**Erlaubte Tags:** `cp312-cp312`, `cp3N-abi3` (N ≤ 12) und `cp312`/`py3`/`py3N`
+mit ABI `none`, jeweils auf `manylinux1|2010|2014|_2_N_x86_64` (N ≤
+`libs.MaxGlibcMinor` = 41, die glibc des Images laut P0) oder `any` (nur ABI
+`none`). Wie bei pip genügt ein zulässiges Tag eines komprimierten Satzes
+(`py2.py3-none-any`, `manylinux_2_27….manylinux_2_28`).
+
+**Grenzen v1** (`libs.DefaultLimits`, PO/LEAD 15.10.; gezählt wird beim
+Entpacken, nie nach dem Zip-Kopf): 128 MiB je Datei, 300 MiB je Wheel und je
+Lock („installiert“), 30 000 Dateien je Lock, 2 GiB gesamt (alle Locks auf der
+Platte), 256 MiB je `.whl`-Datei, 40 000 Zip-Einträge je Wheel, höchstens
+256 Wheels und 256 Lock-Einträge, Kompressionsverhältnis ≤ 64 : 1 je Wheel
+(ab 1 MiB entpackt). numpy plus pandas belegen 91 MiB und 2478 Dateien.
+
+**Entpack-Härtung (SEC B4, jede Zeile ein Tabellentest in
+`libs/extract_test.go`):**
+
+| B4 | Maßnahme | Test |
+|---|---|---|
+| a | Größe beim Streamen zählen (nach jedem 32-KiB-Stück: Datei, Wheel, Lock, gesamt, Verhältnis), dem Zip-Kopf nie glauben | `TestExtractLimits`, `TestExtractNeverTrustsHeaderSizes` |
+| b | abgewiesen: `..`, absolut, Rückstrich, NUL und Steuerzeichen, Laufwerksbuchstabe, `.`/leere Bestandteile, kein UTF-8, zu lang, reservierter Name `.jnpt-manifest`; doppelte Namen nach Case-Folding (`unicode.ToLower(ToUpper(r))`, auch Elternordner, Datei gegen Ordner, über Wheels hinweg; Lehre #1002) | `TestExtractRejectsUnsafeNames`, `…DuplicateNames`, `…CollisionAcrossWheels` |
+| c | Symlinks und Gerätedateien über die externen Attribute (Unix-Typbits, auch bei DOS-Ersteller) | `TestExtractRejectsSpecialFiles` |
+| d | Dateien 0444, Ordner 0555, nie setuid/setgid/sticky | `TestExtractNormalizesModes` |
+| e | Zip64 und mehrteilige Archive abgewiesen, Einträge begrenzt; das zentrale Verzeichnis wird **vor** dem Zip-Paket geprüft (lückenlos, Feldlängen begrenzt), damit dessen Speicher beschränkt bleibt; verschlüsselte Einträge und Verfahren außer Store/Deflate abgewiesen | `TestExtractRejectsZip64`, `…EncryptedAndUnknownMethods`, `…NotAZip` |
+| f | Messtest mit 42.zip-artigen Bomben, misst den Spitzen-Heap während des Entpackens (Grenze 24 MiB Zuwachs, gemessen unter 1,3 MiB) | `TestExtractBombPeakHeap` |
+
+**Manifest `libs/<hash>/.jnpt-manifest` (B3):** JSON mit Fassung, Lock-Hash,
+Ordnern und je Datei Pfad, Größe, SHA-256. `libs.Open` räumt beim Start auf
+(alles, was kein fertiges 64-Hex-Verzeichnis ist: `.tmp`, `.wheel`, Reste) und
+prüft **jedes** Verzeichnis einmal (`verifyDir`: Dateien und Ordner decken sich
+mit dem Manifest, Größe, SHA-256, Modi 0444/0555, keine Symlinks); Abweichungen
+werden verworfen und der Pin bereitet neu vor. Geprüft wird nur beim Start, nie
+je Lauf (Ausnahme der M5-Nachrechnung, SEC B3): Nur der vermittler schreibt
+Bibliotheksinhalte; der vorgeschaltete Init legt lediglich die beiden
+Wurzelordner an bzw. setzt deren Modi, ohne Inhalte zu verändern. Die Sandbox
+liest nur. Je Lauf wird geprüft, dass das Lock im Baum das
+bereite ist (SHA-256 gleich `libs`) und `libs/<hash>` noch da ist; sonst
+`refused/state`, nie ein stilles Neubauen.
+
+Bei Lesefehlern ohne endgültigen Grund versucht der Manager die Vorbereitung
+nach 30 Sekunden erneut. Nach einem Neustart prüft er die Wheels der Pins
+erneut, da die gemerkten Prüfsummen nur im Speicher liegen.
+`TestStagingNeverVisibleInReadyDuringBuild` prüft die atomare Veröffentlichung,
+`TestAcquireHoldsDirectoryAgainstPruneAndReset` den Leihschutz und
+`TestEnsureDuringResetStartsNoJob` die Sperre während des Resets.
+
 ## Prüfung
 
 `go vet -mod=readonly ./...` und `go test -mod=readonly ./...` im Modul

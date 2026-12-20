@@ -46,9 +46,9 @@ Die Aufteilung, die Rahmenprüfung und die Abbruchregeln stehen im Modulvertrag
 des Laufkerns. `TestProfilJNPT` vergleicht das eingebettete Profil mit der
 lokalen Datei per SHA-256.
 
-Das lokale `replace` in `go.mod` dient der Entwicklung. Vor dem Imagebau
-ersetzt der Auftraggeber es nach dem Push durch die Pseudo-Version des
-Laufkern-Commits. Der Build-Kontext enthält nur `script-runner`.
+Der Vermittler pinnt das Modul in `go.mod` per Pseudo-Version (A8).
+Der Build-Kontext enthält nur `script-runner`. Ein lokales `replace` bleibt
+außerhalb der Versionsverwaltung.
 
 ## Kanal stdio (#2065)
 
@@ -74,7 +74,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/ticker/ticker.go` | Taktgeber (#1039 S1): reine Logik — fällige Termine, Merker, `missed`/`skipped_busy`, gespiegelte Pausen, `_meta.schedules` |
 | `internal/manifest/manifest.go`, `internal/manifest/desktop.go` | Leser für `jnpt-script.yaml` und `jnpt-desktop.yaml` |
 | `internal/store/store.go`, `internal/store/wheels.go`, `internal/store/desktop.go` | Senke: Tree-Walk mit Hash-Nachrechnung jedes Objekts (M5); `LoadSkippingWheels`, `ListWheels`, `CopyBlob` für lokale Wheels (#1041), `DesktopPackage` für Desktop-Pakete (#1165) |
-| `internal/libs/lock.go`, `internal/libs/wheel.go`, `internal/libs/plan.go`, `internal/libs/extract.go`, `internal/libs/manager.go` | Python-Bibliotheken (#1041): Lock-Parser, Wheel-Tags, 1:1-Plan, gehärtetes Entpacken, `.jnpt-manifest`, Cache `libs/<lockhash>/` (`Manager`); kennt weder Git noch Netz |
+| [laufkern/libs](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a) | Bibliothekskern. `internal/mediator/libs.go` verbindet ihn mit Pins und Git-Store. |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Slot/V1, Lauf, Weg B |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Strom-Zustand je Lauf, Pull, Zeilenzähler, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
 | `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
@@ -851,7 +851,7 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
       Eintrag ohne Wheel, sdist, falsche Plattform, kaputtes Lock), Sonde
       `TestLibsTamperedWheelPinInvalid`; ein abgebrochenes Entpacken wird nie
       sichtbar (`TestOpenCleansTmpStraysAndTampered`).
-    - **Entpacken:** die B4-Tabellen in `internal/libs/extract_test.go`;
+    - **Entpacken:** die B4-Tabellen in `../laufkern/libs/extract_test.go`;
       `.pth` und Entry-Points laufen nie (Sonde `TestLibsReadOnlyEROFS`,
       `pth_ran`).
     - **Sandbox-Grenzen:** `libs` nur lesbar (`TestLibsReadOnlyEROFS`: EROFS),
@@ -926,7 +926,7 @@ Mensch pinnt den Commit, damit sind die Wheels über die Git-Hashes gesichert.
 `manifest_invalid`). Ohne das Feld verhält sich der Pin byte-gleich wie
 vorher — auch ein Ordner `wheels/` bleibt dann Teil des gepinnten Baums.
 
-**Ablauf (alles im vermittler, `internal/libs`, ohne Python):**
+**Einbindung im Vermittler**
 
 `libs/<hash>` bezeichnet im Folgenden den fertigen Cache aus Sandbox-Sicht;
 im vermittler ist das seit #1096 `/libs/ready/<hash>`.
@@ -934,69 +934,16 @@ im vermittler ist das seit #1096 `/libs/ready/<hash>`.
 1. `store.LoadSkippingWheels` liest den Code ohne `wheels/` (4-MiB-Grenze nur
    für den Code); `store.ListWheels` liest die Namen in `wheels/` aus dem
    nachgerechneten Baum.
-2. `libs.NewPlan` prüft sofort: Lock streng (`ParseLock`, mit Fuzz-Test),
-   Wheel-Namen und Tags (`ParseWheelName`), Wheel-Dateien und Lock-Einträge
-   genau 1:1. Fehler sind endgültige Pin-Gründe, nie ein Werkzeug.
-3. `Manager.Ensure` holt und entpackt **asynchron**, höchstens ein Lock zugleich;
-   der Pin bleibt bis dahin `pending`. Je Wheel: `store.CopyBlob` streamt den
-   Blob in eine private Zwischendatei `/libs/staging/<hash>.wheel` und rechnet die Git-ID nach
-   (M5), dann SHA-256 gegen das Lock (`libs_hash_mismatch`), dann
-   `extractor.addWheel`. Am Ende `seal` (Manifest, Modi, fsync) und
-   Manifestprüfung und atomarer Rename `/libs/staging/<hash>.tmp` →
-   `/libs/ready/<hash>`; dann erst `ready`. Beide Pfade sind im selben Mount.
-4. Der job trägt `libs` (Lock-Hash, 64 Hex). Der Wächter prüft es als Hex und
+2. Der Vermittler übergibt Lock und Dateinamen an `libs.NewPlan` und den
+   geprüften Plan mit `storeSource` an `Manager.Ensure`. `store.CopyBlob`
+   prüft die Git-ID (M5). Bis zur Veröffentlichung bleibt der Pin `pending`.
+   [Prüfregeln, Grenzen, Grundcodes und Cache](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a)
+   gelten für alle Aufrufer. `internal/contract` übernimmt die Grundcodes als Aliase.
+3. Der job trägt `libs` (Lock-Hash, 64 kleine Hexzeichen). Der Wächter prüft es als Hex und
    gibt es als vierten Wert (nach Bootstrap, Pin-Ordner und Einstieg) in argv weiter; der Bootstrap hängt
    `/libs/<hash>` per `sys.path.append` **hinter** Pin-Ordner und `vendor/`
    an. Nie `site`: keine `.pth`-Dateien, keine Entry-Points. `childEnv` setzt
    `OPENBLAS_NUM_THREADS=1` und `OMP_NUM_THREADS=1` (Messung P0).
-
-**Gründe** (das Gateway reicht sie als Text durch, im Kern ist dafür kein Code
-nötig; die Vertragskennung ist 2 oder 3, siehe Kompatibilitätsgrenze oben):
-
-| Grund | Wann |
-|---|---|
-| `libs_invalid` | Lock oder Wheel-Datei formal falsch, Datei nicht Wheel (sdist, egg, README), Lock-Eintrag ohne Wheel oder Wheel ohne Eintrag, `requirements.lock` fehlt, Zip beschädigt, unsichere Namen, Symlink, Zip64, Verschlüsselung, Kollisionen |
-| `libs_hash_mismatch` | SHA-256 des Wheels steht nicht im Lock (ein Git-Objekt, das nicht zu seinem Hash passt, meldet wie bisher `hash_mismatch`) |
-| `libs_platform` | Tags außerhalb der festen Menge (anderes Python, arm64, musllinux, Windows, glibc über 2.41) |
-| `libs_too_large` | eine der Grenzen unten |
-
-**Erlaubte Tags:** `cp312-cp312`, `cp3N-abi3` (N ≤ 12) und `cp312`/`py3`/`py3N`
-mit ABI `none`, jeweils auf `manylinux1|2010|2014|_2_N_x86_64` (N ≤
-`libs.MaxGlibcMinor` = 41, die glibc des Images laut P0) oder `any` (nur ABI
-`none`). Wie bei pip genügt ein zulässiges Tag eines komprimierten Satzes
-(`py2.py3-none-any`, `manylinux_2_27….manylinux_2_28`).
-
-**Grenzen v1** (`libs.DefaultLimits`, PO/LEAD 15.10.; gezählt wird beim
-Entpacken, nie nach dem Zip-Kopf): 128 MiB je Datei, 300 MiB je Wheel und je
-Lock („installiert“), 30 000 Dateien je Lock, 2 GiB gesamt (alle Locks auf der
-Platte), 256 MiB je `.whl`-Datei, 40 000 Zip-Einträge je Wheel, höchstens
-256 Wheels und 256 Lock-Einträge, Kompressionsverhältnis ≤ 64 : 1 je Wheel
-(ab 1 MiB entpackt). numpy plus pandas belegen 91 MiB und 2478 Dateien.
-
-**Entpack-Härtung (SEC B4, jede Zeile ein Tabellentest in
-`internal/libs/extract_test.go`):**
-
-| B4 | Maßnahme | Test |
-|---|---|---|
-| a | Größe beim Streamen zählen (nach jedem 32-KiB-Stück: Datei, Wheel, Lock, gesamt, Verhältnis), dem Zip-Kopf nie glauben | `TestExtractLimits`, `TestExtractNeverTrustsHeaderSizes` |
-| b | abgewiesen: `..`, absolut, Rückstrich, NUL und Steuerzeichen, Laufwerksbuchstabe, `.`/leere Bestandteile, kein UTF-8, zu lang, reservierter Name `.jnpt-manifest`; doppelte Namen nach Case-Folding (`unicode.ToLower(ToUpper(r))`, auch Elternordner, Datei gegen Ordner, über Wheels hinweg; Lehre #1002) | `TestExtractRejectsUnsafeNames`, `…DuplicateNames`, `…CollisionAcrossWheels` |
-| c | Symlinks und Gerätedateien über die externen Attribute (Unix-Typbits, auch bei DOS-Ersteller) | `TestExtractRejectsSpecialFiles` |
-| d | Dateien 0444, Ordner 0555, nie setuid/setgid/sticky | `TestExtractNormalizesModes` |
-| e | Zip64 und mehrteilige Archive abgewiesen, Einträge begrenzt; das zentrale Verzeichnis wird **vor** dem Zip-Paket geprüft (lückenlos, Feldlängen begrenzt), damit dessen Speicher beschränkt bleibt; verschlüsselte Einträge und Verfahren außer Store/Deflate abgewiesen | `TestExtractRejectsZip64`, `…EncryptedAndUnknownMethods`, `…NotAZip` |
-| f | Messtest mit 42.zip-artigen Bomben, misst den Spitzen-Heap während des Entpackens (Grenze 24 MiB Zuwachs, gemessen unter 1,3 MiB) | `TestExtractBombPeakHeap` |
-
-**Manifest `libs/<hash>/.jnpt-manifest` (B3):** JSON mit Fassung, Lock-Hash,
-Ordnern und je Datei Pfad, Größe, SHA-256. `libs.Open` räumt beim Start auf
-(alles, was kein fertiges 64-Hex-Verzeichnis ist: `.tmp`, `.wheel`, Reste) und
-prüft **jedes** Verzeichnis einmal (`verifyDir`: Dateien und Ordner decken sich
-mit dem Manifest, Größe, SHA-256, Modi 0444/0555, keine Symlinks); Abweichungen
-werden verworfen und der Pin bereitet neu vor. Geprüft wird nur beim Start, nie
-je Lauf (Ausnahme der M5-Nachrechnung, SEC B3): Nur der vermittler schreibt
-Bibliotheksinhalte; der vorgeschaltete Init legt lediglich die beiden
-Wurzelordner an bzw. setzt deren Modi, ohne Inhalte zu verändern. Die Sandbox
-liest nur. Je Lauf wird geprüft, dass das Lock im Baum das
-bereite ist (SHA-256 gleich `libs`) und `libs/<hash>` noch da ist; sonst
-`refused/state`, nie ein stilles Neubauen.
 
 **Benannte Grenze (SEC B3):** *Eigene, vertrauliche Pakete teilen sich die
 Sichtbarkeit mit allen Skripten der Anlage.* Jede Sandbox sieht alle Locks
@@ -1008,56 +955,18 @@ Wheel das echte PyPI-Artefakt ist. Der Vertrauensanker ist das Repo des
 Betreibers; Schadpakete und Typosquatting fallen in seine Paketwahl. Keine
 Herkunftsprüfung (PEP 740 erst mit einer späteren Variante B).
 
-**Cache (Invariante 5):** Ein Lock wird einmal vorbereitet, gleichgültig wie
-viele Pins ihn tragen (`Manager.Ensure` ist ein Einzelflug je Hash,
-`PreparedCount`). **Jeder Pin prüft trotzdem seine eigenen Wheel-Dateien:** Ist
-`libs/<hash>` schon da, liest der Manager die Wheels des weiteren Pins einmal
-(ohne Entpacken) und rechnet die SHA-256 nach; er merkt sie sich je Blob-ID
-(`Identifier`, Merkzettel im Speicher). Ein Wheel, das nicht zum Lock passt, ist
-`libs_hash_mismatch` für diesen Pin, auch wenn das Verzeichnis für einen anderen
-Pin längst steht (`TestEnsureChecksWheelsOfPinsSharingAPreparedLock`,
-`TestLibsTamperedWheelWithSharedLockIsInvalidInAnyOrder`). Vorbereitungen und
-Fehler gehören zum **Plan** (Lock plus Blob-IDs), fertige Verzeichnisse zum Lock:
-ein manipuliertes Wheel vergiftet den Lock für einen guten Pin nicht
-(`TestEnsureTamperedFirstDoesNotPoisonLockForGoodPin`). Nach einem Neustart ist
-der Merkzettel leer; die Pins bleiben pending, bis sie ihre Wheels einmal
-gelesen haben. Ein neuer Lock ergibt ein neues Verzeichnis. Aufgeräumt wird
-nur, was nicht mehr referenziert ist, und nur bei vollständiger Lage:
-`pins.json` war lesbar, jeder Pin hat sein Manifest gelesen oder ist ungültig,
-es läuft kein Skript. Ein Wechsel der Repository-URL leert `libs` (nur aus
-einer gültigen `pins.json`; der erste Abgleich nach dem Start ist kein Wechsel,
-`libs` überlebt einen Neustart). Ein Fehler beim Lesen (kein Grund) gilt als
-vorübergehend und wird nach 30 s erneut versucht; Gründe sind endgültig.
-
-**Entfernen ist fail-closed (SEC R4):** Jeder Lauf mit Bibliotheken leiht sich
-`libs/<hash>` für seine Dauer (`Manager.Acquire`, unter demselben Schloss wie
-Aufräumen und Reset). Aufräumen überspringt Verliehenes; ein Reset (URL-Wechsel)
-sperrt neue Leihen und wartet auf laufende Läufe (höchstens ihre Wandzeit); wer
-dabei oder danach startet, bekommt `refused/state` — nie ein `ok` mit teilweisem
-Baum (`TestAcquireHoldsDirectoryAgainstPruneAndReset`,
-`TestLibsRunStartingDuringRemovalIsFailClosed`).
-**Der Abgleich wartet nie darauf (#1423):** `refresh` ruft
-`Manager.BeginReset` — das sperrt neue Leihen und Vorbereitungen sofort und
-kehrt zurück; Warten auf die Leihen und Aufräumen laufen in einer
-Hintergrund-Goroutine (`drain`). Ein weiterer URL-Wechsel während des
-Entwässerns bekommt denselben Kanal zurück (kein zweites Aufräumen, keine Leihe
-auf halb gelöschtem Stand); erst nach dem Ende startet der nächste Wechsel ein
-neues Entwässern. `Reset` ist nur noch `<-BeginReset()` für Tests und Aufrufer,
-die warten dürfen. Zeitplan-Takte, runtime-key und Pin-Stände laufen währenddessen
-weiter (`TestLibsURLChangeWithHeldLeaseDoesNotBlockRefresh` mit drei
-Wechselfolgen; Manager: `TestBeginResetReturnsWhileLeaseIsHeld`,
-`TestBeginResetWhileDrainingJoinsRunningReset`,
-`TestBeginResetAfterCompletionStartsNewReset`). Der Importpfad zeigt nur auf
-ein fertig umbenanntes `libs/<64 Hex>` mit Manifest, nie auf `.tmp`: `libs`
-im job ist ein geprüfter Lock-Hash, `<hash>.tmp`/`.wheel` sind keine gültigen
-Werte (`TestLibsArg`). `.tmp` und `<hash>.wheel` liegen außerhalb ihrer
-Mount-Sicht und sind weder sichtbar noch lesbar (Sonde
-`TestLibsStagingInvisibleAndImportPathOnlyFinished`). Der Unit-Test
-`TestStagingNeverVisibleInReadyDuringBuild` blockiert das zweite Wheel nach
-dem ersten Entpacken: `ready` bleibt leer; danach erscheint ausschließlich
-`<hash>` mit demselben Verzeichnis-Inode (atomarer Rename, SEC H1).
-Ein Reset sperrt auch
-neue `Ensure`-Aufträge (`TestEnsureDuringResetStartsNoJob`, SEC H2).
+**Cache (Invariante 5 und SEC R4).** Die Regeln für Vorbereitung, Leihen
+und Reset stehen im [Laufkern](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a).
+Der Vermittler übergibt die Blob-IDs je Pin und meldet abweichende Wheels
+auch bei geteiltem Lock (`TestLibsTamperedWheelWithSharedLockIsInvalidInAnyOrder`).
+Er räumt erst nach lesbarer `pins.json` und vollständiger Pin-Bewertung auf.
+Nur ein URL-Wechsel nach dem ersten gültigen Abgleich löst `BeginReset` aus.
+Der Abgleich läuft währenddessen weiter (`TestLibsURLChangeWithHeldLeaseDoesNotBlockRefresh`).
+Vor dem Job vergleicht der Vermittler den Lock erneut mit dem gespeicherten
+Hash und leiht das Verzeichnis für den Lauf. Bei Abweichung oder fehlender
+Leihe endet der Versuch mit `refused/state` (`TestLibsRunStartingDuringRemovalIsFailClosed`).
+`TestLibsArg` prüft die Übergabe an Python. Die Sonde
+`TestLibsStagingInvisibleAndImportPathOnlyFinished` prüft die Mount-Sicht.
 
 **Compose und Sandbox (#1096):** Der vermittler mountet Volume `libs` als
 `/libs` vollständig. Darin liegen `staging` (0700, vermittler und vorheriger Init) und
@@ -1462,7 +1371,7 @@ python3 script-runner/seccomp/derive.py --check
 # Messung P0 (Python-Bibliotheken); P0_RUNTIME=runsc-jnpt auf einem Host mit gVisor
 sh script-runner/probe/measure-libs.sh
 # Fuzz am Lock-Parser (Seeds laufen schon in go test)
-docker run --rm -v "$PWD":/repo -w /repo/script-runner golang:1.27.5 go test -run xxx -fuzz FuzzParseLock -fuzztime 60s ./internal/libs/
+docker run --rm -v "$PWD":/repo -w /repo/laufkern golang:1.26.12 go test -run xxx -fuzz FuzzParseLock -fuzztime 60s ./libs/
 # Docker-Sonden gegen den echten Stack (P2_PREFIX, Standard p2-928, räumt Stacks auf)
 sh script-runner/probe/run.sh   # lädt numpy/pandas als Wheels per pip in einem Hilfscontainer; P2_WHEELS_DIR=<Ordner> nimmt vorab geladene Wheels
 # mit eigenen Container- und Netznamen für parallele Prüfaufträge

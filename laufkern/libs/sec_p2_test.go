@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 func TestCheckStructureRejectsCentralDirectoryGapOrTail(t *testing.T) {
@@ -22,7 +20,7 @@ func TestCheckStructureRejectsCentralDirectoryGapOrTail(t *testing.T) {
 			mutated := append(append(append([]byte{}, z[:pos]...), []byte(tail)...), z[pos:]...)
 			eocd := mutated[pos+len(tail):]
 			binary.LittleEndian.PutUint32(eocd[12:16], binary.LittleEndian.Uint32(eocd[12:16])+uint32(len(tail)))
-			mustHaveReason(t, checkStructure(bytes.NewReader(mutated), int64(len(mutated)), DefaultLimits.MaxWheelEntries), contract.ReasonLibsInvalid)
+			mustHaveReason(t, checkStructure(bytes.NewReader(mutated), int64(len(mutated)), DefaultLimits.MaxWheelEntries), ReasonLibsInvalid)
 		})
 	}
 }
