@@ -13,17 +13,17 @@ import (
 	"time"
 )
 
-func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
+func TestVertrag6AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	pub, key, _ := ed25519.GenerateKey(nil)
 	slot := time.Now().UTC().Truncate(time.Minute)
 	p := containerPin()
 	p.Container.SecretNames = []string{}
 	schedule := Schedule{Name: "minute", Cron: "* * * * *", TZ: "UTC", Input: json.RawMessage(`{"synthetic":true}`)}
 	p.Schedules = []Schedule{schedule}
-	m := Manifest{Contract: 2, DeviceID: "aaaaaaaaaaaaaaaa", Seq: 42, IssuedAt: slot.Format(time.RFC3339), GraceHours: 24, Pins: []Pin{p}}
+	m := Manifest{Contract: 6, DeviceID: "aaaaaaaaaaaaaaaa", Seq: 42, IssuedAt: slot.Format(time.RFC3339), GraceHours: 24, Pins: []Pin{p}}
 	raw, _ := canonical(encode(m))
 	envelope := SignedManifest{raw, base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw))}
-	cfg := Config{Contract: 2, HeartbeatS: 60, PollHoldS: 25}
+	cfg := Config{Contract: 6, HeartbeatS: 60, PollHoldS: 25}
 	cfg.Device.ID = m.DeviceID
 	cfg.Device.Kind = "server"
 	cfg.Device.Name = "synthetic"
@@ -32,7 +32,7 @@ func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	job.Limits.WallS = 30
 	starts, reports := 0, 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Jnpt-Desktop-Contract") != "2" {
+		if r.Header.Get("X-Jnpt-Desktop-Contract") != "6" {
 			t.Error("Header", r.Header)
 		}
 		if strings.HasSuffix(r.URL.Path, "pair") {
@@ -49,7 +49,7 @@ func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 			body, _ := io.ReadAll(r.Body)
 			var v map[string]any
 			json.Unmarshal(body, &v)
-			if v["contract"] != float64(2) || v["container_runtime"] != "rootless" {
+			if v["contract"] != float64(6) || v["container_runtime"] != "rootless" {
 				t.Error(string(body))
 			}
 			json.NewEncoder(w).Encode(PairReply{m.DeviceID, "jnpt_synthetic", "2027-01-01T00:00:00Z", base64.StdEncoding.EncodeToString(pub)})
@@ -59,7 +59,7 @@ func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 			json.NewEncoder(w).Encode(envelope)
 		case "/api/device/v1/heartbeat":
 			body, _ := io.ReadAll(r.Body)
-			if !strings.Contains(string(body), `"container_runtime":"rootless"`) || !strings.Contains(string(body), `"contract":2`) {
+			if !strings.Contains(string(body), `"container_runtime":"rootless"`) || !strings.Contains(string(body), `"contract":6`) || !strings.Contains(string(body), `"local_limits":{"cpu_millis":1000,"memory_bytes":268435456,"wall_s":300,"platte_bytes":67108864,"output_bytes":1048576}`) {
 				t.Error(string(body))
 			}
 			io.WriteString(w, `{"cancel":[],"manifest_seq_current":42}`)
@@ -102,7 +102,7 @@ func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	if err = engine.Sync(context.Background()); err != nil || !engine.isReady() {
 		t.Fatal("Sync/ready", err)
 	}
-	if _, err = api.Heartbeat(context.Background(), Heartbeat{2, true, "test", 42}); err != nil {
+	if _, err = api.Heartbeat(context.Background(), Heartbeat{6, true, "test", 42}); err != nil {
 		t.Fatal(err)
 	}
 	j, err := api.Claim(context.Background())
@@ -123,7 +123,7 @@ func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	}
 	// A signed contract downgrade must preserve the old synchronization time.
 	old := engine.view()
-	m.Contract = 1
+	m.Contract = 2
 	m.Seq++
 	m.Pins = []Pin{}
 	raw, _ = canonical(encode(m))
@@ -133,7 +133,7 @@ func TestVertrag2AmHTTPAdapterUndBeideStartwege(t *testing.T) {
 	}
 }
 
-func TestVertrag2VerweigertFremdeArtUndGeheimnisfelder(t *testing.T) {
+func TestVertrag6VerweigertFremdeArtUndGeheimnisfelder(t *testing.T) {
 	response := `{}`
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +152,7 @@ func TestVertrag2VerweigertFremdeArtUndGeheimnisfelder(t *testing.T) {
 	}
 	api.Server("rootless")
 	for _, kind := range []string{"dedicated", "workstation", "unknown"} {
-		c := Config{Contract: 2, HeartbeatS: 60, PollHoldS: 25}
+		c := Config{Contract: 6, HeartbeatS: 60, PollHoldS: 25}
 		c.Device.ID = "synthetic"
 		c.Device.Kind = kind
 		c.ExpectedAccount = "synthetic"
@@ -200,7 +200,7 @@ func TestContainerHeartbeatAbbruchAmHTTPAdapter(t *testing.T) {
 	api, _ := NewAPI(Trust{URL: srv.URL}, "jnpt_synthetic", nil)
 	defer api.Close()
 	api.Server("rootless")
-	h, err := api.Heartbeat(context.Background(), Heartbeat{2, true, "test", 42})
+	h, err := api.Heartbeat(context.Background(), Heartbeat{6, true, "test", 42})
 	if err != nil {
 		t.Fatal(err)
 	}

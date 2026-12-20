@@ -67,7 +67,7 @@ func TestVertragJeGeraeteart(t *testing.T) {
 		t.Run(fmt.Sprint(server), func(t *testing.T) {
 			want := 5
 			if server {
-				want = 2
+				want = 6
 			}
 			hits := 0
 			a := l1API(t, func(w http.ResponseWriter, r *http.Request) {
