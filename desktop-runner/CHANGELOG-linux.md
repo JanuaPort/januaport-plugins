@@ -1,5 +1,9 @@
 # Linux-Server-Läufer
 
+## Unveröffentlicht
+
+- Ein gesperrter Läufer (Aufräumen verwaister Container gescheitert) meldet nicht mehr „bereit“; der Alarm „nicht bereit“ greift damit (JanuaPort/januaport#2074).
+
 ## 0.1.1 — 2026-12-20
 
 - B1 Bei abgewiesenem Kopplungscode über HTTP erklärt ein Hinweis die Loopback-Grenze. Unbekannte und abgelaufene Codes ergeben dieselbe Meldung.

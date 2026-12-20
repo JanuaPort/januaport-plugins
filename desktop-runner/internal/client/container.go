@@ -363,6 +363,9 @@ func repoDigestMatches(raw []byte, want string) bool {
 	return false
 }
 
+// Blocked meldet die Sperre nach gescheitertem Aufräumen; sie bleibt bis zum Neustart.
+func (d *DockerExecutor) Blocked() bool { return d.blocked.Load() }
+
 func (d *DockerExecutor) Run(ctx context.Context, key string, p Pin, allowed []string, input []byte, token string) (names []string, err error) {
 	names = []string{}
 	if d.blocked.Load() {
