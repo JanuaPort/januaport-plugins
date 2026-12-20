@@ -1,0 +1,187 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+
+	"strings"
+	"testing"
+	"time"
+)
+
+func probeDatei(t *testing.T, path, inhalt string, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(inhalt), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func probeKonfiguration(t *testing.T, neben bool, mode os.FileMode) (string, string) {
+	t.Helper()
+	if os.Geteuid() == 0 || os.Geteuid() == 65532 {
+		t.Skip("Server-CLI erfordert Läufer-UID")
+	}
+	dir := t.TempDir()
+	docker := filepath.Join(dir, "docker")
+	probeDatei(t, docker, "#!/bin/sh\necho '{\"SecurityOptions\":[],\"ApiVersion\":\"1.41\"}'\n", 0700)
+	parent := filepath.Join(dir, "privat")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(parent, "state")
+	if neben {
+		dir = parent
+	}
+	cfg := filepath.Join(dir, "runner.json")
+	probeDatei(t, cfg, fmt.Sprintf(`{"mode":"container","docker_path":%q,"state_dir":%q}`, docker, state), mode)
+	return cfg, state
+}
+
+func TestLinuxElternordner(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode os.FileMode
+		exit int
+	}{
+		{"lesbar", 0644, 1}, {"Gruppe", 0640, 1}, {"privat", 0600, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, state := probeKonfiguration(t, true, tc.mode)
+			got := probeCLI(t, "", tc.exit, "status", "--config", cfg)
+			want := fmt.Sprintf("Konfiguration %q liegt im Elternordner des Zustands %q, dort sind nur eigene Dateien mit 0600 und eigene Ordner mit 0700 erlaubt.", cfg, state)
+			if tc.exit != 0 && got != want {
+				t.Errorf("Meldung: %s", got)
+			}
+		})
+	}
+}
+
+func TestLinuxKopplungsfehler(t *testing.T) {
+	const unbekannt = "Desktop-Läufer: Vorgang fehlgeschlagen (E1). unbekannter Fehler"
+	const ungueltig = "Kopplungscode ungültig oder abgelaufen"
+	const netz = "Kern nicht erreichbar: 127.0.0.1"
+	const tlsFehler = "TLS-Prüfung fehlgeschlagen: "
+	for _, tc := range []struct {
+		name         string
+		status       int
+		klasse, want string
+	}{
+		{"unbekannt", 401, "unauthorized", ungueltig},
+		{"abgelaufen", 401, "unauthorized", ungueltig},
+		{"Format", 0, "", ungueltig},
+		{"DNS", 0, "", "Kern nicht erreichbar: kern.invalid"},
+		{"Verbindung", 0, "", netz},
+		{"Timeout", 0, "", netz},
+		{"CA", 0, "", tlsFehler + "unbekannte Zertifizierungsstelle, Host 127.0.0.1"},
+		{"Pin", 0, "", tlsFehler + "Fingerabdruck, Host 127.0.0.1"},
+		{"Zukunft", 0, "", "Uhr des Servers weicht ab: +1h0m0s"},
+		{"Datum", 400, "bad_request", "Uhr des Servers weicht ab: -1h0m0s"},
+		{"ohneMessung", 400, "bad_request", unbekannt},
+		{"fremdeKlasse", 401, probeCode, unbekannt},
+		{"Rest", 500, "internal", unbekannt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "Timeout" {
+				t.Parallel()
+			}
+			cfg, state := probeKonfiguration(t, false, 0644)
+			code := probeCode
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				if tc.name == "Timeout" {
+					<-r.Context().Done()
+					return
+				}
+				if tc.status == 0 {
+					t.Error("unerlaubter HTTP-Aufruf")
+					return
+				}
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Test", "geheimerHeader")
+				if tc.name == "Datum" {
+					w.Header().Set("Date", time.Now().UTC().Add(-time.Hour).Format(http.TimeFormat))
+				}
+				if tc.name == "ohneMessung" {
+					w.Header().Set("Date", "geheimerHeader")
+				}
+				w.WriteHeader(tc.status)
+				fmt.Fprintf(w, `{"error":{"class":%q,"message":%q}}`, tc.klasse, tc.name+" "+probeCode+" jnpt_geheim")
+			})
+			s := httptest.NewUnstartedServer(handler)
+			defer s.Close()
+			args := []string{"pair", "--config", cfg}
+			switch tc.name {
+			case "CA", "Pin", "Zukunft":
+				if tc.name == "Zukunft" {
+					s.TLS = zukunftTLS(t)
+				}
+				s.StartTLS()
+				if tc.name == "Pin" {
+					args = append(args, "--fingerprint", strings.Repeat("0", 64))
+				}
+			default:
+				s.Start()
+			}
+			url := s.URL
+			switch tc.name {
+			case "Format":
+				code = "geheimeFehleingabe"
+			case "DNS":
+				url = "https://kern.invalid"
+			case "Verbindung":
+				s.Close()
+			}
+			got := probeCLI(t, code+"\n", 1, append(args, "--url", url)...)
+			pruefeGeheimnisse(t, got, code)
+			logs, err := filepath.Glob(filepath.Join(state, "runner.log*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range logs {
+				b, err := os.ReadFile(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pruefeGeheimnisse(t, string(b), code)
+			}
+			if got != tc.want {
+				t.Errorf("Meldung %q statt %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func pruefeGeheimnisse(t *testing.T, text, code string) {
+	t.Helper()
+	for _, s := range []string{code, probeCode, "jnpt_geheim", "geheimerHeader", "ABCD-EFGH-JKMN"} {
+		if strings.Contains(text, s) {
+			t.Fatal("Geheimnis in Ausgabe oder Log")
+		}
+	}
+}
+
+func zukunftTLS(t *testing.T) *tls.Config {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(time.Hour), NotAfter: time.Now().Add(2 * time.Hour), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, pub, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: priv}}}
+}
