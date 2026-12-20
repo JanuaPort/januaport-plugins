@@ -1,0 +1,106 @@
+package client
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func besenID(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+
+func TestImageBesen(t *testing.T) {
+	for _, runtime := range []string{"docker", "podman"} {
+		t.Run(runtime, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, runtime)
+			info := `{"SecurityOptions":[],"DockerRootDir":"/images"}`
+			prefix := "sha256:"
+			if runtime == "podman" {
+				info = `{"host":{"security":{"rootless":true}},"store":{"graphRoot":"/images"}}`
+				prefix = ""
+			}
+			// Lokale IDs und Registry-Digests sind absichtlich verschieden.
+			var cases, ids strings.Builder
+			for i, c := range []string{"a", "b", "c", "d", "e", "f"} {
+				id := prefix + strings.Repeat(c, 64)
+				fmt.Fprintln(&ids, id)
+				fmt.Fprintf(&cases, `%s) echo '[{"Id":"%s","RepoDigests":["%s@%s","%s-extra@%s"],"RepoTags":["%s:kunde%d","%s-extra:x","%s/sub:y","%s:bad/tag","%s:<none>"]}]' ;;
+`, id, id, sandboxRepository, besenID(fmt.Sprint(i)), sandboxRepository, besenID("9"), sandboxRepository, i, sandboxRepository, sandboxRepository, sandboxRepository, sandboxRepository)
+			}
+			script := `#!/bin/sh
+echo "$@" >> "$0.log"
+case "$*" in
+"info --format {{json .}}") echo '` + info + `' ;;
+"ps --all --quiet --filter label=ai.januaport.run") echo 111111111111; echo 222222222222 ;;
+"container inspect --format {{.Image}} 111111111111") echo ` + prefix + besenID("d")[7:] + ` ;;
+"container inspect --format {{.Image}} 222222222222") [ "$BROKEN" != yes ] || exit 1; echo ` + prefix + besenID("e")[7:] + ` ;;
+"image ls --quiet --no-trunc") echo '` + ids.String() + `' ;;
+"image inspect "*) case "$3" in
+` + cases.String() + `*) exit 1 ;;
+esac ;;
+*) echo "$@" >> "$0.changes" ;;
+esac
+`
+			if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			d := &DockerExecutor{CLI: ExecDocker{Path: path}, BaseDigest: besenID("0")}
+			e := &Engine{Container: d}
+			m := Manifest{Pins: []Pin{{Sandbox: &Sandbox{Image: besenID("1")}}, {Container: &Container{Image: "registry.example/other@" + besenID("2")}}}}
+			now := time.Unix(100000, 0)
+			free, total := uint64(1<<30), uint64(20<<30)
+			measured := false
+			d.imageSpace = func(root string) (uint64, uint64, error) {
+				if root != "/images" {
+					t.Fatal(root)
+				}
+				measured = true
+				return free, total, nil
+			}
+			sweep := func(want bool) {
+				t.Helper()
+				e.sweepImages(t.Context(), m, now)
+				got, err := os.ReadFile(path + ".changes")
+				if !want && os.IsNotExist(err) {
+					return
+				}
+				expected := "image rm " + sandboxRepository + "@" + besenID("5") + "\nimage rm " + sandboxRepository + ":kunde5\n"
+				if !want || string(got) != expected {
+					log, _ := os.ReadFile(path + ".log")
+					t.Fatalf("Löschen=%v, Änderungen %q, CLI %s", want, got, log)
+				}
+				if err := os.Remove(path + ".changes"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.runMu.Lock()
+			sweep(false)
+			e.runMu.Unlock()
+			if _, err := os.Stat(path + ".log"); !os.IsNotExist(err) {
+				t.Fatal("Besen trotz Laufplatz")
+			}
+			sweep(false)
+			if !measured {
+				t.Fatal("Image-Bereich nicht gemessen")
+			}
+			now = now.Add(23 * time.Hour)
+			e.noteImageUse(besenID("f"), now)
+			now = now.Add(24*time.Hour - time.Second)
+			sweep(false)
+			now = now.Add(time.Second)
+			sweep(true)
+			e.noteImageUse(besenID("f"), now)
+			free--
+			total = 10 << 30
+			t.Setenv("BROKEN", "yes")
+			sweep(false)
+			t.Setenv("BROKEN", "no")
+			sweep(true)
+			free, total = 2<<30, 41<<30
+			sweep(true)
+		})
+	}
+}
