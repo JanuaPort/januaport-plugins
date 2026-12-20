@@ -15,7 +15,7 @@ TimeoutStopSec=45
 MemoryMax=1G
 TasksMax=256
 UMask=0077
-StateDirectory=jnpt-runner
+StateDirectory=jnpt-runner jnpt-runner-libs
 StateDirectoryMode=0700
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -29,7 +29,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
-ReadWritePaths=/var/lib/jnpt-runner
+ReadWritePaths=/var/lib/jnpt-runner /var/lib/jnpt-runner-libs
 # Rootless socket path is operator-specific; set DOCKER_HOST in a drop-in.
 # Für podman-remote stattdessen per systemctl edit im Abschnitt [Service]
 # die UID des Dienstnutzers einsetzen. ProtectHome bleibt read-only.

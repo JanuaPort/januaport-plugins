@@ -1,0 +1,12 @@
+[Unit]
+Description=JanuaPort-Bibliothekscache mit nosuid und nodev
+Before=jnpt-runner.service
+
+[Mount]
+What=/var/lib/jnpt-runner-libs
+Where=/var/lib/jnpt-runner-libs
+Type=none
+Options=bind,nosuid,nodev,exec
+
+[Install]
+WantedBy=local-fs.target

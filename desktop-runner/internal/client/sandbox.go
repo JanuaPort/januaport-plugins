@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -90,28 +92,46 @@ func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessa
 	return w.mcp(ctx, w.token, w.id, name, args)
 }
 
-func sandboxJob(raw []byte, p Pin, input json.RawMessage) (frame.Job, int, error) {
+var errMissingLock = errors.New("requirements.lock und Wheels fehlen")
+
+type sandboxPackage struct {
+	frame.Job
+	wheels map[string][]byte
+}
+
+func sandboxJob(raw []byte, p Pin, input json.RawMessage) (sandboxPackage, int, error) {
 	files, err := PackageFiles(raw, p)
 	if err != nil {
-		return frame.Job{}, 0, err
+		return sandboxPackage{}, 0, err
 	}
 	pm, err := readPackageManifest(files, p)
-	if err != nil || pm.Requirements != "" || len(files) > 1000 {
-		return frame.Job{}, 0, ErrManifest
+	if err != nil || strings.HasPrefix(pm.Entry, "wheels/") {
+		return sandboxPackage{}, 0, ErrManifest
+	}
+	wheels := make(map[string][]byte)
+	for path, data := range files {
+		if path == "requirements.lock" || strings.HasPrefix(path, "wheels/") {
+			wheels[path] = data
+			delete(files, path)
+		}
+	}
+	if pm.Requirements != "" && len(wheels) == 0 {
+		return sandboxPackage{}, 0, errMissingLock
+	}
+	if len(files) > 1000 {
+		return sandboxPackage{}, 0, ErrManifest
 	}
 	job := frame.Job{Type: frame.TypeJob, Entry: pm.Entry, Input: input}
 	total := 0
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		total += len(files[path])
 		if total > 4<<20 {
-			return frame.Job{}, 0, ErrManifest
+			return sandboxPackage{}, 0, ErrManifest
 		}
 		job.Files = append(job.Files, frame.File{Path: path, DataB64: base64.StdEncoding.EncodeToString(files[path])})
 	}
-	if len(encode(job)) > frame.MaxJobFrame {
-		return frame.Job{}, 0, ErrManifest
-	}
-	return job, pm.Timeout, nil
+
+	return sandboxPackage{job, wheels}, pm.Timeout, nil
 }
 
 func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json.RawMessage, wall, calls int) Result {
@@ -136,8 +156,45 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	if err != nil {
 		return refused(r, ErrRuntime)
 	}
-	job, timeout, err := sandboxJob(raw, p, input)
+	pkg, timeout, err := sandboxJob(raw, p, input)
 	if err != nil {
+		r = finish(r, "refused", "state")
+		if err == errMissingLock {
+			r.Log = err.Error()
+		}
+		return r
+	}
+	job := pkg.Job
+	var mount wheelMount
+	if len(pkg.wheels) > 0 {
+		var releaseLibs func()
+		err = e.State.Use(func() error {
+			var buildErr error
+			mount, releaseLibs, buildErr = d.prepareWheels(ctx, e.State.cipher, pkg.wheels)
+			return buildErr
+		})
+		if err != nil {
+			r = finish(r, "refused", "state")
+			r.Log = err.Error()
+			return r
+		}
+		defer func() {
+			releaseLibs()
+			// Ein Widerruf auf dem Startweg kann noch während der Leihe eintreffen.
+			if e.State.Use(func() error { return nil }) == ErrRevoked {
+				if cache, ok := e.Container.(interface{ PruneLibs() error }); ok {
+					_ = cache.PruneLibs()
+				}
+			}
+		}()
+		if !d.libsMountOK() {
+			r = refused(r, ErrRuntime)
+			r.Log = "libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)"
+			return r
+		}
+		job.Libs = mount.hash
+	}
+	if len(encode(job)) > frame.MaxJobFrame {
 		return finish(r, "refused", "state")
 	}
 	l := e.API.limits
@@ -164,7 +221,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(l.Wall)*time.Second)
 	defer cancel()
-	res := d.runSandbox(ctx, e.State, r.Key(), p.Sandbox.Image, job, l, min(calls, 10000), tools, runtime.podman)
+	res := d.runSandbox(ctx, e.State, r.Key(), p.Sandbox.Image, job, mount, l, min(calls, 10000), tools, runtime.podman)
 	switch {
 	case ctx.Err() == context.DeadlineExceeded || res.End == "timeout":
 		res.End, res.Detail = "limit", "wall"

@@ -7,5 +7,6 @@
   "mode": "container",
   "docker_path": "/usr/bin/docker",
   "state_dir": "/var/lib/jnpt-runner/state",
+  "libs_dir": "/var/lib/jnpt-runner-libs",
   "secrets_dir": "/etc/jnpt-runner/secrets"
 }

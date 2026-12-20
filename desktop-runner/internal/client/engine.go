@@ -92,7 +92,11 @@ func (e *Engine) Revoke() error {
 	if done != nil {
 		<-done
 	}
-	return e.State.Revoke()
+	err := e.State.Revoke()
+	if cache, ok := e.Container.(interface{ PruneLibs() error }); ok {
+		err = errors.Join(err, cache.PruneLibs())
+	}
+	return err
 }
 
 // Sync holt Konfiguration und Manifest, prüft sie und bereitet die Umgebungen der Pins vor. Fehler auf

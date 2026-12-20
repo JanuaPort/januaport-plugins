@@ -21,6 +21,7 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/testfixture"
 	"github.com/januaport/januaport-plugins/laufkern"
 	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"golang.org/x/sys/unix"
 )
 
 func golden6(t *testing.T) []byte {
@@ -109,6 +110,9 @@ func TestSandboxCLI(t *testing.T) {
 		mustCLI(os.WriteFile(dir+"/"+args[0], encode(args), 0600))
 	case "run":
 		mustCLI(os.WriteFile(dir+"/args", encode(args), 0600))
+		if mode == "mountfehler" {
+			os.Exit(78)
+		}
 		hello := frame.Hello{Type: "hello", Instance: "probe", Isolation: "standard", Profile: "jnpt", Seccomp: 2}
 		if mode == "profil" {
 			hello.Profile = "other"
@@ -155,7 +159,7 @@ func TestSandboxCLI(t *testing.T) {
 		case "output":
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: strings.Repeat("x", 1<<20)}))
 			mustCLI(frame.Write(os.Stdout, frame.Output{Type: "output", Data: "!"}))
-		case "token", "job_id":
+		case "token", "job_id", "libs":
 			mustCLI(frame.Write(os.Stdout, map[string]any{"type": "tool_call", "id": 1, "name": "erp_list", "arguments": map[string]any{}, mode: "fremd"}))
 		default:
 			name, arg := "erp_list", "ok"
@@ -239,6 +243,7 @@ func TestSandboxAdapter(t *testing.T) {
 		{"wall", "limit", "wall"},
 		{"token", "limit", "frame"},
 		{"job_id", "limit", "frame"},
+		{"libs", "limit", "frame"},
 		{"name", "ok", ""},
 		{"pfad", "ok", ""},
 		{"flag", "ok", ""},
@@ -257,6 +262,9 @@ func TestSandboxAdapter(t *testing.T) {
 			}
 			args, _ := os.ReadFile(dir + "/args")
 			if slices.Contains([]string{"hash", "baum", "digest", "rootful", "wheel", "anzahl", "paket", "frist"}, tc.mode) {
+				if tc.mode == "wheel" && !strings.Contains(r.Log, "requirements.lock") {
+					t.Fatal("fehlender Lock ohne Hinweis")
+				}
 				if len(args) != 0 || tc.mode == "rootful" && !strings.Contains(r.Log, "rootless") {
 					t.Fatal("Start oder fehlender Hinweis")
 				}
@@ -321,7 +329,16 @@ func TestSandboxAdapter(t *testing.T) {
 	}
 }
 
-func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte) Result {
+func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
+	t.Helper()
+	d := &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}
+	if mode == "libs" {
+		d.statfs = func(string) (uint64, error) { return unix.ST_NOSUID | unix.ST_NODEV, nil }
+	}
+	return sandboxProbeExecutor(t, d, dir, mode, digest, script, extra...)
+}
+
+func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
 	t.Helper()
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
@@ -333,6 +350,12 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 		}
 	case "paket":
 		files["data"] = make([]byte, 4<<20)
+	}
+	if len(extra) > 0 {
+		files["jnpt-desktop.yaml"] = append(files["jnpt-desktop.yaml"], "requirements: requirements.lock\n"...)
+		for k, v := range extra[0] {
+			files[k] = v
+		}
 	}
 	commit, pkg := testfixture.Package(files, "")
 	if mode == "baum" {
@@ -398,8 +421,11 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
 		case "/api/device/v1/mcp":
 			calls.Add(1)
+			if mode == "libs" && (&DockerExecutor{LibsDir: dir + "-libs"}).PruneLibs() == nil {
+				t.Error("Prune während des Jobs")
+			}
 			if mode == "s2" {
-				data, err := cli.Call(r.Context(), nil, "inspect", "--format", "{{json .Config}}", containerName(probeID))
+				data, err := d.CLI.Call(r.Context(), nil, "inspect", "--format", "{{json .Config}}", containerName(probeID))
 				if err != nil || len(data) == 0 || bytes.Contains(data, []byte("RUN_SECRET")) || bytes.Contains(data, []byte("jnpt_synthetic")) {
 					t.Error("S2 inspect", err)
 				}
@@ -449,7 +475,7 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: &DockerExecutor{CLI: cli}}
+	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: d}
 	ctx := context.Background()
 	if err = e.Sync(ctx); err != nil {
 		t.Fatal("sync", err)
@@ -472,6 +498,9 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 		}
 	} else {
 		j.Input = encode(map[string]string{"core": api.base})
+		if len(extra) > 0 && mode != "s2" {
+			j.Input = encode(map[string]string{"libs": strings.Repeat("f", 64), "path": "../,--privileged" + os.Getenv("P3A_FUZZ")})
+		}
 		job, err := api.Claim(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -486,6 +515,9 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	}
 	wantCalls := int32(0)
 	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+		wantCalls = 1
+	}
+	if mode == "libs" && r.End == "ok" {
 		wantCalls = 1
 	}
 	if calls.Load() != wantCalls {
@@ -506,7 +538,19 @@ func TestSandboxS2(t *testing.T) {
 	if os.Getenv("JNPT_S2_SMOKE") == "1" {
 		script = bytes.ReplaceAll(script, []byte("ROOTLESS = True"), []byte("ROOTLESS = False"))
 	}
-	r := sandboxProbe(t, ExecDocker{Path: path}, t.TempDir(), "s2", os.Getenv("JNPT_S2_DIGEST"), script)
+	var extras []map[string][]byte
+	if root := os.Getenv("JNPT_S2_LIBS"); root != "" {
+		data, err := os.ReadFile("../../probe/s2_wheels.py")
+		if err != nil {
+			t.Fatal(err)
+		}
+		script = append(append(data, '\n'), script...)
+		extras = append(extras, s2Wheels(t, root))
+	}
+	r := sandboxProbe(t, ExecDocker{Path: path}, t.TempDir(), "s2", os.Getenv("JNPT_S2_DIGEST"), script, extras...)
+	if len(extras) > 0 && !strings.Contains(r.Log, "S2 LIBS OK") {
+		t.Fatalf("%s/%s %s", r.End, r.Detail, r.Log)
+	}
 	if r.End != "ok" || !strings.Contains(r.Log, "S2 OK") {
 		t.Fatalf("%s/%s %s", r.End, r.Detail, r.Log)
 	}

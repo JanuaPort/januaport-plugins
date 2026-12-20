@@ -4,7 +4,7 @@ go 1.26.12
 
 require (
 	github.com/go-ole/go-ole v1.3.0
-	github.com/januaport/januaport-plugins/laufkern v0.0.0-20261220093041-a75d7bc12e5b
+	github.com/januaport/januaport-plugins/laufkern v0.0.0-20261220132356-649d339821bf
 	github.com/pjbgf/sha1cd v0.8.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/wailsapp/go-webview2 v1.0.19

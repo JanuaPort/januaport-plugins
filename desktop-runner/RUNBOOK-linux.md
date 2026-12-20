@@ -1,0 +1,129 @@
+# Linux-Betrieb der Sandbox-Bibliotheken (#2066)
+
+## Bibliotheken
+
+In [runner.json](systemd/runner.example.json) zeigt `libs_dir` auf einen eigenen
+lokalen Ordner für genau einen Läufer. Ohne Angabe verwendet der Läufer bei
+`state_dir=/var/lib/jnpt-runner/state` den Ordner `/var/lib/jnpt-runner-libs`.
+Der private Elternordner des Zustands unterliegt rekursiv 0700/0600. Die Unit
+legt den getrennten Cache mit Eigentümer `jnpt-runner` und 0700 an. Nur der
+fertige Baum unter dem Lock-Hash erhält 0755 für Ordner und 0644 für Dateien.
+Der Container sieht nur diesen Baum. Für eigene Pfade den Ordner mit 0700
+vorbereiten. Elternordner müssen root oder dem Läufer gehören. Schreibrechte für Gruppe oder andere erfordern das Sticky-Bit. Den Pfad in der Unit unter `ReadWritePaths` ergänzen.
+
+Der Läufer prüft bei Docker und Podman vor jedem Lauf mit Bibliotheken per
+`statfs` auf `libs_dir` die Flags `ST_NOSUID` und `ST_NODEV`. Das gilt auch
+für den Standardort und bei Cache-Treffern. Fehlt ein Flag oder scheitert
+die Abfrage, endet der Lauf vor Startfreigabe und Image-Pull mit
+`refused/runtime` und der Meldung
+
+> libs_dir muss mit nosuid,nodev eingehängt sein (Runbook Abschnitt Bibliotheken)
+
+### Quellmount mit systemd einrichten
+
+Läufer und rootless Laufzeit müssen denselben lokalen Pfad sehen. Das
+[Beispiel](systemd/jnpt-runner-libs.example.mount) bindet das Cache-Verzeichnis
+auf sich selbst. `systemd-escape --path --suffix=mount /var/lib/jnpt-runner-libs`
+ergibt `var-lib-jnpt\x2drunner\x2dlibs.mount`. Der installierte Dateiname muss
+genau so lauten. Die Shell-Variable im Rezept erhält die Backslashes.
+
+1. Im Wartungsfenster die Läuferjobs beenden und `jnpt-runner.service` stoppen.
+   Vor dem ersten Start des rootless Daemons einrichten. Läuft er bereits,
+   als Dienstnutzer die verwendete Laufzeit einschließlich Socket anhalten
+   (Docker mit `systemctl --user stop docker.socket docker.service`, Podman
+   mit `systemctl --user stop podman.socket podman.service`, jeweils nur
+   installierte Units). Laufende Container vorher geordnet beenden.
+2. Als Administrator auf dem Host mit vorhandenem Konto `jnpt-runner` ausführen.
+   Den Ordner vorab anlegen, weil die Mount-Unit vor dem Läufer startet.
+   Am Ziel darf es keinen anderen Mount oder fstab-Eintrag geben.
+
+```sh
+set -eu
+cache=/var/lib/jnpt-runner-libs
+unit=$(systemd-escape --path --suffix=mount "$cache")
+sudo install -d -o jnpt-runner -g jnpt-runner -m 0700 "$cache"
+sudo tee "/etc/systemd/system/$unit" >/dev/null <<'UNIT'
+[Unit]
+Description=JanuaPort-Bibliothekscache mit nosuid und nodev
+Before=jnpt-runner.service
+
+[Mount]
+What=/var/lib/jnpt-runner-libs
+Where=/var/lib/jnpt-runner-libs
+Type=none
+Options=bind,nosuid,nodev,exec
+
+[Install]
+WantedBy=local-fs.target
+UNIT
+sudo systemd-analyze verify "/etc/systemd/system/$unit"
+sudo systemctl daemon-reload
+sudo systemctl enable --now "$unit"
+sudo systemctl is-active "$unit"
+findmnt --mountpoint "$cache" -o TARGET,SOURCE,VFS-OPTIONS
+```
+
+3. Prüfen, dass der Zielpfad selbst eingehängt ist und die VFS-Optionen
+   `nosuid,nodev` enthalten. `exec` zeigt sich durch das Fehlen von `noexec`.
+   Beim Booten startet systemd den Mount über `local-fs.target` vor den
+   regulären Benutzerdiensten. `Before=jnpt-runner.service` ordnet den
+   Läufer dahinter ein. Der rootless Docker-Daemon läuft im separaten
+   Benutzer-Manager. Beim Einrichten erst jetzt als Dienstnutzer
+   `systemctl --user start docker.service` oder
+   `systemctl --user start podman.socket` ausführen. Bleibt ein älterer
+   rootless Mount-Namespace bestehen, den Host im Wartungsfenster neu starten.
+4. Nach erfolgreicher [BOX-Abnahme](probe/S2-Wheels.md) den Läufer mit
+   `sudo systemctl start jnpt-runner.service` starten. Ein Flag nur im
+   Mount-Namespace des Läufers reicht dem separaten Daemon nicht.
+
+Für ein eigenes `libs_dir` die Variable `cache` sowie `What` und `Where` auf
+denselben absoluten Pfad setzen. Den Unit-Namen neu berechnen.
+
+### Prüfung im Container
+
+| Laufzeit | Argument und Grenzen |
+|---|---|
+| Docker | [Bind-Mount](https://docs.docker.com/engine/storage/bind-mounts/#options-for---mount) mit `--mount type=bind,src=QUELLE,dst=/libs/HASH,readonly`. Die CLI kennt hier kein nosuid oder nodev. [runc v1.2.6](https://github.com/opencontainers/runc/blob/v1.2.6/libcontainer/rootfs_linux.go) übernimmt beim erneuten Bind-Remount mit gesperrten Flags die Quellflags (siehe `mntLockFlags`). Die konkrete Laufzeit entscheidet über die Vererbung. |
+| Podman | [Volume-Optionen 4.9.3](https://github.com/containers/podman/blob/v4.9.3/docs/source/markdown/options/volume.md) erlauben `-v QUELLE:/libs/HASH:ro,nosuid,nodev`. |
+
+Bei beiden Laufzeiten prüft der feste Einstieg mit Python `-I -S -B` die
+wirksamen Optionen in `/proc/self/mountinfo`, bevor er sich per exec durch den
+Wächter ersetzt. Fehlt der eindeutige Mount, fehlt ein Flag, ist ein Unterbaum
+überdeckt oder gilt `noexec`, endet er mit 78 vor dem ersten Jobrahmen
+(`refused/runtime`). Native Python-Module benötigen ausführbare Mappings.
+Bei einem Fehler Quellmount und Laufzeit prüfen, danach die
+[BOX-Probe](probe/S2-Wheels.md) wiederholen. Keine Flags abschalten.
+
+### Gegenproben auf der Test-VM
+
+- **Ohne Rezept** auf einem Dateisystem, dem mindestens eines der beiden
+  Flags fehlt, muss der Läufer vor dem Containerstart mit `refused/runtime`
+  und der oben angegebenen Meldung „libs_dir muss mit nosuid,nodev eingehängt
+  sein (Runbook Abschnitt Bibliotheken)“ abbrechen.
+- **Mit `noexec`** statt `exec` bleiben `nosuid,nodev` gesetzt. Die Hostprüfung
+  lässt den Start zu. Im Container muss `mount_check.py` mit **Exit 78** vor dem
+  Wächterstart abbrechen. Erwartet wird `refused/runtime` mit
+  „Mount /libs erfordert ro,nosuid,nodev und ausführbare Bibliotheken.“
+
+Die [Messanleitung](probe/S2-Wheels.md) beschreibt beide Laufzeiten und
+die Wiederherstellung. Vor einem Release mit Wheels müssen alle drei Fälle
+je Laufzeit belegt sein.
+
+## Platz und Bereinigung
+
+- Größe mit `du -sh /var/lib/jnpt-runner-libs` und freien Platz mit
+  `df -h /var/lib/jnpt-runner-libs` prüfen. Platz je unterschiedlichem
+  Lock zusätzlich zu `/work` einplanen. Die Messung nennt bis ca. 490 MiB
+  entpackt. Es gelten 512 MiB Nutzdaten und 30 000 Dateien je Lock,
+  300 MiB je Wheel und 256 MiB je entpackter Datei. Das Paket bleibt bei
+  128 MiB. Staging braucht zusätzlich Platz für einen Neubau und ein Wheel.
+- Es gibt keine automatische Verdrängung nach Alter oder Gesamtgröße.
+  Bei knappem Platz den Dienst stoppen, als Läufer-Nutzer
+  `jnpt-runner prune-libs --config /etc/jnpt-runner/runner.json`
+  ausführen und den Dienst wieder starten. Der Befehl entfernt alle
+  Hash-Bäume, Siegel und privaten Bauverzeichnisse einschließlich
+  Absturzresten. Er braucht die Läufersperre und die exklusive Cache-Sperre.
+- Beim nächsten Lauf baut der Läufer fehlende oder manipulierte Bäume
+  aus geprüften Paketbytes neu auf. Bei Prüffehlern oder Platzmangel
+  endet der Lauf mit `refused/state`. Widerruf und Neukopplung räumen
+  den Cache ebenfalls auf.

@@ -1159,7 +1159,14 @@ Die systemweite Beschränkung bleibt aktiv.
    ausführen. Für einen Eigenbau im Modulordner gilt `CGO_ENABLED=0 go build -trimpath -o jnpt-runner .`.
 2. Die geprüfte [Konfigurationsvorlage](systemd/runner.example.json) nach
    `/etc/jnpt-runner/runner.json` kopieren. `mode` muss `container` sein;
-   `docker_path`, `state_dir` und ein gesetztes `secrets_dir` sind absolute Pfade.
+   `docker_path`, `state_dir`, `libs_dir` und `secrets_dir` verwenden absolute Pfade.
+   Ohne `libs_dir` hängt der Läufer `-libs` an den Elternpfad von `state_dir`
+   an, im Beispiel also `/var/lib/jnpt-runner-libs`. Der Cache muss vom privaten
+   Elternbaum des Zustands und von den Geheimnissen getrennt sein. Wählen Sie
+   einen Pfad ohne Symlinks, Komma, Doppelpunkt, doppelte Anführungszeichen
+   oder Zeilenumbruch. Die Unit legt beide privaten Wurzeln mit 0700 an.
+   Eigene Cache-Pfade brauchen Schreibzugriff in der Unit und müssen auch
+   für die lokale Container-Laufzeit unter demselben Pfad erreichbar sein.
    Zustand und Geheimnisverzeichnis dürfen sich nicht überlappen. `runner.json`
    und das `docker_path`-Programm samt ihren Ordnern müssen root oder `jnpt-runner`
    gehören und dürfen für Gruppe und andere nicht schreibbar sein (zum Beispiel
@@ -1284,10 +1291,11 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
 1. Ad-hoc und Zeitpläne verwenden das geprüfte Manifest. Der Läufer holt
    das Paket online, prüft Commit, Baum und Pfad sowie `jnpt-desktop.yaml`
    einschließlich Werkzeugliste. Maximal 1000 Dateien mit zusammen 4 MiB,
-   ohne Wheels. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
+   ohne `wheels/` und `requirements.lock`. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
 2. Der Läufer zieht das Image per Digest, prüft die RepoDigests und startet
    mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
-   128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten oder Host-Mounts.
+   128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten.
+   Als einzigen Host-Pfad kann der Läufer den geprüften Bibliotheksbaum einhängen.
    Erst nach `hello` mit Profil `jnpt` und Seccomp 2 folgt der gerahmte Job.
 3. Der Läufer vermittelt deklarierte Werkzeuge über die feste MCP-Route.
    Beide Token bleiben außerhalb der Sandbox. Die kürzeste Frist aus
@@ -1307,6 +1315,40 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    `limit/output`, `limit/tool_calls` und `limit/wall`. Bei falscher Laufzeit,
    falschem Profil oder fehlgeschlagener Imageprüfung folgt `refused/runtime`,
    bei Paketabweichungen `refused/state`.
+
+#### Python-Bibliotheken für Sandbox-Pins (#2066)
+
+Legen Sie `requirements.lock` und die passenden `wheels/*.whl` neben das Skript.
+Setzen Sie in `jnpt-desktop.yaml` das Feld `requirements: requirements.lock`.
+Jeder Eintrag enthält `name==version --hash=sha256:<64 kleine Hexzeichen>`.
+Pro Eintrag braucht es genau ein Wheel für Python 3.12 auf manylinux x86_64
+(bis glibc 2.41, kompatible abi3- und reine Python-Wheels sind möglich).
+Der Läufer weist unter anderem sdists, Windows-Tags, doppelte oder fehlende
+Zuordnungen und falsche Prüfsummen mit `refused/state` ab. Das Log nennt
+Datei und Grund. Es gibt keine Installation im Job. Python hängt den geprüften
+Baum direkt an `sys.path` an, sodass `.pth` wirkungslos bleibt.
+
+Das **gesamte Gitpaket bleibt auf 128 MiB** einschließlich Skript, Kopf und
+Rahmen begrenzt. Die Vormessung vom 20.12.2026 (#2066 c-7887986125) ergibt
+folgende Richtwerte für die gepackten Wheels einschließlich Laufzeitpaketen.
+
+| Kombination | Größe | Einschätzung |
+|---|---:|---|
+| polars + duckdb + numpy | ca. 90 MiB | passt |
+| pandas + pyarrow + numpy | ca. 80 MiB | passt |
+| polars + pyarrow + duckdb | ca. 127–129 MiB | kein verlässlicher Spielraum, aufteilen |
+| alle fünf | ca. 154 MiB | zu groß |
+
+Der Läufer holt das signierte Paket je Lauf und verwendet den entpackten Baum
+je Lock-Hash erneut. Der Cache belastet die Host-Platte außerhalb von `/work`.
+Vor dem ersten Start des rootless Dienstes den Cache nach dem
+[systemd-Rezept im Runbook](RUNBOOK-linux.md#quellmount-mit-systemd-einrichten)
+auf sich selbst binden und den [Plattenplatz prüfen](RUNBOOK-linux.md#platz-und-bereinigung).
+Bei Docker und Podman prüft der Läufer vor jedem Bibliothekslauf mit
+`statfs`, ob `libs_dir` mit `nosuid,nodev` eingehängt ist. Das gilt auch
+für `/var/lib/jnpt-runner-libs` und Cache-Treffer. Fehlende Flags oder
+Lesefehler führen zu `refused/runtime`. Die [Prüfung im Job](RUNBOOK-linux.md#bibliotheken)
+bleibt zusätzlich aktiv.
 
 ### Container-Pins mit eigenem Image, Eingabe und Lauf-Token
 
@@ -1445,6 +1487,7 @@ Für die Abnahme auf Linux mit einem veröffentlichten P2-Digest je einmal
 `sh probe/s2.sh docker sha256:…` und `sh probe/s2.sh podman sha256:…`
 ausführen. Die Probe prüft im Job Seccomp, UID-Abbildung, fehlenden Zugriff
 auf Netz, DNS, Socket und Token sowie den Aufruf beim Fake-Kern.
+Die [Wheels-Probe für BOX](probe/S2-Wheels.md) ergänzt Imports, Mount-Flags und Schreibversuch.
 `python3 probe/sandbox_mutations.py` prüft die Sperren über Go-Overlays.
 
 Der Kern nimmt Sandbox-Berichte ohne `mounted_secret_names` an (ab P3 `eddb15110`).
