@@ -1397,7 +1397,10 @@ dort belegt TestRunTempJunctionKanarienvogel das Aufräumen an einer echten Junc
 Den Tag `linux-runner-v0.Y.Z` setzt ein Admin (Regel `desktop-runner-tags-nur-admins`; eine Ausnahme nur für
 GitHub Actions lässt GitHub auf Repo-Ebene nicht zu, 422). `linux-runner-release.yml` baut am Tag-Push nur linux/amd64; kein Dispatch-Weg.
 Immer Pre-Release, nie Latest, kein Promote. `SHA256SUMS` umfasst `jnpt-runner-linux-amd64`,
-`jnpt-runner.service`, `runner.example.json` und `buildinfo.txt`. `provenance.jsonl` bezeugt alle fünf.
+`jnpt-runner.service`, `runner.example.json`, `buildinfo.txt` und `basis.json`. `provenance.jsonl` bezeugt alle sechs.
+B3 wählt am Linux-Tag die erste nummerierte Fassung in `script-runner/CHANGELOG.md`.
+Der Bau prüft beide Basis-Dateien und den Index mit festem Signer-Workflow
+und exaktem Release-Ref sowie Version und Archiv-Hash (`scripts/check-release-linux_test.sh`).
 Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --signer-workflow JanuaPort/januaport-plugins/.github/workflows/linux-runner-release.yml --source-ref "refs/tags/linux-runner-v$VERSION"`
 ([Download und Installtest](README.md#linux-vorschau-herunterladen-und-prüfen)).
 
@@ -1423,6 +1426,13 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Letzte Nutzung je ID im RAM, bei Erstsichtung 24 h ab jetzt. Nur bei
   weniger als 5 % oder 1 GiB frei am Image-Speicher entfällt die Frist.
   Adaptertest `TestImageBesen`, Betriebsdetails im [Runbook](RUNBOOK-linux.md#image-besen-2068).
+- `server_linux.go` führt `image laden <Datei> --basis <basis.json>` unter
+  `runner.lock` aus. `internal/client/basis_linux.go` prüft und lädt dieselbe
+  private Kopie (0600, sofort entlinkt). Ein Release-Tag im exakten Repository
+  `ghcr.io/januaport/script-runner`, vollständige ID gleich Index oder Config.
+  Bei Prüfversagen nach load Entfernung per Referenz. Herkunft vor der Übergabe
+  prüfen ([Runbook](RUNBOOK-linux.md#basis-image-offline-installieren-2068)).
+  Adaptertest `TestBasisLaden`. Die Pinprüfung beim Start bleibt bestehen.
 - **Kern vor Läufer aktualisieren.** #2068 gilt für Sandbox und Container,
   Ad-hoc und Zeitpläne. `bereitstellung.go` begrenzt Inspektion, möglichen
   Digest-Pull und erneute Inspektion zusammen auf feste 900 Sekunden vor

@@ -14,6 +14,7 @@
 #   scan     Trivy-Bericht als Artefakt — kein Gate, entschieden wird im
 #            Kuratierungs-Nachweis (script-runner/CHANGELOG.md)
 #   publish  erst nach grünen Sonden: Tag X.Y.Z auf denselben Digest
+#   basis    genau diesen Digest mit Release-Tag offline ausliefern
 #
 # Warum Sonden gegen den gepushten Digest statt Build → Sonden → zweiter
 # Build mit Push: Ein zweiter buildx-Lauf erzeugt nicht zwingend dasselbe
@@ -269,3 +270,49 @@ jobs:
           echo "Tag ${version} → ${tagged}"
           [ "$tagged" = "$DIGEST" ] || { echo "Tag zeigt nicht auf den geprüften Digest" >&2; exit 1; }
           echo "- Tag \`${version}\` → \`${tagged}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  basis:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+      id-token: write
+      attestations: write
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Geprüften Digest mit genau einem Tag sichern
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#script-runner-v}"
+          ref="$IMAGE_REPO:$version"
+          docker pull "$IMAGE_REPO@$DIGEST"
+          docker logout ghcr.io
+          docker tag "$IMAGE_REPO@$DIGEST" "$ref"
+          docker save "$ref" | gzip -n > script-runner-basis.tar.gz
+          config=$(tar -xzOf script-runner-basis.tar.gz manifest.json |
+            jq -er --arg ref "$ref" 'select(length == 1 and .[0].RepoTags == [$ref]) | .[0].Config' |
+            grep -oE '[a-f0-9]{64}')
+          [[ "$config" =~ ^[a-f0-9]{64}$ ]]
+          hash=$(sha256sum script-runner-basis.tar.gz | cut -d' ' -f1)
+          jq -n --arg index "$DIGEST" --arg config "sha256:$config" --arg hash "$hash" --arg version "$version" \
+            '{index:$index, config:$config, tar_sha256:$hash, script_runner_version:$version, erstellt:(now|todateiso8601)}' > basis.json
+          wc -c script-runner-basis.tar.gz basis.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            basis.json
+            script-runner-basis.tar.gz
+          create-storage-record: false
+      - name: Offline-Dateien zum Release-Tag veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "$GITHUB_REF_NAME" --notes "Basis für linux/amd64, Index $DIGEST" basis.json script-runner-basis.tar.gz

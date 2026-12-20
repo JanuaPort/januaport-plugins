@@ -1,5 +1,60 @@
 # Linux-Betrieb von Sandbox und Containern
 
+## Basis-Image offline installieren (#2068)
+
+**Attestierung belegt Herkunft, keine Freigabe.** Die Index-Attestierung
+entsteht vor den Sonden. Gleichen Sie den Index mit dem signierten Katalog
+oder dem nach grünen Sonden gesetzten Image-Tag ab. Die Offline-Dateien
+entstehen erst nach diesem Tag. Der Pin enthält weiter den vollen Index-Digest.
+
+1. Auf einem Rechner mit Netz die [Linux-Vorschau prüfen](README.md#linux-vorschau-herunterladen-und-prüfen).
+   Im selben Verzeichnis steht jetzt die geprüfte `basis.json`. Mit GitHub CLI
+   und jq das zugehörige Archiv holen und alle drei Herkunftsnachweise prüfen.
+
+```bash
+(
+set -eu
+repo=JanuaPort/januaport-plugins
+version=$(jq -er .script_runner_version basis.json)
+tag="script-runner-v$version"
+index=$(jq -er .index basis.json)
+gh release download "$tag" --repo "$repo" -p script-runner-basis.tar.gz
+for subject in basis.json script-runner-basis.tar.gz "oci://ghcr.io/januaport/script-runner@$index"; do
+  gh attestation verify "$subject" --repo "$repo" \
+    --signer-workflow JanuaPort/januaport-plugins/.github/workflows/script-runner-release.yml \
+    --source-ref "refs/tags/$tag"
+done
+printf '%s  script-runner-basis.tar.gz\n' "$(jq -er .tar_sha256 basis.json)" | sha256sum -c -
+printf 'Freigabe prüfen für %s, Index %s\n' "$tag" "$index"
+)
+```
+
+2. Beide geprüften Dateien gegen Austausch geschützt auf den Zielrechner
+   übertragen. Den Dienst stoppen. Als Dienstnutzer mit derselben rootless
+   Docker- oder Podman-Umgebung und aus dem Übergabeverzeichnis aufrufen.
+   Im Zustandsverzeichnis zusätzlich Platz für eine Archivkopie vorsehen.
+
+```sh
+jnpt-runner image laden script-runner-basis.tar.gz --basis basis.json
+```
+
+3. Der Läufer prüft lokal SHA-256 und Tags der privaten Kopie. Er lädt über
+   stdin und vergleicht die vollständige ID mit `index` oder `config`.
+   Bei fehlender oder falscher ID versucht er den Release-Tag zu entfernen.
+   Bei Fehler den lokalen Tag und freien Platz prüfen. Die Herkunftsprüfung
+   erfolgt ausschließlich vor der Übergabe.
+4. Vor dem Dienststart mit dem Wert von `index` aus Schritt 1 prüfen
+   (bei Podman `docker` durch `podman` ersetzen).
+
+```sh
+docker image inspect --format '{{.Id}} {{.RepoDigests}}' "ghcr.io/januaport/script-runner@$index"
+```
+
+   Manche Stores verlieren beim Import die Registry-Zuordnung. Fehlt der
+   Index in den RepoDigests oder lässt sich die Referenz nicht auflösen,
+   braucht der reguläre Start weiterhin Registry-Zugriff. Die Verbindung
+   zum Kern bleibt für Aufträge erforderlich.
+
 ## Image-Bereitstellung und Start (#2068)
 
 **Kern vor Läufer aktualisieren.** Der Server verwendet weiter Vertrag 7 mit
