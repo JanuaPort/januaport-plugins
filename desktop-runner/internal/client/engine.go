@@ -36,6 +36,7 @@ type Engine struct {
 	Config          Config
 	mu              sync.Mutex
 	runMu           sync.Mutex
+	imageUse        map[string]time.Time
 	bundle          Bundle
 	active          Process
 	activeKey       string
@@ -1067,7 +1068,7 @@ func (e *Engine) Run(ctx context.Context) error {
 		}
 	}()
 	e.syncErr = e.Sync(ctx)
-	var presynced time.Time
+	var presynced, nextSweep time.Time
 	for ctx.Err() == nil {
 		if e.Container == nil {
 			if _, err := e.State.ObserveTime(time.Now()); err != nil {
@@ -1114,6 +1115,11 @@ func (e *Engine) Run(ctx context.Context) error {
 						}
 					}
 				}
+			}
+			// Zeitpläne haben Vorrang. Den nächsten Minutentakt freihalten.
+			if e.Container != nil && e.syncErr == nil && !now.Before(nextSweep) && time.Until(minute.Add(time.Minute)) > 32*time.Second {
+				e.sweepImages(ctx, m, time.Now())
+				nextSweep = now.Add(time.Hour)
 			}
 		}
 		// Claim only in the same serial loop as scheduled execution. Its deadline
