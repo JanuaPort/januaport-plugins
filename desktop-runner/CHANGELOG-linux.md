@@ -3,8 +3,11 @@
 ## Unveröffentlicht
 
 - JanuaPort/januaport#2076 Bei Drosselung, Netzfehlern oder HTTP 5xx beim
-  Nachholen des Manifests endet der Ad-hoc-Auftrag mit `refused/offline`.
-  Die Ursache steht als feste Klasse im Dienstjournal. Der Offline-Import
+  Nachholen oder erneuten Abruf des Manifests unmittelbar vor dem Start
+  endet der Lauf mit `refused/offline`. Das Dienstjournal unterscheidet
+  Abruffehler, Signatur- und Inhaltsprüfung, Sequenz, Pin, Paket und Wheels.
+  Es enthält dafür nur feste Ursachenklassen.
+- JanuaPort/januaport#2076 Der Offline-Import
   überspringt eine bereits passende Basis und stellt bei Abweisung den
   vorherigen Tag nach Möglichkeit wieder her. Die CLI unterscheidet
   eine bereits vorhandene Basis vom erfolgreichen Import. Pair und Heartbeat melden

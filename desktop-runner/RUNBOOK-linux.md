@@ -5,11 +5,18 @@ im ersten Heartbeat vergleichen. Beide und die Kopplung verwenden die Release-Ve
 
 ## Ad-hoc-Start nach Dienststart oder vorigem Lauf (#2076)
 
-Bei `refused/offline` im Dienstjournal nach `Nachhol-Sync` suchen.
+Bei `refused/offline` im Dienstjournal nach `Nachhol-Sync` oder `Startprüfung`
+suchen. Der erste Eintrag betrifft einen veralteten lokalen Stand. Der zweite
+betrifft den erneuten Manifestabruf nach der Image-Prüfung. Dieser Abruf ist
+auch bei lokal vorhandener Basis und erfolgreichem erstem Sync erforderlich.
 `Drosselung` bedeutet HTTP 429, `Netz- oder Serverfehler` einen Netzfehler oder HTTP 5xx.
 Der Läufer holt ein veraltetes Manifest einmal nach. Nach Behebung der Störung
 oder Ablauf der Drosselung den Auftrag erneut auslösen. Bei `refused/manifest`
-Sequenz, Signatur und Pin prüfen.
+die Klasse hinter `Manifest:` prüfen. Bei `Startprüfung Signatur oder Inhalt`
+die signierte Hülle und Gerätebindung prüfen, bei `Startprüfung Sequenz`
+den Stand mit Heartbeat und Auftrag vergleichen, bei `Startprüfung Pin`
+Änderungen oder Entzug des Pins prüfen. `Sandbox-Paket` und `Wheels`
+verweisen auf den Paket- bzw. Bibliotheksschritt bei `refused/state`.
 
 ## Basis-Image offline installieren (#2068)
 

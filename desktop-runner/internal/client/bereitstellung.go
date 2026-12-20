@@ -79,10 +79,19 @@ func (e *Engine) recheckStart(ctx context.Context, r Result, p Pin, deadline tim
 	}
 	signed, err := e.API.Manifest(ctx)
 	if err != nil {
-		return ErrManifest
+		return manifestFetchError("Startprüfung", err)
 	}
 	m, err := e.verifyCurrentManifest(signed, e.view())
-	if err != nil || m.Seq < max(h.ManifestSeqCurrent, r.ManifestSeq) || !pinCurrent(m, p) {
+	if err != nil {
+		logManifest("Startprüfung Signatur oder Inhalt")
+		return ErrManifest
+	}
+	if m.Seq < max(h.ManifestSeqCurrent, r.ManifestSeq) {
+		logManifest("Startprüfung Sequenz")
+		return ErrManifest
+	}
+	if !pinCurrent(m, p) {
+		logManifest("Startprüfung Pin")
 		return ErrManifest
 	}
 	if !deadline.IsZero() && !time.Now().Before(deadline) {

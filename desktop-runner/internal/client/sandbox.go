@@ -217,6 +217,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	}
 	pkg, timeout, err := sandboxJob(raw, p, input)
 	if err != nil {
+		logManifest("Sandbox-Paket")
 		r = finish(r, "refused", "state")
 		switch err {
 		case errMissingLock:
@@ -236,6 +237,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 			return buildErr
 		})
 		if err != nil {
+			logManifest("Wheels")
 			r = finish(r, "refused", "state")
 			r.Log = err.Error()
 			return r

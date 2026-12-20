@@ -1263,7 +1263,9 @@ verhindern parallele Starts; beide Startwege verwenden dasselbe Journal.
 Slot und claimed-Marker werden atomar reserviert. Ergebnisnachlieferung ist
 auf einen Eintrag je Schleife begrenzt, damit der lokale Takt weiterläuft.
 409 manifest beim geplanten Start synchronisiert und bindet denselben Slot
-einmalig neu, bevor ein zweiter Startversuch erfolgt. Ungültige Syncs ändern
+einmalig neu, bevor ein zweiter Startversuch erfolgt. Scheitert dieser Abgleich
+an HTTP 429, 5xx oder einem Netzfehler, endet der Slot mit `refused/offline`.
+Ungültige Syncs ändern
 weder Manifest noch LastSync. Verifizierte Umgebungen erhalten eigene
 DPAPI-Metadaten für Wiederaufnahme eines abgebrochenen Mehr-Pin-Syncs.
 State.Use serialisiert Cache-Schreiber gegen Widerruf. Prozessanlage und
@@ -1457,6 +1459,15 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   gelesene Manifest mit derselben Signatur- und Sequenzprüfung wie `Sync`,
   den vollständigen Pin samt Zeitplänen und bei Aufträgen `start_by`.
   Fehlende Kernprüfung, Storno, Entzug oder Änderung sperren den Start.
+  #2076: Beim Manifestabruf in T4 ergeben HTTP 429, 5xx und Netzfehler
+  `refused/offline`. Die Prüfung des signierten Inhalts, der Sequenz und
+  des Pins bleibt verbindlich. Keine zusätzliche Startfreigabe oder Kulanz.
+  Jeder Abbruch mit Manifestfehler schreibt genau eine feste Ursachenklasse
+  ins Dienstjournal (`logManifest`, `manifestFetchError`). Die Laufwege
+  protokollieren am Abbruch, damit wiederholtes Parsen oder ein reparierbarer
+  Cache-Fehler keine Mehrfachmeldung auslöst. Sandbox-Paket- und Wheel-Fehler
+  behalten `refused/state` im Bericht. Die Journalzeile enthält weder Fehlertext
+  noch Paketinhalt, URL oder Token. Tests `TestManifestJournal*`.
   Tests `TestBereitstellungImageID`, `TestBereitstellungVorStart`,
   `TestBereitstellungSandboxEntzug` und `probe/container_mutations.py`.
 - Server Vertrag 7 mit Rückfall auf 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,

@@ -341,6 +341,30 @@ func finish(r Result, end, detail string) Result {
 	r.FinishedAt = time.Now().UTC().Format(time.RFC3339)
 	return r
 }
+
+// Nur der Laufweg protokolliert die Abweisung. Parser und Cache-Prüfungen
+// laufen auch ohne Auftrag und können sich während eines Starts wiederholen.
+// Die Aufrufer übergeben ausschließlich feste Klassen, keine Fehlertexte.
+func logManifest(class string) {
+	log.Print("Manifest: ", class)
+}
+
+// Die Abweisung eines Abrufs erlaubt keinen autonomen Offline-Start.
+func manifestFetchError(stage string, err error) error {
+	var httpErr *HTTPError
+	switch {
+	case errors.As(err, &httpErr) && httpErr.Status == 429:
+		log.Print(stage, ": Drosselung")
+		return ErrOffline
+	case IsOffline(err):
+		log.Print(stage, ": Netz- oder Serverfehler")
+		return ErrOffline
+	default:
+		log.Print(stage, ": Prüfung fehlgeschlagen")
+		return ErrManifest
+	}
+}
+
 func refused(r Result, err error) Result {
 	detail := "hash"
 	switch {
@@ -416,9 +440,11 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 	}
 	pm, err := readPackageManifest(files, env.Origin)
 	if err != nil {
+		logManifest("Paketmanifest")
 		return refused(r, err)
 	}
 	if pm.Entry != env.Entry || pm.Timeout != env.Timeout || !sameSet(pm.Tools, env.Tools) {
+		logManifest("Umgebung")
 		return refused(r, ErrManifest)
 	}
 
@@ -741,6 +767,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 	b := e.view()
 	m, err := ParseManifest(b.Manifest.Envelope.Manifest)
 	if err != nil {
+		logManifest("Zeitplan Bestand")
 		return err
 	}
 	r := Result{RunKey: RunKey(p, s, slot), ManifestSeq: m.Seq, Commit: p.Commit}
@@ -754,10 +781,14 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 	// #1792 (Ilka c-7556483242, Bedingung 3): Der Not-Aus nimmt einen Pin aus dem Manifest. Gestartet wird nur, was
 	// das aktuelle, geprüfte Manifest für diesen Slot trägt, auch wenn der Aufrufer einen älteren Pin in der Hand hält.
 	if !pinCurrent(m, p) || ((p.Sandbox != nil || p.Container != nil) && !slices.ContainsFunc(p.Schedules, func(signed Schedule) bool { return slices.Equal(encode(signed), encode(s)) })) {
+		logManifest("Zeitplan Pin")
 		return e.report(refused(r, ErrManifest))
 	}
 	if e.syncErr != nil {
 		if !IsOffline(e.syncErr) {
+			if errors.Is(e.syncErr, ErrManifest) {
+				logManifest("Zeitplan Sync")
+			}
 			return e.report(refused(r, e.syncErr))
 		}
 		now := time.Now()
@@ -798,15 +829,17 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 			// same slot to the newly signed pin, then retry at most once.
 			e.syncErr = e.Sync(ctx)
 			if e.syncErr != nil {
-				return e.report(refused(r, ErrManifest))
+				return e.report(refused(r, manifestFetchError("Zeitplan-Abgleich", e.syncErr)))
 			}
 			b = e.view()
 			m, err = ParseManifest(b.Manifest.Envelope.Manifest)
 			if err != nil {
+				logManifest("Zeitplan nach Abgleich")
 				return e.report(refused(r, ErrManifest))
 			}
 			p, s, err = resolveSlot(m, p.Pin, s.Name, slot)
 			if err != nil {
+				logManifest("Zeitplan Slot")
 				return e.report(refused(r, ErrManifest))
 			}
 			r.ManifestSeq, r.Commit = m.Seq, p.Commit
@@ -831,6 +864,7 @@ func (e *Engine) scheduled(ctx context.Context, p Pin, s Schedule, slot time.Tim
 				return e.report(refused(r, ErrOffline))
 			}
 			if errors.As(err, &httpErr) && httpErr.Class == "manifest" {
+				logManifest("Zeitplan Start")
 				return e.report(refused(r, ErrManifest))
 			}
 			return e.report(finish(r, "internal", ""))
@@ -909,6 +943,7 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *
 	b := e.view()
 	m, err := ParseManifest(b.Manifest.Envelope.Manifest)
 	if err != nil {
+		logManifest("Ad-hoc Bestand")
 		return e.report(refused(r, ErrManifest))
 	}
 	if m.Seq < j.ManifestSeq {
@@ -916,32 +951,27 @@ func (e *Engine) adhocWith(ctx context.Context, j Job, f *folgelaufFreigabe, s *
 		// Schleife. Ohne das wäre ein frisch vergebener Pin abgelehnt, bis der Takt aufholt.
 		e.syncErr = e.Sync(ctx)
 		if e.syncErr != nil {
-			// Nur feste Klassen ins Dienstjournal. 429 erlaubt keinen Offline-Start.
-			var httpErr *HTTPError
-			switch {
-			case errors.As(e.syncErr, &httpErr) && httpErr.Status == 429:
-				log.Print("Nachhol-Sync: Drosselung")
-				return e.report(refused(r, ErrOffline))
-			case IsOffline(e.syncErr):
-				log.Print("Nachhol-Sync: Netz- oder Serverfehler")
-				return e.report(refused(r, ErrOffline))
-			case errors.Is(e.syncErr, ErrRevoked):
+			if errors.Is(e.syncErr, ErrRevoked) {
 				return e.syncErr
-			default:
-				log.Print("Nachhol-Sync: Prüfung fehlgeschlagen")
-				return e.report(refused(r, ErrManifest))
 			}
+			return e.report(refused(r, manifestFetchError("Nachhol-Sync", e.syncErr)))
 		}
 		if !time.Now().Before(deadline) {
 			return e.report(finish(r, "internal", ""))
 		}
 		b = e.view()
 		if m, err = ParseManifest(b.Manifest.Envelope.Manifest); err != nil {
+			logManifest("Ad-hoc nach Abgleich")
 			return e.report(refused(r, ErrManifest))
 		}
 	}
+	if m.Seq < j.ManifestSeq {
+		logManifest("Ad-hoc Sequenz")
+		return e.report(refused(r, ErrManifest))
+	}
 	pin := findJobPin(m, j)
-	if pin == nil || m.Seq < j.ManifestSeq {
+	if pin == nil {
+		logManifest("Ad-hoc Pin")
 		return e.report(refused(r, ErrManifest))
 	}
 	if s != nil {
@@ -1008,11 +1038,13 @@ func (e *Engine) Run(ctx context.Context) error {
 		// they cannot authorize a claim or scheduled execution under the current contract.
 		m, verifyErr := VerifyManifest(cached.Manifest.Envelope, e.Credential.Pubkey, e.Credential.DeviceID, 0)
 		if verifyErr != nil {
+			logManifest("Dienststart Signatur oder Inhalt")
 			return verifyErr
 		}
 		oldServer := e.Container != nil && (m.Contract == 2 || serverContract(m.Contract))
 		oldWindows := e.Container == nil && (m.Contract == 1 || m.Contract == 3 || m.Contract == 4)
 		if m.Contract != e.API.Contract() && !oldServer && !oldWindows {
+			logManifest("Dienststart Vertrag")
 			return ErrManifest
 		}
 		e.mu.Lock()
