@@ -15,7 +15,7 @@ func TestBasisLaden(t *testing.T) {
 	const ref = "ghcr.io/januaport/script-runner:1.2.3"
 	index := "sha256:" + strings.Repeat("a", 64)
 	config := "sha256:" + strings.Repeat("b", 64)
-	for _, name := range []string{"Index", "Config", "Podman", "Tausch", "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "Anhang", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
+	for _, name := range []string{"Index", "Config", "Podman", "Tausch", "KopieEntlinkt", "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "SymlinkImBlob", "Anhang", "Kurz", "FalscheID", "InspectFehler", "LoadFehler"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("BASIS_DIR", dir)
@@ -47,7 +47,10 @@ case "$1" in
    if [ "$FALL" = Tausch ]; then mv ersatz archiv; fi
    if [ "$FALL" = Podman ]; then echo '{"host":{"security":{"rootless":true}}}'; else echo '{"SecurityOptions":[]}'; fi ;;
  version) echo '{"Version":"4.9","ApiVersion":"1.45"}' ;;
- load) cat > stdin; [ "$FALL" != LoadFehler ] ;;
+ load)
+   if [ "$FALL" = KopieEntlinkt ]; then ls -1A > bestand; fi
+   cat > stdin
+   [ "$FALL" != LoadFehler ] ;;
  image) if [ "$2" = inspect ]; then [ "$FALL" != InspectFehler ]; echo "$IMAGE_ID"; fi ;;
  *) exit 1 ;;
 esac
@@ -83,6 +86,12 @@ esac
 			}
 			if name == "Link" {
 				if err := tw.WriteHeader(&tar.Header{Name: "repositories", Typeflag: tar.TypeSymlink, Linkname: "manifest.json"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if name == "SymlinkImBlob" {
+				// Außerhalb der Metadateien greift allein die Typprüfung.
+				if err := tw.WriteHeader(&tar.Header{Name: "blobs/x", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -134,7 +143,7 @@ esac
 			stdin, _ := os.ReadFile(dir + "/stdin")
 			want := "load\nimage inspect --format {{.Id}} " + ref + "\n"
 			switch name {
-			case "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "Anhang":
+			case "Hash", "Fremdtag", "Zweittag", "OCI", "OCIRef", "Legacy", "Doppelmanifest", "Doppeltag", "KurzIndex", "KurzConfig", "Version", "Pfad", "Link", "SymlinkImBlob", "Anhang":
 				if err == nil || bytes.Contains(calls, []byte("load")) {
 					t.Fatalf("nicht vor load abgewiesen: %v %s", err, calls)
 				}
@@ -156,6 +165,17 @@ esac
 			}
 			if !strings.HasSuffix(string(calls), want) || !bytes.Equal(stdin, buf.Bytes()) {
 				t.Fatalf("argv oder stdin: %s (%d Bytes)", calls, len(stdin))
+			}
+			if name == "KopieEntlinkt" {
+				bestand, err := os.ReadFile(dir + "/bestand")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, datei := range strings.Split(string(bestand), "\n") {
+					if strings.HasPrefix(datei, "basis-") {
+						t.Fatalf("Private Kopie während load noch im Zustandsverzeichnis: %s", datei)
+					}
+				}
 			}
 			if name == "Tausch" {
 				b, _ := os.ReadFile(dir + "/archiv")
