@@ -313,7 +313,7 @@ func TestRootlessErkennung(t *testing.T) {
 		{`{"host":{"security":{"rootless":true}}}`, "rootless"}, {`{"host":{"security":{"rootless":false}}}`, "rootful"},
 		{`{}`, ""}, {`{"SecurityOptions":["not-rootless"]}`, "rootful"}, {`{"host":{"security":{"rootless":"true"}}}`, ""},
 	} {
-		got, e := parseContainerRuntime([]byte(tc.raw))
+		got, _, e := parseContainerRuntime([]byte(tc.raw))
 		if got != tc.want || (e != nil) != (tc.want == "") {
 			t.Fatal(tc, got, e)
 		}

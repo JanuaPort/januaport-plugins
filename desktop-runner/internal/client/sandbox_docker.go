@@ -19,7 +19,12 @@ import (
 
 const sandboxRepository = "ghcr.io/januaport/script-runner"
 
-func sandboxArguments(key, profile, ref string, l LocalLimits) []string {
+func sandboxArguments(key, profile, ref string, l LocalLimits, podman bool) []string {
+	owner := "uid=65532,gid=65532"
+	if podman {
+		// Podman 4.9.3 lehnt uid/gid für tmpfs ab. U übernimmt den Containerbenutzer.
+		owner = "U"
+	}
 	memory := strconv.FormatInt(l.Memory+l.Disk, 10)
 	return []string{
 		"run", "--rm", "-i", "--read-only", "--cap-drop", "ALL",
@@ -27,13 +32,13 @@ func sandboxArguments(key, profile, ref string, l LocalLimits) []string {
 		"--user", "65532", "--network", "none", "--pids-limit", "128",
 		"--cpus", fmt.Sprintf("%d.%03d", l.CPU/1000, l.CPU%1000),
 		"--memory", memory, "--memory-swap", memory,
-		"--tmpfs", fmt.Sprintf("/work:size=%d,noexec,nosuid,nodev,mode=0700,uid=65532,gid=65532", l.Disk),
+		"--tmpfs", fmt.Sprintf("/work:size=%d,noexec,nosuid,nodev,mode=0700,%s", l.Disk, owner),
 		"--label", "ai.januaport.run=" + key, "--log-driver", "none", "--name", containerName(key),
 		"--pull", "never", ref, "guard", "--kanal", "stdio",
 	}
 }
 
-func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, digest string, job frame.Job, l LocalLimits, calls int, tools *sandboxTools) (out laufkern.Ergebnis) {
+func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, digest string, job frame.Job, l LocalLimits, calls int, tools *sandboxTools, podman bool) (out laufkern.Ergebnis) {
 	fail := laufkern.Ergebnis{End: "refused", Detail: "runtime"}
 	cli, ok := d.CLI.(ExecDocker)
 	if !ok || !sandboxDigest.MatchString(digest) || !l.Valid() || d.blocked.Load() {
@@ -51,7 +56,7 @@ func (d *DockerExecutor) runSandbox(ctx context.Context, state *State, key, dige
 	if state.Use(func() error { return state.write(profile, []byte(laufkern.JNPT())) }) != nil {
 		return fail
 	}
-	args := sandboxArguments(key, filepath.Join(state.Root, profile), ref, l)
+	args := sandboxArguments(key, filepath.Join(state.Root, profile), ref, l, podman)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli.Path, append(slices.Clone(cli.prefix), args...)...)

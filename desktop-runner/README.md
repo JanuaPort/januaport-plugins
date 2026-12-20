@@ -1176,6 +1176,11 @@ meldet die Werte als `local_limits` und fragt die Laufzeit erneut ab.
 | `platte_bytes` | 67108864 | 1 MiB–8 GiB |
 | `output_bytes` | 1048576 | 1–8388608 |
 
+Für das Sandbox-tmpfs unter `/work` setzt der Läufer bei Docker
+`mode=0700,uid=65532,gid=65532` und bei Podman `mode=0700,U`. Podman 4.9.3
+lehnt die expliziten UID- und GID-Optionen ab. Mit `U` setzt Podman den
+Containerbenutzer als Eigentümer von `/work`.
+
 Das tmpfs unter `/work` belastet den Speicher des Containers. Deshalb setzt
 der Läufer `--memory` und `--memory-swap` auf RAM plus Platte, standardmäßig
 320 MiB. Das ist eine gemeinsame Obergrenze. Das tmpfs selbst bleibt auf

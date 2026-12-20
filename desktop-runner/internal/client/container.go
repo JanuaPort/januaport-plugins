@@ -190,76 +190,75 @@ func (d *DockerExecutor) MountNames(p Pin, allowed []string) ([]string, error) {
 	}
 	return names, err
 }
-func parseContainerRuntime(raw []byte) (string, error) {
+func parseContainerRuntime(raw []byte) (mode string, podman bool, err error) {
 	var v struct {
 		SecurityOptions *[]string
 		Host            struct{ Security struct{ Rootless *bool } }
 	}
 	if json.Unmarshal(raw, &v) != nil {
-		return "", ErrRuntime
+		return "", false, ErrRuntime
 	}
 	if v.Host.Security.Rootless != nil {
 		if *v.Host.Security.Rootless {
-			return "rootless", nil
+			return "rootless", true, nil
 		}
-		return "rootful", nil
+		return "rootful", true, nil
 	}
 	if v.SecurityOptions == nil {
-		return "", ErrRuntime
+		return "", false, ErrRuntime
 	}
 	for _, option := range *v.SecurityOptions {
 		if option == "rootless" || option == "name=rootless" {
-			return "rootless", nil
+			return "rootless", false, nil
 		}
 	}
-	return "rootful", nil
+	return "rootful", false, nil
 }
 func (d *DockerExecutor) Runtime(ctx context.Context) (string, error) {
+	mode, _, err := d.runtimeDetails(ctx)
+	return mode, err
+}
+
+func (d *DockerExecutor) runtimeDetails(ctx context.Context) (mode string, podman bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	info, err := d.CLI.Call(ctx, nil, "info", "--format", "{{json .}}")
 	if err != nil {
-		return "", ErrRuntime
+		return "", false, ErrRuntime
 	}
-	runtime, err := parseContainerRuntime(info)
+	mode, podman, err = parseContainerRuntime(info)
 	if err != nil {
-		return "", err
-	}
-	var podman struct {
-		Host struct{ Security struct{ Rootless *bool } }
-	}
-	if json.Unmarshal(info, &podman) != nil {
-		return "", ErrRuntime
+		return "", false, err
 	}
 	format := "{{json .Server}}"
-	if podman.Host.Security.Rootless != nil {
+	if podman {
 		format = "{{json .Client}}"
 	}
 	b, err := d.CLI.Call(ctx, nil, "version", "--format", format)
 	if err != nil {
-		return "", ErrRuntime
+		return "", false, ErrRuntime
 	}
 	var v struct {
 		APIVersion string `json:"ApiVersion"`
 		Version    string
 	}
 	if json.Unmarshal(b, &v) != nil {
-		return "", ErrRuntime
+		return "", false, ErrRuntime
 	}
-	if podman.Host.Security.Rootless != nil {
+	if podman {
 		major, _, ok := strings.Cut(v.Version, ".")
 		n, e := strconv.Atoi(major)
 		if !ok || e != nil || n < 4 {
-			return "", ErrRuntime
+			return "", false, ErrRuntime
 		}
 	} else {
 		major, minor, ok := strings.Cut(v.APIVersion, ".")
 		n, e := strconv.Atoi(minor)
 		if !ok || major != "1" || e != nil || n < 41 {
-			return "", ErrRuntime
+			return "", false, ErrRuntime
 		}
 	}
-	return runtime, nil
+	return mode, podman, nil
 }
 func (d *DockerExecutor) cleanup(name string) error {
 	timeout := d.cleanupTimeout
