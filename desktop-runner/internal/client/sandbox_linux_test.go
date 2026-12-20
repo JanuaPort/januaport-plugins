@@ -151,6 +151,7 @@ func TestSandboxCLI(t *testing.T) {
 }
 
 func TestSandboxAdapter(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
 	for _, tc := range []struct{ mode, end, detail string }{
 		{"ok", "ok", ""},
 		{"digest", "refused", "runtime"},
@@ -248,7 +249,6 @@ func TestSandboxAdapter(t *testing.T) {
 
 func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte) Result {
 	t.Helper()
-	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
 	case "wheel":
