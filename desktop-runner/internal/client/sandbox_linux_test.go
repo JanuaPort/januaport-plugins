@@ -321,7 +321,7 @@ func TestSandboxAdapter(t *testing.T) {
 	}
 }
 
-func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte) Result {
+func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
 	t.Helper()
 	files := map[string][]byte{"main.py": script, "jnpt-desktop.yaml": []byte("name: demo\ndescription: Demo\nentry: main.py\npython: python.zip\ninput_schema: {type: object}\ntools: [erp_list]\ntimeout_s: 30\n")}
 	switch mode {
@@ -333,6 +333,12 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 		}
 	case "paket":
 		files["data"] = make([]byte, 4<<20)
+	}
+	if len(extra) > 0 {
+		files["jnpt-desktop.yaml"] = append(files["jnpt-desktop.yaml"], "requirements: requirements.lock\n"...)
+		for k, v := range extra[0] {
+			files[k] = v
+		}
 	}
 	commit, pkg := testfixture.Package(files, "")
 	if mode == "baum" {
@@ -449,7 +455,7 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: &DockerExecutor{CLI: cli}}
+	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}}
 	ctx := context.Background()
 	if err = e.Sync(ctx); err != nil {
 		t.Fatal("sync", err)
@@ -472,6 +478,9 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 		}
 	} else {
 		j.Input = encode(map[string]string{"core": api.base})
+		if len(extra) > 0 && mode != "s2" {
+			j.Input = encode(map[string]string{"libs": strings.Repeat("f", 64), "path": "../,--privileged"})
+		}
 		job, err := api.Claim(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -486,6 +495,9 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 	}
 	wantCalls := int32(0)
 	if slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode) {
+		wantCalls = 1
+	}
+	if mode == "libs" && r.End == "ok" {
 		wantCalls = 1
 	}
 	if calls.Load() != wantCalls {

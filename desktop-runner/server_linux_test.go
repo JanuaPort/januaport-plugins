@@ -165,3 +165,28 @@ func TestSandboxGrenzen(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWheelsKonfiguration(t *testing.T) {
+	path, docker := rechteKonfig(t, 0700, 0600)
+	for _, lib := range []string{"", "/srv/libs", "relativ", "/srv/private/state/libs", "/srv/private", "/srv/keys/libs", "/srv/x,y", "/srv/x:y", "/"} {
+		data := "{\"mode\":\"container\",\"docker_path\":\"" + docker + "\",\"state_dir\":\"/srv/private/state\",\"secrets_dir\":\"/srv/keys\",\"libs_dir\":\"" + lib + "\"}"
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := loadServerConfig(path)
+		switch lib {
+		case "":
+			if err != nil || c.LibsDir != "/srv/private-libs" {
+				t.Fatal(c, err)
+			}
+		case "/srv/libs":
+			if err != nil || c.LibsDir != lib {
+				t.Fatal(c, err)
+			}
+		default:
+			if err == nil {
+				t.Fatal(lib)
+			}
+		}
+	}
+}
