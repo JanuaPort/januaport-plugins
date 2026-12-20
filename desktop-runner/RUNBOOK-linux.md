@@ -72,6 +72,14 @@ findmnt --mountpoint "$cache" -o TARGET,SOURCE,VFS-OPTIONS
    `systemctl --user start docker.service` oder
    `systemctl --user start podman.socket` ausführen. Bleibt ein älterer
    rootless Mount-Namespace bestehen, den Host im Wartungsfenster neu starten.
+   Podman behält die alten Mount-Flags im Mount-Namespace seines
+   Pause-Prozesses, bis `podman system migrate` läuft. Wurde das Rezept
+   aktiviert, während Podman für `jnpt-runner` schon lief, deshalb als
+   Dienstnutzer `podman system migrate` ausführen, bevor Podman wieder
+   startet. Eine Sicherheitslücke ist das nicht: Der Läufer prüft die
+   Flags vor jedem Lauf per `statfs`, und der Job prüft den wirksamen Mount
+   in `mount_check.py`. Ohne `migrate` lehnt Podman also höchstens
+   fälschlich ab oder läuft mit dem alten, ebenfalls geprüften Mount.
 4. Nach erfolgreicher [BOX-Abnahme](probe/S2-Wheels.md) den Läufer mit
    `sudo systemctl start jnpt-runner.service` starten. Ein Flag nur im
    Mount-Namespace des Läufers reicht dem separaten Daemon nicht.

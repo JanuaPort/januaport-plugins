@@ -33,8 +33,30 @@ anlegen. Nach einem Neustart die Variablen erneut setzen.
 ```sh
 export TMPDIR=/var/lib/jnpt-runner-libs
 export GOTMPDIR="$HOME/.cache/jnpt-s2-go"
-mkdir -p "$GOTMPDIR"
+mkdir -m 0700 -p "$GOTMPDIR"
 findmnt -T "$GOTMPDIR" -o TARGET,VFS-OPTIONS
+```
+
+`mkdir -m 0700` ist nötig, weil der Login-Umask unter Ubuntu `0002` ist.
+Ein Ordner mit 0775 wird zu Recht als gruppenbeschreibbarer Elternordner
+abgewiesen.
+
+Das Testprogramm einmal vorab mit `GOTMPDIR` bauen und dann **ohne**
+`GOTMPDIR` ausführen. Go 1.26 legt `t.TempDir()` unter `GOTMPDIR` an, nicht
+unter `TMPDIR`. Mit gesetztem `GOTMPDIR` läge der Test-Cache unter
+`$HOME/.cache` statt im Ziel der Unit, und Fall B scheiterte fälschlich mit
+`libs_dir muss mit nosuid,nodev eingehängt sein`. `probe/s2-wheels.sh` setzt
+die Variablen nicht um. Deshalb die Messung mit den folgenden Zeilen fahren.
+
+```sh
+go test -c -o "$GOTMPDIR/client.test" ./internal/client
+s2() { # $1 = docker oder podman
+  (cd internal/client && env -u GOTMPDIR -u JNPT_S2_SMOKE \
+    JNPT_S2_LIBS="$(cd "$PAKET" && pwd -P)" \
+    JNPT_S2_CLI="$(command -v "$1")" \
+    JNPT_S2_DIGEST="$DIGEST" \
+    "$GOTMPDIR/client.test" -test.count=1 -test.v -test.run '^TestSandboxS2$')
+}
 ```
 
 ## Messung je Variante
@@ -48,15 +70,23 @@ Jeweils den passenden Block ausführen.
 docker version --format '{{.Server.Version}}'
 docker info --format '{{json .SecurityOptions}}'
 findmnt -T "$TMPDIR" -o TARGET,SOURCE,VFS-OPTIONS
-sh probe/s2-wheels.sh docker "$DIGEST" "$PAKET"
+s2 docker
 ```
 
 ```sh
 podman version
 podman info --format '{{.Host.Security.Rootless}}'
 findmnt -T "$TMPDIR" -o TARGET,SOURCE,VFS-OPTIONS
-sh probe/s2-wheels.sh podman "$DIGEST" "$PAKET"
+s2 podman
 ```
+
+Podman 4.9.3 hält einen eigenen rootless Mount-Namespace im Pause-Prozess
+(`catatonit -P`). Ein Remount auf dem Host erreicht ihn nicht. Nach jedem
+Mount-Wechsel (Rezept einrichten, Fall A, Fall C, Wiederherstellung) deshalb
+vor der Podman-Messung als `jnpt-runner` `podman system migrate` ausführen.
+Den wirksamen Stand belegt `nsenter -t <Pause-PID> -m findmnt --mountpoint
+/var/lib/jnpt-runner-libs`. Docker braucht das nicht, weil das Stoppen von
+`docker.service` den rootlesskit-Namespace beendet.
 
 Bei beiden Gegenproben muss der Go-Test scheitern. Da der Job keinen
 Werkzeugaufruf erreicht, kann zusätzlich `MCP 0` erscheinen. Entscheidend
@@ -108,7 +138,9 @@ sudo mount -o remount,bind,nosuid,nodev,noexec "$cache" "$cache"
 findmnt --mountpoint "$cache" -o TARGET,VFS-OPTIONS
 ```
 
-Die Ausgabe muss `nosuid,nodev,noexec` enthalten. Nach dem Start der
+Die Ausgabe muss `nosuid,nodev,noexec` enthalten. Für Podman danach
+`podman system migrate` als `jnpt-runner` ausführen, sonst misst der Lauf
+den alten Mount mit `exec` und besteht fälschlich. Nach dem Start der
 jeweiligen Laufzeit in einer zweiten Sitzung vor der Probe
 `docker events --filter event=die --format '{{json .}}'` bzw.
 `podman events --filter type=container --format json` mitlaufen lassen.
