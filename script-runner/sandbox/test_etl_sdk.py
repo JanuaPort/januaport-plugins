@@ -492,6 +492,39 @@ class ObjektTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             self.sdk.call("probe")
 
+    def test_abbruch_vor_erstem_byte(self):
+        self._kanal("bereit")
+        chan = self.b._chan
+        recv = chan.recv
+
+        def unterbrechen(n):
+            chan.recv = recv
+            raise KeyboardInterrupt
+
+        chan.recv = unterbrechen
+        with self.assertRaises(KeyboardInterrupt):
+            self.sdk.objekt_lesen("box", "a", "datei")
+        self.assertEqual(chan.sent[-1]["type"], "objekt_close")
+        self.assertFalse(chan.inbox)
+        self.assertEqual(self.sdk.call("probe"), {"ok": True})
+
+    def test_abbruch_direkt_nach_endempfang(self):
+        self._kanal("ende")
+        recv = self.b._recv
+
+        def unterbrechen():
+            msg = recv()
+            if msg["type"] == "objekt_end":
+                self.b._recv = recv
+                raise KeyboardInterrupt
+            return msg
+
+        self.b._recv = unterbrechen
+        with self.assertRaises(KeyboardInterrupt):
+            self.sdk.objekt_lesen("box", "a", "datei")
+        self.assertEqual(self.b._chan.sent[-1]["type"], "objekt_next")
+        self.assertEqual(self.sdk.call("probe"), {"ok": True})
+
     def test_unterbrochener_rahmen_sperrt_kanal(self):
         for stopp in (2, 4, 8):
             with self.subTest(stopp=stopp):
