@@ -474,6 +474,33 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 	}
 	pub, key, _ := ed25519.GenerateKey(nil)
 	env := SignedManifest{raw, base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw))}
+	// #2076 H1: Der erste Sync erhält immer die gültige Hülle. Erst nach
+	// der lokalen Image-Prüfung antwortet der Kern mit dem zweiten Stand.
+	zweiterStand := env
+	switch mode {
+	case "zweiterSignatur":
+		zweiterStand.Sig = base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+	case "zweiterRollback", "entzug", "zweiterPin":
+		m, err := ParseManifest(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch mode {
+		case "zweiterRollback":
+			m.Seq--
+		case "entzug":
+			m.Seq++
+			m.Pins = []Pin{}
+		case "zweiterPin":
+			m.Seq++
+			m.Pins[0].Sandbox.Image = "sha256:" + strings.Repeat("c", 64)
+		}
+		b, err := canonical(encode(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		zweiterStand = SignedManifest{b, base64.StdEncoding.EncodeToString(ed25519.Sign(key, b))}
+	}
 	j := Job{JobID: probeID, Pin: "demo", Commit: commit, Path: "demo", Algo: "sha256", ManifestSeq: 42, Input: json.RawMessage(`{}`), StartBy: time.Now().UTC().Add(time.Minute).Format(time.RFC3339)}
 	j.Limits.WallS = 30
 	j.Limits.ToolCalls = 2
@@ -496,6 +523,11 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 				_, _ = io.WriteString(w, `{"error":{"class":"contract","message":"alt"}}`)
 				return
 			}
+			if mode == "zweiterStand" && exists(dir+"/image") {
+				// Die unveränderte Hülle ist gültig, aber für den Heartbeat zu alt.
+				_, _ = io.WriteString(w, `{"cancel":[],"manifest_seq_current":43}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"cancel":[],"manifest_seq_current":42}`)
 			return
 		}
@@ -506,27 +538,22 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		case "/api/device/v1/config":
 			_, _ = fmt.Fprintf(w, `{"contract":%d,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`, version)
 		case "/api/device/v1/manifest":
-			if _, err := os.Stat(dir + "/image"); err == nil && strings.HasPrefix(mode, "zweiter") {
-				if mode == "zweiterNetz" {
-					panic(http.ErrAbortHandler)
-				}
+			zweitePruefung := strings.HasPrefix(mode, "zweiter") || mode == "entzug"
+			if !zweitePruefung || !exists(dir+"/image") {
+				_ = json.NewEncoder(w).Encode(env)
+				return
+			}
+			w.Header().Set("X-Test-Fehler", "https://intern/?token=GEHEIM")
+			switch mode {
+			case "zweiterNetz":
+				panic(http.ErrAbortHandler)
+			case "zweiter429", "zweiter503", "zweiter400":
 				status := map[string]int{"zweiter429": 429, "zweiter503": 503, "zweiter400": 400}[mode]
 				w.WriteHeader(status)
 				_, _ = io.WriteString(w, `{"error":{"class":"GEHEIM","message":"https://intern/?token=GEHEIM"}}`)
-				return
+			default:
+				_ = json.NewEncoder(w).Encode(zweiterStand)
 			}
-			if _, err := os.Stat(dir + "/image"); mode == "entzug" && err == nil {
-				m, err := ParseManifest(raw)
-				if err != nil {
-					t.Error(err)
-				}
-				m.Seq++
-				m.Pins = []Pin{}
-				b, _ := canonical(encode(m))
-				_ = json.NewEncoder(w).Encode(SignedManifest{b, base64.StdEncoding.EncodeToString(ed25519.Sign(key, b))})
-				return
-			}
-			_ = json.NewEncoder(w).Encode(env)
 		case "/api/device/v1/jobs/claim":
 			_ = json.NewEncoder(w).Encode(map[string]Job{"job": j})
 		case "/api/device/v1/packages/" + commit:
@@ -928,7 +955,11 @@ func TestManifestJournalBasis(t *testing.T) {
 			{"zweiter429", "offline", "Startprüfung: Drosselung"},
 			{"zweiter503", "offline", "Startprüfung: Netz- oder Serverfehler"},
 			{"zweiter400", "manifest", "Startprüfung: Prüfung fehlgeschlagen"},
+			{"zweiterSignatur", "manifest", "Manifest: Startprüfung Signatur oder Inhalt"},
+			{"zweiterRollback", "manifest", "Manifest: Startprüfung Signatur oder Inhalt"},
+			{"zweiterStand", "manifest", "Manifest: Startprüfung Sequenz"},
 			{"entzug", "manifest", "Manifest: Startprüfung Pin"},
+			{"zweiterPin", "manifest", "Manifest: Startprüfung Pin"},
 			{"abweichendeTools", "state", "Manifest: Sandbox-Paket"},
 			{"anzahl", "state", "Manifest: Sandbox-Paket"},
 			{"paket", "state", "Manifest: Sandbox-Paket"},
@@ -957,8 +988,11 @@ func TestManifestJournalBasis(t *testing.T) {
 				if r.End != "refused" || r.Detail != tc.detail || exists(dir+"/args") || exists(dir+"/pull") != (tc.mode == "basisFehlt") {
 					t.Fatalf("%s/%s, erwartet refused/%s", r.End, r.Detail, tc.detail)
 				}
-				if strings.HasPrefix(tc.mode, "zweiter") && !exists(dir+"/image") {
-					t.Fatal("lokale Basis nicht geprüft")
+				if strings.HasPrefix(tc.mode, "zweiter") || tc.mode == "entzug" {
+					inspect, err := os.ReadFile(dir + "/image")
+					if err != nil || !bytes.Equal(inspect, encode([]string{"image", "inspect", "--format", "{{.Id}} {{.RepoDigests}}", probeRepo + "@" + probeDigest})) {
+						t.Fatalf("Lokale Basis nicht per Digest geprüft: %s (%v)", inspect, err)
+					}
 				}
 			})
 		}
