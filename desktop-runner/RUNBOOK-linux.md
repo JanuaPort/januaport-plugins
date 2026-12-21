@@ -150,6 +150,12 @@ ist. Für `zustand` und `libs` prüfen Sie `state_dir` und `libs_dir` getrennt.
    antwortet der Läufer lokal mit `abgewiesen`. Der Rohstrom ist unabhängig.
 2. Erlauben Sie dem Läufer DNS und direktes HTTPS zum Speicher mit
    vertrauenswürdiger Zertifikatskette. Der Host muss vom Gateway abweichen.
+   Derselbe Hostname wird auch auf einem anderen Port abgewiesen (`vertrag`).
+   Trägt der Speicher ein Zertifikat der eigenen Firma, nehmen Sie deren
+   Stelle in den Zertifikatsspeicher des Servers auf und starten den Dienst
+   neu. `--ca` beim Koppeln gilt nur für das Gateway, nicht für den Speicher.
+   Steht das Gateway hinter einem Proxy, muss dort `JNPT_TRUSTED_PROXY_CIDR`
+   gesetzt sein. Sonst endet jede Anfrage mit `abgewiesen`.
    Umgebungsproxy, Cookies, Umleitungen und automatische Kompression sind
    ausgeschaltet. Die Sandbox bleibt ohne Netz. Pro Verbindung prüft der
    Läufer nach DNS jede Adresse, einschließlich IPv4 in IPv6-Schreibweise.
