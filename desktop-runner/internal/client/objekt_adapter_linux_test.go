@@ -49,6 +49,33 @@ func TestObjektProduktiv(t *testing.T) {
 	}
 }
 
+func TestObjektVollePipe(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	var reports atomic.Int32
+	a := objektKern(t, func(w http.ResponseWriter, r *http.Request) {
+		var e objektErgebnis
+		if r.URL.Path != "/api/device/v1/objekt-url/ergebnis" || json.NewDecoder(r.Body).Decode(&e) != nil || e.Status != "abgebrochen" || e.Bytes != 0 || e.SHA256 != "" {
+			t.Error("falscher Abschluss")
+		}
+		reports.Add(1)
+		w.WriteHeader(204)
+	})
+	s := sandboxSession{ctx: ctx, writer: w, dienst: &objektDienst{api: a, token: "RUN_SECRET"}, ergebnis: objektErgebnis{ID: "00112233445566778899aabbccddeeff", Status: "abgebrochen"}}
+	start := time.Now()
+	err = s.ObjektAntwort(frame.ObjektChunk{Type: "objekt_chunk", ID: 1, DataB64: strings.Repeat("a", 320<<10)})
+	s.abschluss()
+	if err == nil || time.Since(start) > time.Second || reports.Load() != 1 {
+		t.Error("Schreibfrist oder Abbruchmeldung")
+	}
+}
+
 func TestObjektStdio(t *testing.T) {
 	for _, mode := range []string{"ok", "beide", "close", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf"} {
 		t.Run(mode, func(t *testing.T) {
@@ -222,6 +249,12 @@ func TestObjektStdio(t *testing.T) {
 				}
 				send(closeFrame)
 			}
+			if mode == "ok" {
+				send(leseAuftrag)
+				if !strings.Contains(read(), `"status":"vertrag"`) {
+					t.Fatal("transfer_id erneut verwendet")
+				}
+			}
 			if mode != "entzug" && mode != "widerruf" {
 				send(frame.Exited{Type: "exited"})
 			}
@@ -241,7 +274,11 @@ func TestObjektStdio(t *testing.T) {
 			if mode != "entzug" && result.End != "ok" {
 				t.Error(result.End, result.Detail)
 			}
-			if urls.Load() != 1 || reports.Load() != 1 || gets.Load() != 1 && mode != "kopfFremd" || mode == "kopfFremd" && gets.Load() != 0 {
+			auftraege := int32(1)
+			if mode == "ok" {
+				auftraege++
+			}
+			if urls.Load() != auftraege || reports.Load() != 1 || gets.Load() != 1 && mode != "kopfFremd" || mode == "kopfFremd" && gets.Load() != 0 {
 				t.Fatal(urls.Load(), reports.Load(), gets.Load())
 			}
 			if e := <-reported; e != (objektErgebnis{"00112233445566778899aabbccddeeff", want, n, hash}) {

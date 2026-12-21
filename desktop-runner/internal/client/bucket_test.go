@@ -8,11 +8,37 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestBucketFehlertext(t *testing.T) {
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", signiert, nil)
+	_, err := bucketDo(bucketClient("anderes.ziel:443"), req)
+	var cause *url.Error
+	if !errors.As(err, &cause) || !errors.Is(err, errBucketZiel) || err == cause || strings.Contains(err.Error(), "example.com") || strings.Contains(err.Error(), "X-Amz-") {
+		t.Fatal("ungeschützter Transportfehler")
+	}
+}
+
+func TestBucketProduktiv(t *testing.T) {
+	for _, host := range []string{"127.0.0.1", "127.0.0.2", "::ffff:127.0.0.1", "::1"} {
+		addr := net.JoinHostPort(host, "443")
+		dial := bucketClient(addr).Transport.(*http.Transport).DialContext
+		for range 2 {
+			c, err := dial(t.Context(), "tcp", addr)
+			if c != nil {
+				c.Close()
+			}
+			if !errors.Is(err, errBucketZiel) {
+				t.Fatal(host, err)
+			}
+		}
+	}
+}
 
 func TestBucketWahl(t *testing.T) {
 	for _, ip := range []string{"127.7.8.9", "::ffff:127.0.0.1", "::", "::1", "0.0.0.0", "0.9.8.7", "169.254.9.8", "fd00:ec2::254", "100.100.100.200", "::ffff:169.254.169.254", "fehler"} {
