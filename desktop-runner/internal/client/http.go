@@ -238,6 +238,14 @@ const (
 // exchange bedient alle Geräteaufrufe außer dem ETL-Rohstrom. Der dritte Rückgabewert ist der geprüfte Inhaltstyp der
 // 200-Antwort; nur API.MCP wertet ihn aus.
 func (a *API) exchange(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int) ([]byte, int, string, error) {
+	return a.exchangeWithRevoke(ctx, method, endpoint, body, seq, runToken, appToken, max, a.onRevoke)
+}
+
+func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int, revoke func() error) ([]byte, int, string, error) {
+	objekt := endpoint == "objekt-url" || endpoint == "objekt-url/ergebnis"
+	if objekt && (method != "POST" || runToken == "" || a.Contract() != ServerContract) {
+		return nil, 0, "", ErrProtocol
+	}
 	if a.revoked.Load() {
 		return nil, 0, "", ErrRevoked
 	}
@@ -301,11 +309,13 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 		req.Header.Set("X-Jnpt-Manifest-Seq", strconv.FormatUint(seq, 10))
 	}
 	if runToken != "" {
-		if endpoint != "mcp" || appToken != "" || strings.ContainsAny(runToken, "\r\n") {
+		if (!objekt && endpoint != "mcp") || appToken != "" || strings.ContainsAny(runToken, "\r\n") {
 			return nil, 0, "", ErrProtocol
 		}
 		req.Header.Set("X-Jnpt-Run-Token", runToken)
-		req.Header.Set("Accept", laufAccept)
+		if !objekt {
+			req.Header.Set("Accept", laufAccept)
+		}
 	}
 	if appToken != "" {
 		if endpoint != "mcp" || !strings.HasPrefix(appToken, appTokenPrefix) || strings.ContainsAny(appToken, "\r\n") {
@@ -362,13 +372,14 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	if res.StatusCode == 401 && endpoint != "pair" {
 		var v struct {
 			Error struct {
-				Class string `json:"class"`
+				Class   string `json:"class"`
+				Message string `json:"message,omitempty"`
 			} `json:"error"`
 		}
 		if strict(b, &v) == nil && v.Error.Class == "revoked" {
 			a.revoked.Store(true)
-			if a.onRevoke != nil {
-				if e = a.onRevoke(); e != nil {
+			if revoke != nil {
+				if e = revoke(); e != nil {
 					return nil, 401, "", e
 				}
 			}
