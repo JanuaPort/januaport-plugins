@@ -97,6 +97,16 @@ func (r *runner) objekt(ctx context.Context, m any) (string, string) {
 	switch v := m.(type) {
 	case *frame.ObjektOpen:
 		antwort = r.transfer.start(ctx, e, *v)
+	case *frame.ObjektClose:
+		// Ein Ende kann bereits unterwegs sein. Nur die aktive ID erhält eines.
+		u := &r.transfer
+		if u.quelle == nil || u.id != v.ID {
+			return "", ""
+		}
+		u.schliessen()
+		end := objektEnde(v.ID, frame.ObjektAbgebrochen)
+		end.Bytes = u.gesendet
+		antwort = end
 	case *frame.ObjektNext:
 		antwort = r.transfer.next(v.ID)
 	}

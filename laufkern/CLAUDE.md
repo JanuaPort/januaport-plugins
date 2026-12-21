@@ -70,6 +70,14 @@ oder Adressen in den Antworten. Der Werkzeugweg sperrt `etl_objekt_url`
 auch mit Bindestrichen, ebenso die Manifestprüfung über `ValidToolName`.
 
 Eine aktive Quelle je Lauf, weitere Öffnungen erhalten `abgewiesen`.
+`objekt_close` schließt nur die passende aktive Quelle. Das Ende meldet
+`abgebrochen` und die bereits gesendeten Bytes. Fremde oder verspätete
+Schließrahmen bleiben ohne Antwort, damit nur ein Ende im Kanal steht.
+W7 prüft gültiges UTF-8, höchstens 256 Byte gesamt und 255 je Segment.
+Doppelpunkte sind erlaubt. Leere Segmente, ein einzelner Punkt, die Folge
+`..`, Rückstrich und Steuerzeichen sind gesperrt. Go und Python verwenden
+dieselben Fälle in `frame/testdata/objekt_schluessel.json`.
+
 Je `objekt_next` höchstens 256 KiB roh. Erst EOF bei genau der angekündigten
 Länge ergibt `ok` mit SHA-256. Auch nach dem letzten vollen Stück folgt ein
 Abruf zur EOF-Prüfung. Über- und Unterlänge ergeben `vertrag`.

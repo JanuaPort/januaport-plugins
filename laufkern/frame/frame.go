@@ -24,7 +24,7 @@ var (
 )
 
 // Rahmentypen. Richtung Wächter → vermittler: hello, tool_call, output,
-// log, exited, etl_open, etl_next, objekt_open, objekt_next. Richtung vermittler → Wächter: job,
+// log, exited, etl_open, etl_next, objekt_open, objekt_next, objekt_close. Richtung vermittler → Wächter: job,
 // tool_result, etl_chunk, etl_end, objekt_bereit, objekt_chunk, objekt_end.
 // Nur zwischen Wächter und Bootstrap: error.
 const (

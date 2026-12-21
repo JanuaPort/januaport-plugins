@@ -41,7 +41,12 @@ func Decode(p []byte) (any, error) {
 		dst = &Log{}
 	case TypeExited:
 		dst = &Exited{}
+	case TypeObjektClose:
+		dst = &ObjektClose{}
 	case TypeObjektOpen:
+		if !objektUnicode(p) {
+			return nil, ErrInvalid
+		}
 		dst = &ObjektOpen{}
 	case TypeObjektNext:
 		dst = &ObjektNext{}

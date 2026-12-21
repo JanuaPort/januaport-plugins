@@ -135,7 +135,7 @@ func (r *runner) handle(ctx context.Context, f frame.Input) (string, string) {
 		return r.etl(ctx, m.Type, f.Payload)
 	case *frame.ETLNext:
 		return r.etl(ctx, m.Type, f.Payload)
-	case *frame.ObjektOpen, *frame.ObjektNext:
+	case *frame.ObjektOpen, *frame.ObjektNext, *frame.ObjektClose:
 		return r.objekt(ctx, m)
 	case *frame.Exited:
 		switch {

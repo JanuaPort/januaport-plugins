@@ -2,15 +2,17 @@ package frame
 
 import (
 	"encoding/base64"
-	"io/fs"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
 	TypeObjektOpen   = "objekt_open"
 	TypeObjektNext   = "objekt_next"
+	TypeObjektClose  = "objekt_close"
 	TypeObjektBereit = "objekt_bereit"
 	TypeObjektChunk  = "objekt_chunk"
 	TypeObjektEnd    = "objekt_end"
@@ -37,6 +39,10 @@ type ObjektNext struct {
 	Type string `json:"type"`
 	ID   int64  `json:"id"`
 }
+type ObjektClose ObjektNext
+
+func (o *ObjektClose) gueltig() bool { return o.ID > 0 }
+
 type ObjektBereit struct {
 	Type   string `json:"type"`
 	ID     int64  `json:"id"`
@@ -60,10 +66,46 @@ type objektRahmen interface{ gueltig() bool }
 var ablageName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,127}$`)
 var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// encoding/json ersetzt ungültiges UTF-8 und einzelne UTF-16-Surrogate
+// durch U+FFFD. Eine solche Ersetzung könnte ein anderes Objekt auswählen.
+// TypeOf hat die JSON-Syntax einschließlich der Escape-Längen geprüft.
+func objektUnicode(p []byte) bool {
+	if !utf8.Valid(p) {
+		return false
+	}
+	high := false
+	for i := 0; i < len(p); i++ {
+		if p[i] != '\\' || p[i+1] != 'u' {
+			if high {
+				return false
+			}
+			if p[i] == '\\' {
+				i++
+			}
+			continue
+		}
+		code, _ := strconv.ParseUint(string(p[i+2:i+6]), 16, 16)
+		if high != (code >= 0xdc00 && code <= 0xdfff) {
+			return false
+		}
+		high = code >= 0xd800 && code <= 0xdbff
+		i += 5
+	}
+	return !high
+}
+
 func (o *ObjektOpen) gueltig() bool {
 	k := o.Schluessel
-	return o.ID > 0 && o.Richtung == "lesen" && ablageName.MatchString(o.Ablage) &&
-		len(k) <= 256 && k != "." && fs.ValidPath(k) && !strings.ContainsAny(k, `:\`) && strings.IndexFunc(k, unicode.IsControl) < 0
+	if o.ID <= 0 || o.Richtung != "lesen" || !ablageName.MatchString(o.Ablage) || len(k) > 256 || strings.Contains(k, "..") {
+		return false
+	}
+	// W7 wie im Kern (objekturl.Schluessel und SegmentGueltig).
+	for s := range strings.SplitSeq(k, "/") {
+		if s == "" || s == "." || len(s) > 255 || strings.Contains(s, `\`) || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+			return false
+		}
+	}
+	return true
 }
 func (o *ObjektNext) gueltig() bool   { return o.ID > 0 }
 func (o *ObjektBereit) gueltig() bool { return o.ID > 0 && o.Laenge >= 0 && o.Laenge <= MaxObjektBytes }
