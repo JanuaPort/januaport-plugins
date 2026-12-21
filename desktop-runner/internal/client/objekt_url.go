@@ -27,6 +27,7 @@ type objektAnfrage struct {
 }
 type objektURL struct {
 	ID      string            `json:"transfer_id"`
+	Laenge  int64             `json:"laenge"`
 	Methode string            `json:"methode"`
 	URL     string            `json:"url"`
 	Kopf    map[string]string `json:"kopf"`
@@ -40,6 +41,10 @@ type objektErgebnis struct {
 }
 
 var transferID = regexp.MustCompile("^[0-9a-f]{32}$")
+
+// Genau ein starker Entity-Tag, weder Wildcard noch Liste. Der Wert
+// einschließlich der Anführungszeichen gehört zur Signatur.
+var objektETag = regexp.MustCompile(`^"[!#-~]*"$`)
 
 // Engine.Revoke wartet auf activeDone. Erst abbrechen, nach release aufräumen.
 func (d *objektDienst) widerruf() error {
@@ -77,11 +82,27 @@ func (d *objektDienst) anfordern(ctx context.Context, o frame.ObjektOpen) (objek
 		}
 		return v, frame.ObjektVertrag
 	}
-	// strict verlangt alle fünf exakten Feldnamen. encoding/json würde
-	// zusätzlich "URL" akzeptieren und damit "url" überschreiben.
+	// strict verlangt die exakten Pflichtfelder. Die Feldzahl verhindert,
+	// dass encoding/json zusätzlich etwa "URL" neben "url" akzeptiert.
 	var fields map[string]json.RawMessage
-	if strict(b, &v) != nil || json.Unmarshal(b, &fields) != nil || len(fields) != 5 ||
-		!transferID.MatchString(v.ID) || v.Methode != "GET" || len(v.Kopf) != 1 || v.Kopf["Range"] == "" {
+	if json.Unmarshal(b, &fields) != nil {
+		return v, frame.ObjektVertrag
+	}
+	if len(fields) == 2 {
+		var leer struct {
+			ID     string `json:"transfer_id"`
+			Laenge int64  `json:"laenge"`
+		}
+		err := strict(b, &leer)
+		v.ID = leer.ID
+		if err != nil || !transferID.MatchString(leer.ID) || leer.Laenge != 0 {
+			return v, frame.ObjektVertrag
+		}
+		return v, frame.ObjektOK
+	}
+	if strict(b, &v) != nil || len(fields) != 6 ||
+		!transferID.MatchString(v.ID) || v.Laenge <= 0 || v.Laenge > frame.MaxObjektBytes ||
+		v.Methode != "GET" || len(v.Kopf) != 2 || v.Kopf["Range"] == "" || !objektETag.MatchString(v.Kopf["If-Match"]) {
 		return v, frame.ObjektVertrag
 	}
 	bis, e := time.Parse(time.RFC3339, v.Bis)

@@ -80,8 +80,11 @@ func (s *sandboxSession) Objekt(ctx context.Context, o frame.ObjektOpen) (io.Rea
 	if status != frame.ObjektOK {
 		return nil, 0, status
 	}
+	if v.Laenge == 0 {
+		return io.NopCloser(strings.NewReader("")), 0, frame.ObjektOK
+	}
 	gateway, _ := url.Parse(d.api.base)
-	return d.bucket.get(ctx, gateway.Hostname(), v.URL, v.Kopf["Range"], d.idle)
+	return d.bucket.get(ctx, gateway.Hostname(), v, d.idle)
 }
 
 func (s *sandboxSession) ObjektAntwort(v any) error {

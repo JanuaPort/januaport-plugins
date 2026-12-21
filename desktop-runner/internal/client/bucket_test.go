@@ -48,7 +48,7 @@ func TestBucketAbbruchBeimAufbau(t *testing.T) {
 	})
 	done := make(chan string, 1)
 	go func() {
-		_, _, status := f.get(ctx, "gateway", signiert, "bytes=0-4", time.Second)
+		_, _, status := f.get(ctx, "gateway", bucketAuftrag(signiert, "bytes=0-4"), time.Second)
 		done <- status
 	}()
 	select {
@@ -136,6 +136,10 @@ func testBucket(t *testing.T, h http.HandlerFunc) bucketFactory {
 
 const signiert = "https://example.com/a?X-Amz-Signature=GEHEIM"
 
+func bucketAuftrag(raw, rng string) objektURL {
+	return objektURL{URL: raw, Laenge: 5, Kopf: map[string]string{"Range": rng, "If-Match": `"etag-2"`}}
+}
+
 func TestBucketGET(t *testing.T) {
 	for _, tc := range []struct {
 		code       int
@@ -151,6 +155,9 @@ func TestBucketGET(t *testing.T) {
 		t.Run(fmt.Sprint(tc.code, tc.cr), func(t *testing.T) {
 			var calls atomic.Int32
 			f := testBucket(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("If-Match") != `"etag-2"` {
+					t.Error("If-Match")
+				}
 				if calls.Add(1) != 1 || r.Host != "example.com" || r.Method != "GET" || r.URL.RequestURI() != "/a?X-Amz-Signature=GEHEIM" || r.Header.Get("Range") != "bytes=0-4" || r.Header.Get("Accept-Encoding") != "identity" {
 					t.Error("GET")
 				}
@@ -177,7 +184,7 @@ func TestBucketGET(t *testing.T) {
 					io.WriteString(w, "hello")
 				}
 			})
-			q, n, status := f.get(t.Context(), "gateway", signiert, "bytes=0-4", time.Second)
+			q, n, status := f.get(t.Context(), "gateway", bucketAuftrag(signiert, "bytes=0-4"), time.Second)
 			if q != nil {
 				defer q.Close()
 			}
@@ -191,12 +198,12 @@ func TestBucketGET(t *testing.T) {
 func TestBucketZiel(t *testing.T) {
 	f := bucketFactory(func(string) *http.Client { t.Fatal("Speicher erreicht"); return nil })
 	for _, s := range []string{"http://example.com/a", "https://user@example.com", "https://GATEWAY.:9000", "https://gateway", "https:///a", "https://example.com/a#x", "%"} {
-		if _, _, status := f.get(t.Context(), "gateway", s, "bytes=0-5", time.Second); status != "vertrag" {
+		if _, _, status := f.get(t.Context(), "gateway", bucketAuftrag(s, "bytes=0-4"), time.Second); status != "vertrag" {
 			t.Error(s, status)
 		}
 	}
-	for _, r := range []string{"", "bytes=1-2", "bytes=0-2,4-5", "bytes=0-999999999999999999999", "bytes=0-3\r\nX: y"} {
-		if _, _, status := f.get(t.Context(), "gateway", signiert, r, time.Second); status != "vertrag" {
+	for _, r := range []string{"", "bytes=1-2", "bytes=0-2,4-5", "bytes=0-999999999999999999999", "bytes=0-3\r\nX: y", "bytes=0-5", "bytes=0-3"} {
+		if _, _, status := f.get(t.Context(), "gateway", bucketAuftrag(signiert, r), time.Second); status != "vertrag" {
 			t.Error(r, status)
 		}
 	}

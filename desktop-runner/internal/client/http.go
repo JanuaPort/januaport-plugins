@@ -959,29 +959,10 @@ func bucketClient(target string) *http.Client {
 	return &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-var signedRange = regexp.MustCompile(`^bytes=0-([0-9]+)$`)
-var contentRange = regexp.MustCompile(`^bytes 0-([0-9]+)/([0-9]+)$`)
-
-func bucketLength(r *http.Response, last int64) (int64, string) {
-	if r.StatusCode != http.StatusPartialContent || len(r.Header.Values("Content-Range")) != 1 {
-		return 0, frame.ObjektAbgebrochen
-	}
-	m := contentRange.FindStringSubmatch(r.Header.Get("Content-Range"))
-	if m == nil {
-		return 0, frame.ObjektAbgebrochen
-	}
-	end, e := strconv.ParseInt(m[1], 10, 64)
-	size, s := strconv.ParseInt(m[2], 10, 64)
-	if e != nil || s != nil || size <= 0 {
-		return 0, frame.ObjektAbgebrochen
-	}
-	if size-1 > last || size > frame.MaxObjektBytes {
-		return 0, frame.ObjektZuGross
-	}
-	if end != size-1 || r.ContentLength >= 0 && r.ContentLength != size {
-		return 0, frame.ObjektAbgebrochen
-	}
-	return size, frame.ObjektOK
+func bucketBereich(r *http.Response, size int64) bool {
+	want := "bytes 0-" + strconv.FormatInt(size-1, 10) + "/" + strconv.FormatInt(size, 10)
+	return r.StatusCode == http.StatusPartialContent && len(r.Header.Values("Content-Range")) == 1 &&
+		r.Header.Get("Content-Range") == want && (r.ContentLength < 0 || r.ContentLength == size)
 }
 
 func hostKey(h string) string {
@@ -991,14 +972,13 @@ func hostKey(h string) string {
 	return strings.ToLower(strings.TrimRight(h, "."))
 }
 
-func (f bucketFactory) get(ctx context.Context, gateway, raw, rng string, idle time.Duration) (io.ReadCloser, int64, string) {
-	u, err := url.Parse(raw)
-	m := signedRange.FindStringSubmatch(rng)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || hostKey(u.Hostname()) == hostKey(gateway) || m == nil {
+func (f bucketFactory) get(ctx context.Context, gateway string, v objektURL, idle time.Duration) (io.ReadCloser, int64, string) {
+	u, err := url.Parse(v.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || hostKey(u.Hostname()) == hostKey(gateway) {
 		return nil, 0, frame.ObjektVertrag
 	}
-	last, err := strconv.ParseInt(m[1], 10, 64)
-	if err != nil {
+	rng := v.Kopf["Range"]
+	if rng != "bytes=0-"+strconv.FormatInt(v.Laenge-1, 10) {
 		return nil, 0, frame.ObjektVertrag
 	}
 	port := u.Port()
@@ -1006,25 +986,25 @@ func (f bucketFactory) get(ctx context.Context, gateway, raw, rng string, idle t
 		port = "443"
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.URL, nil)
 	if err != nil {
 		cancel()
 		return nil, 0, frame.ObjektVertrag
 	}
 	req.Header.Set("Range", rng)
+	req.Header.Set("If-Match", v.Kopf["If-Match"])
 	req.Header.Set("Accept-Encoding", "identity")
 	resp, err := bucketDo(f(net.JoinHostPort(u.Hostname(), port)), req)
 	if err != nil {
 		cancel()
 		return nil, 0, frame.ObjektAbgebrochen
 	}
-	n, status := bucketLength(resp, last)
-	if status != frame.ObjektOK {
+	if !bucketBereich(resp, v.Laenge) {
 		cancel()
 		resp.Body.Close()
-		return nil, 0, status
+		return nil, 0, frame.ObjektAbgebrochen
 	}
-	return &bucketBody{resp.Body, ctx, cancel, time.AfterFunc(idle, cancel), idle}, n, status
+	return &bucketBody{resp.Body, ctx, cancel, time.AfterFunc(idle, cancel), idle, v.Laenge}, v.Laenge, frame.ObjektOK
 }
 
 // Die Pause bis zum nächsten objekt_next zählt ebenfalls als Stillstand.
@@ -1034,6 +1014,7 @@ type bucketBody struct {
 	cancel context.CancelFunc
 	timer  *time.Timer
 	idle   time.Duration
+	rest   int64
 }
 
 func (b *bucketBody) Read(p []byte) (int, error) {
@@ -1041,10 +1022,11 @@ func (b *bucketBody) Read(p []byte) (int, error) {
 		return 0, io.ErrClosedPipe
 	}
 	n, err := b.body.Read(p)
-	if b.ctx.Err() != nil || err != nil && err != io.EOF {
+	if b.ctx.Err() != nil || err != nil && err != io.EOF || int64(n) > b.rest {
 		return 0, io.ErrClosedPipe
 	}
 	if n > 0 {
+		b.rest -= int64(n)
 		b.timer.Reset(b.idle)
 	}
 	return n, err

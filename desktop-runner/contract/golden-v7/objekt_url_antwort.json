@@ -1,1 +1,1 @@
-{"transfer_id":"00112233445566778899aabbccddeeff","methode":"GET","url":"https://bucket.example.invalid/lager/eingang/a.csv?X-Amz-Expires=120","kopf":{"Range":"bytes=0-1073741823"},"gueltig_bis":"2026-12-21T15:02:00Z"}
+{"transfer_id":"00112233445566778899aabbccddeeff","laenge":5,"methode":"GET","url":"https://bucket.example.invalid/lager/eingang/a.csv?X-Amz-Expires=120","kopf":{"If-Match":"\"5d41402abc4b2a76b9719d911017c592\"","Range":"bytes=0-4"},"gueltig_bis":"2026-12-21T15:02:00Z"}
