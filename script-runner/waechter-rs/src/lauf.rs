@@ -587,9 +587,25 @@ for i in range(2):
             "objekt_open",
         ] {
             let skript = format!(
-                "import januaport\ng=januaport.call.__globals__\ng['_send'](dict(type='{typ}',id=0))\ng['_recv']()"
+                "import januaport\ng=januaport.call.__globals__\ng['_send'](dict(type='{typ}',id=1))\ng['_recv']()"
             );
             objekt_lauf(typ, &skript, None);
+        }
+    }
+
+    #[test]
+    fn objekt_open_ungueltig() {
+        for (name, feld) in [
+            ("id", "id=0"),
+            ("richtung", "richtung='schreiben'"),
+            ("ablage", "ablage=''"),
+            ("schluessel", "schluessel=''"),
+            ("zusatz", "extra=True"),
+        ] {
+            let skript = format!(
+                "import januaport\ng=januaport.call.__globals__\nm=dict(type='objekt_open',id=1,ablage='box',schluessel='a',richtung='lesen')\nm.update({feld})\ng['_send'](m)\ng['_recv']()"
+            );
+            objekt_lauf(name, &skript, None);
         }
     }
 

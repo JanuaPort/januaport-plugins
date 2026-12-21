@@ -440,6 +440,7 @@ class ObjektTests(unittest.TestCase):
             with self.subTest(phase=phase):
                 self._kanal(phase)
                 recv = self.b._recv
+
                 def interrupt():
                     if len(self.b._chan.sent) == (1 if phase == "bereit" else 2):
                         self.b._recv = recv
@@ -458,6 +459,7 @@ class ObjektTests(unittest.TestCase):
     def _kanal(self, phase):
         class Kanal(FakeChan):
             beendet = False
+
             def answer(self, msg):
                 typ = msg["type"]
                 if typ == "objekt_open":
@@ -469,6 +471,9 @@ class ObjektTests(unittest.TestCase):
                     else:
                         self.push(dict(stueck(b"x"), id=msg["id"]))
                 elif typ == "objekt_close":
+                    if phase == "fremde_id":
+                        self.push(dict(ende(b""), id=999))
+                        return
                     if phase == "sendefehler":
                         raise BrokenPipeError
                     if not self.beendet:
@@ -483,12 +488,27 @@ class ObjektTests(unittest.TestCase):
     def test_close_fehler_verdeckt_ausnahme_nicht(self):
         self._kanal("sendefehler")
         chan = self.b._chan
+
         def fehler():
             raise RuntimeError("ursprünglich")
         self.b._recv = fehler
         with self.assertRaisesRegex(RuntimeError, "ursprünglich"):
             self.sdk.objekt_lesen("box", "a", "datei")
         self.assertEqual(chan.sent[-1]["type"], "objekt_close")
+        with self.assertRaises(ConnectionError):
+            self.sdk.call("probe")
+
+    def test_fremdes_ende_beim_abbruch_sperrt_kanal(self):
+        self._kanal("fremde_id")
+        recv = self.b._recv
+
+        def unterbrechen():
+            self.b._recv = recv
+            raise KeyboardInterrupt
+
+        self.b._recv = unterbrechen
+        with self.assertRaises(KeyboardInterrupt):
+            self.sdk.objekt_lesen("box", "a", "datei")
         with self.assertRaises(ConnectionError):
             self.sdk.call("probe")
 
@@ -532,11 +552,16 @@ class ObjektTests(unittest.TestCase):
                 chan = self.b._chan
                 recv = chan.recv
                 rest = stopp
+                weitere_lesevorgaenge = 0
+
                 def unterbrechen(n):
-                    nonlocal rest
+                    nonlocal rest, weitere_lesevorgaenge
                     if rest == 0:
-                        chan.recv = recv
+                        rest = -1
                         raise KeyboardInterrupt
+                    if rest < 0:
+                        weitere_lesevorgaenge += 1
+                        return recv(n)
                     daten = recv(min(rest, n))
                     rest -= len(daten)
                     return daten
@@ -551,6 +576,7 @@ class ObjektTests(unittest.TestCase):
                 with self.assertRaises(self.sdk.ObjektFehler):
                     self.sdk.objekt_lesen("box", "a", "datei")
                 self.assertEqual(len(chan.sent), 2)
+                self.assertEqual(weitere_lesevorgaenge, 0)
 
     def test_kein_close_nach_ende(self):
         for antwort in (dict(ende(b""), status="abgewiesen", sha256=""), ende(b"falsch")):
