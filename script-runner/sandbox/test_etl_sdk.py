@@ -416,9 +416,118 @@ class ObjektTests(unittest.TestCase):
             self.assertEqual(cm.exception.status, status)
             self.assertEqual(list(self.work.iterdir()), [])
 
-    def test_keine_url_oder_zweite_oeffnung(self):
+    def test_schluessel_w7(self):
+        path = Path(HERE).parents[1] / "laufkern/frame/testdata/objekt_schluessel.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))
+        self.assertTrue(cases)
+        for i, case in enumerate(cases):
+            with self.subTest(i=i):
+                raw = case.get("json")
+                if raw is None:
+                    raw = bytes.fromhex(case["hex"]).decode("utf-8", "surrogateescape")
+                key = json.loads(raw)
+                self.b._chan = ObjektKanal(replies=[bereit(0), ende(b"")])
+                if case["ok"]:
+                    self.sdk.objekt_lesen("box", key, "datei")
+                    self.assertEqual(self.b._chan.sent[0]["schluessel"], key)
+                else:
+                    with self.assertRaises(self.sdk.ObjektFehler):
+                        self.sdk.objekt_lesen("box", key, "datei")
+                    self.assertEqual(self.b._chan.sent, [])
+
+    def test_abbruch_mit_ausstehender_antwort(self):
+        for phase in ("bereit", "chunk", "ende"):
+            with self.subTest(phase=phase):
+                self._kanal(phase)
+                recv = self.b._recv
+                def interrupt():
+                    if len(self.b._chan.sent) == (1 if phase == "bereit" else 2):
+                        self.b._recv = recv
+                        raise KeyboardInterrupt
+                    return recv()
+                self.b._recv = interrupt
+                with self.assertRaises(KeyboardInterrupt):
+                    self.sdk.objekt_lesen("box", "a", "datei")
+                self.assertEqual(self.b._chan.sent[-1], dict(type="objekt_close", id=self.b._objekt_id))
+                self.assertFalse(self.b._chan.inbox)
+                self.assertEqual(self.sdk.call("probe"), {"ok": True})
+                self.assertEqual(list(self.sdk.etl_stream("db", "q")), [])
+                self.sdk.objekt_lesen("box", "a", "datei")
+                self.assertEqual(self.ziel.read_bytes(), b"")
+
+    def _kanal(self, phase):
+        class Kanal(FakeChan):
+            beendet = False
+            def answer(self, msg):
+                typ = msg["type"]
+                if typ == "objekt_open":
+                    self.push(dict(bereit(0 if self.beendet else 1), id=msg["id"]))
+                elif typ == "objekt_next":
+                    if phase == "ende" or self.beendet:
+                        self.push(dict(ende(b""), id=msg["id"]))
+                        self.beendet = True
+                    else:
+                        self.push(dict(stueck(b"x"), id=msg["id"]))
+                elif typ == "objekt_close":
+                    if phase == "sendefehler":
+                        raise BrokenPipeError
+                    if not self.beendet:
+                        self.push(dict(ende(b""), id=msg["id"], status="abgebrochen", sha256=""))
+                        self.beendet = True
+                elif typ == "tool_call":
+                    self.push(dict(type="tool_result", id=msg["id"], result={"ok": True}))
+                else:
+                    super().answer(msg)
+        self.b._chan = Kanal([end_line('fertig', 0)])
+
+    def test_close_fehler_verdeckt_ausnahme_nicht(self):
+        self._kanal("sendefehler")
+        chan = self.b._chan
+        def fehler():
+            raise RuntimeError("ursprünglich")
+        self.b._recv = fehler
+        with self.assertRaisesRegex(RuntimeError, "ursprünglich"):
+            self.sdk.objekt_lesen("box", "a", "datei")
+        self.assertEqual(chan.sent[-1]["type"], "objekt_close")
+        with self.assertRaises(ConnectionError):
+            self.sdk.call("probe")
+
+    def test_unterbrochener_rahmen_sperrt_kanal(self):
+        for stopp in (2, 4, 8):
+            with self.subTest(stopp=stopp):
+                self._kanal("bereit")
+                chan = self.b._chan
+                recv = chan.recv
+                rest = stopp
+                def unterbrechen(n):
+                    nonlocal rest
+                    if rest == 0:
+                        chan.recv = recv
+                        raise KeyboardInterrupt
+                    daten = recv(min(rest, n))
+                    rest -= len(daten)
+                    return daten
+                chan.recv = unterbrechen
+                with self.assertRaises(KeyboardInterrupt):
+                    self.sdk.objekt_lesen("box", "a", "datei")
+                self.assertEqual(chan.sent[-1]["type"], "objekt_close")
+                with self.assertRaises(ConnectionError):
+                    self.sdk.call("probe")
+                with self.assertRaises(ConnectionError):
+                    list(self.sdk.etl_stream("db", "q"))
+                with self.assertRaises(self.sdk.ObjektFehler):
+                    self.sdk.objekt_lesen("box", "a", "datei")
+                self.assertEqual(len(chan.sent), 2)
+
+    def test_kein_close_nach_ende(self):
+        for antwort in (dict(ende(b""), status="abgewiesen", sha256=""), ende(b"falsch")):
+            with self.assertRaises(self.sdk.ObjektFehler):
+                self.lesen([bereit(0), antwort])
+            self.assertEqual([m["type"] for m in self.b._chan.sent], ["objekt_open", "objekt_next"])
+
+    def test_ungueltige_namen_oder_zweite_oeffnung(self):
         self.b._chan = ObjektKanal(replies=[])
-        for a,k in [("https://privat", "a"), ("box", "https://privat"), ("box", "../x"), ("box", "https:privat"),
+        for a,k in [("https://privat", "a"), ("box", "https://privat"), ("box", "../x"),
                     ("box", "ü"*129)]:
             with self.assertRaises(self.sdk.ObjektFehler):
                 self.sdk.objekt_lesen(a, k, "datei")
