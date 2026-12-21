@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	filippo.io/edwards25519 v1.2.0
-	github.com/januaport/januaport-plugins/laufkern v0.0.0-20261221135547-d985295e7f24
+	github.com/januaport/januaport-plugins/laufkern v0.0.0-20261221142046-8ccbc2d5a461
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	github.com/robfig/cron/v3 v3.0.1
 	golang.org/x/net v0.65.0
