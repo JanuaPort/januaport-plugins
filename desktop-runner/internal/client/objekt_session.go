@@ -17,10 +17,11 @@ import (
 // Nur der Rahmenleser darf parallel dazu einen blockierenden Abruf abbrechen.
 type sandboxSession struct {
 	*etl.Session
-	dienst   *objektDienst
-	writer   etl.Writer
-	ctx      context.Context
-	ergebnis objektErgebnis
+	dienst    *objektDienst
+	writer    etl.Writer
+	ctx       context.Context
+	ergebnis  objektErgebnis
+	verwendet map[string]bool
 
 	mu      sync.Mutex
 	id      int64
@@ -64,6 +65,13 @@ func (s *sandboxSession) Objekt(ctx context.Context, o frame.ObjektOpen) (io.Rea
 	s.mu.Unlock()
 	v, status := d.anfordern(ctx, o)
 	if transferID.MatchString(v.ID) {
+		if s.verwendet[v.ID] {
+			return nil, 0, frame.ObjektVertrag
+		}
+		if s.verwendet == nil {
+			s.verwendet = make(map[string]bool)
+		}
+		s.verwendet[v.ID] = true
 		s.ergebnis = objektErgebnis{ID: v.ID, Status: frame.ObjektAbgebrochen}
 	}
 	if ctx.Err() != nil {

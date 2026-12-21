@@ -34,6 +34,16 @@ func bucketControl(_, address string, _ syscall.RawConn) error {
 
 type bucketFactory func(string) *http.Client
 
+// *url.Error enthält die Signatur. Den Text schon an der HTTP-Grenze
+// ersetzen und die Ursache nur für errors.Is/As erhalten.
+func bucketDo(client *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, &netzFehler{err}
+	}
+	return resp, nil
+}
+
 func bucketClient(target string) *http.Client {
 	d := net.Dialer{Timeout: 10 * time.Second, Control: bucketControl}
 	tr := &http.Transport{
@@ -103,10 +113,9 @@ func (f bucketFactory) get(ctx context.Context, gateway, raw, rng string, idle t
 	}
 	req.Header.Set("Range", rng)
 	req.Header.Set("Accept-Encoding", "identity")
-	resp, err := f(net.JoinHostPort(u.Hostname(), port)).Do(req)
+	resp, err := bucketDo(f(net.JoinHostPort(u.Hostname(), port)), req)
 	if err != nil {
 		cancel()
-		// *url.Error enthält die Signatur. Nur die feste Klasse verlässt den Adapter.
 		return nil, 0, frame.ObjektAbgebrochen
 	}
 	n, status := bucketLength(resp, last)
