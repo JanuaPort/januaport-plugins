@@ -456,6 +456,92 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::os::unix::process::ExitStatusExt;
 
+    // Echter Bootstrap über fd 3. Der Vermittler beantwortet nichts.
+    fn objekt_lauf(name: &str, skript: &str, eingang: Option<&[u8]>) {
+        let dir = std::env::temp_dir().join(format!("jnpt-objekt-{}-{name}", std::process::id()));
+        let pin = dir.join("pin");
+        std::fs::create_dir_all(&pin).unwrap();
+        std::fs::write(pin.join("main.py"), skript).unwrap();
+        let konf = Konfig {
+            arbeitsordner: dir.clone(),
+            python: "python3".into(),
+            bootstrap: std::fs::canonicalize("../sandbox/bootstrap.py").unwrap(),
+            ..Konfig::standard()
+        };
+        let job = serde_json::from_str(r#"{"type":"job","entry":"main.py"}"#).unwrap();
+        let (w, mut v) = UnixStream::pair().unwrap();
+        v.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let lauf = std::thread::spawn(move || {
+            let mut a = fuehre_aus(&konf, w, job);
+            a.sende_exited();
+            a.abgebrochen
+        });
+        if let Some(p) = eingang {
+            schreibe_rahmen(&mut v, p).unwrap();
+        }
+        let antwort = lies_rahmen(&mut v, MAX_JOB_RAHMEN);
+        let _ = v.shutdown(Shutdown::Both);
+        let abbruch = lauf.join().unwrap();
+        std::fs::remove_file(pin.join("main.py")).unwrap();
+        std::fs::remove_dir(pin).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+        if name == "open" {
+            assert_eq!(antwort.unwrap(), br#"{"type":"exited","code":0}"#);
+            assert!(!abbruch);
+        } else {
+            assert!(
+                matches!(antwort, Err(crate::rahmen::RahmenFehler::Leer)),
+                "{name}: {antwort:?}"
+            );
+            assert!(abbruch);
+        }
+    }
+
+    #[test]
+    fn objekt_open_antwortet_sofort() {
+        objekt_lauf(
+            "open",
+            r#"import januaport, os
+januaport.objekt_lesen.__globals__["_WORK"] = os.path.dirname(os.getcwd())
+for i in range(2):
+    try:
+        januaport.objekt_lesen("box", "a/b", "ziel")
+    except januaport.ObjektFehler as e:
+        assert e.status == "nicht_verfuegbar"
+    else:
+        raise AssertionError
+"#,
+            None,
+        );
+    }
+
+    #[test]
+    fn objekt_falsche_richtung_vom_vermittler() {
+        objekt_lauf(
+            "vom_vermittler",
+            "import januaport\njanuaport.call.__globals__['_recv']()",
+            Some(br#"{"type":"objekt_end","id":1}"#),
+        );
+    }
+
+    #[test]
+    fn objekt_sonst_rahmenfehler() {
+        for typ in [
+            "objekt_next",
+            "objekt_close",
+            "objekt_bereit",
+            "objekt_chunk",
+            "objekt_end",
+            "objekt_fremd",
+            "objekt_open",
+        ] {
+            let skript = format!(
+                "import januaport\ng=januaport.call.__globals__\ng['_send'](dict(type='{typ}',id=0))\ng['_recv']()"
+            );
+            objekt_lauf(typ, &skript, None);
+        }
+    }
+
     fn hello() -> Hello {
         Hello {
             r#type: TYP_HELLO,
