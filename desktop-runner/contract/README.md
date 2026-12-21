@@ -103,12 +103,18 @@ Der Bearer ersetzt kein Lauf-Token.
 * `/api/device/v1/objekt-url` erhält die [Anfrage](golden-v7/objekt_url_anfrage.json).
   Die [Antwort](golden-v7/objekt_url_antwort.json) mit HTTP 200 und
   `Cache-Control: no-store` bindet eine ID aus 32 kleinen Hexziffern,
-  GET, HTTPS-Ziel, ausschließlich Range und Ablauf in ganzen UTC-Sekunden.
-  Nur HTTP 206 vom Speicher mit vollständigem Bereich ab Byte 0 ist lesbar.
+  `laenge` aus HEAD, GET, HTTPS-Ziel, genau If-Match und Range sowie
+  Ablauf in ganzen UTC-Sekunden. Beide Köpfe werden unverändert gesendet.
+  Bei Länge N akzeptiert der Läufer nur HTTP 206 mit
+  `Content-Range: bytes 0-(N-1)/N` und N Bytes. HTTP 412 führt zum Abbruch.
+  Die [Leerantwort](golden-v7/objekt_url_antwort_leer.json) enthält ausschließlich
+  `transfer_id` und `laenge: 0`. Das erste Next liefert ohne GET das Ende.
 * `/api/device/v1/objekt-url/ergebnis` erhält einmal je gültiger ID das
   [Ergebnis](golden-v7/objekt_url_ergebnis.json), auch bei Abbruch. Erfolg
   ist HTTP 204. Nur bei `ok` ist der Hash gefüllt. Bei `zu_gross`,
-  `abgebrochen`, `fehler` und `vertrag` ist er leer.
+  `abgebrochen`, `fehler` und `vertrag` ist er leer. Bei `ok` muss
+  `bytes` gleich `laenge` sein. Nur die [Ausstellung](../../docs/objekt-urls.md)
+  bucht die Größe, der Beleg beeinflusst das Budget nicht.
 
 Für den Rohstrom braucht die Sandbox `etl_stream` im signierten Pin. Beim ersten `etl_next`
 nach `etl_open` sendet der Läufer `POST /api/device/v1/etl/stream` mit

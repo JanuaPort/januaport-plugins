@@ -157,26 +157,34 @@ ist. Für `zustand` und `libs` prüfen Sie `state_dir` und `libs_dir` getrennt.
    fd00:ec2::254 und 100.100.100.200. Andere private Netze bleiben für
    internes MinIO erreichbar. Beschränken Sie den ausgehenden Verkehr
    zusätzlich auf die vorgesehenen Speicherziele.
-3. Prüfen Sie je Ablage vor der Freigabe auf AWS bzw. MinIO mit Testdaten,
-   dass ein GET ohne oder mit geändertem signiertem Range jeweils 403
-   ergibt. Andernfalls bleibt Lesen aus. Empfohlen sind höchstens 120 s
+3. Prüfen Sie je Ablage auf AWS bzw. MinIO vor der Freigabe mit Testdaten
+   [HEAD und If-Match](../docs/objekt-urls.md). HEAD muss Größe und
+   einen starken ETag liefern. Ein GET ohne oder mit geändertem signiertem
+   Range muss jeweils 403 ergeben. Ein korrekt signierter GET mit absichtlich
+   falschem If-Match muss 412 ergeben. Andernfalls bleibt Lesen aus.
+   Empfohlen sind höchstens 120 s
    Gültigkeit und eine passende Obergrenze für `s3:signatureAge` von
    120000 ms. S3 prüft beim Start. Eine geänderte Ablagefreigabe greift
    beim nächsten Öffnen. Ein Laufabbruch beendet den laufenden Abruf.
-   Keine Personendaten in Schlüsseln, keine signierten URLs in Diagnosen.
+   Keine Personendaten in Schlüsseln, keine signierten URLs oder ETags in Diagnosen.
 4. Testen Sie ein kleines Objekt mit bekannter Länge und SHA-256. Prüfen
    Sie Platz im tmpfs unter `/work`. Pro Lauf ist eine Übertragung zugleich
    möglich. Erst `ok` bestätigt das vollständige Objekt. Der Läufer
    wiederholt den GET nicht. Das Ergebnis an den Kern ist ein eigener
    Versuch mit einer Sekunde Frist. Eine fehlende Meldung allein beweist
    keinen Fehler des Jobs.
+5. Testen Sie auch eine leere Datei. Die Kernantwort enthält nur
+   Transfer-ID und Länge null. Es folgt kein GET. Prüfen Sie die leere
+   Zieldatei und genau einen Beleg mit null Bytes und dem SHA-256 der
+   leeren Eingabe. Nach HEAD bucht der Kern ein Objekt und null Bytes.
+   Belege ändern das Budget nie.
 
 | Status | Prüfung |
 |---|---|
 | `abgewiesen` | Vertrag, Scope, Geräteausweis, Rechte und laufende Übertragung prüfen. |
-| `zu_gross` | Budget und Objektgröße mit dem signierten Bereich und der Rahmengrenze von 5 GiB vergleichen. |
-| `vertrag` | Transfer-ID, Gültigkeit, GET, Range und Ziel der Kernantwort sowie Rahmenfolge prüfen. |
-| `abgebrochen` | Nur HTTP 206 mit vollständigem Content-Range ab Byte 0 wird angenommen. Bei leeren Objekten liefert S3 HTTP 416. Diese Objekte sind damit nicht lesbar. Auch RequestTimeout, Abbruch, Verbindungsfehler oder ein langsamer Leser können diesen Status auslösen. |
+| `zu_gross` | Bei HTTP 413 vom Kern Restbudget, Objektgröße (höchstens 5 GiB) und Anzahl (höchstens 1000 je Lauf) prüfen. |
+| `vertrag` | Form der Antwort, Länge, Gültigkeit, GET, Range, If-Match, Ziel und Rahmenfolge prüfen. Auch ein vorzeitiges Dateiende kann diesen Status auslösen. |
+| `abgebrochen` | HTTP 412 deutet auf eine Änderung seit HEAD hin. Nur 206 mit genau passendem Content-Range und exakter Länge ist zulässig. Auch RequestTimeout, Verbindungsfehler oder ein langsamer Leser können den Abruf abbrechen. |
 | `fehler` | Erreichbarkeit, Drosselung und Verfügbarkeit des Kerns prüfen. |
 
 Es gilt die frühere Grenze aus Wandzeit und Lauf-Token. Innerhalb dieser

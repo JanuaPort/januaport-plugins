@@ -1506,10 +1506,14 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Proxy, automatische Kompression, Redirect und Wiederholung. Ziel nur
   aus der Kernantwort, nie der Gateway-Host. `bucketControl` prüft nach
   DNS je Adresse und Aufbau die Sperrliste im [Runbook](RUNBOOK-linux.md#objekte-lesen).
-  Signierten Range unverändert senden, nur 206 und vollständigen
-  Content-Range ab 0 annehmen. Übergröße ergibt `zu_gross`, leere
-  S3-Objekte (416) ergeben `abgebrochen`. Keine URLs in Rahmen, Log oder
-  Ergebnis. Tests `TestBucket*`, `TestObjektProduktiv`, `TestObjektStdio`,
+  Die [HEAD-Länge](../docs/objekt-urls.md) bestimmt Range und Content-Range.
+  Signierte Köpfe Range und If-Match unverändert senden. Nur 206 mit
+  exakt dem Bereich und der Bytezahl akzeptieren. 412 ergibt `abgebrochen`,
+  413 vom Kern `zu_gross`. Bei Länge null nur Transfer-ID und Länge
+  akzeptieren und ohne GET eine leere Quelle liefern. Das erste Next
+  liefert das Ende mit Leerhash. Keine URLs oder ETags in Rahmen, Log oder
+  Ergebnis. Tests `TestObjektForm`, `TestObjektLeerSDK`, `TestBucket*`,
+  `TestObjektProduktiv`, `TestObjektStdio`,
   `TestObjektRouten`, `TestObjektVollePipe` und `probe/objekt_mutations.py`.
 - #2075: Der Läufer stellt dem Lauf-Log den ersten festen Abweisungsgrund
   voran. `sandboxTools.run` liest nur Rahmentyp und Namen mit, weil der

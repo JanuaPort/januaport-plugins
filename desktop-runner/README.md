@@ -1362,8 +1362,9 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
 Mit Vertrag 7, einer im Kern freigegebenen Ablage und dem Go-Wächter
 kann die Sandbox einzelne Objekte nach `/work` lesen. Deklarieren Sie
 `etl_objekt_url` im signierten Pin und im Paket wie beim Rohstrom.
-`etl_stream` ist dafür entbehrlich. Der Läufer holt pro Öffnung eine
-kurz gültige URL und liefert dem Job ausschließlich Rahmen über stdio.
+`etl_stream` ist dafür entbehrlich. Der Läufer fragt pro Öffnung beim
+Kern an. Bei Objekten mit Inhalt erhält er eine kurz gültige URL.
+Der Job empfängt ausschließlich Rahmen über stdio.
 
 ```python
 import januaport
@@ -1372,7 +1373,9 @@ januaport.objekt_lesen("lager", "eingang/a.csv", "a.csv")
 ```
 
 Prüfen Sie vor der Freigabe [Speicherzugriff und Grenzen](RUNBOOK-linux.md#objekte-lesen).
-Leere S3-Objekte lassen sich mit diesem Verfahren nicht lesen.
+Der Kern prüft Größe und ETag per HEAD. Leere Objekte werden ohne GET
+als leere Datei übernommen. Ändert sich der ETag vor dem GET, bricht
+der Läufer ab. Siehe [Objektlesen](../docs/objekt-urls.md).
 
 #### ETL-Rohstrom für Sandbox-Pins (#2066)
 

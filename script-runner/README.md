@@ -161,7 +161,8 @@ additive Feld übernehmen, damit Nutzer es sehen (Kern-Paket P3).
 `januaport.objekt_lesen(ablage, schluessel, ziel)` liest beim
 [Linux-Läufer](../desktop-runner/RUNBOOK-linux.md#objekte-lesen) mit
 Go-Wächter, Vertrag 7 und signiertem `etl_objekt_url`. Fehlende Freigabe
-ergibt `abgewiesen`, ein leeres S3-Objekt `abgebrochen`.
+ergibt `abgewiesen`. Ein leeres Objekt übernimmt das SDK nach Prüfung
+des Leerhashs als leere Datei. Der Läufer braucht dafür keinen GET.
 Der zentrale Vermittler meldet `nicht_verfuegbar`.
 Der Rust-Wächter beantwortet das Öffnen sofort mit
 `nicht_verfuegbar`. Andere Objektrahmen beenden dort den Lauf mit `limit/frame`.
