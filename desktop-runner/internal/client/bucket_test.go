@@ -24,6 +24,49 @@ func TestBucketFehlertext(t *testing.T) {
 	}
 }
 
+// net/http entkoppelt den Verbindungsaufbau vom Request-Kontext. Der
+// Einmaltransport muss auch einen hängenden TLS-Handshake abbrechen.
+func TestBucketAbbruchBeimAufbau(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{})
+	stopped := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+	f := bucketFactory(func(target string) *http.Client {
+		c := bucketClient(target)
+		c.Transport.(*http.Transport).DialContext = func(dial context.Context, _, _ string) (net.Conn, error) {
+			close(started)
+			select {
+			case <-dial.Done():
+			case <-release:
+			}
+			close(stopped)
+			return nil, io.ErrClosedPipe
+		}
+		return c
+	})
+	done := make(chan string, 1)
+	go func() {
+		_, _, status := f.get(ctx, "gateway", signiert, "bytes=0-4", time.Second)
+		done <- status
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("kein Aufbau")
+	}
+	cancel()
+	if <-done != "abgebrochen" {
+		t.Fatal("Status")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("Aufbau lebt nach Abbruch weiter")
+	}
+}
+
 func TestBucketProduktiv(t *testing.T) {
 	for _, host := range []string{"127.0.0.1", "127.0.0.2", "::ffff:127.0.0.1", "::1"} {
 		addr := net.JoinHostPort(host, "443")
