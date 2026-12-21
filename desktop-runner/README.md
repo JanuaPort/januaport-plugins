@@ -1357,6 +1357,26 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    bei Paketabweichungen `refused/state`. Unterscheiden sich die Werkzeuglisten,
    steht im Log `Werkzeugliste im Paket weicht vom Manifest-Pin ab`.
 
+#### Objekte lesen (#2067)
+
+Mit Vertrag 7, einer im Kern freigegebenen Ablage und dem Go-Wächter
+kann die Sandbox einzelne Objekte nach `/work` lesen. Deklarieren Sie
+`etl_objekt_url` im signierten Pin und im Paket wie beim Rohstrom.
+`etl_stream` ist dafür entbehrlich. Der Läufer fragt pro Öffnung beim
+Kern an. Bei Objekten mit Inhalt erhält er eine kurz gültige URL.
+Der Job empfängt ausschließlich Rahmen über stdio.
+
+```python
+import januaport
+
+januaport.objekt_lesen("lager", "eingang/a.csv", "a.csv")
+```
+
+Prüfen Sie vor der Freigabe [Speicherzugriff und Grenzen](RUNBOOK-linux.md#objekte-lesen).
+Der Kern prüft Größe und ETag per HEAD. Leere Objekte werden ohne GET
+als leere Datei übernommen. Ändert sich der ETag vor dem GET, bricht
+der Läufer ab. Siehe [Objektlesen](../docs/objekt-urls.md).
+
 #### ETL-Rohstrom für Sandbox-Pins (#2066)
 
 Mit Vertrag 7 können Ad-hoc-Läufe und Zeitpläne eine freigegebene Abfrage

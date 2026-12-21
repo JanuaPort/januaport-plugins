@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2067 Sandbox-Jobs können mit Vertrag 7 und
+  `etl_objekt_url` einzelne Objekte lesen. Der Läufer holt die Freigabe
+  beim Kern und überträgt den Inhalt per HTTPS in die netzlose Sandbox.
+  Die Größe aus HEAD und `If-Match` binden den GET an das geprüfte Objekt.
+  Leere Dateien übernimmt das SDK ohne Speicherabruf durch den Läufer.
+  Siehe [Betrieb](RUNBOOK-linux.md#objekte-lesen).
+
 - JanuaPort/januaport#2076 Bei Drosselung, Netzfehlern oder HTTP 5xx beim
   Nachholen oder erneuten Abruf des Manifests unmittelbar vor dem Start
   endet der Lauf mit `refused/offline`. Das Dienstjournal unterscheidet

@@ -15,14 +15,17 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/januaport/januaport-plugins/laufkern/etl"
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 type Trust struct {
@@ -238,6 +241,14 @@ const (
 // exchange bedient alle Geräteaufrufe außer dem ETL-Rohstrom. Der dritte Rückgabewert ist der geprüfte Inhaltstyp der
 // 200-Antwort; nur API.MCP wertet ihn aus.
 func (a *API) exchange(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int) ([]byte, int, string, error) {
+	return a.exchangeWithRevoke(ctx, method, endpoint, body, seq, runToken, appToken, max, a.onRevoke)
+}
+
+func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int, revoke func() error) ([]byte, int, string, error) {
+	objekt := endpoint == "objekt-url" || endpoint == "objekt-url/ergebnis"
+	if objekt && (method != "POST" || runToken == "" || a.Contract() != ServerContract) {
+		return nil, 0, "", ErrProtocol
+	}
 	if a.revoked.Load() {
 		return nil, 0, "", ErrRevoked
 	}
@@ -301,11 +312,13 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 		req.Header.Set("X-Jnpt-Manifest-Seq", strconv.FormatUint(seq, 10))
 	}
 	if runToken != "" {
-		if endpoint != "mcp" || appToken != "" || strings.ContainsAny(runToken, "\r\n") {
+		if (!objekt && endpoint != "mcp") || appToken != "" || strings.ContainsAny(runToken, "\r\n") {
 			return nil, 0, "", ErrProtocol
 		}
 		req.Header.Set("X-Jnpt-Run-Token", runToken)
-		req.Header.Set("Accept", laufAccept)
+		if !objekt {
+			req.Header.Set("Accept", laufAccept)
+		}
 	}
 	if appToken != "" {
 		if endpoint != "mcp" || !strings.HasPrefix(appToken, appTokenPrefix) || strings.ContainsAny(appToken, "\r\n") {
@@ -362,13 +375,14 @@ func (a *API) exchange(ctx context.Context, method, endpoint string, body any, s
 	if res.StatusCode == 401 && endpoint != "pair" {
 		var v struct {
 			Error struct {
-				Class string `json:"class"`
+				Class   string `json:"class"`
+				Message string `json:"message,omitempty"`
 			} `json:"error"`
 		}
 		if strict(b, &v) == nil && v.Error.Class == "revoked" {
 			a.revoked.Store(true)
-			if a.onRevoke != nil {
-				if e = a.onRevoke(); e != nil {
+			if revoke != nil {
+				if e = revoke(); e != nil {
 					return nil, 401, "", e
 				}
 			}
@@ -897,4 +911,140 @@ func (o *streamOpener) Open(ctx context.Context, body []byte) (*http.Response, e
 		h.Set(key, resp.Header.Get(key))
 	}
 	return &http.Response{StatusCode: resp.StatusCode, Header: h, Body: resp.Body}, nil
+}
+
+// Separater Speichertransport für den Linux-Läufer (#2067).
+var errBucketZiel = errors.New("Speicherziel gesperrt")
+
+// Control sieht nach der Auflösung jeden einzelnen Verbindungsversuch.
+func bucketControl(_, address string, _ syscall.RawConn) error {
+	a, err := netip.ParseAddrPort(address)
+	ip := a.Addr().Unmap().WithZone("")
+	if err != nil || ip.IsLoopback() ||
+		netip.MustParsePrefix("0.0.0.0/8").Contains(ip) ||
+		netip.MustParsePrefix("169.254.0.0/16").Contains(ip) ||
+		netip.MustParsePrefix("224.0.0.0/4").Contains(ip) ||
+		// Unspezifiziert und die alte IPv4-kompatible Schreibweise ::127.0.0.1.
+		netip.MustParsePrefix("::/96").Contains(ip) ||
+		netip.MustParsePrefix("fe80::/10").Contains(ip) ||
+		netip.MustParsePrefix("ff00::/8").Contains(ip) ||
+		ip == netip.MustParseAddr("fd00:ec2::254") || ip == netip.MustParseAddr("100.100.100.200") {
+		return errBucketZiel
+	}
+	return nil
+}
+
+type bucketFactory func(string) *http.Client
+
+// *url.Error enthält die Signatur. Den Text schon an der HTTP-Grenze
+// ersetzen und die Ursache nur für errors.Is/As erhalten.
+func bucketDo(client *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := client.Do(req)
+	if err != nil {
+		// net/http lässt angefangene Dials für weitere Requests laufen.
+		// Dieser Transport gehört ausschließlich dem abgebrochenen GET.
+		client.CloseIdleConnections()
+		return nil, &netzFehler{err}
+	}
+	return resp, nil
+}
+
+func bucketClient(target string) *http.Client {
+	d := net.Dialer{Timeout: 10 * time.Second, Control: bucketControl}
+	tr := &http.Transport{
+		DisableKeepAlives: true, DisableCompression: true,
+		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 15 * time.Second,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if addr != target {
+				return nil, errBucketZiel
+			}
+			return d.DialContext(ctx, network, addr)
+		},
+	}
+	return &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func bucketBereich(r *http.Response, size int64) bool {
+	want := "bytes 0-" + strconv.FormatInt(size-1, 10) + "/" + strconv.FormatInt(size, 10)
+	return r.StatusCode == http.StatusPartialContent && len(r.Header.Values("Content-Range")) == 1 &&
+		r.Header.Get("Content-Range") == want && (r.ContentLength < 0 || r.ContentLength == size)
+}
+
+func hostKey(h string) string {
+	if ip, e := netip.ParseAddr(h); e == nil {
+		return ip.Unmap().String()
+	}
+	return strings.ToLower(strings.TrimRight(h, "."))
+}
+
+func (f bucketFactory) get(ctx context.Context, gateway string, v objektURL, idle time.Duration) (io.ReadCloser, int64, string) {
+	u, err := url.Parse(v.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || hostKey(u.Hostname()) == hostKey(gateway) {
+		return nil, 0, frame.ObjektVertrag
+	}
+	rng := v.Kopf["Range"]
+	if rng != "bytes=0-"+strconv.FormatInt(v.Laenge-1, 10) {
+		return nil, 0, frame.ObjektVertrag
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.URL, nil)
+	if err != nil {
+		cancel()
+		return nil, 0, frame.ObjektVertrag
+	}
+	req.Header.Set("Range", rng)
+	req.Header.Set("If-Match", v.Kopf["If-Match"])
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := bucketDo(f(net.JoinHostPort(u.Hostname(), port)), req)
+	if err != nil {
+		cancel()
+		return nil, 0, frame.ObjektAbgebrochen
+	}
+	if !bucketBereich(resp, v.Laenge) {
+		cancel()
+		resp.Body.Close()
+		return nil, 0, frame.ObjektAbgebrochen
+	}
+	return &bucketBody{resp.Body, ctx, cancel, time.AfterFunc(idle, cancel), idle, v.Laenge}, v.Laenge, frame.ObjektOK
+}
+
+// Die Pause bis zum nächsten objekt_next zählt ebenfalls als Stillstand.
+type bucketBody struct {
+	body   io.ReadCloser
+	ctx    context.Context
+	cancel context.CancelFunc
+	timer  *time.Timer
+	idle   time.Duration
+	rest   int64
+}
+
+func (b *bucketBody) Read(p []byte) (int, error) {
+	if b.ctx.Err() != nil {
+		return 0, io.ErrClosedPipe
+	}
+	n, err := b.body.Read(p)
+	// Bei fester Content-Length meldet net/http ein vorzeitiges Ende
+	// als UnexpectedEOF. Nur solange noch Bytes fehlen, darf der
+	// Laufkern das wie ein zu kurzes Ende eines Chunked-Streams prüfen.
+	if err == io.ErrUnexpectedEOF && int64(n) < b.rest {
+		err = io.EOF
+	}
+	if b.ctx.Err() != nil || err != nil && err != io.EOF || int64(n) > b.rest {
+		return 0, io.ErrClosedPipe
+	}
+	if n > 0 {
+		b.rest -= int64(n)
+		b.timer.Reset(b.idle)
+	}
+	return n, err
+}
+
+func (b *bucketBody) Close() error {
+	b.timer.Stop()
+	b.cancel()
+	return b.body.Close()
 }

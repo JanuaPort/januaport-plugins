@@ -62,7 +62,9 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
 
 Die optionale Typ-Assertion auf `ObjektErweiterung` ergänzt `Erweiterung`.
 Ohne sie endet eine Objektanfrage mit `limit/frame`. Der Vermittler liefert
-`nicht_verfuegbar`. Der Linux-Adapter hat bis P5a nur den ETL-Haken.
+`nicht_verfuegbar`. Der Linux-Adapter bindet die Objektquelle unter Vertrag 7
+bei signiertem `etl_objekt_url` unabhängig vom ETL-Strom. Ohne Freigabe
+antwortet er auf Öffnen lokal mit `abgewiesen`.
 `Objekt` liefert eine Quelle mit Länge oder einen Status. Der Adapter muss
 Öffnen, Lesen und `ObjektAntwort` zeitlich begrenzen. Die Schleife arbeitet
 synchron und schließt die Quelle auch beim Laufende. Keine Transporttexte

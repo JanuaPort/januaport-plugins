@@ -459,8 +459,12 @@ Bei fremder ID oder Abweichung von der zugesagten Länge gilt `vertrag`.
 Erst am Dateiende gilt `ok` mit SHA-256 als 64 kleinen Hexzeichen. Sonst
 bleibt das Hashfeld leer. Weitere Status sind `zu_gross`, `abgebrochen`,
 `fehler` und `nicht_verfuegbar` (Öffnen beim zentralen Vermittler).
-Der Linux-Läufer erhält die Quelle erst in P5a. Bis dahin endet dort eine
-Objektanfrage ohne Erweiterung mit `limit/frame`.
+Der Linux-Läufer öffnet die Quelle mit Vertrag 7 und signiertem
+`etl_objekt_url`, unabhängig von `etl_stream`. Sonst antwortet er lokal
+mit `abgewiesen`. Bei leeren Objekten liefert der Läufer ohne GET
+`objekt_bereit` mit Länge null und beim ersten `objekt_next` direkt
+`objekt_end` mit `ok`, null Bytes und SHA-256 der leeren Eingabe.
+Siehe [Betrieb](../../desktop-runner/RUNBOOK-linux.md#objekte-lesen).
 
 ### Abbruch beim Objektlesen
 

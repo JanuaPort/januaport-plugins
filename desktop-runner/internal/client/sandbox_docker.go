@@ -157,16 +157,15 @@ func stdioRun(ctx context.Context, stdout io.Reader, stdin io.Writer, job frame.
 		return lost
 	}
 	k := kanal.New(ctx, stdout, stdin)
-	if !slices.Contains(tools.declared, laufkern.ETLScope) {
-		return tools.run(ctx, k, spec, nil)
-	}
 	w, ok := stdin.(etl.Writer)
 	if !ok {
 		return lost
 	}
 	session := etl.New(tools.opener, w, tools.opener != nil, tools.declared)
 	defer session.Shutdown()
-	result := tools.run(ctx, k, spec, session)
+	stream := &sandboxSession{Session: session, dienst: tools.objekt, writer: w, ctx: ctx}
+	defer stream.abschluss()
+	result := tools.run(ctx, k, spec, stream)
 	if tools.opener != nil {
 		tools.report = session.Report(result.End == "ok" || result.End == "error")
 	}
@@ -182,7 +181,8 @@ func (k sandboxChannel) Frames() <-chan frame.Input { return k.frames }
 
 // Der Laufkern weist fremde Namen schon vor Call ab. Nur Typ und Name
 // mitlesen und die unveränderten Rahmen ohne Puffer weiterreichen.
-func (w *sandboxTools) run(ctx context.Context, k laufkern.Kanal, spec laufkern.Spec, stream laufkern.Erweiterung) laufkern.Ergebnis {
+func (w *sandboxTools) run(ctx context.Context, k laufkern.Kanal, spec laufkern.Spec, stream *sandboxSession) laufkern.Ergebnis {
+	etlErlaubt := slices.Contains(w.declared, laufkern.ETLScope)
 	frames := make(chan frame.Input)
 	stop := make(chan struct{})
 	done := make(chan struct{})
@@ -199,6 +199,12 @@ func (w *sandboxTools) run(ctx context.Context, k laufkern.Kanal, spec laufkern.
 				if !ok {
 					return
 				}
+				typ, _ := frame.TypeOf(f.Payload)
+				if !etlErlaubt && (typ == frame.TypeETLOpen || typ == frame.TypeETLNext) {
+					// Wie bisher ohne ETL-Erweiterung: limit/frame.
+					f = frame.Input{Err: frame.ErrEmpty}
+				}
+				stream.beobachte(typ, f)
 				if reason == "" {
 					var header struct{ Type, Name string }
 					if json.Unmarshal(f.Payload, &header) == nil && header.Type == frame.TypeToolCall {

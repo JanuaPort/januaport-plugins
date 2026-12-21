@@ -95,6 +95,7 @@ func (a *API) validJobForm(j Job) bool {
 // Keine Referenz auf Engine, Dateisystem oder CLI. Die Methode bindet die
 // Kernadresse und das Gerätecredential außerhalb der Laufkern-Schnittstelle.
 type sandboxTools struct {
+	objekt   *objektDienst
 	opener   *streamOpener
 	report   *laufkern.StreamReport
 	mcp      func(context.Context, string, int64, string, json.RawMessage) (json.RawMessage, error)
@@ -284,6 +285,14 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 			return refused(r, ErrRuntime)
 		}
 		tools.token = start.RunToken
+		if e.API.Contract() == ServerContract && slices.Contains(p.DeclaredTools, "etl_objekt_url") {
+			tools.objekt = &objektDienst{api: e.API, token: start.RunToken, bucket: bucketClient, idle: 30 * time.Second}
+			defer func() {
+				if tools.objekt.widerrufen && e.API.onRevoke != nil {
+					_ = e.API.onRevoke()
+				}
+			}()
+		}
 		if e.API.Contract() == ServerContract && slices.Contains(p.DeclaredTools, laufkern.ETLScope) {
 			tools.opener = &streamOpener{api: e.API, token: start.RunToken}
 		}
@@ -299,6 +308,9 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(l.Wall)*time.Second)
 	defer cancel()
+	if tools.objekt != nil {
+		tools.objekt.cancel = cancel
+	}
 	res := d.runSandbox(ctx, e.State, r.Key(), image.id, job, mount, l, min(calls, 10000), tools, runtime.podman)
 	switch {
 	case ctx.Err() == context.DeadlineExceeded || res.End == "timeout":

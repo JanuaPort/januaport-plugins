@@ -145,6 +145,9 @@ func TestSandboxCLI(t *testing.T) {
 		read()
 		exit := frame.Exited{Type: "exited"}
 		switch mode {
+		case "objekt", "objektOhne":
+			mustCLI(frame.Write(os.Stdout, leseAuftrag))
+			read()
 		case "nichtDeklariert", "ohneToken", "pfadName", "flagName", "langName", "reserviert",
 			"rpcFehler", "isError", "sseFehler", "falscheID":
 			ziel, err := os.Readlink("/proc/self/fd/2")
@@ -394,7 +397,7 @@ func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script
 func sandboxProbeExecutor(t *testing.T, d *DockerExecutor, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
 	t.Helper()
 	image := sandboxTestImage{version: 6, index: digest, id: digest}
-	if strings.HasPrefix(mode, "strom") && mode != "strom6" {
+	if strings.HasPrefix(mode, "strom") && mode != "strom6" || strings.HasPrefix(mode, "objekt") {
 		image.version = 7
 	}
 	if mode == "s2" {
@@ -440,6 +443,9 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		}
 	}
 	strom := strings.HasPrefix(mode, "strom")
+	if mode == "objekt" {
+		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), []byte("etl_objekt_url"))
+	}
 	if strom && mode != "stromOhne" {
 		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), []byte("etl_stream"))
 	}
@@ -453,6 +459,9 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 	}
 	version := image.version
 	raw := image.manifest(t)
+	if mode == "objekt" {
+		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_objekt_url"))
+	}
 	raw = bytes.ReplaceAll(raw, []byte(strings.Repeat("a", 64)), []byte(commit))
 	if strom && mode != "stromOhne" && mode != "stromPaket" {
 		raw = bytes.ReplaceAll(raw, []byte("erp_list"), []byte("etl_stream"))
@@ -585,6 +594,17 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 			_ = json.NewEncoder(w).Encode(StartReply{"RUN_SECRET", "2099-01-01T00:00:00Z", "/api/device/v1/mcp"})
 		case "/api/device/v1/etl/stream":
 			stromKern(t, mode, w, r)
+		case "/api/device/v1/objekt-url":
+			if mode != "objekt" || r.Header.Get("X-Jnpt-Run-Token") != "RUN_SECRET" {
+				t.Error("Objekt ohne Freigabe")
+			}
+			_, _ = io.WriteString(w, leseURL("https://127.0.0.2/a?X-Amz-Signature=GEHEIM"))
+		case "/api/device/v1/objekt-url/ergebnis":
+			b, _ := io.ReadAll(r.Body)
+			if mode != "objekt" || !bytes.Contains(b, []byte(`"status":"abgebrochen"`)) {
+				t.Error("Abbruch")
+			}
+			w.WriteHeader(204)
 		case "/api/device/v1/mcp":
 			calls.Add(1)
 			if mode == "libs" && (&DockerExecutor{LibsDir: dir + "-libs"}).PruneLibs() == nil {
@@ -638,6 +658,9 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"antwort"}]}}`, req.ID)
 		case "/api/device/v1/runs/result":
 			b, _ := io.ReadAll(r.Body)
+			if strings.HasPrefix(mode, "objekt") {
+				ohneSignatur(t, b)
+			}
 			if strom {
 				pruefeStromErgebnis(t, mode, b)
 			}
