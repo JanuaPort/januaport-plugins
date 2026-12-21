@@ -77,7 +77,7 @@ func TestObjektVollePipe(t *testing.T) {
 }
 
 func TestObjektStdio(t *testing.T) {
-	for _, mode := range []string{"ok", "beide", "close", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf"} {
+	for _, mode := range []string{"ok", "beide", "close", "teil", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -221,6 +221,14 @@ func TestObjektStdio(t *testing.T) {
 					cancel()
 				case "close":
 					send(next)
+					send(closeFrame)
+				case "teil":
+					send(frame.ObjektClose{Type: "objekt_close", ID: 2})
+					send(next)
+					if !strings.Contains(read(), "aGVsbG8=") {
+						t.Fatal("fremder Close")
+					}
+					n = 5
 					send(closeFrame)
 				case "langsam":
 					time.Sleep(200 * time.Millisecond)

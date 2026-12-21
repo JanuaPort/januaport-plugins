@@ -42,18 +42,19 @@ func objektKern(t *testing.T, h http.HandlerFunc) *API {
 func TestObjektRouten(t *testing.T) {
 	req, res, end := objektGolden(t, "anfrage"), objektGolden(t, "antwort"), objektGolden(t, "ergebnis")
 	res = strings.Replace(res, "2026-12-21T15:02:00Z", time.Now().UTC().Add(time.Minute).Format(time.RFC3339), 1)
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		code             int
 		from, to, status string
 	}{
 		{200, "", "", "ok"}, {200, "GET", "PUT", "vertrag"}, {200, "Range", "range", "vertrag"},
+		{200, `,"kopf"`, `,"URL":"https://fremd.invalid","kopf"`, "vertrag"},
 		{200, "0011", "ABCD", "vertrag"}, {200, "0011", "11", "vertrag"},
 		{200, `"Range"`, `"Cookie":"x","Range"`, "vertrag"}, {200, `"Range"`, `"Range":"x","Range"`, "vertrag"},
 		{200, `"gueltig_bis":"`, `"gueltig_bis":"2000-01-01T00:00:00Z","x":"`, "vertrag"},
 		{200, "Z\"}", ".000Z\"}", "vertrag"}, {200, res, strings.Replace(objektGolden(t, "antwort"), "2026", "2000", 1), "vertrag"},
 		{400, "", "", "abgewiesen"}, {401, "", "", "abgewiesen"}, {403, "", "", "abgewiesen"}, {413, "", "", "zu_gross"}, {429, "", "", "fehler"}, {503, "", "", "fehler"}, {409, "", "", "vertrag"},
 	} {
-		t.Run(fmt.Sprint(tc.code, tc.from), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%d-%d", tc.code, i), func(t *testing.T) {
 			a := objektKern(t, func(w http.ResponseWriter, r *http.Request) {
 				b, _ := io.ReadAll(r.Body)
 				switch r.URL.RequestURI() {
