@@ -14,6 +14,7 @@ type objektDienst struct {
 	api        *API
 	token      string
 	bucket     bucketFactory
+	idle       time.Duration
 	cancel     context.CancelFunc
 	widerrufen bool
 }
