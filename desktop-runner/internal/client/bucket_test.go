@@ -144,7 +144,8 @@ func TestBucketGET(t *testing.T) {
 		{206, "bytes 0-4/5", "ok"}, {200, "bytes 0-4/5", "abgebrochen"}, {416, "bytes */0", "abgebrochen"},
 		{400, "", "abgebrochen"}, {307, "", "abgebrochen"}, {206, "", "abgebrochen"}, {206, "items 0-4/5", "abgebrochen"},
 		{206, "bytes 1-5/6", "abgebrochen"}, {206, "bytes 0-3/5", "abgebrochen"}, {206, "bytes 0-4/*", "abgebrochen"},
-		{206, "bytes 0-4/4", "abgebrochen"}, {206, "bytes 0-4/6", "zu_gross"}, {206, "bytes 0-4/5 extra", "abgebrochen"},
+		{206, "bytes 0-4/4", "abgebrochen"}, {206, "bytes 0-4/6", "abgebrochen"}, {206, "bytes 0-4/5 extra", "abgebrochen"},
+		{206, "bytes 0-04/5", "abgebrochen"}, {206, "bytes 0-4/05", "abgebrochen"}, {412, "bytes 0-4/5", "abgebrochen"},
 		{206, "bytes 0-3/4", "abgebrochen"}, {206, "doppelt", "abgebrochen"},
 	} {
 		t.Run(fmt.Sprint(tc.code, tc.cr), func(t *testing.T) {

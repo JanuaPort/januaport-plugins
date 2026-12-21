@@ -18,12 +18,12 @@ import (
 )
 
 func leseURL(u string) string {
-	return fmt.Sprintf(`{"transfer_id":"00112233445566778899aabbccddeeff","methode":"GET","url":%q,"kopf":{"Range":"bytes=0-1073741823"},"gueltig_bis":%q}`, u, time.Now().UTC().Add(time.Minute).Format(time.RFC3339))
+	return fmt.Sprintf(`{"transfer_id":"00112233445566778899aabbccddeeff","laenge":5,"methode":"GET","url":%q,"kopf":{"If-Match":"\"5d41402abc4b2a76b9719d911017c592\"","Range":"bytes=0-4"},"gueltig_bis":%q}`, u, time.Now().UTC().Add(time.Minute).Format(time.RFC3339))
 }
 
 func ohneSignatur(t *testing.T, b []byte) {
 	t.Helper()
-	for _, s := range []string{"x-amz-", "geheim", "run_secret", "jnpt_synthetic"} {
+	for _, s := range []string{"x-amz-", "geheim", "run_secret", "jnpt_synthetic", "5d41402abc4b2a76b9719d911017c592"} {
 		if bytes.Contains(bytes.ToLower(b), []byte(s)) {
 			t.Error("Geheimnis im Lauf")
 		}
@@ -77,7 +77,7 @@ func TestObjektVollePipe(t *testing.T) {
 }
 
 func TestObjektStdio(t *testing.T) {
-	for _, mode := range []string{"ok", "beide", "close", "teil", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf"} {
+	for _, mode := range []string{"ok", "beide", "close", "teil", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf", "412", "kurz", "lang", "kleiner"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -120,7 +120,7 @@ func TestObjektStdio(t *testing.T) {
 			})
 			f := testBucket(t, func(w http.ResponseWriter, r *http.Request) {
 				gets.Add(1)
-				if r.Header.Get("Range") != "bytes=0-1073741823" || r.Header.Get("Accept-Encoding") != "identity" {
+				if r.Header.Get("Range") != "bytes=0-4" || r.Header.Get("Accept-Encoding") != "identity" || r.Header.Get("If-Match") != `"5d41402abc4b2a76b9719d911017c592"` || len(r.Header.Values("If-Match")) != 1 {
 					t.Error("Bereich")
 				}
 				for k := range r.Header {
@@ -128,8 +128,18 @@ func TestObjektStdio(t *testing.T) {
 						t.Error("Gerätekopf")
 					}
 				}
-				ohneSignatur(t, encode(r.Header))
+				h := r.Header.Clone()
+				h.Del("If-Match")
+				ohneSignatur(t, encode(h))
 				switch mode {
+				case "412":
+					w.WriteHeader(412)
+					return
+				case "kleiner":
+					w.Header().Set("Content-Range", "bytes 0-3/4")
+					w.WriteHeader(206)
+					io.WriteString(w, "hell")
+					return
 				case "timeout":
 					w.WriteHeader(400)
 					io.WriteString(w, "<Error><Code>RequestTimeout</Code></Error>")
@@ -147,6 +157,10 @@ func TestObjektStdio(t *testing.T) {
 					w.(http.Flusher).Flush()
 				}
 				switch mode {
+				case "kurz":
+					io.WriteString(w, "hell")
+				case "lang":
+					io.WriteString(w, "hello!")
 				case "close", "ende", "entzug", "still", "langsam", "kopf":
 					select {
 					case <-r.Context().Done():
@@ -204,9 +218,7 @@ func TestObjektStdio(t *testing.T) {
 				send(closeFrame)
 			}
 			switch mode {
-			case "timeout", "fehler", "kopf":
-			case "gross":
-				want = "zu_gross"
+			case "timeout", "fehler", "kopf", "gross", "412", "kleiner":
 			case "kopfFremd":
 				want = "vertrag"
 			case "widerruf":
@@ -216,6 +228,16 @@ func TestObjektStdio(t *testing.T) {
 					t.Fatal("Länge")
 				}
 				switch mode {
+				case "lang":
+					send(next)
+				case "kurz":
+					send(next)
+					if !strings.Contains(read(), "aGVsbA==") {
+						t.Fatal("Teilstück")
+					}
+					n = 4
+					want = "vertrag"
+					send(next)
 				case "ende":
 				case "entzug":
 					cancel()
