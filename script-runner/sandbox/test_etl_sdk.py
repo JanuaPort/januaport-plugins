@@ -6,6 +6,9 @@ den vermittler nachstellt (etl_open/etl_next -> etl_chunk/etl_end).
 """
 import base64
 import gc
+import hashlib
+import tempfile
+from pathlib import Path
 import importlib.util
 import json
 import os
@@ -316,6 +319,112 @@ class EtlSdkTest(unittest.TestCase):
         chan.inbox.clear()
         chan.recv = lambda n: b""  # Wächter weg
         it.close()  # darf nicht werfen
+
+
+class ObjektKanal(FakeChan):
+    def answer(self, msg):
+        if self.replies:
+            self.push({"id": msg["id"], **self.replies.pop(0)})
+
+
+def bereit(n):
+    return dict(type="objekt_bereit", laenge=n)
+
+
+def stueck(data):
+    return dict(type="objekt_chunk", data_b64=base64.b64encode(data).decode())
+
+
+def ende(data):
+    return dict(type="objekt_end", status="ok", bytes=len(data),
+                sha256=hashlib.sha256(data).hexdigest())
+
+
+@unittest.skipUnless(os.name == "posix", "Linux-Sandbox")
+class ObjektTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name) / "work"
+        self.work.mkdir()
+        self.b = load_bootstrap()
+        self.b._WORK = str(self.work)
+        self.sdk = self.b._make_module("{}")
+        self.ziel = self.work / "datei"
+
+    def lesen(self, frames, ziel="datei"):
+        self.b._chan = ObjektKanal(replies=frames)
+        self.sdk.objekt_lesen("box", "a/b", ziel)
+
+    def test_pull(self):
+        part = b"x" * (256 << 10)
+        data = part + b"y"
+        self.ziel.mkdir()
+        self.lesen([bereit(len(data)), stueck(part), stueck(b"y"), ende(data)], "datei/a")
+        self.assertEqual((self.ziel / "a").read_bytes(), data)
+        self.assertEqual(self.b._chan.sent, [
+            dict(type="objekt_open", id=1, ablage="box", schluessel="a/b", richtung="lesen"),
+            *[dict(type="objekt_next", id=1)] * 3])
+        self.lesen([bereit(0), ende(b"")], "datei/a")
+        self.assertEqual((self.ziel / "a").read_bytes(), b"")
+
+    def test_fehler_atomar(self):
+        self.ziel.write_bytes(b"alt")
+        gross = b"x" * ((256 << 10) + 1)
+        for name, frames in {
+            "hash": [bereit(1), stueck(b"a"), ende(b"b")],
+            "zu kurz": [bereit(2), stueck(b"a"), ende(b"a")],
+            "zu lang": [bereit(0), stueck(b"a")],
+            "bytes": [bereit(1), stueck(b"a"), dict(ende(b"a"), bytes=2)],
+            "abbruch": [bereit(1), stueck(b"a"), dict(ende(b"a"), status="abgebrochen")],
+            "eof": [bereit(1), stueck(b"a")],
+            "fremde ID": [bereit(1), dict(stueck(b"a"), id=999), ende(b"a")],
+            "stück": [bereit(len(gross)), stueck(gross), ende(gross)],
+            "base64": [bereit(1), dict(stueck(b"a"), data_b64="!YQ=="), ende(b"a")],
+            "URL": [dict(ende(b""), status="https://privat")],
+            "extra": [dict(bereit(0), url="https://privat"), ende(b"")],
+            "typ": [dict(bereit(0), laenge=False), ende(b"")],
+            "grenze": [bereit((5 << 30) + 1)],
+        }.items():
+            with self.subTest(name=name):
+                with self.assertRaises(self.sdk.ObjektFehler) as cm:
+                    self.lesen(frames)
+                self.assertEqual(cm.exception.status, "abgebrochen" if name in ("abbruch", "eof") else "vertrag")
+                self.assertNotIn("https:", str(cm.exception))
+                self.assertEqual(list(self.work.iterdir()), [self.ziel])
+                self.assertEqual(self.ziel.read_bytes(), b"alt")
+
+    def test_pfad(self):
+        outside = self.work.parent / "a"
+        outside.write_bytes(b"alt")
+        (self.work / "link").symlink_to(self.work.parent)
+        self.ziel.symlink_to(outside)
+        (self.work / "innen").mkdir()
+        for path in ["../a", "innen/../../a", str(outside), str(self.work / "b"),
+                     "link/a", "datei", "innen//a", "./a", "", "a\\b"]:
+            with self.subTest(path=path):
+                with self.assertRaises(self.sdk.ObjektFehler):
+                    self.lesen([bereit(0), ende(b"")], path)
+                self.assertEqual(self.b._chan.sent, [])
+                self.assertEqual(outside.read_bytes(), b"alt")
+                self.assertTrue(self.ziel.is_symlink())
+
+    def test_abweisung(self):
+        for status in ("nicht_verfuegbar", "abgewiesen", "zu_gross", "fehler"):
+            with self.assertRaises(self.sdk.ObjektFehler) as cm:
+                self.lesen([dict(ende(b""), status=status, sha256="")])
+            self.assertEqual(cm.exception.status, status)
+            self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_keine_url_oder_zweite_oeffnung(self):
+        self.b._chan = ObjektKanal(replies=[])
+        for a,k in [("https://privat", "a"), ("box", "https://privat"), ("box", "../x"),
+                    ("box", "ü"*129)]:
+            with self.assertRaises(self.sdk.ObjektFehler):
+                self.sdk.objekt_lesen(a, k, "datei")
+        with self.b._objekt_lock, self.assertRaises(self.sdk.ObjektFehler):
+            self.sdk.objekt_lesen("box", "a", "datei")
+        self.assertEqual(self.b._chan.sent, [])
 
 
 if __name__ == "__main__":
