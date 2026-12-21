@@ -172,7 +172,10 @@ with open("/work/umsatz.csv", "rb") as quelle:
     kopf = quelle.readline()
 ```
 
-Der Schlüssel enthält keine Personendaten. Die [Regeln für Ablage und
+Der Schlüssel enthält keine Personendaten. Ein Doppelpunkt ist erlaubt,
+etwa in `archiv/12:30.csv`. W7 begrenzt den Schlüssel auf 256 UTF-8-Bytes
+und jedes Segment auf 255. Leere Segmente, ein Punkt als Segment, die Folge
+`..`, Rückstrich und Steuerzeichen sind unzulässig. Die [Regeln für Ablage und
 Schlüssel](contract/README.md#objekt-lesen-2067-p4a) gelten bereits im SDK.
 Das Ziel ist relativ zu `/work`. Unterordner müssen existieren. Absolute
 Pfade, leere Segmente, `.`, `..`, Rückstriche und Symlinks sind unzulässig.
@@ -181,7 +184,11 @@ SHA-256-Prüfung ersetzt es eine vorhandene reguläre Datei atomar.
 Bei Erfolg liefert es `None`, bei Fehlern steht der feste Status in
 `januaport.ObjektFehler.status`. Aufrufe über den gemeinsamen Kanal
 nacheinander ausführen. Es läuft höchstens eine Objektübertragung je Lauf
-zur selben Zeit. Der Job bleibt ohne Netz und erhält keine Speicheradresse.
+zur selben Zeit. Bei Abbruch, auch bei vollem Ziel oder `KeyboardInterrupt`,
+schließt das SDK die aktive Übertragung mit `objekt_close` und liest bis
+zum Ende. Danach kann das Skript erneut lesen. Bei unterbrochenem Rahmen
+oder gescheitertem Abschluss ist der gemeinsame Kanal für diesen Lauf
+gesperrt. Der Job bleibt ohne Netz und erhält keine Speicheradresse.
 
 ## ETL-Rohstrom lesen (`etl_stream`, Vertragsfassung 3, #1215)
 

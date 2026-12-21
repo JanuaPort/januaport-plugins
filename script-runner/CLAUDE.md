@@ -504,6 +504,12 @@ die Sperre für den URL-Scope aus `laufkern.ValidToolName`.
 `TestObjektPumpen`, `TestObjektStdio`, `TestObjektSDKStdio` und
 `TestObjektVermittler` prüfen die Wege. Die [SDK-Anleitung](README.md#objekt-nach-work-lesen-2067-p4a)
 beschreibt die Zielprüfung unter `/work` und die atomare Übernahme.
+`objekt_close` beendet nur die passende aktive ID. Beim Abbruch liest das SDK
+bis zum ersten Ende, bei Teilrahmen oder Aufräumfehler sperrt es den Kanal.
+`TestObjektCloseNachENOSPC` prüft erneutes Lesen nach einem Werkzeugaufruf.
+Die W7-Fälle aus `../laufkern/frame/testdata/objekt_schluessel.json` gelten
+für beide Sprachen, einschließlich Doppelpunkt und der Grenzen 255 Byte
+je Segment und 256 Byte je Schlüssel.
 
 ## ETL-Rohstrom und Vertragsfassung 3 (#1215 P2)
 
