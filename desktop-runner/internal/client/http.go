@@ -1022,6 +1022,12 @@ func (b *bucketBody) Read(p []byte) (int, error) {
 		return 0, io.ErrClosedPipe
 	}
 	n, err := b.body.Read(p)
+	// Bei fester Content-Length meldet net/http ein vorzeitiges Ende
+	// als UnexpectedEOF. Nur solange noch Bytes fehlen, darf der
+	// Laufkern das wie ein zu kurzes Ende eines Chunked-Streams prüfen.
+	if err == io.ErrUnexpectedEOF && int64(n) < b.rest {
+		err = io.EOF
+	}
 	if b.ctx.Err() != nil || err != nil && err != io.EOF || int64(n) > b.rest {
 		return 0, io.ErrClosedPipe
 	}
