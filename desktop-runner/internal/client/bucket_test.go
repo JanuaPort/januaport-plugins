@@ -151,6 +151,7 @@ func TestBucketGET(t *testing.T) {
 		{206, "bytes 0-4/4", "abgebrochen"}, {206, "bytes 0-4/6", "abgebrochen"}, {206, "bytes 0-4/5 extra", "abgebrochen"},
 		{206, "bytes 0-04/5", "abgebrochen"}, {206, "bytes 0-4/05", "abgebrochen"}, {412, "bytes 0-4/5", "abgebrochen"},
 		{206, "bytes 0-3/4", "abgebrochen"}, {206, "doppelt", "abgebrochen"},
+		{206, "falscheLaenge", "abgebrochen"},
 	} {
 		t.Run(fmt.Sprint(tc.code, tc.cr), func(t *testing.T) {
 			var calls atomic.Int32
@@ -172,6 +173,13 @@ func TestBucketGET(t *testing.T) {
 					w.Header().Set("Location", signiert)
 				}
 				w.Header().Set("Set-Cookie", "a=b")
+				if tc.cr == "falscheLaenge" {
+					w.Header().Set("Content-Range", "bytes 0-4/5")
+					w.Header().Set("Content-Length", "4")
+					w.WriteHeader(206)
+					io.WriteString(w, "hell")
+					return
+				}
 				if tc.cr == "doppelt" {
 					w.Header()["Content-Range"] = []string{"bytes 0-4/5", "bytes 0-4/5"}
 				} else {

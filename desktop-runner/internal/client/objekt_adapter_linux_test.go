@@ -77,7 +77,7 @@ func TestObjektVollePipe(t *testing.T) {
 }
 
 func TestObjektStdio(t *testing.T) {
-	for _, mode := range []string{"ok", "beide", "close", "teil", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf", "412", "kurz", "lang", "kleiner"} {
+	for _, mode := range []string{"ok", "beide", "close", "teil", "ende", "entzug", "still", "langsam", "kopf", "timeout", "fehler", "meldung", "gross", "kopfFremd", "widerruf", "412", "kurz", "kurzFest", "lang", "kleiner"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -151,13 +151,16 @@ func TestObjektStdio(t *testing.T) {
 					w.WriteHeader(206)
 					return
 				}
+				if mode == "kurzFest" {
+					w.Header().Set("Content-Length", "5")
+				}
 				if mode != "kopf" {
 					w.Header().Set("Content-Range", "bytes 0-4/5")
 					w.WriteHeader(206)
 					w.(http.Flusher).Flush()
 				}
 				switch mode {
-				case "kurz":
+				case "kurz", "kurzFest":
 					io.WriteString(w, "hell")
 				case "lang":
 					io.WriteString(w, "hello!")
@@ -230,7 +233,7 @@ func TestObjektStdio(t *testing.T) {
 				switch mode {
 				case "lang":
 					send(next)
-				case "kurz":
+				case "kurz", "kurzFest":
 					send(next)
 					if !strings.Contains(read(), "aGVsbA==") {
 						t.Fatal("Teilstück")

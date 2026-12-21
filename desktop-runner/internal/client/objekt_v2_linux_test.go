@@ -43,6 +43,21 @@ func TestObjektForm(t *testing.T) {
 	for name, value := range cases {
 		check(name, func(v map[string]any) { v["laenge"] = value })
 	}
+	check("obergrenze", func(v map[string]any) {
+		v["laenge"] = frame.MaxObjektBytes + 1
+		v["kopf"].(map[string]any)["Range"] = "bytes=0-5368709120"
+	})
+	for name, value := range map[string]any{"positiv": 1, "negativ": -1, "null": nil, "falscheID": 0} {
+		check("kurz-"+name, func(v map[string]any) {
+			id := v["transfer_id"]
+			clear(v)
+			v["transfer_id"] = id
+			if name == "falscheID" {
+				v["transfer_id"] = "ABCD"
+			}
+			v["laenge"] = value
+		})
+	}
 	for _, k := range []string{"transfer_id", "laenge", "methode", "url", "kopf", "gueltig_bis"} {
 		check("fehlt-"+k, func(v map[string]any) { delete(v, k) })
 	}
