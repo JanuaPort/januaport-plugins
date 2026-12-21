@@ -2,10 +2,14 @@ package guard
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
-	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"fmt"
 	"io"
 	"testing"
+
+	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
 func TestObjektPumpen(t *testing.T) {
@@ -56,6 +60,29 @@ for typ in ["objekt_bereit","objekt_chunk","objekt_end"]:
 	p.send(t, frame.ObjektChunk{Type: "objekt_chunk", ID: 1, DataB64: "YQ=="})
 	_ = p.read(t).(*frame.ObjektNext)
 	p.send(t, frame.ObjektEnd{Type: "objekt_end", ID: 1, Status: "abgebrochen"})
+	if e := p.read(t).(*frame.Exited); e.Code != 0 {
+		t.Fatal(e)
+	}
+	p.end(t, false, false)
+}
+
+func TestObjektSDKStdio(t *testing.T) {
+	p := startStdio(t)
+	p.send(t, jobFrame(t, `import januaport, os
+# Das Testverzeichnis des Wächters übernimmt die Rolle von /work.
+januaport.objekt_lesen.__globals__["_WORK"] = os.path.dirname(os.getcwd())
+januaport.objekt_lesen("box","a/b","ziel")
+assert open("../ziel","rb").read() == b"x" * (256 << 10)
+`, "{}"))
+	data := bytes.Repeat([]byte("x"), 256<<10)
+	if o, ok := p.read(t).(*frame.ObjektOpen); !ok || o.ID != 1 || o.Schluessel != "a/b" {
+		t.Fatal(o)
+	}
+	p.send(t, frame.ObjektBereit{Type: "objekt_bereit", ID: 1, Laenge: int64(len(data))})
+	_ = p.read(t).(*frame.ObjektNext)
+	p.send(t, frame.ObjektChunk{Type: "objekt_chunk", ID: 1, DataB64: base64.StdEncoding.EncodeToString(data)})
+	_ = p.read(t).(*frame.ObjektNext)
+	p.send(t, frame.ObjektEnd{Type: "objekt_end", ID: 1, Status: "ok", Bytes: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
 	if e := p.read(t).(*frame.Exited); e.Code != 0 {
 		t.Fatal(e)
 	}

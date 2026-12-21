@@ -400,7 +400,7 @@ class ObjektTests(unittest.TestCase):
         (self.work / "link").symlink_to(self.work.parent)
         self.ziel.symlink_to(outside)
         (self.work / "innen").mkdir()
-        for path in ["../a", "innen/../../a", str(outside), str(self.work / "b"),
+        for path in ["../a", "innen/../../a", str(outside), "/a", str(self.work / "b"),
                      "link/a", "datei", "innen//a", "./a", "", "a\\b"]:
             with self.subTest(path=path):
                 with self.assertRaises(self.sdk.ObjektFehler):
@@ -418,12 +418,13 @@ class ObjektTests(unittest.TestCase):
 
     def test_keine_url_oder_zweite_oeffnung(self):
         self.b._chan = ObjektKanal(replies=[])
-        for a,k in [("https://privat", "a"), ("box", "https://privat"), ("box", "../x"),
+        for a,k in [("https://privat", "a"), ("box", "https://privat"), ("box", "../x"), ("box", "https:privat"),
                     ("box", "ü"*129)]:
             with self.assertRaises(self.sdk.ObjektFehler):
                 self.sdk.objekt_lesen(a, k, "datei")
-        with self.b._objekt_lock, self.assertRaises(self.sdk.ObjektFehler):
+        with self.b._objekt_lock, self.assertRaises(self.sdk.ObjektFehler) as cm:
             self.sdk.objekt_lesen("box", "a", "datei")
+        self.assertEqual(cm.exception.status, "abgewiesen")
         self.assertEqual(self.b._chan.sent, [])
 
 
