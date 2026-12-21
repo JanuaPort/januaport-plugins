@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -76,7 +77,11 @@ func (d *objektDienst) anfordern(ctx context.Context, o frame.ObjektOpen) (objek
 		}
 		return v, frame.ObjektVertrag
 	}
-	if strict(b, &v) != nil || !transferID.MatchString(v.ID) || v.Methode != "GET" || len(v.Kopf) != 1 || v.Kopf["Range"] == "" {
+	// strict verlangt alle fünf exakten Feldnamen. encoding/json würde
+	// zusätzlich "URL" akzeptieren und damit "url" überschreiben.
+	var fields map[string]json.RawMessage
+	if strict(b, &v) != nil || json.Unmarshal(b, &fields) != nil || len(fields) != 5 ||
+		!transferID.MatchString(v.ID) || v.Methode != "GET" || len(v.Kopf) != 1 || v.Kopf["Range"] == "" {
 		return v, frame.ObjektVertrag
 	}
 	bis, e := time.Parse(time.RFC3339, v.Bis)
