@@ -49,16 +49,18 @@ type Ergebnis struct {
 type runner struct {
 	Kanal
 	Spec
-	tools   Werkzeuge
-	erw     Erweiterung
-	result  Ergebnis
-	log     runlog.Buffer
-	pending *frame.Input
+	tools    Werkzeuge
+	erw      Erweiterung
+	result   Ergebnis
+	log      runlog.Buffer
+	pending  *frame.Input
+	transfer uebertragung
 }
 
 // Run misst Grenzen selbst. Der Aufrufer verwaltet Timer und Kanal.
 func Run(ctx context.Context, kanal Kanal, spec Spec, werkzeuge Werkzeuge, erw Erweiterung) Ergebnis {
 	r := runner{Kanal: kanal, Spec: spec, tools: werkzeuge, erw: erw}
+	defer r.transfer.schliessen()
 	var done <-chan error
 	if erw != nil {
 		done = erw.Done()
@@ -133,6 +135,8 @@ func (r *runner) handle(ctx context.Context, f frame.Input) (string, string) {
 		return r.etl(ctx, m.Type, f.Payload)
 	case *frame.ETLNext:
 		return r.etl(ctx, m.Type, f.Payload)
+	case *frame.ObjektOpen, *frame.ObjektNext, *frame.ObjektClose:
+		return r.objekt(ctx, m)
 	case *frame.Exited:
 		switch {
 		case m.Signal == 9:
@@ -163,7 +167,7 @@ func (r *runner) etl(ctx context.Context, typ string, p []byte) (string, string)
 var toolRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,127}$`)
 
 func ValidToolName(s string) bool {
-	return toolRe.MatchString(s) && !strings.HasPrefix(s, "script_") && !strings.HasPrefix(s, "admin_")
+	return strings.ReplaceAll(s, "-", "_") != "etl_objekt_url" && toolRe.MatchString(s) && !strings.HasPrefix(s, "script_") && !strings.HasPrefix(s, "admin_")
 }
 
 const ETLScope = "etl_stream"

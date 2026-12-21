@@ -156,6 +156,40 @@ seinen Speicher auf 64 KiB inklusive einmaliger Kürzungsmarke und verwirft
 weiteren Text. Das Dienstlog enthält diese Texte nie. Das Gateway muss das
 additive Feld übernehmen, damit Nutzer es sehen (Kern-Paket P3).
 
+## Objekt nach /work lesen (#2067 P4a)
+
+`januaport.objekt_lesen(ablage, schluessel, ziel)` bereitet das SDK für
+den Linux-Läufer vor. Der zentrale Vermittler meldet `nicht_verfuegbar`.
+Die Übertragung im Linux-Läufer folgt in P5a. Bis dahin führt der Aufruf
+dort zu `limit/frame`. Der Rust-Wächter beantwortet das Öffnen sofort mit
+`nicht_verfuegbar`. Andere Objektrahmen beenden dort den Lauf mit `limit/frame`.
+
+```python
+import januaport
+
+januaport.objekt_lesen("archiv", "berichte/umsatz.csv", "umsatz.csv")
+with open("/work/umsatz.csv", "rb") as quelle:
+    kopf = quelle.readline()
+```
+
+Der Schlüssel enthält keine Personendaten. Ein Doppelpunkt ist erlaubt,
+etwa in `archiv/12:30.csv`. W7 begrenzt den Schlüssel auf 256 UTF-8-Bytes
+und jedes Segment auf 255. Leere Segmente, ein Punkt als Segment, die Folge
+`..`, Rückstrich und Steuerzeichen sind unzulässig. Die [Regeln für Ablage und
+Schlüssel](contract/README.md#objekt-lesen-2067-p4a) gelten bereits im SDK.
+Das Ziel ist relativ zu `/work`. Unterordner müssen existieren. Absolute
+Pfade, leere Segmente, `.`, `..`, Rückstriche und Symlinks sind unzulässig.
+Das SDK legt im Zielordner eine temporäre Datei an. Erst nach Längen- und
+SHA-256-Prüfung ersetzt es eine vorhandene reguläre Datei atomar.
+Bei Erfolg liefert es `None`, bei Fehlern steht der feste Status in
+`januaport.ObjektFehler.status`. Aufrufe über den gemeinsamen Kanal
+nacheinander ausführen. Es läuft höchstens eine Objektübertragung je Lauf
+zur selben Zeit. Bei Abbruch, auch bei vollem Ziel oder `KeyboardInterrupt`,
+schließt das SDK die aktive Übertragung mit `objekt_close` und liest bis
+zum Ende. Danach kann das Skript erneut lesen. Bei unterbrochenem Rahmen
+oder gescheitertem Abschluss ist der gemeinsame Kanal für diesen Lauf
+gesperrt. Der Job bleibt ohne Netz und erhält keine Speicheradresse.
+
 ## ETL-Rohstrom lesen (`etl_stream`, Vertragsfassung 3, #1215)
 
 Ein Skript kann eine **deklarierte, lesende Abfrage** einer SQL-Integration roh und in

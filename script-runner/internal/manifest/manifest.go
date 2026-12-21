@@ -54,7 +54,7 @@ func (e *Invalid) Error() string { return "manifest: " + e.Msg }
 
 // ValidToolName: ein qualifizierter Werkzeugname, wie ihn das Gateway auf
 // /mcp zeigt (Kleinbuchstaben, Ziffern, `_`, `-`). `script_*` und `admin_*`
-// sind nie zulässig (keine Rekursion, keine Admin-Fläche). Ob das Werkzeug
+// sowie etl_objekt_url (auch mit Bindestrichen) sind gesperrt. Ob das Werkzeug
 // existiert, prüft nur das Gateway (Vertrag §2c).
 func ValidToolName(s string) bool {
 	return laufkern.ValidToolName(s)

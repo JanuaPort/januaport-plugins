@@ -84,7 +84,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf |
 | `internal/storagepins/pins.go`, `internal/storagepins/state.go`, `internal/storagepins/reader.go`, `internal/storagepins/io_linux.go`, `internal/storagepins/io_other.go` | signierte Speicherliste, gehärteter Dateiadapter, atomarer Höchststand und Speicherfreigaben |
 | `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen. |
-| `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |
+| `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `objekt_lesen`, `ObjektFehler`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |
 | `sandbox/test_etl_sdk.py`, `sandbox/sdk_test.go` | Tests des Python-SDK (Standardbibliothek, Fake-Kanal); `sdk_test.go` startet sie, ohne Python übersprungen |
 | `seccomp/jnpt-sandbox-seccomp.json`, `seccomp/moby-default.json`, `seccomp/derive.py` | Profil, Quelle (moby) und Herleitung `derive.py` |
 | `contract/golden/tools_list_schedules.json`, `contract/golden/script-runner-schedules.golden.json` | Referenzieren Werkzeuglisten-Metadaten und den Zeitplanvertrag mit dem Gateway. |
@@ -151,6 +151,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
   (höchstens 64 KiB), `etl_next{id,close?}`; vermittler → Sandbox `etl_chunk{id,data_b64}`
   (roh höchstens 256 KiB), `etl_end{id,status,code?,retry_after_s?}`. Der Wächter reicht sie nur
   in dieser Richtung durch (Pull: auf jedes `etl_next` genau eine Antwort).
+  Für die optionale Erweiterung siehe [Objekt lesen](#objekt-lesen-2067-p4a).
   `libs` (#1041) ist der Lock-Hash (64 Hex) und fehlt ohne Bibliotheken; der
   job ist dann byte-gleich zu vorher.
 - **Weg D** (plugin-intern): Volume `/var/lib/script-runner` mit `wanted/<sha>`
@@ -240,7 +241,7 @@ Belege: `TestParseRunLimits`, `TestRunHeadersGoldenV1AndV2`,
 | `description` | ja | 1–1024 Zeichen; die KI wählt danach aus |
 | `entry` | ja | relativer Pfad zu einer `.py`-Datei im Pin-Ordner |
 | `input_schema` | ja | JSON-Schema als YAML, `type: object` |
-| `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
+| `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `etl_objekt_url` (auch mit Bindestrichen), `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
 | `timeout_s` | nein | Vorschlag in 1–86400 ganzen Sekunden; fehlt er, entscheidet die Kopfzeile (ohne Kopfzeile 25 s) |
 | `title`, `use_case` | nein (JanuaPort/januaport#1826, #1661) | Text; Beschreibung für den Kern (Skript-Verlauf, Use Case). Der Läufer nimmt sie an und verwirft sie: keine Wirkung auf Lauf, Pinprüfung, `tools/list` oder Draht. Ab script-runner 1.1.0; ein älterer Läufer weist sie als unbekannt ab (`manifest_invalid`). Nur `jnpt-script.yaml`: `jnpt-desktop.yaml` (`ParseDesktop`) bleibt ohne diese Felder streng |
 | `requirements` | nein (#1041) | nur der Wert `requirements.lock`: der Pin-Ordner bringt dann Lock und `wheels/*.whl` mit (siehe „Python-Bibliotheken“). Ein anderer Inhalt (auch leer, `null`, Liste) ist `manifest_invalid`; ohne das Feld verhält sich der Pin byte-gleich wie bisher. Ein alter Läufer weist das Feld als unbekannt ab (`manifest_invalid`), also fail-closed |
@@ -490,6 +491,25 @@ bekannten Schlüssel, alles andere ist ein Verstoß) und vergleicht den **ganzen
 Vermittler gesperrt, jeder andere Dienst bekommt auch `probe-grant.pub` nicht
 (`TestProbeKeyExceptionIsExactlyOneFileReadOnlyForTheMediatorOnly`). Docker-Sonde:
 `probe/probe_grant_test.go` (`P2_PROBE_KEY_FILE` ersetzt in `compose.probe.yml` nur die Quelle).
+
+## Objekt lesen (#2067 P4a)
+
+Der [Rahmenvertrag](contract/README.md#objekt-lesen-2067-p4a) ergänzt
+`objekt_open`, `objekt_next` und `objekt_close` zum Läufer und `objekt_bereit`, `objekt_chunk`
+und `objekt_end` zum Job. Der Go-Wächter prüft diese in `pumpBootstrap`,
+`pumpMediator` und `pumpStdio`. Rust beantwortet Öffnen lokal mit `nicht_verfuegbar` und beendet
+den Lauf bei allen anderen Objektrahmen mit `limit/frame`. `vermittlerErweiterung`
+antwortet auf Öffnen mit `nicht_verfuegbar`. Die Manifestprüfung übernimmt
+die Sperre für den URL-Scope aus `laufkern.ValidToolName`.
+`TestObjektPumpen`, `TestObjektStdio`, `TestObjektSDKStdio` und
+`TestObjektVermittler` prüfen die Wege. Die [SDK-Anleitung](README.md#objekt-nach-work-lesen-2067-p4a)
+beschreibt die Zielprüfung unter `/work` und die atomare Übernahme.
+`objekt_close` beendet nur die passende aktive ID. Beim Abbruch liest das SDK
+bis zum ersten Ende, bei Teilrahmen oder Aufräumfehler sperrt es den Kanal.
+`TestObjektCloseNachENOSPC` prüft erneutes Lesen nach einem Werkzeugaufruf.
+Die W7-Fälle aus `../laufkern/frame/testdata/objekt_schluessel.json` gelten
+für beide Sprachen, einschließlich Doppelpunkt und der Grenzen 255 Byte
+je Segment und 256 Byte je Schlüssel.
 
 ## ETL-Rohstrom und Vertragsfassung 3 (#1215 P2)
 

@@ -249,3 +249,11 @@ tools: []
 timeout_s: 60
 python: runtime/python-3.12.10-embed-amd64.zip
 `
+
+func TestObjektScopeImManifest(t *testing.T) {
+	for _, name := range []string{"etl_objekt_url", "etl-objekt_url"} {
+		if _, err := Parse([]byte(strings.Replace(valid, "kartei_find", name, 1)), "invoice_check"); err == nil {
+			t.Error(name)
+		}
+	}
+}

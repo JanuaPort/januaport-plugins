@@ -323,7 +323,7 @@ func (r *runState) pumpOutput(stdout io.Reader) {
 	}
 }
 
-// pumpBootstrap forwards tool_call, the ETL frames etl_open and etl_next, and
+// pumpBootstrap forwards tool_call, ETL and object requests, and
 // the bounded log, and retains the sanitized error metadata. The explicit log is the only extra text channel (M6).
 func (r *runState) pumpBootstrap(ch io.Reader) {
 	for {
@@ -350,6 +350,11 @@ func (r *runState) pumpBootstrap(ch io.Reader) {
 					return
 				}
 			}
+		case frame.TypeObjektOpen, frame.TypeObjektNext, frame.TypeObjektClose:
+			if _, err := frame.Decode(payload); err != nil {
+				continue
+			}
+			fallthrough
 		case frame.TypeToolCall, frame.TypeETLOpen, frame.TypeETLNext:
 			// ETL-Rahmen (Fassung 3) gehen unverändert durch: der Wächter liest
 			// den Strom nicht und kennt keinen Inhalt, nur die Richtung.
@@ -370,7 +375,7 @@ func (r *runState) pumpBootstrap(ch io.Reader) {
 	}
 }
 
-// pumpMediator reicht tool_result und die ETL-Rahmen etl_chunk und etl_end an
+// pumpMediator reicht tool_result und ETL- und Objektantworten an
 // den Bootstrap durch (Richtung vermittler → Skript). Endet die Verbindung,
 // ist der Lauf vorbei (timeout, Grenze, V1).
 func (r *runState) pumpMediator(ch io.Writer) {
@@ -384,6 +389,11 @@ func (r *runState) pumpMediator(ch io.Writer) {
 			continue
 		}
 		switch typ {
+		case frame.TypeObjektBereit, frame.TypeObjektChunk, frame.TypeObjektEnd:
+			if _, err := frame.DecodeToGuard(payload, 0); err != nil {
+				continue
+			}
+			fallthrough
 		case frame.TypeToolResult, frame.TypeETLChunk, frame.TypeETLEnd:
 			if writeRaw(ch, payload) != nil {
 				return

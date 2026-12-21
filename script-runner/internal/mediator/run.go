@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,6 +20,27 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
 )
+
+// Der zentrale Vermittler öffnet keine Objekte. Nur der Linux-Läufer
+// erhält später eine Quelle. Die vorhandene ETL-Sitzung bleibt unabhängig.
+type vermittlerErweiterung struct {
+	*etl.Session
+	conn *sbConn
+}
+
+var _ laufkern.ObjektErweiterung = vermittlerErweiterung{}
+
+func (vermittlerErweiterung) Objekt(context.Context, frame.ObjektOpen) (io.ReadCloser, int64, string) {
+	return nil, 0, frame.ObjektNichtVerfuegbar
+}
+func (v vermittlerErweiterung) ObjektAntwort(antwort any) error {
+	c := v.conn.c
+	if err := c.SetWriteDeadline(time.Now().Add(time.Second)); err != nil {
+		return err
+	}
+	defer c.SetWriteDeadline(time.Time{})
+	return frame.Write(c, antwort)
+}
 
 // callTool ist tools/call (Vertrag §3, §4). Fachliches steht immer im
 // Ergebnis; ein JSON-RPC-Fehler bei fehlenden oder falsch geformten Lauf-Headern.
@@ -140,7 +162,7 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	timer := m.cfg.NewWallTimer(time.Duration(wall) * time.Second)
 	defer timer.Stop()
 	spec := laufkern.Spec{Wall: timer.C, Tools: p.manifest.Tools, OutputBytes: limits.OutputBytes, ToolCalls: limits.ToolCalls}
-	result := laufkern.Run(ctx, unixKanal{sc, a}, spec, gw, stream)
+	result := laufkern.Run(ctx, unixKanal{sc, a}, spec, gw, vermittlerErweiterung{stream, sc})
 	run := contract.Run{Isolation: sc.isolation, End: result.End, Detail: result.Detail,
 		ToolCalls: result.ToolCalls, BytesOut: len(result.Output), Log: result.Log,
 		Stream: stream.Report(result.End == contract.EndOK || result.End == contract.EndError)}
