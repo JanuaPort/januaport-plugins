@@ -31,6 +31,7 @@ type nachholenFall struct {
 	ablaufBeim  bool // StartBy läuft während des Nachholens ab
 	plan        bool
 	status      int
+	fehler      string
 	wantOffline bool
 	wantRefuse  bool // refused/manifest
 	wantSyncs   int32
@@ -78,6 +79,20 @@ func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atom
 			syncs.Add(1)
 			_ = json.NewEncoder(w).Encode(cfg)
 		case "/api/device/v1/manifest":
+			const geheim = "https://intern/?token=GEHEIM"
+			if tc.fehler == "Netz" {
+				// Verbindung vor dem Antwortkopf abbrechen.
+				panic(http.ErrAbortHandler)
+			}
+			if tc.fehler != "" {
+				w.Header().Set("X-Test-Fehler", geheim)
+			}
+			if tc.status == http.StatusUnauthorized {
+				// Der strikte Widerruf erlaubt kein zusätzliches message-Feld.
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(`{"error":{"class":"revoked"}}`))
+				return
+			}
 			if tc.ablaufBeim {
 				for time.Now().Before(deadline.Add(50 * time.Millisecond)) {
 					time.Sleep(20 * time.Millisecond)
@@ -93,7 +108,16 @@ func nachholenBed(t *testing.T, tc nachholenFall) (*Engine, *atomic.Int32, *atom
 				_, _ = w.Write([]byte(`{"error":{"class":"internal","message":"Interner Fehler."}}`))
 				return
 			}
-			_ = json.NewEncoder(w).Encode(manifest(tc.serverSeq, tc.serverPin))
+			signed := manifest(tc.serverSeq, tc.serverPin)
+			switch tc.fehler {
+			case "Signatur":
+				signed.Sig = base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+			case "Parse":
+				// Gültige Signatur über JSON, das kein Manifest ist.
+				signed.Manifest = encode(map[string]string{"message": geheim})
+				signed.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(key, signed.Manifest))
+			}
+			_ = json.NewEncoder(w).Encode(signed)
 		case "/api/device/v1/runs/start":
 			starts.Add(1)
 			w.WriteHeader(409)
@@ -325,22 +349,60 @@ func TestManifestJournalDienststart(t *testing.T) {
 	}
 }
 
+// #2076 G1: Der echte HTTP-Adapter liefert die Fehler an Sync. Der exakte
+// Journalvergleich schließt auch URL, Token und zusätzliche Zeilen aus.
 func TestManifestJournalNachholen(t *testing.T) {
+	const (
+		drosselung = "Nachhol-Sync: Drosselung"
+		netz       = "Nachhol-Sync: Netz- oder Serverfehler"
+		pruefung   = "Nachhol-Sync: Prüfung fehlgeschlagen"
+	)
 	for _, tc := range []struct {
+		name         string
 		status       int
+		seq          uint64
 		line, detail string
 	}{
-		{400, "Prüfung fehlgeschlagen", "manifest"}, {429, "Drosselung", "offline"}, {503, "Netz- oder Serverfehler", "offline"},
+		{"HTTP400", 400, 0, pruefung, "manifest"},
+		{"HTTP429", 429, 0, drosselung, "offline"},
+		{"HTTP503", 503, 0, netz, "offline"},
+		{"Netz", 0, 0, netz, "offline"},
+		{"Signatur", 0, 3, pruefung, "manifest"},
+		{"Parse", 0, 3, pruefung, "manifest"},
+		{"Sequenz", 0, 1, pruefung, "manifest"},
+		{"Widerruf", 401, 0, "", ""},
 	} {
-		t.Run(tc.line, func(t *testing.T) {
-			e, syncs, starts, j := nachholenBed(t, nachholenFall{localSeq: 1, localPin: true, jobSeq: 2, status: tc.status})
-			defer pruefeJournal(t, "Nachhol-Sync: "+tc.line)()
-			if err := e.adhoc(t.Context(), j); err != nil {
-				t.Fatal(err)
-			}
+		t.Run(tc.name, func(t *testing.T) {
+			fall := nachholenFall{localSeq: 2, localPin: true, jobSeq: 3, serverPin: true, fehler: tc.name, status: tc.status, serverSeq: tc.seq}
+			e, syncs, starts, j := nachholenBed(t, fall)
+			defer pruefeJournal(t, tc.line)()
+			err := e.adhocWith(t.Context(), j, nil, nil)
 			results := e.State.Journal().Results
-			if syncs.Load() != 1 || starts.Load() != 0 || len(results) != 1 || results[0].Detail != tc.detail {
-				t.Fatal(syncs.Load(), starts.Load(), results)
+			if syncs.Load() != 1 || starts.Load() != 0 {
+				t.Fatalf("Syncs %d, Starts %d", syncs.Load(), starts.Load())
+			}
+			if tc.status == 401 {
+				if err != ErrRevoked || e.syncErr != ErrRevoked || len(results) != 0 {
+					t.Fatalf("Widerruf: Rückgabe %v, Sync %v, Ergebnisse %d", err, e.syncErr, len(results))
+				}
+				return
+			}
+			switch {
+			case tc.status != 0:
+				if he, ok := e.syncErr.(*HTTPError); !ok || he.Status != tc.status {
+					t.Fatalf("Sync: %v statt HTTP %d", e.syncErr, tc.status)
+				}
+			case tc.name == "Netz":
+				if !isNetworkFailure(e.syncErr) {
+					t.Fatalf("Kein Netzfehler: %v", e.syncErr)
+				}
+			default:
+				if e.syncErr != ErrManifest {
+					t.Fatalf("Keine Manifestprüfung: %v", e.syncErr)
+				}
+			}
+			if err != nil || len(results) != 1 || results[0].End != "refused" || results[0].Detail != tc.detail {
+				t.Fatalf("Erwartet refused/%s, erhalten %v, Fehler %v", tc.detail, results, err)
 			}
 		})
 	}
