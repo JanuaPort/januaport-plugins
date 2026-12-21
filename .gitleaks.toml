@@ -24,9 +24,9 @@ regex = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'''
 keywords = ["@"]
 
 [[rules.allowlists]]
-description = "Beispieldomains und Reserve-TLD .test (RFC 2606) und die eigene Domain"
+description = "Beispieldomains, Reserve-TLDs .test und .invalid (RFC 2606) und die eigene Domain"
 regexTarget = "match"
-regexes = ['''@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|org|net)|januaport\.ai|contoso\.com|test)$''']
+regexes = ['''@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|org|net)|januaport\.ai|contoso\.com|test|invalid)$''']
 
 [[rules.allowlists]]
 description = "Lock-Dateien tragen die öffentlichen Autorenangaben fremder Pakete"
@@ -41,3 +41,11 @@ description = "Öffentliche Berechtigungs-IDs von Microsoft Graph (in jedem Tena
 targetRules = ["generic-api-key"]
 regexTarget = "secret"
 regexes = ['''^(?:e1fe6dd8-ba31-4d61-89e7-88639da4683d|37f7f235-527c-4136-accd-4a02d197296e|14dad69e-099b-42c9-810b-d002981feec1|7427e0e9-2fba-42fe-b0c0-848c9e6a8182)$''']
+
+[[allowlists]]
+description = "Golden-Vektoren der Probe-Freigabe (#1839): token_sha256 ist der SHA-256 des synthetischen Test-Tokens jnptrun_EXAMPLE_… aus probegrant_test.go, kein Zugangsdatum (#2077)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^script-runner/contract/golden/probe_grant[^/]*\.json$''']
+regexTarget = "match"
+regexes = ['''token_sha256"\s*:\s*"[0-9a-f]{64}''']
