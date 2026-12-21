@@ -125,12 +125,13 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    Image-ID, Digest und Freigabe erneut online (T4). Windows offline nur ohne declared_tools und
    `max(Uhr, persistente Uhrmarke) − letzter erfolgreicher Sync < grace_hours`
    (1–72 h), sonst
-   `refused/offline`. **Offline heißt Netzfehler oder HTTP 5xx des Kerns** (`IsOffline`, #1537): Ein 5xx beim Sync
+   `refused/offline`. **Für die Zeitplan-Kulanz zählt ein Netzfehler oder HTTP 5xx des Kerns** (`IsOffline`, #1537): Ein 5xx beim Sync
    ist eine Störung der Gegenseite, sie greift die Kulanz und bucht nie `refused/hash`; er ist nie ein Widerruf
    (das ist allein 401 `revoked`). Werkzeuge brauchen Box/Lauf-Token. Deterministischer
    `run_key = pin/schedule/UTC-Slot`; Online-Start mit Werkzeugen über
    `runs/start`, Standbindung per `X-Jnpt-Manifest-Seq`, veraltet 409 manifest.
    Ad-hoc bleibt claim → jobs/start; Job liefert seine Freigabe-manifest_seq und holt ein älteres lokales Manifest einmal nach (Invariante 21).
+   HTTP 429 ergibt dabei `refused/offline`, eröffnet aber keine Zeitplan-Kulanz.
    Windows K8: Pinfrist vor Gerätefrist, auch längere Pinfristen. Atomare
    DPAPI-Datei `clock`, fortgeschrieben bei Sync, Takt und Offline-Start. Während
    des Prozesses läuft die Marke monoton weiter; nach Neustart gilt mindestens
@@ -862,10 +863,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 21. Ad-hoc holt das Manifest nach (#1343): Ist die lokale Manifest-Sequenz kleiner als `manifest_seq` des Auftrags,
     ruft `adhoc` genau **einmal** `Sync` auf, liest den Stand neu und prüft Pin (Name, Commit, Pfad, Algorithmus)
     und Sequenz mit denselben Regeln wie zuvor; erst danach gilt `refused/manifest`. Vorbild ist der
-    Zeitplan-Pfad bei `409 manifest`. Die Fehlerklasse bleibt `manifest`, auch wenn der Sync selbst scheitert (Netz,
-    Signatur, Sequenz). Läuft `StartBy` beim Nachholen ab, endet der Auftrag wie bisher (`internal`). Passt die
+    Zeitplan-Pfad bei `409 manifest`. Beim Nachholen ergeben Netzfehler, HTTP 5xx und 429 `refused/offline`
+    ohne Start, Signatur- und Sequenzfehler weiter `refused/manifest` (#2076). Das Dienstjournal erhält nur feste Klassen. Läuft `StartBy` beim Nachholen ab, endet der Auftrag wie bisher (`internal`). Passt die
     Sequenz und fehlt nur der Pin, gibt es kein Nachholen; es gibt keine Schleife und kein Kernfeld.
-    Tests: `TestAdhocHoltVeraltetesManifestEinmalNach`.
+    Tests: `TestAdhocHoltVeraltetesManifestEinmalNach`, `TestNachholenDrossel`.
 22. Tastenkürzel für Setups (#1240 F-T, nur Windows): Ein Kürzel tut genau das, was der Klick auf den Setup-Eintrag im
     Infobereich-Menü tut. **Einziger Weg:** `Model.PollHotkey` ruft `Choose("setup:"+pin+"/"+setup)`, also dieselbe Prüfung
     (online, nicht beschäftigt, nicht pausiert, nicht angehalten, Setup im geprüften Manifest, keine freien Felder); eine
@@ -1262,7 +1263,9 @@ verhindern parallele Starts; beide Startwege verwenden dasselbe Journal.
 Slot und claimed-Marker werden atomar reserviert. Ergebnisnachlieferung ist
 auf einen Eintrag je Schleife begrenzt, damit der lokale Takt weiterläuft.
 409 manifest beim geplanten Start synchronisiert und bindet denselben Slot
-einmalig neu, bevor ein zweiter Startversuch erfolgt. Ungültige Syncs ändern
+einmalig neu, bevor ein zweiter Startversuch erfolgt. Scheitert dieser Abgleich
+an HTTP 429, 5xx oder einem Netzfehler, endet der Slot mit `refused/offline`.
+Ungültige Syncs ändern
 weder Manifest noch LastSync. Verifizierte Umgebungen erhalten eigene
 DPAPI-Metadaten für Wiederaufnahme eines abgebrochenen Mehr-Pin-Syncs.
 State.Use serialisiert Cache-Schreiber gegen Widerruf. Prozessanlage und
@@ -1432,7 +1435,11 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   `runner.lock` aus. `internal/client/basis_linux.go` prüft und lädt dieselbe
   private Kopie (0600, sofort entlinkt). Ein Release-Tag im exakten Repository
   `ghcr.io/januaport/script-runner`, vollständige ID gleich Index oder Config.
-  Bei Prüfversagen nach load Entfernung per Referenz. Herkunft vor der Übergabe
+  Zeigt der Tag schon auf Index oder Config, entfällt `load` (#2076).
+  `LoadBasis` meldet, ob importiert wurde. Die CLI unterscheidet Bestand und
+  Import bei gleichem Exitcode 0 (`TestBasisMeldung`).
+  Bei Abweisung nur eine vollständige, abweichende ID entfernen und den
+  vorherigen Tag wiederherstellen. Herkunft vor der Übergabe
   prüfen ([Runbook](RUNBOOK-linux.md#basis-image-offline-installieren-2068)).
   Adaptertest `TestBasisLaden`. Die Pinprüfung beim Start bleibt bestehen.
 - **Kern vor Läufer aktualisieren.** #2068 gilt für Sandbox und Container,
@@ -1452,6 +1459,15 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   gelesene Manifest mit derselben Signatur- und Sequenzprüfung wie `Sync`,
   den vollständigen Pin samt Zeitplänen und bei Aufträgen `start_by`.
   Fehlende Kernprüfung, Storno, Entzug oder Änderung sperren den Start.
+  #2076: Beim Manifestabruf in T4 ergeben HTTP 429, 5xx und Netzfehler
+  `refused/offline`. Die Prüfung des signierten Inhalts, der Sequenz und
+  des Pins bleibt verbindlich. Keine zusätzliche Startfreigabe oder Kulanz.
+  Jeder Abbruch mit Manifestfehler schreibt genau eine feste Ursachenklasse
+  ins Dienstjournal (`logManifest`, `manifestFetchError`). Die Laufwege
+  protokollieren am Abbruch, damit wiederholtes Parsen oder ein reparierbarer
+  Cache-Fehler keine Mehrfachmeldung auslöst. Sandbox-Paket- und Wheel-Fehler
+  behalten `refused/state` im Bericht. Die Journalzeile enthält weder Fehlertext
+  noch Paketinhalt, URL oder Token. Tests `TestManifestJournal*`.
   Tests `TestBereitstellungImageID`, `TestBereitstellungVorStart`,
   `TestBereitstellungSandboxEntzug` und `probe/container_mutations.py`.
 - Server Vertrag 7 mit Rückfall auf 6, Windows ausschließlich Vertrag 5 (bis K6b-1: 4). Header,
@@ -1584,7 +1600,9 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   in Vertrag 6 und 7. Nur Container-Pins erlauben rootful.
 - D6: Linux-CLI verweigert UID 0 und Job-UID. Einzige Ausnahme ist `--version` ohne weitere
   Argumente. Vor jeder UID-, Konfigurations-, Zustands- oder Netzprüfung gibt der Läufer
-  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). systemd: eigener Nutzer,
+  `main.version` auf stdout aus und endet mit 0 (`TestLinuxVersion`). Dieselbe Variable versorgt
+  Pair und jeden Heartbeat. `linux-runner-release.yml` prüft alle drei Wege
+  am gebauten Programm gegen die Tag-Version (`TestLinuxReleaseVersion`, #2076). systemd: eigener Nutzer,
   ProtectSystem=strict, NoNewPrivileges, keine Fähigkeiten. State/Journal 0700/0600,
   HMAC-SHA256 mit eigener 0600-Schlüsseldatei. Legacy-Windows-Adapter sind unter
   Linux gesperrt. Dieselben Bestandsdeckel einschließlich HMAC, Marker und Zähler.

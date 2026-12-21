@@ -25,67 +25,92 @@ type basisManifest struct {
 
 var basisVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
+// LoadBasis meldet mit geladen, ob die Laufzeit das Archiv neu importiert hat.
 // LoadBasis läuft unter runner.lock. Die Herkunft prüft die Release-Strecke.
 // Der private, sofort ausgehängte Deskriptor schützt auch gegen Überschreiben
 // der Quelldatei während der Prüfung (JanuaPort/januaport#2068 T2).
-func (d *DockerExecutor) LoadBasis(ctx context.Context, stateDir, archive, metadata string) error {
+func (d *DockerExecutor) LoadBasis(ctx context.Context, stateDir, archive, metadata string) (geladen bool, err error) {
 	var b basisManifest
 	f, err := os.Open(metadata)
 	if err != nil {
-		return ErrHash
+		return false, ErrHash
 	}
 	defer func() { _ = f.Close() }()
 	if !basisJSON(f, &b) || !sandboxDigest.MatchString(b.Index) || !sandboxDigest.MatchString(b.Config) || !basisVersion.MatchString(b.Version) || b.Created.IsZero() {
-		return ErrHash
+		return false, ErrHash
 	}
 	src, err := os.Open(archive)
 	if err != nil {
-		return ErrHash
+		return false, ErrHash
 	}
 	defer func() { _ = src.Close() }()
 	tmp, err := os.CreateTemp(stateDir, "basis-*")
 	if err != nil {
-		return ErrRuntime
+		return false, ErrRuntime
 	}
 	defer func() { _ = tmp.Close() }()
 	if os.Remove(tmp.Name()) != nil {
-		return ErrRuntime
+		return false, ErrRuntime
 	}
 	h := sha256.New()
 	if _, err = io.Copy(io.MultiWriter(tmp, h), src); err != nil || hex.EncodeToString(h.Sum(nil)) != b.SHA {
-		return ErrHash
+		return false, ErrHash
 	}
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil || !basisTags(tmp, b.Version) {
-		return ErrHash
+		return false, ErrHash
 	}
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
-		return ErrRuntime
+		return false, ErrRuntime
 	}
 
 	runtime, err := d.detectRuntime(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 900*time.Second)
 	defer cancel()
-	if _, err = d.CLI.Call(ctx, tmp, "load"); err != nil {
-		return ErrRuntime
-	}
+	// Eine leere Liste unterscheidet einen fehlenden Tag vom Laufzeitfehler.
 	ref := sandboxRepository + ":" + b.Version
-	raw, err := d.CLI.Call(ctx, nil, "image", "inspect", "--format", "{{.Id}}", ref)
-	id := strings.TrimSpace(string(raw))
-	if runtime.podman && len(id) == 64 {
-		id = "sha256:" + id
+	raw, err := d.CLI.Call(ctx, nil, "image", "ls", "--quiet", "--no-trunc", ref)
+	if err != nil {
+		return false, ErrRuntime
 	}
-	if err == nil && (id == b.Index || id == b.Config) {
-		return nil
+	bestand := strings.TrimSpace(string(raw))
+	previous := localImageID(bestand, runtime.podman)
+	if previous == "" && bestand != "" {
+		return false, ErrRuntime
 	}
+	if previous == b.Index || previous == b.Config {
+		return false, nil
+	}
+
+	_, loadErr := d.CLI.Call(ctx, tmp, "load")
+	var id string
+	if loadErr == nil {
+		raw, err = d.CLI.Call(ctx, nil, "image", "inspect", "--format", "{{.Id}}", ref)
+		if err == nil {
+			id = localImageID(strings.TrimSpace(string(raw)), runtime.podman)
+			if id == b.Index || id == b.Config {
+				return true, nil
+			}
+		}
+	}
+	// Auch bei abgebrochenem Import die alte Zuordnung wiederherstellen.
+	// Ohne vollständige fremde ID ist keine gezielte Entfernung möglich.
 	cleanup, stop := context.WithTimeout(context.Background(), 15*time.Second)
 	defer stop()
-	if _, err = d.CLI.Call(cleanup, nil, "image", "rm", ref); err != nil {
-		return ErrRuntime
+	if id != "" && id != previous {
+		_, err = d.CLI.Call(cleanup, nil, "image", "rm", id)
 	}
-	return ErrHash
+	if previous != "" && previous != id {
+		if _, tagErr := d.CLI.Call(cleanup, nil, "tag", previous, ref); tagErr != nil {
+			return false, ErrRuntime
+		}
+	}
+	if loadErr != nil || err != nil || id == "" {
+		return false, ErrRuntime
+	}
+	return false, ErrHash
 }
 
 func basisJSON(r io.Reader, v any) bool {

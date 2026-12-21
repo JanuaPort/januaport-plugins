@@ -84,8 +84,15 @@ func TestSandboxCLI(t *testing.T) {
 			fmt.Print(`{"ApiVersion":"1.45"}`)
 		}
 	case "pull":
+		if mode == "basisFehlt" {
+			mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
+			os.Exit(1)
+		}
 		mustCLI(os.WriteFile(dir+"/pull", encode(args), 0600))
 	case "image":
+		if mode == "basisFehlt" {
+			os.Exit(1)
+		}
 		if mode == "digest" {
 			fmt.Print(probeDigest + " [" + probeRepo + "@" + probeImageID + "]")
 			os.Exit(0)
@@ -467,6 +474,33 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 	}
 	pub, key, _ := ed25519.GenerateKey(nil)
 	env := SignedManifest{raw, base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw))}
+	// #2076 H1: Der erste Sync erhält immer die gültige Hülle. Erst nach
+	// der lokalen Image-Prüfung antwortet der Kern mit dem zweiten Stand.
+	zweiterStand := env
+	switch mode {
+	case "zweiterSignatur":
+		zweiterStand.Sig = base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+	case "zweiterRollback", "entzug", "zweiterPin":
+		m, err := ParseManifest(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch mode {
+		case "zweiterRollback":
+			m.Seq--
+		case "entzug":
+			m.Seq++
+			m.Pins = []Pin{}
+		case "zweiterPin":
+			m.Seq++
+			m.Pins[0].Sandbox.Image = "sha256:" + strings.Repeat("c", 64)
+		}
+		b, err := canonical(encode(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		zweiterStand = SignedManifest{b, base64.StdEncoding.EncodeToString(ed25519.Sign(key, b))}
+	}
 	j := Job{JobID: probeID, Pin: "demo", Commit: commit, Path: "demo", Algo: "sha256", ManifestSeq: 42, Input: json.RawMessage(`{}`), StartBy: time.Now().UTC().Add(time.Minute).Format(time.RFC3339)}
 	j.Limits.WallS = 30
 	j.Limits.ToolCalls = 2
@@ -489,6 +523,11 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 				_, _ = io.WriteString(w, `{"error":{"class":"contract","message":"alt"}}`)
 				return
 			}
+			if mode == "zweiterStand" && exists(dir+"/image") {
+				// Die unveränderte Hülle ist gültig, aber für den Heartbeat zu alt.
+				_, _ = io.WriteString(w, `{"cancel":[],"manifest_seq_current":43}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"cancel":[],"manifest_seq_current":42}`)
 			return
 		}
@@ -499,21 +538,29 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		case "/api/device/v1/config":
 			_, _ = fmt.Fprintf(w, `{"contract":%d,"device":{"id":"aaaaaaaaaaaaaaaa","kind":"server","name":"demo"},"expected_account":"","start_policy":{"mode":"always","idle_minutes":0},"heartbeat_s":60,"poll_hold_s":25}`, version)
 		case "/api/device/v1/manifest":
-			if _, err := os.Stat(dir + "/image"); mode == "entzug" && err == nil {
-				m, err := ParseManifest(raw)
-				if err != nil {
-					t.Error(err)
-				}
-				m.Seq++
-				m.Pins = []Pin{}
-				b, _ := canonical(encode(m))
-				_ = json.NewEncoder(w).Encode(SignedManifest{b, base64.StdEncoding.EncodeToString(ed25519.Sign(key, b))})
+			zweitePruefung := strings.HasPrefix(mode, "zweiter") || mode == "entzug"
+			if !zweitePruefung || !exists(dir+"/image") {
+				_ = json.NewEncoder(w).Encode(env)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(env)
+			w.Header().Set("X-Test-Fehler", "https://intern/?token=GEHEIM")
+			switch mode {
+			case "zweiterNetz":
+				panic(http.ErrAbortHandler)
+			case "zweiter429", "zweiter503", "zweiter400":
+				status := map[string]int{"zweiter429": 429, "zweiter503": 503, "zweiter400": 400}[mode]
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, `{"error":{"class":"GEHEIM","message":"https://intern/?token=GEHEIM"}}`)
+			default:
+				_ = json.NewEncoder(w).Encode(zweiterStand)
+			}
 		case "/api/device/v1/jobs/claim":
 			_ = json.NewEncoder(w).Encode(map[string]Job{"job": j})
 		case "/api/device/v1/packages/" + commit:
+			if mode == "paketFehlt" {
+				w.WriteHeader(503)
+				return
+			}
 			if r.URL.Query().Get("path") != "demo" {
 				t.Error("Pfad")
 			}
@@ -625,6 +672,9 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 	}
 	e := Engine{State: state, API: api, Credential: Credential{DeviceID: "aaaaaaaaaaaaaaaa", Pubkey: pub}, Container: d}
 	ctx := context.Background()
+	if strings.HasPrefix(mode, "zweiter") && e.claimRound(ctx).Tried {
+		t.Fatal("Claim ohne ersten Sync")
+	}
 	if err = e.Sync(ctx); err != nil {
 		t.Fatal("sync", err)
 	}
@@ -895,5 +945,76 @@ func TestBereitstellungSandboxEntzug(t *testing.T) {
 	}
 	if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) || r.End != "refused" {
 		t.Fatal(r, err)
+	}
+}
+
+func TestManifestJournalBasis(t *testing.T) {
+	for _, runtime := range []string{"Docker", "Podman"} {
+		for _, tc := range []struct{ mode, detail, line string }{
+			{"zweiterNetz", "offline", "Startprüfung: Netz- oder Serverfehler"},
+			{"zweiter429", "offline", "Startprüfung: Drosselung"},
+			{"zweiter503", "offline", "Startprüfung: Netz- oder Serverfehler"},
+			{"zweiter400", "manifest", "Startprüfung: Prüfung fehlgeschlagen"},
+			{"zweiterSignatur", "manifest", "Manifest: Startprüfung Signatur oder Inhalt"},
+			{"zweiterRollback", "manifest", "Manifest: Startprüfung Signatur oder Inhalt"},
+			{"zweiterStand", "manifest", "Manifest: Startprüfung Sequenz"},
+			{"entzug", "manifest", "Manifest: Startprüfung Pin"},
+			{"zweiterPin", "manifest", "Manifest: Startprüfung Pin"},
+			{"abweichendeTools", "state", "Manifest: Sandbox-Paket"},
+			{"anzahl", "state", "Manifest: Sandbox-Paket"},
+			{"paket", "state", "Manifest: Sandbox-Paket"},
+			{"wheel", "state", "Manifest: Sandbox-Paket"},
+			{"libs", "state", "Manifest: Wheels"},
+			{"basisFehlt", "runtime", ""}, {"paketFehlt", "runtime", ""},
+		} {
+			t.Run(runtime+"/"+tc.mode, func(t *testing.T) {
+				dir := t.TempDir()
+				t.Setenv("GORACE", "atexit_sleep_ms=0")
+				t.Setenv("P4_CLI", dir)
+				t.Setenv("P4_MODE", tc.mode)
+				t.Setenv("P4_RUNTIME", runtime)
+				t.Setenv("P4_IMAGE_ID", probeImageID)
+				cli := ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}
+				im := sandboxTestImage{7, probeDigest, probeImageID, probeImageID, true}
+				var extra []map[string][]byte
+				if tc.mode == "libs" {
+					files := wheelFiles(t)
+					files[sampleWheel] = []byte("GEHEIM")
+					extra = append(extra, files)
+				}
+				journal := pruefeJournal(t, tc.line)
+				r := sandboxProbeImage(t, &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}, dir, tc.mode, im, []byte("pass"), extra...)
+				journal()
+				if r.End != "refused" || r.Detail != tc.detail || exists(dir+"/args") || exists(dir+"/pull") != (tc.mode == "basisFehlt") {
+					t.Fatalf("%s/%s, erwartet refused/%s", r.End, r.Detail, tc.detail)
+				}
+				if strings.HasPrefix(tc.mode, "zweiter") || tc.mode == "entzug" {
+					inspect, err := os.ReadFile(dir + "/image")
+					if err != nil || !bytes.Equal(inspect, encode([]string{"image", "inspect", "--format", "{{.Id}} {{.RepoDigests}}", probeRepo + "@" + probeDigest})) {
+						t.Fatalf("Lokale Basis nicht per Digest geprüft: %s (%v)", inspect, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestManifestJournalKalterCache(t *testing.T) {
+	for _, runtime := range []string{"Docker", "Podman"} {
+		t.Run(runtime, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			t.Setenv("P4_CLI", dir)
+			t.Setenv("P4_MODE", "ok")
+			t.Setenv("P4_RUNTIME", runtime)
+			t.Setenv("P4_IMAGE_ID", probeImageID)
+			d := &DockerExecutor{CLI: ExecDocker{Path: os.Args[0], prefix: []string{"-test.run=^TestSandboxCLI$", "--"}}, LibsDir: dir + "-libs", statfs: func(string) (uint64, error) { return unix.ST_NOSUID | unix.ST_NODEV, nil }}
+			defer pruefeJournal(t, "")()
+			im := sandboxTestImage{7, probeDigest, probeImageID, probeImageID, false}
+			r := sandboxProbeImage(t, d, dir, "libs", im, []byte("pass"), wheelFiles(t))
+			if r.End != "ok" || exists(dir+"/pull") {
+				t.Fatalf("Kalter Cache: %s/%s", r.End, r.Detail)
+			}
+		})
 	}
 }

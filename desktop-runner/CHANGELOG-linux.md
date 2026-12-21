@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2076 Bei Drosselung, Netzfehlern oder HTTP 5xx beim
+  Nachholen oder erneuten Abruf des Manifests unmittelbar vor dem Start
+  endet der Lauf mit `refused/offline`. Das Dienstjournal unterscheidet
+  Abruffehler, Signatur- und Inhaltsprüfung, Sequenz, Pin, Paket und Wheels.
+  Es enthält dafür nur feste Ursachenklassen.
+- JanuaPort/januaport#2076 Der Offline-Import
+  überspringt eine bereits passende Basis und stellt bei Abweisung den
+  vorherigen Tag nach Möglichkeit wieder her. Die CLI unterscheidet
+  eine bereits vorhandene Basis vom erfolgreichen Import. Pair und Heartbeat melden
+  dieselbe Release-Version wie `--version`.
+
 - JanuaPort/januaport#2068 Nach Bestätigung durch den Kern meldet der
   Server-Heartbeat den [Plattenstand](contract/README.md#plattenstand-im-server-heartbeat)
   für Images, Zustand und Bibliotheken sowie die Startsperre. Ältere Kerne

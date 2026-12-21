@@ -22,8 +22,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var linuxVersion = "0.2.0"
-
 type serverConfig struct {
 	client.LocalLimits
 	Mode       string `json:"mode"`
@@ -182,10 +180,15 @@ func runServer(args []string, out io.Writer) error {
 	defer stop()
 	executor := &client.DockerExecutor{CLI: client.ExecDocker{Path: cfg.DockerPath}, SecretsDir: cfg.SecretsDir, LibsDir: cfg.LibsDir}
 	if args[0] == "image" {
-		if executor.LoadBasis(ctx, cfg.StateDir, args[2], args[4]) != nil {
+		geladen, err := executor.LoadBasis(ctx, cfg.StateDir, args[2], args[4])
+		if err != nil {
 			return serverMeldung("Basis-Image konnte nicht geprüft oder geladen werden.")
 		}
-		_, err = fmt.Fprintln(out, "Basis-Image geladen und geprüft.")
+		if geladen {
+			_, err = fmt.Fprintln(out, "Basis-Image geladen und geprüft.")
+		} else {
+			_, err = fmt.Fprintln(out, "Basis bereits vorhanden und geprüft, Archiv nicht geladen.")
+		}
 		return err
 	}
 	if args[0] == "prune-libs" {
@@ -217,7 +220,7 @@ func runServer(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), linuxVersion)
+		reply, err := api.Pair(ctx, strings.TrimSpace(string(code)), version)
 		if err != nil {
 			return kopplungsfehler(err, trust.URL)
 		}
@@ -249,7 +252,7 @@ func runServer(args []string, out io.Writer) error {
 		if err = state.Load("credential", &credential); err != nil {
 			return err
 		}
-		engine := &client.Engine{State: state, Credential: credential, Version: linuxVersion, Container: executor}
+		engine := &client.Engine{State: state, Credential: credential, Version: version, Container: executor}
 		api, err := client.NewAPI(credential.Trust, credential.Token, engine.Revoke)
 		if err != nil {
 			return err

@@ -796,7 +796,8 @@ verwendet robfig/cron/v3 und eingebettete IANA-Zeitzonendaten. Eine Minute vor
 fälligen Slots werden Manifest und geänderte Pakete synchronisiert.
 Slot und Laufmarker werden gemeinsam dauerhaft gespeichert. Verpasste Minuten
 bilden keinen Rückstau. Ad-hoc-Aufträge kommen über jobs/claim; ist das lokale Manifest älter als die
-Sequenz des Auftrags, holt der Läufer es einmal nach, bevor er `refused/manifest` meldet. Beide Laufarten
+Sequenz des Auftrags, holt der Läufer es einmal nach. Bei Netzfehlern, HTTP 429 oder 5xx endet der Auftrag
+mit `refused/offline`, bei fehlendem Pin oder zu alter Sequenz mit `refused/manifest`. Beide Laufarten
 teilen einen Platz. Offline laufen nur werkzeuglose Pins, wenn
 <code>max(Uhr, persistente Uhrmarke) - letzter erfolgreicher Sync &lt; grace_hours</code>.
 Die Pinfrist hat Vorrang vor der Gerätefrist (1–72 Stunden, auch längere Fristen).
@@ -1163,7 +1164,8 @@ signierten Katalog oder dem Image-Tag nach grünen Sonden.
 `linux-runner-installtest.yml` prüft zusätzlich das Bundle und verlangt,
 dass ein falscher Quell-Tag scheitert. Eingabe ist die Version ohne `v`.
 Der abschließende Aufruf `./jnpt-runner-linux-amd64 --version` gibt die eingebettete
-Version auf stdout aus und endet mit Status 0. Er benötigt keine Konfiguration,
+Version auf stdout aus und endet mit Status 0. Pair und Heartbeat melden dieselbe Version.
+Der Versionsaufruf benötigt keine Konfiguration,
 greift auf keinen Läuferzustand zu und öffnet keine Netzwerkverbindung.
 
 ### Installation mit rootless Docker oder Podman

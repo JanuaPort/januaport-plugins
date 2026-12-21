@@ -92,6 +92,9 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#linux-runner-v}
           go build -trimpath -ldflags "-s -w -X main.version=$version" -o out/jnpt-runner-linux-amd64 .
+          # Am fertigen Binary müssen --version, Pair und Heartbeat die Tag-Version liefern.
+          JNPT_RELEASE_BIN="$PWD/out/jnpt-runner-linux-amd64" JNPT_RELEASE_VERSION="$version" \
+            go test -count=1 -timeout=30s -run '^TestLinuxReleaseVersion$' .
           go version -m out/jnpt-runner-linux-amd64 > out/buildinfo.txt
           cp systemd/jnpt-runner.service systemd/runner.example.json out/
           cd out
