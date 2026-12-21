@@ -125,3 +125,26 @@ func TestObjektGrenzen(t *testing.T) {
 		})
 	}
 }
+
+func TestObjektClose(t *testing.T) {
+	close1 := json.RawMessage(`{"type":"objekt_close","id":1}`)
+	close2 := json.RawMessage(`{"type":"objekt_close","id":2}`)
+	f := &fakeObjekt{data: "x", size: 1, status: "ok"}
+	r := objektLauf(t, f, close1, oeffne(1), close2, weiter(1), close1, close1, oeffne(2), weiter(2), weiter(2), close2)
+	if r.End != "ok" || f.opens != 2 || f.closed != 2 {
+		t.Fatal(r, f.opens, f.closed)
+	}
+	for i, status := range []string{"abgebrochen", "ok"} {
+		id := int64(i + 1)
+		if f.lese(t).(*frame.ObjektBereit).ID != id || f.lese(t).(*frame.ObjektChunk).ID != id {
+			t.Fatal("falsche ID")
+		}
+		e := f.lese(t).(*frame.ObjektEnd)
+		if e.ID != id || e.Bytes != 1 || e.Status != status {
+			t.Fatal(e)
+		}
+	}
+	if f.out.Len() != 0 {
+		t.Fatal("zweites Ende")
+	}
+}

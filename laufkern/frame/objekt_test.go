@@ -2,6 +2,9 @@ package frame
 
 import (
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -9,6 +12,7 @@ import (
 func TestObjektRichtung(t *testing.T) {
 	for body, zumJob := range map[string]bool{
 		`{"type":"objekt_open","id":1,"ablage":"box","schluessel":"a/b","richtung":"lesen"}`: false,
+		`{"type":"objekt_close","id":1}`:                                        false,
 		`{"type":"objekt_next","id":1}`:                                         false,
 		`{"type":"objekt_bereit","id":1,"laenge":0}`:                            true,
 		`{"type":"objekt_chunk","id":1,"data_b64":"YQ=="}`:                      true,
@@ -35,6 +39,7 @@ func TestObjektDrahtgrenzen(t *testing.T) {
 		`{"type":"objekt_open","id":1,"ablage":"a","schluessel":"k","richtung":"schreiben"}`,
 		`{"type":"objekt_open","id":1,"ablage":"a","schluessel":"https://privat","richtung":"lesen"}`,
 		`{"type":"objekt_open","id":1,"ablage":"a","schluessel":"../a","richtung":"lesen"}`,
+		`{"type":"objekt_close","id":0}`, `{"type":"objekt_close"}`,
 		`{"type":"objekt_next"}`, `{"type":"objekt_next","id":null}`,
 		`{"type":"objekt_bereit","id":1,"laenge":-1}`,
 		`{"type":"objekt_bereit","id":1,"laenge":null}`,
@@ -48,6 +53,33 @@ func TestObjektDrahtgrenzen(t *testing.T) {
 		}
 		if _, err := DecodeToGuard([]byte(s), 0); err == nil {
 			t.Error("Antwort", s[:20])
+		}
+	}
+}
+
+func TestObjektSchluesselW7(t *testing.T) {
+	b, err := os.ReadFile("testdata/objekt_schluessel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		JSON, Hex string
+		OK        bool
+	}
+	if err = json.Unmarshal(b, &cases); err != nil || len(cases) == 0 {
+		t.Fatal(err)
+	}
+	for i, c := range cases {
+		raw := []byte(c.JSON)
+		if c.Hex != "" {
+			raw, err = hex.DecodeString(c.Hex)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		p := append([]byte(`{"type":"objekt_open","id":1,"ablage":"box","richtung":"lesen","schluessel":`), raw...)
+		if _, err := Decode(append(p, '}')); (err == nil) != c.OK {
+			t.Errorf("Fall %d: erwartet gültig=%v, Fehler %v", i, c.OK, err)
 		}
 	}
 }
