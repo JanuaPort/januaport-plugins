@@ -58,6 +58,23 @@ schließt den Kanal. Er verantwortet auch die Bereinigung des Prozesses.
   Bis zur Veröffentlichung pinnt der Auftraggeber nach dem Push die
   Pseudo-Version des eigenständigen Modul-Commits im konsumierenden Modul.
 
+## Objekt lesen (#2067 P4a)
+
+Die optionale Typ-Assertion auf `ObjektErweiterung` ergänzt `Erweiterung`.
+Ohne sie endet eine Objektanfrage mit `limit/frame`. Der Vermittler liefert
+`nicht_verfuegbar`. Der Linux-Adapter hat bis P5a nur den ETL-Haken.
+`Objekt` liefert eine Quelle mit Länge oder einen Status. Der Adapter muss
+Öffnen, Lesen und `ObjektAntwort` zeitlich begrenzen. Die Schleife arbeitet
+synchron und schließt die Quelle auch beim Laufende. Keine Transporttexte
+oder Adressen in den Antworten. Der Werkzeugweg sperrt `etl_objekt_url`
+auch mit Bindestrichen, ebenso die Manifestprüfung über `ValidToolName`.
+
+Eine aktive Quelle je Lauf, weitere Öffnungen erhalten `abgewiesen`.
+Je `objekt_next` höchstens 256 KiB roh. Erst EOF bei genau der angekündigten
+Länge ergibt `ok` mit SHA-256. Auch nach dem letzten vollen Stück folgt ein
+Abruf zur EOF-Prüfung. Über- und Unterlänge ergeben `vertrag`.
+Siehe [Rahmenvertrag](../script-runner/contract/README.md#objekt-lesen-2067-p4a).
+
 ## ETL-Rohstrom (#2066 P1b)
 
 `etl.New(opener, writer, enabled, tools)` hält die Freigabe und das Recht
