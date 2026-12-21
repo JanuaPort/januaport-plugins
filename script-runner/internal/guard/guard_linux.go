@@ -350,7 +350,7 @@ func (r *runState) pumpBootstrap(ch io.Reader) {
 					return
 				}
 			}
-		case frame.TypeObjektOpen, frame.TypeObjektNext:
+		case frame.TypeObjektOpen, frame.TypeObjektNext, frame.TypeObjektClose:
 			if _, err := frame.Decode(payload); err != nil {
 				continue
 			}

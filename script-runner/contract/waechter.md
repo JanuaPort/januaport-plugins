@@ -68,6 +68,9 @@ Für `TestStdioProfil` die Tests mit `-run Stdio` im JNPT-Profil starten.
 | `exited` | `{type, code, signal?, error_type?, error_at?}`, siehe A.3 |
 | EOF des vermittlers im Lauf | Lauf gilt als abgebrochen: **kein** `exited`, sofort `finish` (A.3), Exit-Code 0, Instanz lebt trotzdem mindestens 10,5 s ab Start |
 
+Der Go-Wächter reicht auch `objekt_close{id}` ausschließlich vom Skript
+zum Läufer durch. Nur eine passende aktive Übertragung erhält ein Ende.
+
 **Lokale Abweisung in Rust (#2067).** Auf ein gültiges `objekt_open` vom
 Skript antwortet der Rust-Wächter unmittelbar auf fd 3 mit `objekt_end`
 derselben ID, `nicht_verfuegbar`, null Bytes und leerem Hash. Er reicht

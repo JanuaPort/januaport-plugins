@@ -441,13 +441,16 @@ Die positive Ganzzahl `id` (int64) verbindet Anfrage und Antwort.
 | Job → Läufer | [objekt_open](golden/frame_objekt_open.json) | `ablage`, `schluessel`, `richtung` gleich `lesen` |
 | Läufer → Job | [objekt_bereit](golden/frame_objekt_bereit.json) | `laenge` in Bytes, 0 bis 5 GiB |
 | Job → Läufer | [objekt_next](golden/frame_objekt_next.json) | keine |
+| Job → Läufer | [objekt_close](golden/frame_objekt_close.json) | keine |
 | Läufer → Job | [objekt_chunk](golden/frame_objekt_chunk.json) | `data_b64` in Standard-Base64, 1 bis 262144 Rohbytes |
 | Läufer → Job | [objekt_end](golden/frame_objekt_end.json) | `status`, `bytes` der gesendeten Stücke, `sha256` |
 
 Ablage gemäß `[a-z][a-z0-9_-]{0,127}`, Schlüssel ohne Personendaten,
-1 bis 256 UTF-8-Bytes mit Schrägstrichen zwischen Segmenten. Leere Segmente,
-Punkt, Doppelpunkt, Rückstrich, Steuerzeichen und `..` sind ausgeschlossen
-(Punkt als ganzes Segment). Keine URL oder freien Fehlertexte im Protokoll.
+1 bis 256 gültige UTF-8-Bytes mit Schrägstrichen zwischen Segmenten
+von je 1 bis 255 Byte. W7 schließt einzelne Punktsegmente, die Folge
+`..`, Rückstrich und Steuerzeichen aus. Ein Doppelpunkt gehört zu den
+erlaubten Schlüsselzeichen. Der Läufer sendet keine Speicheradresse oder
+freien Fehlertexte zum Job.
 
 Auf Öffnen folgt bereit oder Ende. Eine zweite Öffnung während der Übertragung
 erhält `abgewiesen`. Nach Abschluss kann der Job erneut öffnen. Jeder Abruf
@@ -458,3 +461,15 @@ bleibt das Hashfeld leer. Weitere Status sind `zu_gross`, `abgebrochen`,
 `fehler` und `nicht_verfuegbar` (Öffnen beim zentralen Vermittler).
 Der Linux-Läufer erhält die Quelle erst in P5a. Bis dahin endet dort eine
 Objektanfrage ohne Erweiterung mit `limit/frame`.
+
+### Abbruch beim Objektlesen
+
+`objekt_close{id}` gibt den Platz einer aktiven Übertragung mit dieser ID
+frei. Der Läufer antwortet mit `objekt_end`, Status `abgebrochen`, der Zahl
+bereits gesendeter Bytes und leerem Hash. Eine fremde oder bereits beendete
+ID bleibt beim Schließen ohne Antwort. Das gilt auch beim zentralen Vermittler
+nach `nicht_verfuegbar`. Der Job liest eine noch ausstehende Bereitmeldung
+oder ein Stück und genau ein Ende, bevor er den Kanal wiederverwendet.
+Ist das Ende bereits unterwegs, genügt dieses Ende. Der Rust-Wächter
+[weist Öffnen lokal ab](waechter.md) und beendet den Lauf bei anderen
+Objektrahmen mit `limit/frame`.
