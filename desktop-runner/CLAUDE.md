@@ -17,7 +17,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 |---|---|
 | main.go | CLI und feste Fehlerausgaben |
 | console.go, console_windows.go, console_other.go | GUI-Läufer (`-H=windowsgui`): reine Entscheidung `planConsole`, Windows-Anschluss an die Konsole des Aufrufers, No-op sonst (Invariante 19) |
-| internal/client/http.go | Einziger HTTP-Client-Adapter, E3, Tokenrollen, Widerruf, Fristen je Aufruf (Invariante 26; Server-Ausnahme K6c: fensterio/loopback_windows.go) |
+| internal/client/http.go | Einziger HTTP-Client-Adapter, getrennte Geräte- und Bucket-Clients, E3, Tokenrollen, Widerruf, Fristen je Aufruf (Invariante 26; Server-Ausnahme K6c: fensterio/loopback_windows.go) |
+| internal/client/objekt_url.go, objekt_session.go | Linux-Sandbox, Vertrag 7, Ausstellung, Quelle, Abbruch und Ergebnis je Transfer |
 | internal/client/sse.go | Liest die SSE-Antwort des Lauf-Zweigs von `mcp` bis zur ersten Nicht-Benachrichtigung (Invariante 1, #1340) |
 | `internal/client/manifest.go` | Manifestprüfung mit Ed25519, Cron/IANA und `OfflineAllowed` (Werkzeugdeklarationen, Pinfrist vor Gerätefrist und Zeitpunkt des letzten Syncs). |
 | `internal/client/environment.go`, `internal/client/copied_lock.go`, `internal/client/copied_zip.go` | Prüfen Python-Allowlist, Lock-Hashes und Wheel-Tags einschließlich reiner `py3`-/`py2.py3`-Wheels mit `none-any`, entpacken Pakete und versiegeln Umgebungen. |
@@ -1483,13 +1484,33 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   mit `refused/runtime`. UID/GID 65532, Netz none, ohne init, Wächter PID 1.
 - A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern.
   Die Laufinstanz bindet das Lauf-Token an MCP und für den Strom nur an
-  `streamOpener` in `internal/client/http.go`. Bis P5a bleibt die Sitzung
-  ohne `ObjektErweiterung` (#2067, `limit/frame`). `sandboxTools.denial`
+  `streamOpener` in `internal/client/http.go`. Für Objektlesen trägt
+  `objektDienst` das Token nur zu den beiden Geräterouten. `sandboxTools.denial`
   sperrt `etl_objekt_url` auch mit Bindestrichen über `laufkern.ValidToolName`
   (`TestObjektScopeAmAdapter`). Keine Rahmenwerte in CLI,
   Pfaden oder URL. Werkzeugargumente bleiben freie JSON-Daten im MCP-Aufruf.
-  Auf stdin gehen Job, Werkzeugantworten, `etl_chunk` und `etl_end`.
+  Auf stdin gehen Job, Werkzeugantworten, `etl_chunk`, `etl_end`,
+  `objekt_bereit`, `objekt_chunk` und `objekt_end`.
   Das eingebettete Profil landet atomar mit 0600 im Zustand.
+- #2067 P5a: `sandboxSession` ergänzt `etl.Session` um `ObjektErweiterung`.
+  Beide Startwege binden unter Vertrag 7 nur bei signiertem
+  `etl_objekt_url` eine Quelle. Ohne Freigabe lokal `abgewiesen`.
+  `etl_stream` ist unabhängig. Ohne diesen Scope bleibt ein ETL-Rahmen
+  `limit/frame`. Der Rahmenleser kann einen blockierenden Abruf bei
+  passendem Close oder Laufende abbrechen. Die Laufwandzeit bindet alle
+  Datenzugriffe. Der Laufkern hält höchstens eine aktive Quelle.
+  Pro gültiger Transfer-ID ein begrenzter Meldeversuch nach dem Endrahmen
+  oder beim Abbau. Widerruf bricht sofort ab, die Bereinigung folgt nach
+  Freigabe des Containers, um Warten auf den eigenen Lauf zu vermeiden.
+- O3: Je GET eigener HTTPS-Transport ohne Geräte- oder Laufköpfe, Cookies,
+  Proxy, automatische Kompression, Redirect und Wiederholung. Ziel nur
+  aus der Kernantwort, nie der Gateway-Host. `bucketControl` prüft nach
+  DNS je Adresse und Aufbau die Sperrliste im [Runbook](RUNBOOK-linux.md#objekte-lesen).
+  Signierten Range unverändert senden, nur 206 und vollständigen
+  Content-Range ab 0 annehmen. Übergröße ergibt `zu_gross`, leere
+  S3-Objekte (416) ergeben `abgebrochen`. Keine URLs in Rahmen, Log oder
+  Ergebnis. Tests `TestBucket*`, `TestObjektProduktiv`, `TestObjektStdio`,
+  `TestObjektRouten`, `TestObjektVollePipe` und `probe/objekt_mutations.py`.
 - #2075: Der Läufer stellt dem Lauf-Log den ersten festen Abweisungsgrund
   voran. `sandboxTools.run` liest nur Rahmentyp und Namen mit, weil der
   Laufkern fremde Namen schon vor `sandboxTools.Call` abweist. Nur vom
@@ -1510,7 +1531,7 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Sync aus. Ausschließlich 400 `contract` erlaubt den Rückfall auf 6.
   Ad-hoc und Zeitplan binden `etl_stream` an die signierten `declared_tools`.
   `sandboxTools.Call` sperrt den Namen auch bei Deklaration. `stdioRun`
-  aktiviert `laufkern/etl` nur mit Deklaration, unter 6 mit deaktiviertem
+  lässt ETL-Rahmen nur mit Deklaration zu, unter 6 mit deaktiviertem
   Zugriff (`vertrag`). Ein Pull liefert höchstens 256 KiB roh.
 - Der Opener setzt Geräte-Bearer, genau einen Lauf-Token-Header und
   Vertrag 7 am festen POST-Pfad `/api/device/v1/etl/stream`. Geräteclient

@@ -158,10 +158,12 @@ additive Feld übernehmen, damit Nutzer es sehen (Kern-Paket P3).
 
 ## Objekt nach /work lesen (#2067 P4a)
 
-`januaport.objekt_lesen(ablage, schluessel, ziel)` bereitet das SDK für
-den Linux-Läufer vor. Der zentrale Vermittler meldet `nicht_verfuegbar`.
-Die Übertragung im Linux-Läufer folgt in P5a. Bis dahin führt der Aufruf
-dort zu `limit/frame`. Der Rust-Wächter beantwortet das Öffnen sofort mit
+`januaport.objekt_lesen(ablage, schluessel, ziel)` liest beim
+[Linux-Läufer](../desktop-runner/RUNBOOK-linux.md#objekte-lesen) mit
+Go-Wächter, Vertrag 7 und signiertem `etl_objekt_url`. Fehlende Freigabe
+ergibt `abgewiesen`, ein leeres S3-Objekt `abgebrochen`.
+Der zentrale Vermittler meldet `nicht_verfuegbar`.
+Der Rust-Wächter beantwortet das Öffnen sofort mit
 `nicht_verfuegbar`. Andere Objektrahmen beenden dort den Lauf mit `limit/frame`.
 
 ```python

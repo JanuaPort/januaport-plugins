@@ -140,6 +140,51 @@ nutzt dieselbe Messung. Fehlt bei bestätigtem Opt-in nur `images`, prüfen
 Sie, ob der vom Daemon gemeldete absolute Pfad dem Dienst lokal zugänglich
 ist. Für `zustand` und `libs` prüfen Sie `state_dir` und `libs_dir` getrennt.
 
+## Objekte lesen
+
+1. Prüfen Sie beim Kern die Geräterouten für Vertrag 7, die Lesefreigabe
+   der Ablage und die Berechtigung des Laufs. Verwenden Sie eine rootless
+   Sandbox mit Go-Wächter. Tragen Sie `etl_objekt_url` in `declared_tools`
+   des signierten Pins und in `tools` der `jnpt-desktop.yaml` ein.
+   Das gilt für Zeitplan und Ad-hoc. Ohne Scope oder unter Vertrag 6
+   antwortet der Läufer lokal mit `abgewiesen`. Der Rohstrom ist unabhängig.
+2. Erlauben Sie dem Läufer DNS und direktes HTTPS zum Speicher mit
+   vertrauenswürdiger Zertifikatskette. Der Host muss vom Gateway abweichen.
+   Umgebungsproxy, Cookies, Umleitungen und automatische Kompression sind
+   ausgeschaltet. Die Sandbox bleibt ohne Netz. Pro Verbindung prüft der
+   Läufer nach DNS jede Adresse, einschließlich IPv4 in IPv6-Schreibweise.
+   Gesperrt sind 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, ::, ::1,
+   fd00:ec2::254 und 100.100.100.200. Andere private Netze bleiben für
+   internes MinIO erreichbar. Beschränken Sie den ausgehenden Verkehr
+   zusätzlich auf die vorgesehenen Speicherziele.
+3. Prüfen Sie je Ablage vor der Freigabe auf AWS bzw. MinIO mit Testdaten,
+   dass ein GET ohne oder mit geändertem signiertem Range jeweils 403
+   ergibt. Andernfalls bleibt Lesen aus. Empfohlen sind höchstens 120 s
+   Gültigkeit und eine passende Obergrenze für `s3:signatureAge` von
+   120000 ms. S3 prüft beim Start. Eine geänderte Ablagefreigabe greift
+   beim nächsten Öffnen. Ein Laufabbruch beendet den laufenden Abruf.
+   Keine Personendaten in Schlüsseln, keine signierten URLs in Diagnosen.
+4. Testen Sie ein kleines Objekt mit bekannter Länge und SHA-256. Prüfen
+   Sie Platz im tmpfs unter `/work`. Pro Lauf ist eine Übertragung zugleich
+   möglich. Erst `ok` bestätigt das vollständige Objekt. Der Läufer
+   wiederholt den GET nicht. Das Ergebnis an den Kern ist ein eigener
+   Versuch mit einer Sekunde Frist. Eine fehlende Meldung allein beweist
+   keinen Fehler des Jobs.
+
+| Status | Prüfung |
+|---|---|
+| `abgewiesen` | Vertrag, Scope, Geräteausweis, Rechte und laufende Übertragung prüfen. |
+| `zu_gross` | Budget und Objektgröße mit dem signierten Bereich und der Rahmengrenze von 5 GiB vergleichen. |
+| `vertrag` | Transfer-ID, Gültigkeit, GET, Range und Ziel der Kernantwort sowie Rahmenfolge prüfen. |
+| `abgebrochen` | Nur HTTP 206 mit vollständigem Content-Range ab Byte 0 wird angenommen. Bei leeren Objekten liefert S3 HTTP 416. Diese Objekte sind damit nicht lesbar. Auch RequestTimeout, Abbruch, Verbindungsfehler oder ein langsamer Leser können diesen Status auslösen. |
+| `fehler` | Erreichbarkeit, Drosselung und Verfügbarkeit des Kerns prüfen. |
+
+Es gilt die frühere Grenze aus Wandzeit und Lauf-Token. Innerhalb dieser
+Frist gelten 15 s für die Ausstellung, je 10 s für Verbindungsaufbau und TLS,
+15 s für Antwortköpfe, 30 s für Stillstand einschließlich Abrufpausen und
+10 s je Schreibvorgang zum Job. Bei blockierter Pipe kann der Endrahmen
+ausbleiben. Der Läufer meldet den Abbruch mit den vollständig gesendeten Bytes.
+
 ## Rohstrom
 
 Prüfen Sie zuerst Vertrag 7, die rootless Laufzeit und `etl_stream` im

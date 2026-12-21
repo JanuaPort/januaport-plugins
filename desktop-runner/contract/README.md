@@ -94,6 +94,22 @@ Als lokale ID gelten der Index oder die Config desselben Pins. Ohne Feld
 gilt nur der Index. Der Image-Besen schützt beide Digests. Die lokale
 `basis.json` ist keine Quelle für diese Zuordnung.
 
+Für Objektlesen braucht die Sandbox unabhängig vom Rohstrom
+`etl_objekt_url` im signierten Pin. Unter 6 oder ohne Scope folgt lokal
+`objekt_end` mit `abgewiesen`. Unter 7 tragen beide POSTs Geräte-Bearer,
+genau einen `X-Jnpt-Run-Token`, Vertragsheader 7 und `application/json`.
+Der Bearer ersetzt kein Lauf-Token.
+
+* `/api/device/v1/objekt-url` erhält die [Anfrage](golden-v7/objekt_url_anfrage.json).
+  Die [Antwort](golden-v7/objekt_url_antwort.json) mit HTTP 200 und
+  `Cache-Control: no-store` bindet eine ID aus 32 kleinen Hexziffern,
+  GET, HTTPS-Ziel, ausschließlich Range und Ablauf in ganzen UTC-Sekunden.
+  Nur HTTP 206 vom Speicher mit vollständigem Bereich ab Byte 0 ist lesbar.
+* `/api/device/v1/objekt-url/ergebnis` erhält einmal je gültiger ID das
+  [Ergebnis](golden-v7/objekt_url_ergebnis.json), auch bei Abbruch. Erfolg
+  ist HTTP 204. Nur bei `ok` ist der Hash gefüllt. Bei `zu_gross`,
+  `abgebrochen`, `fehler` und `vertrag` ist er leer.
+
 Für den Rohstrom braucht die Sandbox `etl_stream` im signierten Pin. Beim ersten `etl_next`
 nach `etl_open` sendet der Läufer `POST /api/device/v1/etl/stream` mit
 Geräte-Bearer, genau einem `X-Jnpt-Run-Token` und Vertragsheader.
