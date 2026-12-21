@@ -83,6 +83,48 @@ func TestBucketProduktiv(t *testing.T) {
 	}
 }
 
+// Je Bereich die Ränder innen und außen, dazu die IPv4-Adressen in IPv6-Schreibweise.
+func TestBucketSperrtabelle(t *testing.T) {
+	for _, tc := range []struct {
+		bereich, ip string
+		gesperrt    bool
+	}{
+		{"Link-Local", "fe80::1", true},
+		{"Link-Local mit Zone", "fe80::1%eth0", true},
+		{"Link-Local Ende", "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
+		{"vor Link-Local", "fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false},
+		{"nach Link-Local", "fec0::1", false},
+		{"Multicast v4 Anfang", "224.0.0.0", true},
+		{"Multicast v4 Ende", "239.255.255.255", true},
+		{"vor Multicast v4", "223.255.255.255", false},
+		{"nach Multicast v4", "240.0.0.0", false},
+		{"Multicast v6", "ff02::1", true},
+		{"Multicast v6 Ende", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
+		{"vor Multicast v6", "feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false},
+		{"unspezifiziert", "::", true},
+		{"unspezifiziert ausgeschrieben", "0:0:0:0:0:0:0:0", true},
+		{"IPv4-kompatibel Loopback", "::127.0.0.1", true},
+		{"IPv4-kompatibel Metadaten", "::169.254.169.254", true},
+		{"nach dem Bereich ::", "::1:0:0", false},
+		{"mapped 0.0.0.0", "::ffff:0.0.0.0", true},
+		{"mapped 0.0.0.0/8", "::ffff:0.9.8.7", true},
+		{"mapped Loopback", "::ffff:127.0.0.1", true},
+		{"mapped Loopback hex", "::ffff:7f00:1", true},
+		{"mapped Metadaten", "::ffff:169.254.169.254", true},
+		{"mapped Metadaten hex", "::ffff:a9fe:a9fe", true},
+		{"mapped Alibaba", "::ffff:100.100.100.200", true},
+		{"mapped Multicast", "::ffff:224.0.0.1", true},
+		{"mapped privat", "::ffff:10.0.0.1", false},
+		{"Metadaten v6 mit Zone", "fd00:ec2::254%eth0", true},
+		{"öffentlich v4", "52.219.0.1", false},
+		{"öffentlich v6", "2a05:d050::1", false},
+	} {
+		if err := bucketControl("tcp", net.JoinHostPort(tc.ip, "443"), nil); (err != nil) != tc.gesperrt {
+			t.Errorf("%s %s: gesperrt=%t, erwartet %t", tc.bereich, tc.ip, err != nil, tc.gesperrt)
+		}
+	}
+}
+
 func TestBucketWahl(t *testing.T) {
 	for _, ip := range []string{"127.7.8.9", "::ffff:127.0.0.1", "::", "::1", "0.0.0.0", "0.9.8.7", "169.254.9.8", "fd00:ec2::254", "100.100.100.200", "::ffff:169.254.169.254", "fehler"} {
 		if bucketControl("tcp", net.JoinHostPort(ip, "443"), nil) == nil {
