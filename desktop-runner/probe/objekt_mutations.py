@@ -10,6 +10,7 @@ SESSION = "objekt_session"
 URL = "objekt_url"
 GET = "BucketGET"
 WAHL = "BucketWahl"
+TABELLE = "BucketSperrtabelle"
 STDIO = "ObjektStdio"
 ROUTEN = "ObjektRouten"
 CASES = [
@@ -17,7 +18,12 @@ CASES = [
     (BUCKET, "return d.DialContext(ctx, network, addr)", "defer func(){d.Control=nil}(); return d.DialContext(ctx, network, addr)", "BucketProduktiv"),
     (BUCKET, ".Unmap().WithZone", ".WithZone", WAHL),
     (BUCKET, "ip.IsLoopback()", "false", WAHL),
-    (BUCKET, "ip.IsUnspecified()", "false", WAHL),
+    (BUCKET, "::/96", "::/128", TABELLE),
+    (BUCKET, "fe80::/10", "fe80::/64", TABELLE),
+    (BUCKET, "224.0.0.0/4", "224.0.0.0/8", TABELLE),
+    (BUCKET, "ff00::/8", "ff00::/16", TABELLE),
+    (BUCKET, ".Unmap().WithZone", ".WithZone", TABELLE),
+    (BUCKET, 'WithZone("")', 'WithZone(a.Addr().Zone())', TABELLE),
     (BUCKET, "0.0.0.0/8", "0.0.0.0/32", WAHL),
     (BUCKET, "169.254.0.0/16", "169.254.0.0/32", WAHL),
     (BUCKET, "fd00:ec2::254", "fd00:ec2::255", WAHL),

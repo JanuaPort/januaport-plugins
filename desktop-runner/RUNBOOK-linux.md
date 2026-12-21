@@ -159,8 +159,9 @@ ist. Für `zustand` und `libs` prüfen Sie `state_dir` und `libs_dir` getrennt.
    Umgebungsproxy, Cookies, Umleitungen und automatische Kompression sind
    ausgeschaltet. Die Sandbox bleibt ohne Netz. Pro Verbindung prüft der
    Läufer nach DNS jede Adresse, einschließlich IPv4 in IPv6-Schreibweise.
-   Gesperrt sind 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, ::, ::1,
-   fd00:ec2::254 und 100.100.100.200. Andere private Netze bleiben für
+   Gesperrt sind 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/4,
+   ::/96 (mit :: und ::1), fe80::/10, ff00::/8, fd00:ec2::254 und
+   100.100.100.200. Andere private Netze bleiben für
    internes MinIO erreichbar. Beschränken Sie den ausgehenden Verkehr
    zusätzlich auf die vorgesehenen Speicherziele.
 3. Prüfen Sie je Ablage auf AWS bzw. MinIO vor der Freigabe mit Testdaten

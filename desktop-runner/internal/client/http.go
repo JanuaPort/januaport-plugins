@@ -920,9 +920,14 @@ var errBucketZiel = errors.New("Speicherziel gesperrt")
 func bucketControl(_, address string, _ syscall.RawConn) error {
 	a, err := netip.ParseAddrPort(address)
 	ip := a.Addr().Unmap().WithZone("")
-	if err != nil || ip.IsLoopback() || ip.IsUnspecified() ||
+	if err != nil || ip.IsLoopback() ||
 		netip.MustParsePrefix("0.0.0.0/8").Contains(ip) ||
 		netip.MustParsePrefix("169.254.0.0/16").Contains(ip) ||
+		netip.MustParsePrefix("224.0.0.0/4").Contains(ip) ||
+		// Unspezifiziert und die alte IPv4-kompatible Schreibweise ::127.0.0.1.
+		netip.MustParsePrefix("::/96").Contains(ip) ||
+		netip.MustParsePrefix("fe80::/10").Contains(ip) ||
+		netip.MustParsePrefix("ff00::/8").Contains(ip) ||
 		ip == netip.MustParseAddr("fd00:ec2::254") || ip == netip.MustParseAddr("100.100.100.200") {
 		return errBucketZiel
 	}
