@@ -173,10 +173,44 @@ fn pumpe_ausgabe<R: Read>(gemeinsam: &Gemeinsam, mut stdout: R) {
     }
 }
 
+// Rust hat keine Objektquelle. Die Antwort entsteht lokal und enthält
+// ausschließlich die positive ID und feste Felder.
+fn objekt_absagen(ziel: &Mutex<UnixStream>, p: &[u8]) -> io::Result<()> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Oeffnen {
+        #[serde(rename = "type")]
+        typ: String,
+        id: i64,
+        ablage: String,
+        schluessel: String,
+        richtung: String,
+    }
+    let o: Oeffnen = serde_json::from_slice(p).map_err(io::Error::other)?;
+    if o.typ != "objekt_open"
+        || o.id <= 0
+        || o.ablage.is_empty()
+        || o.schluessel.is_empty()
+        || o.richtung != "lesen"
+    {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let antwort = format!(
+        r#"{{"type":"objekt_end","id":{},"status":"nicht_verfuegbar","bytes":0,"sha256":""}}"#,
+        o.id
+    );
+    schreibe_rahmen(&mut *sperre(ziel), antwort.as_bytes())
+}
+
 /// Reicht `tool_call` und die ETL-Rahmen `etl_open`/`etl_next` unverändert durch,
 /// begrenzt den Lauf-Log und merkt sich die Fehlermeldung. Der ausdrückliche Log
 /// ist der einzige zusätzliche Textkanal (M6).
-fn pumpe_bootstrap<R: Read>(gemeinsam: &Gemeinsam, mut kanal: R) {
+fn pumpe_bootstrap<R: Read>(
+    gemeinsam: &Gemeinsam,
+    mut kanal: R,
+    ziel: &Mutex<UnixStream>,
+    ende: &mpsc::Sender<Ereignis>,
+) {
     let mut log = LogPuffer::neu();
     while let Ok(nutzlast) = lies_rahmen(&mut kanal, MAX_JOB_RAHMEN) {
         // Gelesen wird wie in Go (U+FFFD statt Abweisung); durchgereicht wird roh.
@@ -209,6 +243,13 @@ fn pumpe_bootstrap<R: Read>(gemeinsam: &Gemeinsam, mut kanal: R) {
                     return;
                 }
             }
+            "objekt_open" if objekt_absagen(ziel, &nutzlast).is_ok() => {}
+            t if t.starts_with("objekt_") => {
+                // Leerrahmen löst beim Vermittler limit/frame aus.
+                let _ = gemeinsam.senden(&[]);
+                let _ = ende.send(Ereignis::VerbindungEnde);
+                return;
+            }
             TYP_ERROR => {
                 if let Ok(fehler) = serde_json::from_slice::<SkriptFehler>(&lesbar) {
                     *sperre(&gemeinsam.fehler) = Some(fehler);
@@ -221,13 +262,17 @@ fn pumpe_bootstrap<R: Read>(gemeinsam: &Gemeinsam, mut kanal: R) {
 
 /// Reicht `tool_result` und `etl_chunk`/`etl_end` an den Bootstrap durch. Endet die
 /// Verbindung, ist der Lauf vorbei (Wandzeit, Grenze, V1).
-fn pumpe_vermittler<R: Read, W: Write>(mut quelle: R, mut ziel: W) {
+fn pumpe_vermittler<R: Read>(mut quelle: R, ziel: &Mutex<UnixStream>, gemeinsam: &Gemeinsam) {
     while let Ok(nutzlast) = lies_rahmen(&mut quelle, MAX_JOB_RAHMEN) {
         let Ok(typ) = typ_von(&nutzlast) else {
             continue;
         };
+        if typ.starts_with("objekt_") {
+            let _ = gemeinsam.senden(&[]);
+            return;
+        }
         if matches!(typ.as_str(), TYP_TOOL_RESULT | TYP_ETL_CHUNK | TYP_ETL_END)
-            && schreibe_rahmen(&mut ziel, &nutzlast).is_err()
+            && schreibe_rahmen(&mut *sperre(ziel), &nutzlast).is_err()
         {
             return;
         }
@@ -395,6 +440,9 @@ fn starte_lauf(
         return None;
     };
 
+    // Lokale Antworten und Antworten des Vermittlers dürfen sich auch
+    // bei Teil-Schreibvorgängen nicht verschachteln.
+    let ziel = Arc::new(Mutex::new(bootstrap_schreiben));
     let ok = starte(move || {
         let mut stdin = stdin;
         let _ = stdin.write_all(&eingabe);
@@ -406,14 +454,17 @@ fn starte_lauf(
         }
     }) && starte({
         let gemeinsam = Arc::clone(gemeinsam);
+        let ziel = Arc::clone(&ziel);
+        let ende = ereignis_tx.clone();
         move || {
             let _fertig = boot_fertig_tx;
-            pumpe_bootstrap(&gemeinsam, bootstrap_lesen);
+            pumpe_bootstrap(&gemeinsam, bootstrap_lesen, &ziel, &ende);
         }
     }) && starte({
         let ereignis_tx = ereignis_tx.clone();
+        let gemeinsam = Arc::clone(gemeinsam);
         move || {
-            pumpe_vermittler(vom_vermittler, bootstrap_schreiben);
+            pumpe_vermittler(vom_vermittler, &ziel, &gemeinsam);
             let _ = ereignis_tx.send(Ereignis::VerbindungEnde);
         }
     }) && starte(move || {

@@ -497,7 +497,8 @@ Vermittler gesperrt, jeder andere Dienst bekommt auch `probe-grant.pub` nicht
 Der [Rahmenvertrag](contract/README.md#objekt-lesen-2067-p4a) ergänzt
 `objekt_open` und `objekt_next` zum Läufer und `objekt_bereit`, `objekt_chunk`
 und `objekt_end` zum Job. Der Go-Wächter prüft diese in `pumpBootstrap`,
-`pumpMediator` und `pumpStdio`. Rust verwirft sie. `vermittlerErweiterung`
+`pumpMediator` und `pumpStdio`. Rust beantwortet Öffnen lokal mit `nicht_verfuegbar` und beendet
+den Lauf bei allen anderen Objektrahmen mit `limit/frame`. `vermittlerErweiterung`
 antwortet auf Öffnen mit `nicht_verfuegbar`. Die Manifestprüfung übernimmt
 die Sperre für den URL-Scope aus `laufkern.ValidToolName`.
 `TestObjektPumpen`, `TestObjektStdio`, `TestObjektSDKStdio` und

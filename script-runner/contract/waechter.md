@@ -63,10 +63,17 @@ Für `TestStdioProfil` die Tests mit `-run Stdio` im JNPT-Profil starten.
 | ungültiger oder abgeschnittener `job` | Länge 0, Überlänge, kein JSON, falscher `type`, EOF im Rahmen: Verbindung schließen, 200 ms warten, neu verbinden und **dieselbe** `instance` noch einmal melden; es läuft nichts |
 | `output` | stdout des Skripts in Stücken bis 64 KiB; ein angebrochenes UTF-8-Zeichen wandert ins nächste Stück; keine Summenkappe (die setzt der vermittler) |
 | `log` | `januaport.log` des Skripts, im Wächter auf 64 KiB samt Marke `[gekürzt]` gedeckelt, UTF-8 repariert, weitere Rahmen verworfen (`laufkern/runlog`) |
-| Durchreichen | Skript → vermittler: `tool_call`, `etl_open`, `etl_next` unverändert; vermittler → Skript: `tool_result`, `etl_chunk`, `etl_end` unverändert; zusätzlich nur in Go die geprüften [Objektrahmen](README.md#objekt-lesen-2067-p4a) in ihrer jeweiligen Richtung. Rust verwirft diese wie andere unbekannte Typen ohne Antwort. `error` gibt es nur zwischen Skript und Wächter (er behält `error_type`/`error_at` für `exited`) |
+| Durchreichen | Skript → vermittler: `tool_call`, `etl_open`, `etl_next` unverändert; vermittler → Skript: `tool_result`, `etl_chunk`, `etl_end` unverändert; zusätzlich nur in Go die geprüften [Objektrahmen](README.md#objekt-lesen-2067-p4a) in ihrer jeweiligen Richtung. Für Rust gilt die lokale Abweisung nach A.1 (siehe unten). `error` gibt es nur zwischen Skript und Wächter (er behält `error_type`/`error_at` für `exited`) |
 | zweiter `job` | wird gelesen und verworfen; es startet nie ein zweites Skript (`conformance … zweiter_job_und_zweite_verbindung`). Der Wächter öffnet während des Laufs keine zweite Verbindung |
 | `exited` | `{type, code, signal?, error_type?, error_at?}`, siehe A.3 |
 | EOF des vermittlers im Lauf | Lauf gilt als abgebrochen: **kein** `exited`, sofort `finish` (A.3), Exit-Code 0, Instanz lebt trotzdem mindestens 10,5 s ab Start |
+
+**Lokale Abweisung in Rust (#2067).** Auf ein gültiges `objekt_open` vom
+Skript antwortet der Rust-Wächter unmittelbar auf fd 3 mit `objekt_end`
+derselben ID, `nicht_verfuegbar`, null Bytes und leerem Hash. Er reicht
+keinen Objektrahmen durch. Alle anderen `objekt_*` vom Skript und alle
+`objekt_*` vom Vermittler beenden den Lauf. Ein Leerrahmen an den Vermittler
+löst dessen bestehenden Fehler `limit/frame` aus.
 
 ## A.2 Prozessvertrag
 

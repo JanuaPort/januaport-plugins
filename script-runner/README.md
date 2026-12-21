@@ -161,7 +161,8 @@ additive Feld übernehmen, damit Nutzer es sehen (Kern-Paket P3).
 `januaport.objekt_lesen(ablage, schluessel, ziel)` bereitet das SDK für
 den Linux-Läufer vor. Der zentrale Vermittler meldet `nicht_verfuegbar`.
 Die Übertragung im Linux-Läufer folgt in P5a. Bis dahin führt der Aufruf
-dort zu `limit/frame`. Der Rust-Wächter verwirft die Rahmen ohne Antwort.
+dort zu `limit/frame`. Der Rust-Wächter beantwortet das Öffnen sofort mit
+`nicht_verfuegbar`. Andere Objektrahmen beenden dort den Lauf mit `limit/frame`.
 
 ```python
 import januaport
