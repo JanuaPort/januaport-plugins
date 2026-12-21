@@ -14,7 +14,7 @@ import (
 
 func TestObjektPumpen(t *testing.T) {
 	var hin, zurueck, falsch bytes.Buffer
-	for _, v := range []any{frame.ObjektOpen{Type: "objekt_open", ID: 1, Ablage: "box", Schluessel: "a", Richtung: "lesen"}, frame.ObjektNext{Type: "objekt_next", ID: 1}} {
+	for _, v := range []any{frame.ObjektOpen{Type: "objekt_open", ID: 1, Ablage: "box", Schluessel: "a", Richtung: "lesen"}, frame.ObjektNext{Type: "objekt_next", ID: 1}, frame.ObjektClose{Type: "objekt_close", ID: 1}} {
 		if err := frame.Write(&hin, v); err != nil {
 			t.Fatal(err)
 		}
@@ -24,7 +24,8 @@ func TestObjektPumpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, s := range []string{`{"type":"objekt_end","id":1,"status":"https://privat","bytes":0,"sha256":""}`, `{"type":"objekt_bereit","id":1,"laenge":0,"url":"https://privat"}`, `{"type":"objekt_open","id":1,"ablage":"box","schluessel":"a","richtung":"schreiben"}`} {
+	for _, s := range []string{
+		`{"type":"objekt_close","id":0}`, `{"type":"objekt_end","id":1,"status":"https://privat","bytes":0,"sha256":""}`, `{"type":"objekt_bereit","id":1,"laenge":0,"url":"https://privat"}`, `{"type":"objekt_open","id":1,"ablage":"box","schluessel":"a","richtung":"schreiben"}`} {
 		if err := frame.Write(&falsch, json.RawMessage(s)); err != nil {
 			t.Fatal(err)
 		}

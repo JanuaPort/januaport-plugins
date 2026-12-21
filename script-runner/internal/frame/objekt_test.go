@@ -14,6 +14,7 @@ func TestObjektGolden(t *testing.T) {
 	for typ, v := range map[string]any{
 		"open":   frame.ObjektOpen{Type: "objekt_open", ID: 1, Ablage: "box", Schluessel: "a/b", Richtung: "lesen"},
 		"bereit": frame.ObjektBereit{Type: "objekt_bereit", ID: 1, Laenge: 1},
+		"close":  frame.ObjektClose{Type: "objekt_close", ID: 1},
 		"next":   frame.ObjektNext{Type: "objekt_next", ID: 1},
 		"chunk":  frame.ObjektChunk{Type: "objekt_chunk", ID: 1, DataB64: "YQ=="},
 		"end":    frame.ObjektEnd{Type: "objekt_end", ID: 1, Status: "ok", Bytes: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("a")))},
