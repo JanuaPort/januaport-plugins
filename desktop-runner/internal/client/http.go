@@ -936,6 +936,9 @@ type bucketFactory func(string) *http.Client
 func bucketDo(client *http.Client, req *http.Request) (*http.Response, error) {
 	resp, err := client.Do(req)
 	if err != nil {
+		// net/http lässt angefangene Dials für weitere Requests laufen.
+		// Dieser Transport gehört ausschließlich dem abgebrochenen GET.
+		client.CloseIdleConnections()
 		return nil, &netzFehler{err}
 	}
 	return resp, nil
