@@ -1,0 +1,129 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestBucketWahl(t *testing.T) {
+	for _, ip := range []string{"127.7.8.9", "::ffff:127.0.0.1", "::", "::1", "0.0.0.0", "0.9.8.7", "169.254.9.8", "fd00:ec2::254", "100.100.100.200", "::ffff:169.254.169.254", "fehler"} {
+		if bucketControl("tcp", net.JoinHostPort(ip, "443"), nil) == nil {
+			t.Error(ip)
+		}
+	}
+	for _, ip := range []string{"10.0.0.1", "192.168.3.8", "172.16.0.1", "fd00::1"} {
+		if bucketControl("tcp", net.JoinHostPort(ip, "443"), nil) != nil {
+			t.Error(ip)
+		}
+	}
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:42")
+	c := bucketClient("localhost:443")
+	tr := c.Transport.(*http.Transport)
+	if tr.Proxy != nil || c.Jar != nil || !tr.DisableCompression || !tr.DisableKeepAlives || tr.ResponseHeaderTimeout <= 0 || tr.TLSHandshakeTimeout <= 0 {
+		t.Fatal("Transport")
+	}
+	for range 2 {
+		for _, addr := range []string{"localhost:443", "fremd.invalid:443"} {
+			conn, err := tr.DialContext(t.Context(), "tcp", addr)
+			if conn != nil {
+				conn.Close()
+			}
+			if !errors.Is(err, errBucketZiel) {
+				t.Fatalf("%s: %v", addr, err)
+			}
+		}
+	}
+}
+
+// Nur im Test wird example.com auf den lokalen TLS-Server umgebogen.
+func testBucket(t *testing.T, h http.HandlerFunc) bucketFactory {
+	s := httptest.NewTLSServer(h)
+	t.Cleanup(s.Close)
+	return func(addr string) *http.Client {
+		if addr != "example.com:443" {
+			t.Errorf("Ziel %s", addr)
+		}
+		c := bucketClient(addr)
+		tr := c.Transport.(*http.Transport)
+		tr.TLSClientConfig = s.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+		tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if address != addr {
+				return nil, errBucketZiel
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, s.Listener.Addr().String())
+		}
+		return c
+	}
+}
+
+const signiert = "https://example.com/a?X-Amz-Signature=GEHEIM"
+
+func TestBucketGET(t *testing.T) {
+	for _, tc := range []struct {
+		code       int
+		cr, status string
+	}{
+		{206, "bytes 0-4/5", "ok"}, {200, "bytes 0-4/5", "abgebrochen"}, {416, "bytes */0", "abgebrochen"},
+		{400, "", "abgebrochen"}, {307, "", "abgebrochen"}, {206, "", "abgebrochen"}, {206, "items 0-4/5", "abgebrochen"},
+		{206, "bytes 1-5/6", "abgebrochen"}, {206, "bytes 0-3/5", "abgebrochen"}, {206, "bytes 0-4/*", "abgebrochen"},
+		{206, "bytes 0-4/4", "abgebrochen"}, {206, "bytes 0-4/6", "zu_gross"}, {206, "bytes 0-4/5 extra", "abgebrochen"},
+		{206, "bytes 0-3/4", "abgebrochen"}, {206, "doppelt", "abgebrochen"},
+	} {
+		t.Run(fmt.Sprint(tc.code, tc.cr), func(t *testing.T) {
+			var calls atomic.Int32
+			f := testBucket(t, func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) != 1 || r.Host != "example.com" || r.Method != "GET" || r.URL.RequestURI() != "/a?X-Amz-Signature=GEHEIM" || r.Header.Get("Range") != "bytes=0-4" || r.Header.Get("Accept-Encoding") != "identity" {
+					t.Error("GET")
+				}
+				for k := range r.Header {
+					if strings.HasPrefix(k, "X-Jnpt-") || k == "Authorization" || k == "Cookie" {
+						t.Error(k)
+					}
+				}
+				w.Header().Set("Location", signiert)
+				w.Header().Set("Set-Cookie", "a=b")
+				if tc.cr == "doppelt" {
+					w.Header()["Content-Range"] = []string{"bytes 0-4/5", "bytes 0-4/5"}
+				} else {
+					w.Header().Set("Content-Range", tc.cr)
+				}
+				w.WriteHeader(tc.code)
+				if tc.code == 400 {
+					io.WriteString(w, "<Error><Code>RequestTimeout</Code></Error>")
+				} else {
+					io.WriteString(w, "hello")
+				}
+			})
+			q, n, status := f.get(t.Context(), "gateway", signiert, "bytes=0-4", time.Second)
+			if q != nil {
+				defer q.Close()
+			}
+			if status != tc.status || calls.Load() != 1 || status == "ok" && (q == nil || n != 5) {
+				t.Fatal(n, status, calls.Load())
+			}
+		})
+	}
+}
+
+func TestBucketZiel(t *testing.T) {
+	f := bucketFactory(func(string) *http.Client { t.Fatal("Speicher erreicht"); return nil })
+	for _, s := range []string{"http://example.com/a", "https://user@example.com", "https://GATEWAY.:9000", "https://gateway", "https:///a", "https://example.com/a#x", "%"} {
+		if _, _, status := f.get(t.Context(), "gateway", s, "bytes=0-5", time.Second); status != "vertrag" {
+			t.Error(s, status)
+		}
+	}
+	for _, r := range []string{"", "bytes=1-2", "bytes=0-2,4-5", "bytes=0-999999999999999999999", "bytes=0-3\r\nX: y"} {
+		if _, _, status := f.get(t.Context(), "gateway", signiert, r, time.Second); status != "vertrag" {
+			t.Error(r, status)
+		}
+	}
+}
