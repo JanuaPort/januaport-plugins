@@ -50,6 +50,18 @@ CASES = [
     (URL, "!transferID.MatchString(v.ID)", "false", ROUTEN),
     (SESSION, "s.beendet || id == s.id", "s.beendet || id < 0", STDIO + "/kopf"),
     ("sandbox_docker", "defer stream.abschluss()", "", STDIO + "/ende"),
+    (BUCKET, "client.CloseIdleConnections()", "", "BucketAbbruchBeimAufbau"),
+    (URL, "len(fields) != 5", "false", ROUTEN),
+    (BUCKET, "time.AfterFunc(idle, cancel)", "time.AfterFunc(time.Hour, cancel)", STDIO + "/langsam"),
+    (BUCKET, "r.ContentLength >= 0", "false", GET),
+    (BUCKET, "^bytes 0-", "^bytes [01]-", GET),
+    (BUCKET, "^bytes 0-", "^[a-z]+ 0-", GET),
+    (BUCKET, "DisableKeepAlives: true", "DisableKeepAlives: false", WAHL),
+    (BUCKET, "u.User != nil", "false", "BucketZiel"),
+    (BUCKET, 'u.Fragment != ""', "false", "BucketZiel"),
+    (URL, "bis.UTC().Format(time.RFC3339) != v.Bis", "false", ROUTEN),
+    (URL, "context.Background(), time.Second", "context.Background(), 5*time.Second", STDIO + "/meldung"),
+    ("sandbox", "r.Log = res.Log", 'r.Log = res.Log + "X-Amz-Signature"', "ObjektProduktiv"),
 ]
 
 
