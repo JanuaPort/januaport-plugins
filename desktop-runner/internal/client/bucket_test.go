@@ -115,7 +115,11 @@ func TestBucketGET(t *testing.T) {
 						t.Error(k)
 					}
 				}
-				w.Header().Set("Location", signiert)
+				// Eine verbotene Weiterleitung zählt oben als zweiter GET.
+				// Der Fake soll auch beim Mutanten keine Endlosschleife bilden.
+				if calls.Load() == 1 {
+					w.Header().Set("Location", signiert)
+				}
 				w.Header().Set("Set-Cookie", "a=b")
 				if tc.cr == "doppelt" {
 					w.Header()["Content-Range"] = []string{"bytes 0-4/5", "bytes 0-4/5"}
