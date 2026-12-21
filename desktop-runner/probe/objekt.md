@@ -157,7 +157,9 @@ Content-Length bereits am falschen Content-Range. Ein weiterer Test
 variiert nur Content-Length. Die zusätzliche Mutation für vorzeitiges
 Ende bei fester Länge prüft die Korrektur aus `38dd888`.
 Beim vollständigen Wiederholungslauf mit `aed0e87` kompilierten alle
-72 Mutanten und alle 72 lösten den jeweils erwarteten Testfehler aus.
+67 Mutanten und alle 67 lösten den jeweils erwarteten Testfehler aus.
+Nach der Erweiterung der Wählsperre (Ilka C2, `db91a02`) sind es 72,
+ebenfalls alle rot. `TestBucketSperrtabelle` prüft die Ränder je Bereich.
 
 | Probe | Nachweis in desktop-runner/internal/client |
 |---|---|
