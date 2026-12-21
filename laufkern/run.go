@@ -163,7 +163,7 @@ func (r *runner) etl(ctx context.Context, typ string, p []byte) (string, string)
 var toolRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,127}$`)
 
 func ValidToolName(s string) bool {
-	return toolRe.MatchString(s) && !strings.HasPrefix(s, "script_") && !strings.HasPrefix(s, "admin_")
+	return strings.ReplaceAll(s, "-", "_") != "etl_objekt_url" && toolRe.MatchString(s) && !strings.HasPrefix(s, "script_") && !strings.HasPrefix(s, "admin_")
 }
 
 const ETLScope = "etl_stream"

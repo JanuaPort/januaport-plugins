@@ -41,6 +41,10 @@ func Decode(p []byte) (any, error) {
 		dst = &Log{}
 	case TypeExited:
 		dst = &Exited{}
+	case TypeObjektOpen:
+		dst = &ObjektOpen{}
+	case TypeObjektNext:
+		dst = &ObjektNext{}
 	case TypeETLOpen:
 		dst = &ETLOpen{}
 	case TypeETLNext:
@@ -67,6 +71,12 @@ func DecodeToGuard(p []byte, maxFiles int) (any, error) {
 		dst = &Job{}
 	case TypeToolResult:
 		dst = &ToolResult{}
+	case TypeObjektBereit:
+		dst = &ObjektBereit{}
+	case TypeObjektChunk:
+		dst = &ObjektChunk{}
+	case TypeObjektEnd:
+		dst = &ObjektEnd{}
 	case TypeETLChunk:
 		dst = &ETLChunk{}
 	case TypeETLEnd:
@@ -80,6 +90,7 @@ func DecodeToGuard(p []byte, maxFiles int) (any, error) {
 func decodeFields(d *json.Decoder, dst any, maxFiles int) (any, error) {
 	// DisallowUnknownFields allein akzeptiert auch abweichende Großschreibung
 	// und doppelte Schlüssel. Nur der Umschlag ist fest, Nutzdaten bleiben JSON.
+	obj, strict := dst.(objektRahmen)
 	t := reflect.TypeOf(dst).Elem()
 	allowed := make(map[string]any, t.NumField())
 	for i := range t.NumField() {
@@ -116,12 +127,23 @@ func decodeFields(d *json.Decoder, dst any, maxFiles int) (any, error) {
 			if _, err := d.Token(); err != nil {
 				return nil, ErrInvalid
 			}
+		} else if strict {
+			// Alle Objektfelder sind Pflicht. JSON null darf keine Nullwerte erzeugen.
+			v := reflect.ValueOf(field)
+			ptr := reflect.New(v.Type())
+			if d.Decode(ptr.Interface()) != nil || ptr.Elem().IsNil() {
+				return nil, ErrInvalid
+			}
+			v.Elem().Set(ptr.Elem().Elem())
 		} else if d.Decode(field) != nil {
 			return nil, ErrInvalid
 		}
 	}
 	// TypeOf hat das vollständige JSON bereits geprüft.
 	if _, err := d.Token(); err != nil {
+		return nil, ErrInvalid
+	}
+	if strict && (len(allowed) != 0 || !obj.gueltig()) {
 		return nil, ErrInvalid
 	}
 	return dst, nil
