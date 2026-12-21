@@ -1,10 +1,11 @@
 package mediator
 
 import (
-	"github.com/januaport/januaport-plugins/laufkern/frame"
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"net/http"
 	"testing"
+
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 func TestObjektVermittler(t *testing.T) {

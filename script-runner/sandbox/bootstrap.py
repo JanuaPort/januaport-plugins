@@ -11,11 +11,14 @@
 # Bei einer Ausnahme meldet der Bootstrap nur
 # den Klassennamen und die Stelle im gepinnten Baum.
 import base64
+import hashlib
 import io
 import json
 import os
+import re
 import runpy
 import socket
+import stat
 import struct
 import sys
 import threading
@@ -233,9 +236,125 @@ def _error_at(exc):
     return where
 
 
+# Objekt-Pull (#2067). Nur die Linux-Sandbox stellt /work bereit.
+_WORK = "/work"
+_objekt_lock = threading.Lock()
+_objekt_id = 0
+
+
+class ObjektFehler(Exception):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(status)
+
+
+def _pruefe(ok):
+    if not ok:
+        raise ObjektFehler("vertrag")
+
+
+def _objekt_antwort(oid):
+    msg = _recv()
+    _pruefe(isinstance(msg, dict) and type(msg.get("id")) is int and msg["id"] == oid)
+    typ = msg.get("type")
+    if typ == "objekt_end":
+        _pruefe(msg.keys() == {"type", "id", "status", "bytes", "sha256"})
+        status = msg["status"]
+        if status in ("abgewiesen", "zu_gross", "abgebrochen", "fehler", "vertrag", "nicht_verfuegbar"):
+            raise ObjektFehler(status)
+        _pruefe(status == "ok" and type(msg["bytes"]) is int)
+    elif typ == "objekt_bereit":
+        _pruefe(msg.keys() == {"type", "id", "laenge"})
+        _pruefe(type(msg["laenge"]) is int and 0 <= msg["laenge"] <= 5 << 30)
+    else:
+        _pruefe(typ == "objekt_chunk" and msg.keys() == {"type", "id", "data_b64"})
+    return msg
+
+
+def _objekt_kopieren(ablage, schluessel, datei):
+    global _objekt_id
+    _objekt_id += 1
+    oid = _objekt_id
+    _send(dict(type="objekt_open", id=oid, ablage=ablage, schluessel=schluessel, richtung="lesen"))
+    start = _objekt_antwort(oid)
+    _pruefe(start["type"] == "objekt_bereit")
+    laenge = start["laenge"]
+    sha = hashlib.sha256()
+    anzahl = 0
+    while True:
+        _send(dict(type="objekt_next", id=oid))
+        msg = _objekt_antwort(oid)
+        if msg["type"] == "objekt_end":
+            _pruefe(anzahl == laenge and msg["bytes"] == anzahl)
+            _pruefe(sha.hexdigest() == msg["sha256"])
+            return
+        _pruefe(msg["type"] == "objekt_chunk" and isinstance(msg["data_b64"], str))
+        block = base64.b64decode(msg["data_b64"], validate=True)
+        _pruefe(0 < len(block) <= 256 << 10)
+        anzahl += len(block)
+        _pruefe(anzahl <= laenge)
+        datei.write(block)
+        sha.update(block)
+
+
+def _objekt_ziel(ablage, schluessel, ziel):
+    teile = ziel.split("/")
+    _pruefe(all(t not in ("", ".", "..") and "\\" not in t for t in teile))
+    # Jeder Schritt bleibt am geöffneten Verzeichnis verankert. Ein Tausch
+    # gegen einen Symlink lenkt weder Schreiben noch Umbenennen um.
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+    ordner = os.open(_WORK, flags)
+    try:
+        for teil in teile[:-1]:
+            neu = os.open(teil, flags, dir_fd=ordner)
+            os.close(ordner)
+            ordner = neu
+        name = teile[-1]
+        try:
+            info = os.stat(name, dir_fd=ordner, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            _pruefe(stat.S_ISREG(info.st_mode))
+        tmp = ".objekt-" + os.urandom(16).hex()
+        fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=ordner)
+        try:
+            with os.fdopen(fd, "wb") as datei:
+                _objekt_kopieren(ablage, schluessel, datei)
+            os.replace(tmp, name, src_dir_fd=ordner, dst_dir_fd=ordner)
+        except BaseException:
+            os.unlink(tmp, dir_fd=ordner)
+            raise
+    finally:
+        os.close(ordner)
+
+
+def objekt_lesen(ablage, schluessel, ziel):
+    """Liest nach /work/<ziel>. Bei Fehler bleibt das bisherige Ziel erhalten."""
+    _pruefe(isinstance(ablage, str) and re.fullmatch("[a-z][a-z0-9_-]{0,127}", ablage))
+    _pruefe(isinstance(schluessel, str) and isinstance(ziel, str))
+    _pruefe(all(s not in ("", ".", "..") for s in schluessel.split("/")))
+    _pruefe(not re.search(r"[:\\\x00-\x1f\x7f-\x9f]", schluessel))
+    if not _objekt_lock.acquire(blocking=False):
+        raise ObjektFehler("abgewiesen")
+    try:
+        _pruefe(len(schluessel.encode()) <= 256)
+        _objekt_ziel(ablage, schluessel, ziel)
+    except ConnectionError:
+        raise ObjektFehler("abgebrochen") from None
+    except (ValueError, TypeError):
+        raise ObjektFehler("vertrag") from None
+    except OSError:
+        raise ObjektFehler("fehler") from None
+    finally:
+        _objekt_lock.release()
+
+
 def _make_module(raw):
     mod = types.ModuleType("januaport")
     mod.input = json.loads(raw) if raw.strip() else {}
+    mod.objekt_lesen = objekt_lesen
+    mod.ObjektFehler = ObjektFehler
     mod.call = call
     mod.log = log
     mod.ToolError = ToolError

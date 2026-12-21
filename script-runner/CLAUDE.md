@@ -151,6 +151,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
   (höchstens 64 KiB), `etl_next{id,close?}`; vermittler → Sandbox `etl_chunk{id,data_b64}`
   (roh höchstens 256 KiB), `etl_end{id,status,code?,retry_after_s?}`. Der Wächter reicht sie nur
   in dieser Richtung durch (Pull: auf jedes `etl_next` genau eine Antwort).
+  Für die optionale Erweiterung siehe [Objekt lesen](#objekt-lesen-2067-p4a).
   `libs` (#1041) ist der Lock-Hash (64 Hex) und fehlt ohne Bibliotheken; der
   job ist dann byte-gleich zu vorher.
 - **Weg D** (plugin-intern): Volume `/var/lib/script-runner` mit `wanted/<sha>`
@@ -240,7 +241,7 @@ Belege: `TestParseRunLimits`, `TestRunHeadersGoldenV1AndV2`,
 | `description` | ja | 1–1024 Zeichen; die KI wählt danach aus |
 | `entry` | ja | relativer Pfad zu einer `.py`-Datei im Pin-Ordner |
 | `input_schema` | ja | JSON-Schema als YAML, `type: object` |
-| `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
+| `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `etl_objekt_url` (auch mit Bindestrichen), `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
 | `timeout_s` | nein | Vorschlag in 1–86400 ganzen Sekunden; fehlt er, entscheidet die Kopfzeile (ohne Kopfzeile 25 s) |
 | `title`, `use_case` | nein (JanuaPort/januaport#1826, #1661) | Text; Beschreibung für den Kern (Skript-Verlauf, Use Case). Der Läufer nimmt sie an und verwirft sie: keine Wirkung auf Lauf, Pinprüfung, `tools/list` oder Draht. Ab script-runner 1.1.0; ein älterer Läufer weist sie als unbekannt ab (`manifest_invalid`). Nur `jnpt-script.yaml`: `jnpt-desktop.yaml` (`ParseDesktop`) bleibt ohne diese Felder streng |
 | `requirements` | nein (#1041) | nur der Wert `requirements.lock`: der Pin-Ordner bringt dann Lock und `wheels/*.whl` mit (siehe „Python-Bibliotheken“). Ein anderer Inhalt (auch leer, `null`, Liste) ist `manifest_invalid`; ohne das Feld verhält sich der Pin byte-gleich wie bisher. Ein alter Läufer weist das Feld als unbekannt ab (`manifest_invalid`), also fail-closed |
@@ -499,7 +500,9 @@ und `objekt_end` zum Job. Der Go-Wächter prüft diese in `pumpBootstrap`,
 `pumpMediator` und `pumpStdio`. Rust verwirft sie. `vermittlerErweiterung`
 antwortet auf Öffnen mit `nicht_verfuegbar`. Die Manifestprüfung übernimmt
 die Sperre für den URL-Scope aus `laufkern.ValidToolName`.
-`TestObjektPumpen`, `TestObjektStdio` und `TestObjektVermittler` prüfen die Wege.
+`TestObjektPumpen`, `TestObjektStdio`, `TestObjektSDKStdio` und
+`TestObjektVermittler` prüfen die Wege. Die [SDK-Anleitung](README.md#objekt-nach-work-lesen-2067-p4a)
+beschreibt die Zielprüfung unter `/work` und die atomare Übernahme.
 
 ## ETL-Rohstrom und Vertragsfassung 3 (#1215 P2)
 

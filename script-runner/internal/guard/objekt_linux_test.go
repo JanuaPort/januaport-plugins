@@ -43,6 +43,7 @@ func TestObjektPumpen(t *testing.T) {
 		t.Errorf("zum Job: %v", typesOf(t, b.Bytes()))
 	}
 }
+
 func TestObjektStdio(t *testing.T) {
 	p := startStdio(t)
 	p.send(t, jobFrame(t, `import januaport

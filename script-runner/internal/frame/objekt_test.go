@@ -3,10 +3,11 @@ package frame_test
 import (
 	"crypto/sha256"
 	"fmt"
-	"github.com/januaport/januaport-plugins/laufkern/frame"
-	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"os"
 	"testing"
+
+	"github.com/januaport/januaport-plugins/laufkern/frame"
+	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 func TestObjektGolden(t *testing.T) {
@@ -20,6 +21,7 @@ func TestObjektGolden(t *testing.T) {
 		t.Run(typ, func(t *testing.T) { goldenFrame(t, "frame_objekt_"+typ+".json", v) })
 	}
 }
+
 func TestETLBestandBytegleich(t *testing.T) {
 	if contract.Version != 3 || contract.LegacyVersion != 2 {
 		t.Fatal("Fassung")

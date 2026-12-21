@@ -1,4 +1,4 @@
-"""Tests des ETL-SDK in bootstrap.py (JanuaPort/januaport#1215 P2).
+"""Tests des ETL- und Objekt-SDK in bootstrap.py (JanuaPort/januaport#1215 P2).
 
 Aufruf: python test_etl_sdk.py  (Standardbibliothek, kein Docker, kein Netz).
 bootstrap.py wird als Modul geladen; der Kanal zum Wächter ist ein Fake, der
