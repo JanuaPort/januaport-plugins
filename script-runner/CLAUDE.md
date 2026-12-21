@@ -84,7 +84,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf |
 | `internal/storagepins/pins.go`, `internal/storagepins/state.go`, `internal/storagepins/reader.go`, `internal/storagepins/io_linux.go`, `internal/storagepins/io_other.go` | signierte Speicherliste, gehärteter Dateiadapter, atomarer Höchststand und Speicherfreigaben |
 | `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen. |
-| `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |
+| `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `objekt_lesen`, `ObjektFehler`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |
 | `sandbox/test_etl_sdk.py`, `sandbox/sdk_test.go` | Tests des Python-SDK (Standardbibliothek, Fake-Kanal); `sdk_test.go` startet sie, ohne Python übersprungen |
 | `seccomp/jnpt-sandbox-seccomp.json`, `seccomp/moby-default.json`, `seccomp/derive.py` | Profil, Quelle (moby) und Herleitung `derive.py` |
 | `contract/golden/tools_list_schedules.json`, `contract/golden/script-runner-schedules.golden.json` | Referenzieren Werkzeuglisten-Metadaten und den Zeitplanvertrag mit dem Gateway. |
@@ -490,6 +490,16 @@ bekannten Schlüssel, alles andere ist ein Verstoß) und vergleicht den **ganzen
 Vermittler gesperrt, jeder andere Dienst bekommt auch `probe-grant.pub` nicht
 (`TestProbeKeyExceptionIsExactlyOneFileReadOnlyForTheMediatorOnly`). Docker-Sonde:
 `probe/probe_grant_test.go` (`P2_PROBE_KEY_FILE` ersetzt in `compose.probe.yml` nur die Quelle).
+
+## Objekt lesen (#2067 P4a)
+
+Der [Rahmenvertrag](contract/README.md#objekt-lesen-2067-p4a) ergänzt
+`objekt_open` und `objekt_next` zum Läufer und `objekt_bereit`, `objekt_chunk`
+und `objekt_end` zum Job. Der Go-Wächter prüft diese in `pumpBootstrap`,
+`pumpMediator` und `pumpStdio`. Rust verwirft sie. `vermittlerErweiterung`
+antwortet auf Öffnen mit `nicht_verfuegbar`. Die Manifestprüfung übernimmt
+die Sperre für den URL-Scope aus `laufkern.ValidToolName`.
+`TestObjektPumpen`, `TestObjektStdio` und `TestObjektVermittler` prüfen die Wege.
 
 ## ETL-Rohstrom und Vertragsfassung 3 (#1215 P2)
 

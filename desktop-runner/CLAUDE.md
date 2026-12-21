@@ -1483,7 +1483,10 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   mit `refused/runtime`. UID/GID 65532, Netz none, ohne init, Wächter PID 1.
 - A3 hält CLI, Pfade, URL und Gerätetoken außerhalb von laufkern.
   Die Laufinstanz bindet das Lauf-Token an MCP und für den Strom nur an
-  `streamOpener` in `internal/client/http.go`. Keine Rahmenwerte in CLI,
+  `streamOpener` in `internal/client/http.go`. Bis P5a bleibt die Sitzung
+  ohne `ObjektErweiterung` (#2067, `limit/frame`). `sandboxTools.denial`
+  sperrt `etl_objekt_url` auch mit Bindestrichen über `laufkern.ValidToolName`
+  (`TestObjektScopeAmAdapter`). Keine Rahmenwerte in CLI,
   Pfaden oder URL. Werkzeugargumente bleiben freie JSON-Daten im MCP-Aufruf.
   Auf stdin gehen Job, Werkzeugantworten, `etl_chunk` und `etl_end`.
   Das eingebettete Profil landet atomar mit 0600 im Zustand.

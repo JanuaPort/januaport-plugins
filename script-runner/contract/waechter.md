@@ -36,7 +36,8 @@ gelten folgende Abweichungen. Die Compose-Dienste benutzen weiter den Socket.
    nur `error_type` und gegebenenfalls `error_at`.
    Das Socketpaar hat `SOCK_CLOEXEC`. Nur sein Kindende steht in `ExtraFiles`
    und wird fd 3. Keine der beiden Protokoll-Pipes gelangt ins Kind.
-3. Im Lauf sind auf fd 0 nur `tool_result`, `etl_chunk` und `etl_end` zulässig.
+3. Im Lauf sind auf fd 0 nur `tool_result`, `etl_chunk`, `etl_end`,
+   `objekt_bereit`, `objekt_chunk` und `objekt_end` zulässig.
    Das Lesen läuft auch bei blockierter Weitergabe weiter. Eine weitere Antwort
    kann warten. Überlauf, zweiter Job, falsche Richtung, unbekannte Arten,
    unbekannte oder doppelte Felder und EOF führen zum Abbruch (A7).
@@ -58,11 +59,11 @@ Für `TestStdioProfil` die Tests mit `-run Stdio` im JNPT-Profil starten.
 | Rahmen | 4 Byte Länge big-endian, dann UTF-8-JSON mit Feld `type`; Länge 0 ist ungültig |
 | `hello` | genau ein Rahmen je Verbindung, genau die Felder `type`, `instance` (32 Hex, je Instanz neu), `isolation` (`standard` oder `gvisor`, aus `uname -r`), `seccomp` (Zahl aus `/proc/self/status`, -1 wenn unlesbar), `profile` (`jnpt` nur bei `EPERM` auf `process_vm_readv(0,…)`, sonst `other`) |
 | `job` | genau ein Rahmen danach: `{type:"job", files:[{path,data_b64}], entry, input, libs?}`; `libs` leer oder 64 kleine Hexzeichen, sonst startet nichts (`exited` Code 1) |
-| Größe | `MaxJobFrame` = 8 MiB (8 388 608 Byte) für jeden Rahmen, den der Wächter liest (job, `tool_result`, ETL-Rahmen, Rahmen des Skripts). Geprüft **am Längenpräfix, vor jeder Allokation und ohne den Körper zu lesen**; genau 8 MiB werden gelesen, 8 MiB + 1 nicht |
+| Größe | `MaxJobFrame` = 8 MiB (8 388 608 Byte) für jeden Rahmen, den der Wächter liest (job, `tool_result`, ETL- und Objektrahmen, Rahmen des Skripts). Geprüft **am Längenpräfix, vor jeder Allokation und ohne den Körper zu lesen**; genau 8 MiB werden gelesen, 8 MiB + 1 nicht |
 | ungültiger oder abgeschnittener `job` | Länge 0, Überlänge, kein JSON, falscher `type`, EOF im Rahmen: Verbindung schließen, 200 ms warten, neu verbinden und **dieselbe** `instance` noch einmal melden; es läuft nichts |
 | `output` | stdout des Skripts in Stücken bis 64 KiB; ein angebrochenes UTF-8-Zeichen wandert ins nächste Stück; keine Summenkappe (die setzt der vermittler) |
 | `log` | `januaport.log` des Skripts, im Wächter auf 64 KiB samt Marke `[gekürzt]` gedeckelt, UTF-8 repariert, weitere Rahmen verworfen (`laufkern/runlog`) |
-| Durchreichen | Skript → vermittler: `tool_call`, `etl_open`, `etl_next` unverändert; vermittler → Skript: `tool_result`, `etl_chunk`, `etl_end` unverändert; jeder andere Typ in beiden Richtungen wird verworfen. `error` gibt es nur zwischen Skript und Wächter (er behält `error_type`/`error_at` für `exited`) |
+| Durchreichen | Skript → vermittler: `tool_call`, `etl_open`, `etl_next` unverändert; vermittler → Skript: `tool_result`, `etl_chunk`, `etl_end` unverändert; zusätzlich nur in Go die geprüften [Objektrahmen](README.md#objekt-lesen-2067-p4a) in ihrer jeweiligen Richtung. Rust verwirft diese wie andere unbekannte Typen ohne Antwort. `error` gibt es nur zwischen Skript und Wächter (er behält `error_type`/`error_at` für `exited`) |
 | zweiter `job` | wird gelesen und verworfen; es startet nie ein zweites Skript (`conformance … zweiter_job_und_zweite_verbindung`). Der Wächter öffnet während des Laufs keine zweite Verbindung |
 | `exited` | `{type, code, signal?, error_type?, error_at?}`, siehe A.3 |
 | EOF des vermittlers im Lauf | Lauf gilt als abgebrochen: **kein** `exited`, sofort `finish` (A.3), Exit-Code 0, Instanz lebt trotzdem mindestens 10,5 s ab Start |

@@ -67,7 +67,8 @@ func (r *runState) pumpStdio(ch io.Writer) {
 			return
 		}
 		switch v.(type) {
-		case *frame.ToolResult, *frame.ETLChunk, *frame.ETLEnd:
+		case *frame.ToolResult, *frame.ETLChunk, *frame.ETLEnd,
+			*frame.ObjektBereit, *frame.ObjektChunk, *frame.ObjektEnd:
 		default:
 			return
 		}
