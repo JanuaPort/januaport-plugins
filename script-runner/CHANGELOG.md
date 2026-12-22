@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.4.2 — 2026-12-22 (JanuaPort/januaport#2109, #2110)
+
 - **JanuaPort/januaport#2109** — Ein kurz fehlender Prüfschlüssel (etwa weil der
   Läufer beim Booten vor dem Gateway startet) sperrt die Speicherpins nicht mehr
   12 Minuten. Die Freigaben entfallen weiterhin sofort, Höchststand und
