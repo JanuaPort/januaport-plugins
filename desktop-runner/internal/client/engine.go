@@ -34,9 +34,10 @@ type Engine struct {
 	Capture    func(context.Context) ([]byte, error) // platform GDI, only after Go authorization
 	// LiesFenster liest genau das übergebene Fenster (platform UIA, #1919); nil: jeder jnpt.element ist ein Fehlgriff.
 	LiesFenster func(context.Context, uint64) (oberflaeche.Lesung, error)
-	// AufbauErlaubt ist die einzige Naht für den Fensteraufbau (#1919 SEC L1): nil heißt aus. main setzt sie nicht.
-	// pin ist der Skriptname; gefragt wird vor dem Lesen und noch einmal vor dem Senden.
-	AufbauErlaubt   func(pin string, r Result) bool
+	// AufbauErlaubt ist die einzige Naht für den Fensteraufbau (#1919 SEC L1): nil heißt aus. main setzt im
+	// Windows-Läufer OberflaecheErlaubt, der Server-Läufer nichts. pin ist der Skriptname; gefragt wird nach dem
+	// Fehlgriff, bevor ein Aufbau entsteht, und noch einmal vor dem Senden. Ein Fehler heißt nie ja.
+	AufbauErlaubt   func(ctx context.Context, pin string) (bool, error)
 	ChildEnv        []string
 	Temps           *RunTemps // nil: State.Root/tmp ohne OS-Schutz (Tests); main verdrahtet MkdirPrivate
 	Log             *Logger   // optional, nur feste Codes

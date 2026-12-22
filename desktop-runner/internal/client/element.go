@@ -64,7 +64,7 @@ func (h *runHelpers) element(ctx context.Context, raw []byte, write func(any) er
 	}
 	eintrag, bekannt := h.stand.tabelle.Eintrag(q.Eintrag)
 	// Gefragt wird vor dem Lesen: Ohne Fähigkeit wird gesucht, aber kein Aufbau gebildet.
-	aufbauen := h.aufbauErlaubt()
+	aufbauen := h.aufbauErlaubt(ctx)
 	var ziel oberflaeche.Ziel // unbekannter Eintrag: beide Namen leer, der Text des Skripts bleibt hier
 	var lesung *oberflaeche.Lesung
 	if bekannt {
@@ -93,9 +93,12 @@ func (h *runHelpers) element(ctx context.Context, raw []byte, write func(any) er
 }
 
 // aufbauErlaubt: nie offline, nie im Testauftrag, und nur mit gemeldeter Fähigkeit (SEC L1, L3).
-func (h *runHelpers) aufbauErlaubt() bool {
-	return !h.stand.lauf.RanOffline && !h.stand.testlauf && h.engine.AufbauErlaubt != nil &&
-		h.engine.AufbauErlaubt(h.stand.pin, h.stand.lauf)
+func (h *runHelpers) aufbauErlaubt(ctx context.Context) bool {
+	if h.stand.lauf.RanOffline || h.stand.testlauf || h.engine.AufbauErlaubt == nil {
+		return false
+	}
+	ok, err := h.engine.AufbauErlaubt(ctx, h.stand.pin)
+	return ok && err == nil
 }
 
 // suche liest bis zur Frist. Ein Treffer ist genau ein passendes Element in einem ganz gelesenen Fenster ohne
@@ -205,9 +208,15 @@ func (e *Engine) aufbauFuer(r Result) (aufbauPlatz, bool) {
 // Ergebnis nie an ihm hängt. Nur ein Netzfehler behält ihn.
 func (e *Engine) meldeErgebnis(ctx context.Context, r Result) error {
 	p, ok := e.aufbauFuer(r)
-	if ok && (e.AufbauErlaubt == nil || !e.AufbauErlaubt(p.pin, r)) {
-		e.verwirfAufbau(p.nr)
-		ok = false
+	if ok {
+		if e.AufbauErlaubt != nil {
+			ok, _ = e.AufbauErlaubt(ctx, p.pin)
+		} else {
+			ok = false
+		}
+		if !ok {
+			e.verwirfAufbau(p.nr)
+		}
 	}
 	if !ok {
 		return e.API.Report(ctx, r)
