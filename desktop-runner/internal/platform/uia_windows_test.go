@@ -342,7 +342,11 @@ type nativeElement struct{ Art, Kennung, Klasse, Beschriftung string }
 
 func aufbau(t *testing.T, l oberflaeche.Lesung, tab *oberflaeche.Tabelle) (bool, []nativeElement, string) {
 	t.Helper()
-	return aufbauFuer(t, l, tab, "buchen")
+	hint, elements, raw := aufbauFuer(t, l, tab, "buchen")
+	if len(elements) == 0 {
+		t.Fatal(raw)
+	}
+	return hint, elements, raw
 }
 
 func aufbauFuer(t *testing.T, l oberflaeche.Lesung, tab *oberflaeche.Tabelle, eintrag string) (bool, []nativeElement, string) {
@@ -352,7 +356,7 @@ func aufbauFuer(t *testing.T, l oberflaeche.Lesung, tab *oberflaeche.Tabelle, ei
 		Hinweisfenster bool
 		Elemente       []nativeElement
 	}
-	if err := json.Unmarshal(raw, &a); err != nil || len(a.Elemente) == 0 {
+	if err := json.Unmarshal(raw, &a); err != nil {
 		t.Fatal(err, string(raw))
 	}
 	return a.Hinweisfenster, a.Elemente, string(raw)
@@ -539,7 +543,7 @@ func TestWindowsUIAWinForms(t *testing.T) {
 		t.Error("Knopf in der Tabellenzeile getroffen", got)
 	}
 	// Im Webbereich liegt ein Knopf: Wird ein Knopf gesucht, bleibt der Aufbau leer (SEC P2), bei einem Feld nicht.
-	if _, elements, raw := aufbau(t, l, tab); len(elements) != 0 {
+	if _, elements, raw := aufbauFuer(t, l, tab, "buchen"); len(elements) != 0 {
 		t.Error("Knopf im Webbereich", raw)
 	}
 	_, elements, raw := aufbauFuer(t, l, tab, "feld")
