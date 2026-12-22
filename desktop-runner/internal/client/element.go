@@ -63,8 +63,6 @@ func (h *runHelpers) element(ctx context.Context, raw []byte, write func(any) er
 		return write(fehlt)
 	}
 	eintrag, bekannt := h.stand.tabelle.Eintrag(q.Eintrag)
-	// Gefragt wird vor dem Lesen: Ohne Fähigkeit wird gesucht, aber kein Aufbau gebildet.
-	aufbauen := h.aufbauErlaubt(ctx)
 	var ziel oberflaeche.Ziel // unbekannter Eintrag: beide Namen leer, der Text des Skripts bleibt hier
 	var lesung *oberflaeche.Lesung
 	if bekannt {
@@ -82,6 +80,11 @@ func (h *runHelpers) element(ctx context.Context, raw []byte, write func(any) er
 		}
 	}
 	h.stand.fehlgriff = true
+	// Gefragt wird erst jetzt: Ein Treffer kostet keine Anfrage. Ohne Ja entsteht kein Aufbau.
+	aufbauen := h.aufbauErlaubt(ctx)
+	if ctx.Err() != nil {
+		return nil
+	}
 	if aufbauen {
 		if bekannt {
 			eingabe, ok := oberflaeche.EingabeTexte(h.stand.eingabe)
@@ -92,7 +95,7 @@ func (h *runHelpers) element(ctx context.Context, raw []byte, write func(any) er
 	return write(fehlt)
 }
 
-// aufbauErlaubt: nie offline, nie im Testauftrag, und nur mit gemeldeter Fähigkeit (SEC L1, L3).
+// aufbauErlaubt: nie offline, nie im Testauftrag, und nur wenn der Kern jetzt ja sagt (SEC L1, L3).
 func (h *runHelpers) aufbauErlaubt(ctx context.Context) bool {
 	if h.stand.lauf.RanOffline || h.stand.testlauf || h.engine.AufbauErlaubt == nil {
 		return false
@@ -203,25 +206,27 @@ func (e *Engine) aufbauFuer(r Result) (aufbauPlatz, bool) {
 	return p, p.roh != nil && p.key == r.Key() && r.End == "error" && !r.RanOffline
 }
 
-// meldeErgebnis sendet r, mit dem Fensteraufbau seines Laufs, solange die Fähigkeit noch gemeldet ist. Nach jeder
+// meldeErgebnis sendet r, mit dem Fensteraufbau seines Laufs, wenn der Kern in diesem Augenblick ja sagt. Nach jeder
 // Antwort des Kerns ist der Aufbau weg: Weist er den Bericht ab, geht der nächste Versuch ohne ihn, damit das
-// Ergebnis nie an ihm hängt. Nur ein Netzfehler behält ihn.
+// Ergebnis nie an ihm hängt. Nur wenn der Kern gar nicht erreichbar ist, bleibt er für den nächsten Versuch liegen.
 func (e *Engine) meldeErgebnis(ctx context.Context, r Result) error {
 	p, ok := e.aufbauFuer(r)
-	if ok {
-		if e.AufbauErlaubt != nil {
-			ok, _ = e.AufbauErlaubt(ctx, p.pin)
-		} else {
-			ok = false
-		}
-		if !ok {
-			e.verwirfAufbau(p.nr)
-		}
-	}
 	if !ok {
 		return e.API.Report(ctx, r)
 	}
-	err := e.API.ReportMitOberflaeche(ctx, r, p.roh)
+	erlaubt, frage := false, error(nil)
+	if e.AufbauErlaubt != nil {
+		erlaubt, frage = e.AufbauErlaubt(ctx, p.pin)
+	}
+	var err error
+	if erlaubt && frage == nil {
+		err = e.API.ReportMitOberflaeche(ctx, r, p.roh)
+	} else {
+		if frage == nil || !isNetworkFailure(frage) {
+			e.verwirfAufbau(p.nr)
+		}
+		err = e.API.Report(ctx, r)
+	}
 	if err == nil || !isNetworkFailure(err) {
 		e.verwirfAufbau(p.nr)
 	}

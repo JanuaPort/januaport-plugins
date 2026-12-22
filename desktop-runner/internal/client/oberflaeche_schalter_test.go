@@ -36,6 +36,7 @@ func schalterBed(t *testing.T, config func(int) string, bericht func(int) int) (
 	ende := make(chan struct{})
 	b.engine.Credential.DeviceID = "aaaaaaaaaaaaaaaa"
 	b.engine.API = l1API(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Connection", "close") // sonst wiederholt net/http ein abgebrochenes GET von selbst
 		k.mu.Lock()
 		defer k.mu.Unlock()
 		switch r.URL.Path {
@@ -126,9 +127,9 @@ func TestOberflaecheSkripteStreng(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := l1API(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, tc.body) })
-			got, err := a.OberflaecheSkripte(context.Background())
-			if tc.ok != (err == nil) || !slices.Equal(got, tc.want) || (!tc.ok && !errors.Is(err, ErrProtocol)) {
-				t.Fatal(got, err)
+			geraet, got, err := a.OberflaecheSkripte(context.Background())
+			if tc.ok != (err == nil) || !slices.Equal(got, tc.want) || (!tc.ok && !errors.Is(err, ErrProtocol)) || (tc.ok && geraet != "aaaaaaaaaaaaaaaa") {
+				t.Fatal(geraet, got, err)
 			}
 		})
 	}
@@ -149,7 +150,7 @@ func TestOberflaecheHeaderNurBeiDerFrage(t *testing.T) {
 	if _, err := a.Config(ctx); !errors.Is(err, ErrProtocol) {
 		t.Fatal("die normale Konfiguration nimmt das Feld an", err)
 	}
-	if _, err := a.OberflaecheSkripte(ctx); err != nil {
+	if _, _, err := a.OberflaecheSkripte(ctx); err != nil {
 		t.Fatal(err)
 	}
 	a.Config(ctx)
@@ -164,7 +165,7 @@ func TestOberflaecheHeaderNurBeiDerFrage(t *testing.T) {
 	if err := a.Server("rootless"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.OberflaecheSkripte(ctx); !errors.Is(err, ErrProtocol) || len(gesehen) != len(want) {
+	if _, _, err := a.OberflaecheSkripte(ctx); !errors.Is(err, ErrProtocol) || len(gesehen) != len(want) {
 		t.Fatal("der Server-Läufer fragt", err, gesehen[len(want):])
 	}
 }

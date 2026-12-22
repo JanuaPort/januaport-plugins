@@ -152,6 +152,8 @@ func run(args []string, out io.Writer) error {
 		}
 		defer api.Close()
 		engine.API = api
+		// Der Fensteraufbau geht nur hinaus, wenn der Kern den Schalter des Skripts jetzt als an meldet (#1919).
+		engine.AufbauErlaubt = engine.OberflaecheErlaubt
 		closePanel := engine.StartPanel(ctx, func() (pipe.Acceptor, error) { return pipe.Listen() })
 		defer closePanel()
 		_ = log.Write(client.LogStarted, 1)

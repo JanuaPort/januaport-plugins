@@ -342,8 +342,9 @@ antworten mit `fehler`, im Helfer also `None`.
 (UIA AutomationId) oder `beschriftung`; alle gesetzten Felder müssen exakt treffen, genau ein Element. Bei WinForms
 `klasse` weglassen (wechselt je Start). Höchstens 64 KiB und 200 Einträge. Eine ungültige Datei verweigert den Lauf
 (`refused/manifest`). Das Fensterhandle ermittelt das Skript selbst (nur eigenes sichtbares Hauptfenster derselben
-Sitzung). Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; **das Senden ist in dieser
-Fassung aus**, bis Kern und Läufer die Fähigkeit vereinbart haben (Regeln:
+Sitzung). Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; das tut er nur,
+wenn der Schalter „Fensteraufbau“ dieses Skripts am Kern an ist (ab Werk aus). Er fragt den Kern jedes Mal frisch, nach dem
+Fehlgriff und vor dem Senden (Regeln:
 [internal/oberflaeche/CLAUDE.md](internal/oberflaeche/CLAUDE.md)). Schon vorbereitete Umgebungen kennen den Helfer
 erst nach einem neuen Commit des Pins.
 

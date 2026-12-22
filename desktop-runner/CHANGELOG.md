@@ -5,7 +5,9 @@
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
   Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet
   `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau
-  bilden; **das Senden ist ausgeschaltet**, es geht in dieser Fassung nichts Neues an den Kern. Vor dem Update vorbereitete
+  bilden; er sendet ihn nur, wenn der Kern (Release mit JanuaPort/januaport#1919) den Schalter dieses Skripts als an meldet;
+  ab Werk ist er aus, ein älterer Kern bekommt nichts Neues. Neu am Draht: nach einem Fehlgriff eine Anfrage `GET config` mit
+  `X-Jnpt-Desktop-Oberflaeche: 1`. Vor dem Update vorbereitete
   Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Noch nicht am Gerät belegt.
 - **Linux-Server** (JanuaPort/januaport#2064): Bei unzulässigen Rechten im Elternordner des Zustands nennt der Läufer dort liegende Konfiguration und Zustand mit Pfad. `pair` erklärt Kopplungs-, Zeit-, Netzwerk- und TLS-Fehler, ohne Geheimnisse auszugeben.
 
