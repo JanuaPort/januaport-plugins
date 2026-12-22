@@ -8,7 +8,8 @@
 #
 # Jeder Ordner unter /run/jnpt/plugins lässt im Gateway eine Schlüssel-Stelle
 # erscheinen (plugin-<name>); das Gateway schreibt dort runtime-key hinein.
-#   script-runner      runtime-key (Weg A, R13) und pins.json — nur der
+#   script-runner      runtime-key (Weg A, R13), pins.json und der öffentliche
+#                      probe-grant.pub des Probelaufs (#2110) — nur der
 #                      vermittler hängt ihn ein
 #   script-runner-git  runtime-key = der Deploy-Key (nur Lesen) — nur der
 #                      abholer hängt ihn ein (R8)
