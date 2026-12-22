@@ -1349,7 +1349,7 @@ Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirecto
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
 Startmenü, Einzelinstanz, Icon (#1653, #1654): `python3 probe/startmenue_icon_mutations.py [label …]` (lokal mit Go, 32 Mutanten, Bedienfeld-Mutanten zusätzlich für Windows kompiliert, Datei-Mutanten benennen die `.syso` um und stellen sie wieder her).
-Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 65 Mutanten;
+Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 69 Mutanten;
 der Windows-Leser ist nicht mutiert, ihn belegen die nativen Proben der Windows-CI mit `JNPT_UIA_REQUIRED=1`).
 Der Icon-Erzeuger ist ein eigenes Modul: `cd tools/icon && go vet ./... && go test ./...` (der Vergleich mit der eingecheckten `.syso` braucht `JNPT_ICON_QUELLE` und `JNPT_ICON_SYSO`).
 Der Installtest ist nur syntaktisch zu prüfen (PowerShell), nie lokal auszuführen.

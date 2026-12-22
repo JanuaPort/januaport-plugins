@@ -25,13 +25,16 @@ Windows und kein Netz. Den Leser des Fensters stellt `platform.LiesFenster`, den
   Sonst `[Beschriftung entfernt]`.
 - **Eigene Beschriftung:** Gleicht der Name dem vorhergehenden Text oder weicht er bei Elementen mit Handle vom
   Fenstertext (ohne `&`) ab, zählt er nicht, auch nicht für die Suche.
-- **Abgleich** (Wörter ab 3 Zeichen, ohne Groß/Klein): Feldwerte, Zeilen, Titel, Laufeingabe, Kontoname. Unvollständig
-  gelesen heißt: alle Beschriftungen weg, die nicht in der Tabelle stehen.
+- **Abgleich** (Wörter ab 3 Zeichen, ohne Groß/Klein): Feldwerte, Zeilen, Titel (Name der Wurzel bei
+  jedem Typ und ihr Fenstertext), Laufeingabe, Kontoname. Unvollständig gelesen heißt: alle Beschriftungen weg, die nicht in der Tabelle stehen.
 - **Ausnahme für Tabellentexte:** Texte, die wörtlich in der geprüften Tabelle stehen, sind vom Abgleich und von der
   Ziffern- und Adressregel ausgenommen. Sie steht an genau einer Stelle (`case suchbar(a) && bekannt[s]` in
-  `aufbau.go`). Die Zustimmung der SEC zum Teil Ziffern/Adresse steht noch aus.
+  `aufbau.go`). SEC hat zugestimmt (c-7942537532).
 - **Kennung/Klasse** außerhalb `[A-Za-z0-9_.:-]`, über 128 Zeichen oder gleich dem Fensterhandle: `[variabel]`; trifft nie.
 - **Hinweisfenster:** Nur Knöpfe behalten Text und Kennung.
+- **Gesuchte Art im Dokument- oder Webbereich:** Liegt dort ein Element der Art des gesuchten Eintrags, bleibt `elemente`
+  leer; `eintrag` und `fenster` bleiben gesetzt. Die Suche sieht solche Elemente, die Ausgabe nie; sonst sähe der Kern
+  ein scheinbar vollständiges Fenster nur mit falschen Elementen (SEC P2).
 - Mehr als 300 Elemente, 32 KiB oder ein unvollständiger Baum: `elemente` leer. `elemente` ist immer eine Liste;
   `eintrag` und `fenster` sind nur zusammen leer.
 
@@ -43,12 +46,13 @@ noch nicht gemergt; ändert der Kern ihn, den Spiegel nachziehen. Die Adressrege
 
 ## Restlücken und Nicht-Heilbares
 
-- Steht ein Personenname in der **eigenen** Beschriftung eines Knopfs und sonst nur als freier Text im Fenster, kann er
-  im Aufbau stehen: Freier Text gehört bewusst nicht zum Abgleich.
+- Steht ein Personenname in der **eigenen** Beschriftung eines Knopfs und sonst nur als freier Text oder als
+  Gruppenname im Fenster, kann er im Aufbau stehen: Beides gehört bewusst nicht zum Abgleich. Der Abgleich trifft
+  außerdem nur ganze Wörter ab drei Zeichen.
 - **WinForms** vergibt Klassennamen je Start neu (`WindowsForms10.BUTTON.app.0.…`): Dort `klasse` in
   `oberflaeche.json` leer lassen. Die Kennung ist dort der Steuerelementname.
-- Nicht heilbar: Elemente ohne eigene Beschriftung und ohne feste Kennung, Inhalte von Listen und Tabellen, Webbereiche
-  über 5.000 Knoten, Elemente, die nur UI-los gezeichnet sind.
+- Nicht heilbar: Elemente ohne eigene Beschriftung und ohne feste Kennung, Inhalte von Listen und Tabellen, Elemente
+  in Dokument- und Webbereichen, Fenster über 5.000 Knoten, Elemente, die nur UI-los gezeichnet sind.
 
 ## Prüfen
 

@@ -33,7 +33,8 @@ type element struct {
 }
 
 // Aufbau bildet das Feld nach Vertrag (testdata/aufbau); l darf nil sein (dann ohne Elemente). Ein unvollständig
-// gelesenes oder zu großes Fenster liefert eine leere Liste: Ein gekürzter Aufbau täuschte vor, das Element fehle.
+// gelesenes oder zu großes Fenster und eine gesuchte Art im Dokument- oder Webbereich liefern eine leere Liste: Ein
+// Aufbau, in dem etwas fehlt, täuschte vor, das Element sei weg.
 func Aufbau(t *Tabelle, l *Lesung, z Ziel) []byte {
 	a := aufbau{Version: 1, Eintrag: z.Eintrag, Fenster: z.Fenster, Elemente: []element{}}
 	if a.Eintrag == "" || a.Fenster == "" {
@@ -41,7 +42,7 @@ func Aufbau(t *Tabelle, l *Lesung, z Ziel) []byte {
 	}
 	if l != nil {
 		a.Hinweisfenster = l.Hinweisfenster
-		if l.BaumVollstaendig {
+		if e, ok := t.Eintrag(z.Eintrag); l.BaumVollstaendig && !(ok && imDokument(l, e.Art)) {
 			if e := neuerFilter(t, l, z).elemente(l); len(e) <= MaxElemente {
 				a.Elemente = e
 			}
@@ -53,6 +54,18 @@ func Aufbau(t *Tabelle, l *Lesung, z Ziel) []byte {
 		raw, _ = json.Marshal(a)
 	}
 	return raw
+}
+
+// imDokument sagt, ob ein Element der Art in einem Dokument- oder Webbereich liegt: Die Suche sieht es, die Ausgabe
+// nie (SEC P2).
+func imDokument(l *Lesung, a Art) bool {
+	wo := lagen(l.Knoten)
+	for i, k := range l.Knoten {
+		if wo[i].inDok && !wo[i].rahmen && art(k.Typ) == a {
+			return true
+		}
+	}
+	return false
 }
 
 // filter entscheidet, welcher Text das Gerät verlassen darf (SEC L2). Die Vergleichswörter bleiben in ihm.
@@ -79,7 +92,8 @@ func neuerFilter(t *Tabelle, l *Lesung, z Ziel) *filter {
 	quellen := append(append([]string{}, l.Vergleich...), z.Vergleich...)
 	wo := lagen(l.Knoten)
 	for i, k := range l.Knoten {
-		if NameZaehltZumAbgleich(k, wo[i].inDaten) {
+		// Die Wurzel ist das gelesene Fenster: Ihr Name ist der Titel, welchen Typ Windows auch meldet (SEC P1).
+		if i == 0 || NameZaehltZumAbgleich(k, wo[i].inDaten) {
 			quellen = append(quellen, k.Name)
 		}
 	}

@@ -268,6 +268,7 @@ func (r *leser) lies(h uintptr) bool {
 		return false
 	}
 	r.l.Knoten = []oberflaeche.Knoten{root}
+	r.l.Vergleich = append(r.l.Vergleich, fensterText(h)) // der Titel zählt bei jedem Typ der Wurzel (SEC P1)
 	r.l.BaumVollstaendig = r.ab(el, 0, 1, false, true)
 	for _, o := range r.spaeter {
 		if !r.l.BaumVollstaendig || !r.ab(o.el, o.index, 1, true, false) {
