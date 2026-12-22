@@ -265,6 +265,9 @@ func (s *State) Mark(r Result, phase string) error {
 	j.Marker = &Marker{r, phase}
 	return s.saveJournal(j)
 }
+
+// MerkeFehlgriff: noch nicht gebaut.
+func (s *State) MerkeFehlgriff(key, eintrag string) error { return nil }
 func (s *State) ReserveSlot(schedule, key string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

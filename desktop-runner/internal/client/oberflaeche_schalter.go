@@ -12,6 +12,9 @@ import (
 // nie einen Abgleich auf.
 const OberflaecheHeader = "X-Jnpt-Desktop-Oberflaeche"
 
+// ElementHeader fragt am Abruf der Konfiguration an, ob der Kern das Signal `element_fehlt` annimmt (#1919 N3).
+const ElementHeader = "X-Jnpt-Desktop-Element"
+
 // oberflaecheFrist hält die Frage kurz: Sie steht mitten im Lauf und vor der Zustellung (dort insgesamt 5 s).
 const oberflaecheFrist = 2 * time.Second
 
