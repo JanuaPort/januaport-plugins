@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+## 1.1.0 — 2026-12-22 (JanuaPort/januaport#1919, #2119)
+
+**Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Das Signal `element_fehlt`, der Fensteraufbau und das Anhalten
+von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kernen bleibt das Verhalten wie bei 1.0.1.
+**Rückweg:** Ein älterer Läufer startet mit dem gespeicherten Abgleich dieser Fassung nicht (aus dem Code gelesen, nicht ausprobiert).
+
+- **Release-Punkte (BOX, 22.12.):** `wailsapp/go-webview2` v1.0.19 = 11c6e567 (Herkunft per `upstream-diff.sh` bestätigt), Upstream weiter
+  v1.0.23 vom 13.11.2025, nichts relevant; govulncheck für Windows 0 Treffer. Python-Allowlist unverändert (3.12.10, 3.13.9): Für 3.12 gibt es bei
+  python.org kein neueres Embeddable-ZIP, für 3.13 gibt es 3.13.10 bis 3.13.17; das Anheben ist ein eigener Schritt.
+
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
   Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet
   `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau
@@ -9,7 +19,7 @@
   ab Werk ist er aus, ein älterer Kern bekommt nichts Neues. Neu am Draht: nach einem Fehlgriff eine Anfrage `GET config` mit
   `X-Jnpt-Desktop-Oberflaeche: 1`. Unabhängig vom Schalter meldet er das fehlende Element als `element_fehlt` am Ergebnis
   (nur der Name aus der Tabelle), wenn der Kern das kann; der Kern hält dann die Zeitpläne des Skripts an. Vor dem Update vorbereitete
-  Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Noch nicht am Gerät belegt.
+  Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Bei Erscheinen noch nicht am Gerät belegt.
 - **Linux-Server** (JanuaPort/januaport#2064): Bei unzulässigen Rechten im Elternordner des Zustands nennt der Läufer dort liegende Konfiguration und Zustand mit Pfad. `pair` erklärt Kopplungs-, Zeit-, Netzwerk- und TLS-Fehler, ohne Geheimnisse auszugeben.
 
 - **Abhängigkeiten:** `github.com/pjbgf/sha1cd` v0.7.0 → v0.8.0 (JanuaPort/januaport#1883), `golang.org/x/net` v0.64.0 → v0.65.0
