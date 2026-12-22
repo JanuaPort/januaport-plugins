@@ -320,13 +320,17 @@ fertige Verzeichnis einmal gegen sein Manifest und verwirft Abweichungen.
   spätestens nach 12 Minuten, auch bei angehaltenem Abholer. Speicherpins
   erscheinen im bestehenden `tools/list`-Vertrag 2, ohne zusätzliche Felder.
   `runner-pins.pub` liegt neben dem Deploy-Key und wird je Durchlauf neu gelesen.
-  Fehlender/gewechselter Schlüssel entfernt Speicherfreigaben sofort. Bei
+  Fehlender/gewechselter Schlüssel entfernt Speicherfreigaben sofort. Kommt
+  derselbe Schlüssel zurück, geht es ohne Wartezeit weiter; ein anderer
+  Schlüssel sperrt neu. Die Startreihenfolge von JanuaPort und Läufer ist
+  damit gleich. Bei
   fehlender `inbox/list.json` gilt „keine Speicherpins“: einmal INFO beim ersten
   Fehlen und je Wechsel vorhanden/fehlend, kein wiederholtes WARN. Freigaben
   entfallen weiterhin sofort; Signatur-, Hash- und Lesefehler warnen je Takt. Bei
   Höchststand 0 (auch Erstinstallation, Rücksetzung und Neustart in der Sperre)
-  gilt ab eigener Prozessuhr eine Sperre bis streng nach 12 Minuten; danach
-  verlangt die Liste einen höchstens 10 Minuten alten Signierzeitpunkt.
+  gilt ab eigener Prozessuhr eine Sperre bis streng nach 12 Minuten (einmal
+  `storage_quarantine` im Log); danach verlangt die Liste einen höchstens
+  10 Minuten alten Signierzeitpunkt.
   Die Prüfung schützt gegen Transport und Fehler im Vermittler, nicht gegen
   seine Kompromittierung. Zugesagt ist nur, dass der Vermittler über den
   Abholer weder an den Deploy-Key noch an den Ausgang kommt. Technischer

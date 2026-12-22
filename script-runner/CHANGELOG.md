@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2109** — Ein kurz fehlender Prüfschlüssel (etwa weil der
+  Läufer beim Booten vor dem Gateway startet) sperrt die Speicherpins nicht mehr
+  12 Minuten. Die Freigaben entfallen weiterhin sofort, Höchststand und
+  angenommene Liste bleiben; kommt derselbe Schlüssel zurück und besteht der
+  Zustand die Signaturprüfung, geht es sofort weiter. Ein anderer Schlüssel oder
+  ein fehlender oder kaputter Zustand sperrt wie bisher. Im Log steht in der
+  Sperre einmal `storage_quarantine` statt je Takt `storage_fetch_failed`,
+  `storage_key_missing` nur noch je Wechsel.
+
 ## 1.4.1 — 2026-12-20 (JanuaPort/januaport#2066, #2068)
 
 - JanuaPort/januaport#2068 — Der Release-Build attestiert den OCI-Index
