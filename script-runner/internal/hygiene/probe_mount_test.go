@@ -3,7 +3,6 @@ package hygiene
 import (
 	"fmt"
 	"os"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,17 +11,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Probelauf (#1839, SEC L1, L8): Der Vermittler bekommt GENAU EINE Ausnahme von
-// B3, den öffentlichen Probe-Schlüssel als einzelne Datei, nur lesend. Der
-// Pfadvergleich ist exakt; runner-pins.pub, der Deploy-Key und sein Ordner
-// bleiben für den Vermittler gesperrt, und für jeden anderen Dienst bleibt
-// auch probe-grant.pub gesperrt.
+// Probe-Schlüssel (#1839, #2110, SEC A5): Er liegt im Schlüsselordner des
+// Vermittlers, den dieser schon nur lesend sieht. Aus dem Ordner des Deploy-Keys
+// bekommt der Vermittler gar nichts, auch nicht die eine Datei von früher. Die
+// Langform eines Bind-Mounts hat damit keinen Nutzer mehr.
 
-const probeKeyHostPath = gitKeyDir + "/probe-grant.pub"
+const oldProbeKeyHostPath = gitKeyDir + "/probe-grant.pub"
 
-// probeKeyLong baut die Langform eines Bind-Mounts (H3, SEC R4 P4): create_host_path false, damit Docker bei fehlender Datei keinen
-// Ordner anlegt und der Start laut abbricht, statt still ohne Probe zu laufen. nil lässt den Schlüssel weg (Docker-Standard: anlegen).
-func probeKeyLong(source, target string, readOnly bool, createHostPath *bool) map[string]any {
+// bindLong baut die Langform eines Bind-Mounts. nil lässt create_host_path weg.
+func bindLong(source, target string, readOnly bool, createHostPath *bool) map[string]any {
 	m := map[string]any{"type": "bind", "source": source, "target": target, "read_only": readOnly}
 	if createHostPath != nil {
 		m["bind"] = map[string]any{"create_host_path": *createHostPath}
@@ -32,59 +29,85 @@ func probeKeyLong(source, target string, readOnly bool, createHostPath *bool) ma
 
 func boolPtr(b bool) *bool { return &b }
 
-func TestProbeKeyExceptionIsExactlyOneFileReadOnlyForTheMediator(t *testing.T) {
-	deployFinding := func(svc string, mount any) bool {
-		return slices.Contains(CheckCompose(composeWithExtraMount(t, svc, mount)), svc+": Deploy-Key eingehängt")
+// mountLists liest die Mounts je Dienst, unverändert in Kurz- oder Langform.
+func mountLists(t *testing.T, src string) map[string][]any {
+	t.Helper()
+	var raw struct {
+		Services map[string]struct {
+			Volumes []any `yaml:"volumes"`
+		} `yaml:"services"`
 	}
-	ok := func(svc string) any { return probeKeyLong(probeKeyHostPath, probeKeyTarget, true, boolPtr(false)) }
-	// Der Auslieferungsstand hat die Ausnahme schon; die Zusatzzeilen hängen weitere Mounts an.
-	for _, tc := range []struct {
-		name, svc string
-		mount     any
-		finding   bool
-	}{
-		{"exakte Datei, Langform, nur lesend, ohne Anlegen", mediator, ok(mediator), false},
-		{"kurze Schreibweise ist keine Ausnahme mehr", mediator, probeKeyHostPath + ":" + probeKeyTarget + ":ro", true},
-		{"Langform ohne create_host_path", mediator, probeKeyLong(probeKeyHostPath, probeKeyTarget, true, nil), true},
-		{"Langform mit create_host_path true", mediator, probeKeyLong(probeKeyHostPath, probeKeyTarget, true, boolPtr(true)), true},
-		{"Langform nicht read-only", mediator, probeKeyLong(probeKeyHostPath, probeKeyTarget, false, boolPtr(false)), true},
-		{"Langform anderes Ziel", mediator, probeKeyLong(probeKeyHostPath, "/x", true, boolPtr(false)), true},
-		{"Langform runner-pins.pub", mediator, probeKeyLong(gitKeyDir+"/runner-pins.pub", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Deploy-Key", mediator, probeKeyLong(gitKeyDir+"/runtime-key", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Deploy-Key-Ordner", mediator, probeKeyLong(gitKeyDir, probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Eltern des Schlüsselordners", mediator, probeKeyLong("/run/jnpt/plugins", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Pfadumweg zu runner-pins.pub", mediator, probeKeyLong(probeKeyHostPath+"/../runner-pins.pub", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Punktsegment", mediator, probeKeyLong(gitKeyDir+"/./probe-grant.pub", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Nachbardatei", mediator, probeKeyLong(probeKeyHostPath+".bak", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Variable", mediator, probeKeyLong("${PROBE_KEY}", probeKeyTarget, true, boolPtr(false)), true},
-		{"Langform Sandbox", sandbox, ok(sandbox), true},
-		{"Langform Init", initializer, ok(initializer), true},
-		{"Abholer sieht den Ordner ohnehin", fetcher, probeKeyLong(probeKeyHostPath, "/etc/p", true, boolPtr(false)), false},
-		{"nicht read-only (kurz)", mediator, probeKeyHostPath + ":/etc/p", true},
-		{"rw (kurz)", mediator, probeKeyHostPath + ":/etc/p:rw", true},
-		{"Deploy-Key (kurz)", mediator, gitKeyDir + "/runtime-key:/etc/p:ro", true},
-		{"Deploy-Key-Ordner (kurz)", mediator, gitKeyDir + ":/etc/p:ro", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := deployFinding(tc.svc, tc.mount); got != tc.finding {
-				t.Fatalf("finding=%v, want %v", got, tc.finding)
-			}
-		})
+	if err := yaml.Unmarshal([]byte(src), &raw); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]any{}
+	for svc, s := range raw.Services {
+		out[svc] = s.Volumes
+	}
+	return out
+}
+
+func composeFiles(t *testing.T) map[string]string {
+	t.Helper()
+	return map[string]string{"script-runner/docker-compose.yml": readCompose(t), "box/docker-compose.script-runner.yml": readFile(t, boxRunnerCompose)}
+}
+
+func TestNothingFromTheGitKeyDirectoryReachesTheMediator(t *testing.T) {
+	const target = "/run/jnpt/probe-grant.pub"
+	for name, src := range composeFiles(t) {
+		for _, tc := range []struct {
+			name, svc string
+			mount     any
+			finding   bool
+		}{
+			{"alte Langform", mediator, bindLong(oldProbeKeyHostPath, target, true, boolPtr(false)), true},
+			{"Langform ohne create_host_path", mediator, bindLong(oldProbeKeyHostPath, target, true, nil), true},
+			{"kurz, nur lesend", mediator, oldProbeKeyHostPath + ":" + target + ":ro", true},
+			{"kurz, schreibbar", mediator, oldProbeKeyHostPath + ":/etc/p", true},
+			{"runner-pins.pub", mediator, gitKeyDir + "/runner-pins.pub:/etc/p:ro", true},
+			{"Deploy-Key", mediator, gitKeyDir + "/runtime-key:/etc/p:ro", true},
+			{"Deploy-Key-Ordner", mediator, gitKeyDir + ":/etc/p:ro", true},
+			{"Eltern des Schlüsselordners", mediator, "/run/jnpt/plugins:/etc/p:ro", true},
+			{"Variable", mediator, "${PROBE_KEY}:/etc/p:ro", true},
+			{"Sandbox", sandbox, oldProbeKeyHostPath + ":/etc/p:ro", true},
+			{"Init", initializer, oldProbeKeyHostPath + ":/etc/p:ro", true},
+			{"Abholer sieht den Ordner ohnehin", fetcher, oldProbeKeyHostPath + ":/etc/p:ro", false},
+		} {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				var doc map[string]any
+				if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
+					t.Fatal(err)
+				}
+				service := doc["services"].(map[string]any)[tc.svc].(map[string]any)
+				list, _ := service["volumes"].([]any)
+				service["volumes"] = append(list, tc.mount)
+				b, err := yaml.Marshal(doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := CheckCompose(b)
+				// Kurzform: genau der Befund „Deploy-Key“. Langform: schon der Decoder weist sie ab.
+				if _, short := tc.mount.(string); short {
+					if got := slices.Contains(found, tc.svc+": Deploy-Key eingehängt"); got != tc.finding {
+						t.Fatalf("finding=%v, want %v: %v", got, tc.finding, found)
+					}
+				} else if got := len(found) != 0; got != tc.finding {
+					t.Fatalf("finding=%v, want %v: %v", got, tc.finding, found)
+				}
+			})
+		}
 	}
 }
 
-// Die Langform kennt nur die Schlüssel, die die Compose braucht: ein weiterer Bind-Schlüssel (propagation, selinux, recursive)
-// oder ein anderer Typ ist ein Verstoß (deny by default).
-func TestBindLongFormKnowsOnlyTheNeededKeys(t *testing.T) {
+// Nur die Volume-Langform bleibt (#1096); jede Bind-Langform ist ein Verstoß (deny by default).
+func TestOnlyTheVolumeLongFormIsKnown(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		entry map[string]any
 	}{
-		{"propagation", map[string]any{"type": "bind", "source": probeKeyHostPath, "target": probeKeyTarget, "read_only": true,
-			"bind": map[string]any{"create_host_path": false, "propagation": "shared"}}},
-		{"selinux", map[string]any{"type": "bind", "source": probeKeyHostPath, "target": probeKeyTarget, "read_only": true,
-			"bind": map[string]any{"create_host_path": false, "selinux": "z"}}},
-		{"consistency", map[string]any{"type": "bind", "source": probeKeyHostPath, "target": probeKeyTarget, "read_only": true, "consistency": "cached",
+		{"harmlose Bind-Langform", bindLong("./seccomp", "/x", true, nil)},
+		{"Bind-Langform ohne Anlegen", bindLong("./seccomp", "/x", true, boolPtr(false))},
+		{"Volume mit bind-Schlüssel", map[string]any{"type": "volume", "source": "libs", "target": "/x",
 			"bind": map[string]any{"create_host_path": false}}},
 		{"tmpfs", map[string]any{"type": "tmpfs", "target": "/x"}},
 	} {
@@ -96,33 +119,19 @@ func TestBindLongFormKnowsOnlyTheNeededKeys(t *testing.T) {
 	}
 }
 
-func TestShippedComposeMountsProbeKeyAsOneReadOnlyFileWithoutCreatingIt(t *testing.T) {
-	for name, src := range map[string]string{"script-runner/docker-compose.yml": readCompose(t), "box/docker-compose.script-runner.yml": readFile(t, boxRunnerCompose)} {
+func TestShippedComposeHasNoProbeKeyMount(t *testing.T) {
+	for name, src := range composeFiles(t) {
 		t.Run(name, func(t *testing.T) {
-			var raw struct {
-				Services map[string]struct {
-					Volumes []any `yaml:"volumes"`
-				} `yaml:"services"`
-			}
-			if err := yaml.Unmarshal([]byte(src), &raw); err != nil {
-				t.Fatal(err)
-			}
-			var found []any
-			for svc, s := range raw.Services {
-				for _, m := range s.Volumes {
-					if strings.Contains(fmt.Sprint(m), "probe-grant") {
-						found = append(found, svc, m)
+			lists := mountLists(t, src)
+			for svc, list := range lists {
+				for _, m := range list {
+					if s := fmt.Sprint(m); strings.Contains(s, "probe-grant") || strings.Contains(s, "runner-pins.pub") {
+						t.Fatalf("%s mounts a single key file: %v", svc, m)
 					}
 				}
 			}
-			want := []any{mediator, map[string]any{"type": "bind", "source": probeKeyHostPath, "target": probeKeyTarget, "read_only": true,
-				"bind": map[string]any{"create_host_path": false}}}
-			if !reflect.DeepEqual(found, want) {
-				t.Fatalf("probe key mounts %v, want exactly %v", found, want)
-			}
-			// Kein Mount enthält runner-pins.pub.
-			if strings.Contains(src, "runner-pins.pub:") {
-				t.Fatal("runner-pins.pub eingehängt")
+			if !slices.Contains(lists[mediator], any(keyDir+":"+keyDir+":ro")) {
+				t.Fatal("der Vermittler sieht seinen Schlüsselordner nicht nur lesend")
 			}
 			if v := CheckCompose([]byte(src)); len(v) != 0 {
 				t.Fatal(v)
@@ -131,43 +140,32 @@ func TestShippedComposeMountsProbeKeyAsOneReadOnlyFileWithoutCreatingIt(t *testi
 	}
 }
 
-// Die Test-Überlagerung der Docker-Sonden ersetzt nur die Quelle und bleibt in derselben Langform (sonst liefe die Sonde
-// mit der Kurzform, die die Hygiene nicht mehr kennt).
-func TestProbeOverlayKeepsLongForm(t *testing.T) {
-	var raw struct {
-		Services map[string]struct {
-			Volumes []any `yaml:"volumes"`
-		} `yaml:"services"`
-	}
-	if err := yaml.Unmarshal([]byte(readFile(t, "../../probe/compose.probe.yml")), &raw); err != nil {
-		t.Fatal(err)
-	}
-	var found []map[string]any
-	for _, m := range raw.Services[mediator].Volumes {
-		if mm, ok := m.(map[string]any); ok && mm["target"] == probeKeyTarget {
-			found = append(found, mm)
-		}
-		if s, ok := m.(string); ok && strings.Contains(s, "probe-grant") {
-			t.Fatalf("Kurzform in der Überlagerung: %s", s)
+// Auch die Sonden-Überlagerung und die Sonden kennen keine eigene Quelle mehr.
+func TestProbeOverlayMountsNoProbeKeyFile(t *testing.T) {
+	for _, path := range []string{"../../probe/compose.probe.yml", "../../probe/probe_test.go", "../../probe/probe_grant_test.go", "../../probe/run.sh"} {
+		if strings.Contains(readFile(t, path), "P2_PROBE_KEY_FILE") {
+			t.Fatalf("%s: P2_PROBE_KEY_FILE", path)
 		}
 	}
-	if len(found) != 1 || found[0]["type"] != "bind" || found[0]["read_only"] != true {
-		t.Fatalf("Überlagerung: %v", found)
-	}
-	if b, ok := found[0]["bind"].(map[string]any); !ok || b["create_host_path"] != false {
-		t.Fatalf("Überlagerung ohne create_host_path false: %v", found[0])
+	for svc, list := range mountLists(t, readFile(t, "../../probe/compose.probe.yml")) {
+		for _, m := range list {
+			if strings.Contains(fmt.Sprint(m), "probe-grant") {
+				t.Fatalf("%s: %v", svc, m)
+			}
+		}
 	}
 }
 
-// Der Pfad, den der Vermittler liest, ist der Mount-Zielpfad der Compose.
-func TestProbeKeyTargetMatchesMediatorConstant(t *testing.T) {
+// Der Vermittler liest den Schlüssel aus seinem eigenen, ganz eingehängten
+// Ordner: So kommt ein atomar ersetzter Schlüssel ohne Neustart an.
+func TestProbeKeyPathIsInTheMediatorKeyFolder(t *testing.T) {
 	b, err := os.ReadFile("../../main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`probeKeyPath\s*=\s*"([^"]+)"`).FindSubmatch(b)
-	if m == nil || string(m[1]) != probeKeyTarget {
-		t.Fatalf("main.go probeKeyPath = %q, compose target %q", m, probeKeyTarget)
+	if m == nil || string(m[1]) != keyDir+"/probe-grant.pub" {
+		t.Fatalf("main.go probeKeyPath = %q, want %q", m, keyDir+"/probe-grant.pub")
 	}
 }
 

@@ -37,20 +37,11 @@ services:
       JNPT_GATEWAY_URL: ${JNPT_GATEWAY_URL:-http://jnpt:8484}
       JNPT_SCRIPT_RUNNER_MAX_WALL_S: ${JNPT_SCRIPT_RUNNER_MAX_WALL_S:-86400}
     volumes:
-      # runtime-key und pins.json; ein ORDNER-Mount, damit ein atomar
-      # ersetzter Schlüssel ankommt.
+      # runtime-key, pins.json und der öffentliche Prüfschlüssel der
+      # Probe-Freigabe (probe-grant.pub, #2110); ein ORDNER-Mount, damit eine
+      # später angelegte oder atomar ersetzte Datei ankommt. Nie der Ordner des
+      # Deploy-Keys, auch keine einzelne Datei daraus.
       - /run/jnpt/plugins/script-runner:/run/jnpt/plugins/script-runner:ro
-      # Probelauf (#1839): der öffentliche Prüfschlüssel der Probe-Freigabe als
-      # EINZELNE Datei, nur lesend (Hygiene: die eine B3-Ausnahme). Nie der
-      # Ordner des Deploy-Keys, nie runner-pins.pub. Der Kern legt die Datei an.
-      # Langform mit create_host_path false: Fehlt die Datei, legt Docker keinen
-      # Ordner an, und der Start bricht laut ab, statt still ohne Probe zu laufen.
-      - type: bind
-        source: /run/jnpt/plugins/script-runner-git/probe-grant.pub
-        target: /run/jnpt/probe-grant.pub
-        read_only: true
-        bind:
-          create_host_path: false
       - sockets:/run/script-runner
       - store:/var/lib/script-runner
       # Bibliotheksinhalte schreibt nur der vermittler; Init legt Wurzelordner an.

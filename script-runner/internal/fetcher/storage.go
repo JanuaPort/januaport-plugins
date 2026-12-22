@@ -130,8 +130,12 @@ func (f *Fetcher) logStorageListPresence(present bool) {
 	}
 }
 
+// storageFailed revokes. In quarantine every list is refused anyway and the
+// journal has said so once; the per-tick warning would only repeat it.
 func (f *Fetcher) storageFailed() {
-	f.cfg.Logger.Warn("storage_fetch_failed")
+	if !f.storage.Quarantined() {
+		f.cfg.Logger.Warn("storage_fetch_failed")
+	}
 	f.invalidateStorage()
 }
 

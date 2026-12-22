@@ -33,9 +33,10 @@ import (
 const (
 	keyDir     = "/run/jnpt/plugins/script-runner"
 	gitKeyPath = "/run/jnpt/plugins/script-runner-git/runtime-key"
-	// probeKeyPath: öffentlicher Prüfschlüssel der Probe-Freigabe (#1839), einzelner
-	// Datei-Mount nur lesend; gleiche Stelle wie die Hygiene-Ausnahme.
-	probeKeyPath = "/run/jnpt/probe-grant.pub"
+	// probeKeyPath: öffentlicher Prüfschlüssel der Probe-Freigabe (#1839). Er liegt
+	// im nur lesend eingehängten Schlüsselordner des vermittlers (#2110): Er darf
+	// nach dem Start kommen, ein ersetzter Schlüssel gilt ohne Neustart.
+	probeKeyPath = "/run/jnpt/plugins/script-runner/probe-grant.pub"
 	socketPath   = "/run/script-runner/sandbox.sock"
 	storeDir     = "/var/lib/script-runner"
 	libsDir      = "/libs/ready"

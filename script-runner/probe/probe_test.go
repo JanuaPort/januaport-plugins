@@ -190,7 +190,6 @@ func cleanup() {
 	_, _ = compose(projectUC, ucFiles, "down", "-v", "--remove-orphans", "-t", "1")
 	_, _ = compose(projectE1, mainFiles, "down", "-v", "--remove-orphans", "-t", "1")
 	_, _ = run("docker", "rm", "-f", sshdName)
-	_, _ = run("docker", "volume", "rm", "-f", probeKeyVolume)
 }
 
 // setup: Skript-Repo bauen, SSH-Server mit Bare-Repo starten, Stack hoch,
@@ -241,9 +240,6 @@ func setup() error {
 	}
 	_, _ = run("docker", "exec", sshdName, "rm", "-f", "/tmp/id")
 
-	if err := prepareProbeKey(); err != nil {
-		return err
-	}
 	if out, err := compose(project, mainFiles, "up", "-d"); err != nil {
 		return fmt.Errorf("compose up: %v %s", err, out)
 	}
@@ -257,6 +253,10 @@ func setup() error {
 		return err
 	}
 	if err := seed(project+"_probe-keys", "pins.json", pinsJSON()); err != nil {
+		return err
+	}
+	// Erst nach dem Start angelegt (#2110): Die Probe braucht keinen Neustart.
+	if err := seedProbeKey(); err != nil {
 		return err
 	}
 	return waitAllReady(3 * time.Minute)

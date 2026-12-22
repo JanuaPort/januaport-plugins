@@ -2,6 +2,26 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2109** — Ein kurz fehlender Prüfschlüssel (etwa weil der
+  Läufer beim Booten vor dem Gateway startet) sperrt die Speicherpins nicht mehr
+  12 Minuten. Die Freigaben entfallen weiterhin sofort, Höchststand und
+  angenommene Liste bleiben; kommt derselbe Schlüssel zurück und besteht der
+  Zustand die Signaturprüfung, geht es sofort weiter. Ein anderer Schlüssel oder
+  ein fehlender oder kaputter Zustand sperrt wie bisher. Im Log steht in der
+  Sperre einmal `storage_quarantine` statt je Takt `storage_fetch_failed`,
+  `storage_key_missing` nur noch je Wechsel.
+- **JanuaPort/januaport#2110** — Der öffentliche Prüfschlüssel des Probelaufs
+  kommt aus dem Schlüsselordner des Vermittlers
+  (`/run/jnpt/plugins/script-runner/probe-grant.pub`). Der Einzeldatei-Mount aus
+  `script-runner-git` entfällt: Die Startreihenfolge ist gleich, ein ersetzter
+  Schlüssel gilt ohne Neustart, und der Vermittler bekommt nichts mehr aus dem
+  Ordner des Deploy-Keys. Fehlt die Datei, laufen die Skripte, die Probe wird
+  abgewiesen (`probe_key_missing`).
+  **Beim Update:** Die `docker-compose.yml` muss mit ausgetauscht werden, ein
+  neues Image allein genügt nicht. Zuerst braucht es den Kern mit
+  JanuaPort/januaport#2110; an einem älteren Kern laufen die Skripte, aber es
+  gibt keine Probe.
+
 ## 1.4.1 — 2026-12-20 (JanuaPort/januaport#2066, #2068)
 
 - JanuaPort/januaport#2068 — Der Release-Build attestiert den OCI-Index

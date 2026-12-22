@@ -63,6 +63,7 @@ func (p pinState) listed() contract.ListedPin {
 // „alle 60 s“ aus Nachtrag 2a ab.
 func (m *Mediator) refresh(ctx context.Context) {
 	key := readKey(filepath.Join(m.cfg.KeyDir, "runtime-key"))
+	m.noteProbeKey()
 	f, desktop, parsedOK := m.readPinFiles()
 	wanted := pins.File{RepoURL: f.RepoURL, Pins: append([]pins.Pin(nil), f.Pins...)}
 	for _, p := range desktop.Pins {

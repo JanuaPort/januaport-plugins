@@ -49,6 +49,27 @@ func (m *Mediator) probeKey() (ed25519.PublicKey, bool) {
 	return key, err == nil
 }
 
+// noteProbeKey meldet nur den Wechsel zwischen „gültig da“ und „fehlt oder
+// ungültig“, ohne Pfad oder Inhalt (#2110). Skripte laufen auch ohne den
+// Schlüssel, nur die Probe wird dann abgewiesen. Der Anfangszustand „da“ bleibt still.
+func (m *Mediator) noteProbeKey() {
+	if m.cfg.ProbeKeyPath == "" {
+		return
+	}
+	m.probeKeyMu.Lock()
+	defer m.probeKeyMu.Unlock()
+	_, ok := m.probeKey()
+	if ok != m.probeKeyMissing {
+		return
+	}
+	m.probeKeyMissing = !ok
+	if ok {
+		m.log.Info("probe_key_present")
+	} else {
+		m.log.Warn("probe_key_missing")
+	}
+}
+
 func (m *Mediator) currentIsolation() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()

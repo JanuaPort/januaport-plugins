@@ -398,7 +398,9 @@ Fehlern `{index,state,reason}`. Index -1 bezeichnet die gesamte Liste, sonst
 den Index in der angenommenen Pinliste. Frist ausschließlich aus
 `accepted.manifest.issued_at`; bei Sequenz 0 Sperre ab eigener Prozessuhr bis
 streng nach 12 Minuten, auch bei fehlendem Zustand, Wechsel und Neustart.
-Fehlender/gewechselter Schlüssel entfernt Freigaben im selben Durchlauf.
+Fehlender/gewechselter Schlüssel entfernt Freigaben im selben Durchlauf. Ein
+fehlender Schlüssel behält Fingerabdruck, Sequenz und angenommene Liste; kommt
+derselbe zurück und besteht der Zustand die Signaturprüfung, entfällt die Sperre.
 Details und Adapterbelege stehen in [CLAUDE.md](../CLAUDE.md#speicherpins-1277-s4b).
 
 Bote, Senke und Meldung sind angebunden: zunächst `pending`, bei Fehlern
