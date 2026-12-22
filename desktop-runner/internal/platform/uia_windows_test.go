@@ -384,6 +384,10 @@ func TestWindowsUIAWin32(t *testing.T) {
 	if werte := strings.Join(l.Vergleich, " "); !strings.Contains(werte, "GEHEIM-FELD") || strings.Contains(werte, "KENNWORT") {
 		t.Fatal("Abgleichwerte")
 	}
+	// Der Titel des gelesenen Fensters gehört immer zum Abgleich, auch ohne den Typ der Wurzel (SEC P1).
+	if titel := l.Knoten[0].Name; titel == "" || !slices.Contains(l.Vergleich, titel) {
+		t.Fatal("Titel fehlt im Abgleich")
+	}
 	tab := tabelle(t, `"buchen":{"fenster":"hauptfenster","art":"knopf","kennung":"110","klasse":"Button","beschriftung":"Buchen"},
 		"rechnung":{"fenster":"hauptfenster","art":"eingabefeld","kennung":"101","beschriftung":"Rechnung"}`)
 	got := suche(t, l, tab, "buchen")

@@ -64,7 +64,12 @@ func tabelle(t testing.TB) *Tabelle {
 
 func baue(t testing.TB, l *Lesung, extra ...string) (ausgabe, []byte) {
 	t.Helper()
-	raw := Aufbau(tabelle(t), l, Ziel{Eintrag: "buchen", Fenster: "hauptfenster", Vergleich: extra})
+	return baueFuer(t, l, "buchen", extra...)
+}
+
+func baueFuer(t testing.TB, l *Lesung, eintrag string, extra ...string) (ausgabe, []byte) {
+	t.Helper()
+	raw := Aufbau(tabelle(t), l, Ziel{Eintrag: eintrag, Fenster: "hauptfenster", Vergleich: extra})
 	if !pruefeAufbau(raw) {
 		t.Fatal("Form verletzt", string(raw))
 	}
@@ -191,6 +196,70 @@ func TestAufbauAbgleichQuellenImBaum(t *testing.T) {
 		if got := label(t, a, n); got != Entfernt {
 			t.Error(n, got)
 		}
+	}
+}
+
+// SEC P1: Der Titel des gelesenen Fensters zählt bei jedem Typ der Wurzel zum Abgleich.
+func TestAufbauTitelBeiJedemWurzeltyp(t *testing.T) {
+	for _, typ := range []Typ{TypFenster, TypSonstiges, TypDokument, TypKnopf} {
+		b := neuBau("Kunde Muster")
+		b.l.Knoten[0].Typ = typ
+		b.knopf("Muster öffnen", "m")
+		b.knopf("Speichern", "s")
+		if typ == TypDokument {
+			// Unter einem Dokument entsteht kein Element; der Text darf erst recht nicht hinaus.
+			if _, raw := baueFuer(t, &b.l, "nummer"); strings.Contains(string(raw), "Muster") {
+				t.Error(typ, string(raw))
+			}
+			continue
+		}
+		a, _ := baue(t, &b.l)
+		if label(t, a, "m") != Entfernt || label(t, a, "s") != "Speichern" {
+			t.Error(typ, a.Elemente)
+		}
+	}
+}
+
+// SEC P2: Liegt ein Element der gesuchten Art in einem Dokument- oder Webbereich, sähe der Kern sonst ein
+// scheinbar vollständiges Fenster ohne das gesuchte Element.
+func TestAufbauGesuchteArtImDokument(t *testing.T) {
+	web := Knoten{Eltern: 0, Typ: TypDokument, Kennung: "web"}
+	ie := Knoten{Eltern: 0, Typ: TypSonstiges, Klasse: "Internet Explorer_Server", Kennung: "ie"}
+	knopf := func(name string) Knoten { return Knoten{Typ: TypKnopf, Name: name, Kennung: "110"} }
+	for name, tc := range map[string]struct {
+		bereich Knoten
+		inhalt  []Knoten
+		eintrag string
+		leer    bool
+	}{
+		"umbenannt":           {web, []Knoten{knopf("Sichern")}, "buchen", true},
+		"umbenannt, IE":       {ie, []Knoten{knopf("Sichern")}, "buchen", true},
+		"doppelt":             {web, []Knoten{knopf("Buchen"), knopf("Buchen")}, "buchen", true},
+		"andere Art":          {web, []Knoten{{Typ: TypKontrollkaestchen, Name: "Merken"}, {Typ: TypText, Name: "Text"}}, "buchen", false},
+		"leer":                {web, nil, "buchen", false},
+		"Feld gesucht":        {web, []Knoten{knopf("Sichern")}, "nummer", false},
+		"nur Bildlaufleiste":  {web, []Knoten{{Typ: TypBildlaufleiste}}, "buchen", false},
+		"unbekannter Eintrag": {web, []Knoten{knopf("Sichern")}, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := neuBau("Fenster")
+			b.knopf("Verwerfen", "v")
+			bereich := b.k(tc.bereich)
+			for _, k := range tc.inhalt {
+				k.Eltern = bereich
+				i := b.k(k)
+				if k.Typ == TypBildlaufleiste {
+					b.k(Knoten{Eltern: i, Typ: TypKnopf, Name: "Zeile hoch"})
+				}
+			}
+			a, raw := baueFuer(t, &b.l, tc.eintrag)
+			if tc.leer != (len(a.Elemente) == 0) {
+				t.Fatal(string(raw))
+			}
+			if tc.eintrag != "" && (a.Eintrag != tc.eintrag || a.Fenster != "hauptfenster") {
+				t.Fatal("Eintrag oder Fenster fehlt", string(raw))
+			}
+		})
 	}
 }
 
@@ -339,7 +408,7 @@ func TestAufbauWasFehlt(t *testing.T) {
 	b.k(Knoten{Eltern: ie, Typ: TypKnopf, Name: "GEHEIM-IE", Kennung: "iek"})
 	menue := b.k(Knoten{Eltern: 0, Typ: TypMenueleiste, Kennung: "MenuBar"})
 	b.k(Knoten{Eltern: menue, Typ: TypMenuepunkt, Name: "Datei", Kennung: "datei"})
-	a, raw := baue(t, &b.l)
+	a, raw := baueFuer(t, &b.l, "nummer") // gesucht ist ein Feld, im Webbereich liegt keins (SEC P2)
 	var got []string
 	for i, e := range a.Elemente {
 		got = append(got, e.Kennung+":"+string(e.Art))
