@@ -84,11 +84,29 @@ type Lesung struct {
 	Hinweisfenster        bool
 }
 
+// uiaTypen ordnet die ControlType-Nummern von UI Automation (UIA_*ControlTypeId) ein.
+var uiaTypen = map[int32]Typ{
+	50000: TypKnopf, 50031: TypKnopf, 50011: TypMenuepunkt, 50002: TypKontrollkaestchen, 50013: TypOptionsfeld,
+	50019: TypRegisterkarte, 50004: TypEingabefeld, 50003: TypAuswahlfeld, 50008: TypListe, 50023: TypBaum,
+	50028: TypTabelle, 50036: TypTabelle, 50007: TypEintrag, 50024: TypEintrag, 50029: TypEintrag, 50035: TypEintrag,
+	50020: TypText, 50030: TypDokument, 50032: TypFenster, 50037: TypTitelleiste, 50014: TypBildlaufleiste,
+	50010: TypMenueleiste, 50027: TypGreifer,
+}
+
 // TypAusUIA ordnet einen UI-Automation-ControlType ein.
-func TypAusUIA(controlType int32) Typ { return TypSonstiges }
+func TypAusUIA(controlType int32) Typ { return uiaTypen[controlType] }
 
-// IstDatenbehaelter sagt, ob unter k nur Daten liegen (Listen, Tabellen, Bäume, Auswahlfelder, Einträge).
-func IstDatenbehaelter(k Knoten) bool { return false }
+// IstDatenbehaelter sagt, ob unter k nur Daten liegen (Listen, Tabellen, Bäume, Auswahlfelder, Einträge). Für
+// Suche und Ausgabe wird darunter nicht hinabgestiegen.
+func IstDatenbehaelter(k Knoten) bool {
+	switch k.Typ {
+	case TypListe, TypBaum, TypTabelle, TypAuswahlfeld, TypEintrag:
+		return true
+	}
+	return false
+}
 
-// NameZaehltZumAbgleich sagt, ob der Name von k Vergleichstext ist.
-func NameZaehltZumAbgleich(k Knoten, inDaten bool) bool { return false }
+// NameZaehltZumAbgleich sagt, ob der Name von k Vergleichstext ist: Fenstertitel und alles in Datenbehältern.
+func NameZaehltZumAbgleich(k Knoten, inDaten bool) bool {
+	return inDaten || k.Typ == TypFenster || k.Typ == TypTitelleiste
+}
