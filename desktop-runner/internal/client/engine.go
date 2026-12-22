@@ -77,6 +77,8 @@ type Engine struct {
 	eigenEnde       time.Time          // guarded by mu; Ende des letzten eigenen Laufs (Schonzeit der Freigabe)
 	sofortCancel    context.CancelFunc // guarded by mu; schließt die offene Rückfrage eines Sofortstarts bei Halt oder Pause (#1726)
 	sofortBis       time.Time          // guarded by mu; bis dahin kein Sofort-Claim nach 400 sofort_ungueltig (#1726)
+	helferStop      context.CancelFunc // guarded by mu; bricht ein laufendes jnpt.element ab (#1919)
+	aufbau          aufbauPlatz        // guarded by mu; der Fensteraufbau eines Fehlgriffs, nur im Arbeitsspeicher (#1919)
 }
 
 func envKey(p Pin) string      { return p.Commit + "-" + sum([]byte(p.Path)) }
@@ -84,8 +86,12 @@ func (e *Engine) view() Bundle { e.mu.Lock(); defer e.mu.Unlock(); return e.bund
 func (e *Engine) Revoke() error {
 	e.mu.Lock()
 	e.folge = nil
+	e.leereAufbauLocked()
 	if e.cancel != nil {
 		e.cancel()
+	}
+	if e.helferStop != nil {
+		e.helferStop()
 	}
 	p := e.active
 	done := e.activeDone
@@ -454,6 +460,15 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 		return refused(r, ErrManifest)
 	}
 
+	// Die Tabelle für jnpt.element kommt aus dem geprüften Paket, nie aus dem Arbeitsordner (#1919).
+	var tabelle *oberflaeche.Tabelle
+	if roh, da := files["oberflaeche.json"]; da {
+		if tabelle, err = oberflaeche.Lesen(roh); err != nil {
+			logManifest("Oberfläche")
+			return refused(r, ErrManifest)
+		}
+	}
+
 	dir := filepath.Join(e.State.Root, "envs", env.Dir)
 	if VerifyEnvironment(dir, env.Files) != nil {
 		return refused(r, ErrHash)
@@ -495,9 +510,14 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 	e.active = p
 	e.activeKey = r.Key()
 	e.activeCancel = cancel
+	// Ein eigener Abbruch für jnpt.element: Der Widerruf muss auch durchkommen, während das Fenster nicht antwortet.
+	helferCtx, helferStop := context.WithCancel(runCtx)
+	e.helferStop = helferStop
+	e.leereAufbauLocked() // der neue Lauf ersetzt den Aufbau des vorigen
 	e.mu.Unlock()
 	questions := newRunQuestions(&e.Questions, env.Origin)
 	helpers := e.newRunHelpers(r, env.Origin)
+	helpers.stand.tabelle, helpers.stand.konto, helpers.stand.eingabe = tabelle, s.Account, input
 	var readerDone chan struct{}
 	defer func() {
 		cancel()
@@ -506,6 +526,10 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 			<-readerDone
 		}
 		questions.wait()
+		// Nach einem Fehlgriff ist der Lauf rot, auch wenn das Skript ihn fängt (#1919).
+		if helpers.stand.fehlgriff && out.End != "cancelled" {
+			out = finish(r, "error", "")
+		}
 		out.Result = helpers.result // reader has stopped; last value, including null
 		// Completion capture shares the five-attempt budget. Its own bounded
 		// context permits an end capture after the script's wall deadline.
@@ -523,6 +547,10 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 		e.active = nil
 		e.activeKey = ""
 		e.activeCancel = nil
+		e.helferStop = nil
+		if out.End != "error" {
+			e.leereAufbauLocked()
+		}
 		e.mu.Unlock()
 	}()
 	if err = WriteFrame(p.Input(), struct {
@@ -566,8 +594,12 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 				return
 			}
 			switch kind.Type {
-			case "ergebnis", "screenshot":
-				if helpers.handle(runCtx, kind.Type, b, writeScript) != nil {
+			case "ergebnis", "screenshot", elementRahmen:
+				ctx := runCtx
+				if kind.Type == elementRahmen {
+					ctx = helferCtx
+				}
+				if helpers.handle(ctx, kind.Type, b, writeScript) != nil {
 					writeScript(panel.Message{Type: "fehler", Code: "abgewiesen"})
 					exitResult(finish(r, "internal", ""))
 					return
@@ -704,8 +736,9 @@ func (e *Engine) deliverOne(ctx context.Context) {
 			reported = r.JobID
 			return nil
 		}
-		return e.API.Report(ctx, r)
+		return e.meldeErgebnis(ctx, r)
 	})
+	e.aufbauFuer(Result{}) // räumt einen abgelaufenen Aufbau, auch ohne Ergebnis im Rückstau
 	// Erst nach dem Journal: Scheitert dessen Speichern, wiederholt sich die Zustellung und braucht das Siegel noch.
 	if err == nil && reported != "" {
 		e.dropTestSeal(reported)

@@ -98,6 +98,23 @@ def screenshot():
         return True
 
 
+class ElementFehlt(Exception):
+    pass
+
+
+def element(eintrag, fenster, frist_s=10):
+    # Der Laeufer sucht; hier geht nur die Frage hinaus (JanuaPort/januaport#1919).
+    with _lock:
+        _write({"type": "element", "eintrag": eintrag, "fenster": fenster or 0,
+                "frist_s": frist_s})
+        response = _read()
+        if response.get("type") == "fehler" and response.get("code") == "element_fehlt":
+            raise ElementFehlt()
+        if response.get("type") != "element" or response.get("ok") is not True:
+            raise ValueError("Ungueltige Antwort")
+        return types.SimpleNamespace(hwnd=response["hwnd"], rechteck=tuple(response["rechteck"]))
+
+
 def main():
     request = _read()
     pin = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "pin"))
@@ -110,6 +127,7 @@ def main():
     sys.modules["januaport"] = mod
     helper = types.ModuleType("jnpt")
     helper.frage, helper.ergebnis, helper.screenshot = frage, ergebnis, screenshot
+    helper.element, helper.ElementFehlt = element, ElementFehlt
     sys.modules["jnpt"] = helper
     sys.path[:0] = [pin, os.path.join(pin, "vendor")]
     code = 0

@@ -14,10 +14,14 @@ type runHelpers struct {
 	allowed  bool
 	result   json.RawMessage
 	captures int
+	stand    elementStand // jnpt.element (#1919)
 }
 
 func (e *Engine) newRunHelpers(r Result, pin Pin) *runHelpers {
-	h := &runHelpers{engine: e}
+	h := &runHelpers{engine: e, stand: elementStand{lauf: r, pin: pin.Pin}}
+	// Jede abgelegte Testfreigabe macht den Lauf zum Testlauf, ob geprüft oder nicht.
+	var freigabe TestOrder
+	h.stand.testlauf = uuidRE.MatchString(r.JobID) && e.State.Load("test-"+r.JobID, &freigabe) == nil
 	if r.RunKey != "" || r.RanOffline || !uuidRE.MatchString(r.JobID) || e.Container != nil || e.API == nil || e.API.Contract() != WindowsContract {
 		return h
 	}
@@ -91,6 +95,8 @@ func (h *runHelpers) handle(ctx context.Context, kind string, raw []byte, write 
 		if err := h.setResult(raw); err != nil {
 			return err
 		}
+	case elementRahmen:
+		return h.element(ctx, raw, write)
 	case "screenshot":
 		var v struct {
 			Type string `json:"type"`
