@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -216,5 +218,37 @@ func TestElementHeaderNurAnDerKonfiguration(t *testing.T) {
 	want := []string{v1 + "config 1", v1 + "config 1", v1 + "manifest ", v1 + "jobs/claim ", v1 + "runs/result ", v1 + "config "}
 	if !slices.Equal(gesehen, want) {
 		t.Fatalf("%q", gesehen)
+	}
+}
+
+// SEC V1: Das Signal geht nie still verloren. Trug der abgewiesene Versuch einen Aufbau, fällt zuerst nur der weg; erst
+// ein 400 ohne Aufbau nimmt das Signal weg, und das steht genau einmal und ohne Namen im Protokoll.
+func TestElementSignalFaelltErstNachDemAufbau(t *testing.T) {
+	b := signalBed(t, true, false)
+	elAn(b)
+	b.engine.Log = &Logger{Root: t.TempDir()}
+	protokoll := func() string {
+		raw, err := os.ReadFile(filepath.Join(b.engine.Log.Root, "runner.log"))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	l5PythonScript(t, b, elSkript)
+	r := b.execute()
+	s := elAPI(t, b, 400, 400, 204)
+	elZustellen(t, b, r)
+	if got := protokoll(); got != "" {
+		t.Fatalf("Protokoll, obwohl nur der Aufbau wegfiel: %q", got)
+	}
+	b.engine.deliverOne(context.Background())
+	b.engine.deliverOne(context.Background())
+	if s.feld(t, 0) != elErwartet || s.signal(t, 0) != `"buchen"` ||
+		s.feld(t, 1) != "" || s.signal(t, 1) != `"buchen"` ||
+		s.feld(t, 2) != "" || s.signal(t, 2) != "" || len(b.st.Journal().Results) != 0 {
+		t.Fatalf("%q", s.koerper)
+	}
+	if got := protokoll(); got != "13 1\n" {
+		t.Fatalf("Protokoll %q", got)
 	}
 }
