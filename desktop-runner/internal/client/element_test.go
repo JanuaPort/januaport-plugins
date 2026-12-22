@@ -163,7 +163,7 @@ func elAPI(t *testing.T, b *bed, status ...int) *elSender {
 		}
 		w.WriteHeader(code)
 		if code != 204 {
-			w.Write([]byte(`{"error":{"class":"internal"}}`))
+			w.Write([]byte(`{"error":{"class":"internal","message":"x"}}`))
 		}
 	})
 	return s

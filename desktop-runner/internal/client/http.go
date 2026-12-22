@@ -295,6 +295,9 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 		req.Header.Set(FolgelaufHeader, "1")
 		req.Header.Set(SofortstartHeader, "1")
 		req.Header.Set(AppBilderHeader, "1")
+		if endpoint == "config" {
+			req.Header.Set(ElementHeader, "1")
+		}
 		if ctx.Value(oberflaecheKey{}) != nil {
 			req.Header.Set(OberflaecheHeader, "1")
 		}
@@ -765,7 +768,7 @@ func (a *API) Contract() int {
 }
 func (a *API) validDeviceConfig(c Config) bool {
 	if serverContract(a.Contract()) {
-		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf && c.Sofortstart == ""
+		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf && c.Sofortstart == "" && !c.ElementFehlt
 	}
 	return c.ExpectedAccount != "" && (c.Device.Kind == "dedicated" || c.Device.Kind == "workstation")
 }

@@ -87,8 +87,9 @@ func TestElementSignalBeiJedemVersuch(t *testing.T) {
 	b := signalBed(t, true, false)
 	l5PythonScript(t, b, elSkript)
 	r := b.execute()
-	s := elAPI(t, b, 0, 503, 204)
+	s := elAPI(t, b, 0, 503, 503, 204)
 	elZustellen(t, b, r)
+	b.engine.deliverOne(context.Background())
 	b.engine.deliverOne(context.Background())
 	st, err := OpenState(b.st.Root, testCipher{})
 	if err != nil {
@@ -96,7 +97,7 @@ func TestElementSignalBeiJedemVersuch(t *testing.T) {
 	}
 	neu := &Engine{State: st, API: b.engine.API, Credential: b.engine.Credential, bundle: Bundle{Config: Config{ElementFehlt: true}}}
 	neu.deliverOne(context.Background())
-	for n := range 3 {
+	for n := range 4 {
 		if s.signal(t, n) != `"buchen"` {
 			t.Fatal(n, s.signal(t, n))
 		}

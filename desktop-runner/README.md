@@ -344,7 +344,8 @@ antworten mit `fehler`, im Helfer also `None`.
 (`refused/manifest`). Das Fensterhandle ermittelt das Skript selbst (nur eigenes sichtbares Hauptfenster derselben
 Sitzung). Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; das tut er nur,
 wenn der Schalter „Fensteraufbau“ dieses Skripts am Kern an ist (ab Werk aus). Er fragt den Kern jedes Mal frisch, nach dem
-Fehlgriff und vor dem Senden (Regeln:
+Fehlgriff und vor dem Senden. Unabhängig davon meldet er dem Kern, dass ein Element fehlte, nur mit dem Namen aus der
+Tabelle; der Kern hält dann die Zeitpläne des Skripts an (Regeln:
 [internal/oberflaeche/CLAUDE.md](internal/oberflaeche/CLAUDE.md)). Schon vorbereitete Umgebungen kennen den Helfer
 erst nach einem neuen Commit des Pins.
 
