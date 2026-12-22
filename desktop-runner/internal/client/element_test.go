@@ -122,7 +122,11 @@ func elMit(b *bed, f ...oberflaeche.Lesung) *elFenster {
 	return r
 }
 
-func elAn(b *bed) { b.engine.AufbauErlaubt = func(string, Result) bool { return true } }
+func elAn(b *bed) { b.engine.AufbauErlaubt = elAntwort(true, nil) }
+
+func elAntwort(an bool, err error) func(context.Context, string) (bool, error) {
+	return func(context.Context, string) (bool, error) { return an, err }
+}
 
 // elSender nimmt Berichte an und antwortet der Reihe nach mit den Statuswerten (0: Verbindung abbrechen).
 type elSender struct {
@@ -441,13 +445,14 @@ func TestElementRahmenStreng(t *testing.T) {
 func TestAufbauNurMitFaehigkeit(t *testing.T) {
 	for name, tc := range map[string]struct {
 		test, offline, kaputt bool // kaputt: unlesbare Testfreigabe liegt ab
-		erlaubt               func(string, Result) bool
+		erlaubt               func(context.Context, string) (bool, error)
 	}{
 		"nil":         {},
-		"nein":        {erlaubt: func(string, Result) bool { return false }},
-		"offline":     {offline: true, erlaubt: func(string, Result) bool { return true }},
-		"testauftrag": {test: true, erlaubt: func(string, Result) bool { return true }},
-		"kaputt":      {kaputt: true, erlaubt: func(string, Result) bool { return true }},
+		"nein":        {erlaubt: elAntwort(false, nil)},
+		"fehler":      {erlaubt: elAntwort(true, ErrProtocol)},
+		"offline":     {offline: true, erlaubt: elAntwort(true, nil)},
+		"testauftrag": {test: true, erlaubt: elAntwort(true, nil)},
+		"kaputt":      {kaputt: true, erlaubt: elAntwort(true, nil)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := elBed(t, elTabelle, tc.test)
@@ -472,23 +477,23 @@ func TestAufbauNurMitFaehigkeit(t *testing.T) {
 			}
 		})
 	}
-	// Die Fähigkeit wird je Lauf mit Skriptname und Ergebnisschlüssel gefragt, vor dem Lesen und vor dem Senden.
+	// Gefragt wird mit dem Skriptnamen nach dem Lesen, bevor ein Aufbau entsteht, und vor dem Senden.
 	b := elBed(t, elTabelle, false)
 	f := elMit(b, elGeaendert())
 	var fragen []string
-	b.engine.AufbauErlaubt = func(pin string, r Result) bool {
-		fragen = append(fragen, pin+" "+r.Key()+" "+strconv.Itoa(f.gelesen()))
-		return true
+	b.engine.AufbauErlaubt = func(_ context.Context, pin string) (bool, error) {
+		fragen = append(fragen, pin+" "+strconv.Itoa(f.gelesen())+" "+strconv.FormatBool(b.engine.aufbau.roh != nil))
+		return true, nil
 	}
 	l5PythonScript(t, b, elSkript)
 	r := b.execute()
-	want := []string{"demo " + b.result.Key() + " 0"}
+	want := []string{"demo 1 false"}
 	if !slices.Equal(fragen, want) {
-		t.Fatal("vor dem Lesen", fragen)
+		t.Fatal("nach dem Fehlgriff", fragen)
 	}
 	s := elAPI(t, b)
 	elZustellen(t, b, r)
-	if want = append(want, "demo "+b.result.Key()+" 1"); !slices.Equal(fragen, want) || s.feld(t, 0) != elErwartet {
+	if want = append(want, "demo 1 true"); !slices.Equal(fragen, want) || s.feld(t, 0) != elErwartet {
 		t.Fatal("vor dem Senden", fragen, s.feld(t, 0))
 	}
 }
@@ -498,7 +503,7 @@ func TestAufbauFaehigkeitFaelltVorDemSenden(t *testing.T) {
 	b := elBed(t, elTabelle, false)
 	f := elMit(b, elGeaendert())
 	an := true
-	b.engine.AufbauErlaubt = func(string, Result) bool { return an }
+	b.engine.AufbauErlaubt = func(context.Context, string) (bool, error) { return an, nil }
 	l5PythonScript(t, b, elSkript)
 	r := b.execute()
 	if r.End != "error" || f.gelesen() != 1 {
@@ -514,19 +519,23 @@ func TestAufbauFaehigkeitFaelltVorDemSenden(t *testing.T) {
 	}
 }
 
-// Kein Kern-Vertrag, kein Schalter: Kein Produktcode setzt die Naht.
-func TestAufbauIstAbWerkAus(t *testing.T) {
-	for _, datei := range []string{"../../main.go", "../../server_linux.go"} {
+// Genau der Windows-Läufer setzt die Naht, und zwar auf die frische Frage an den Kern; der Server-Läufer nie.
+func TestAufbauNurDerWindowsLaeuferFragt(t *testing.T) {
+	lies := func(datei string) string {
 		raw, err := os.ReadFile(datei)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(raw, []byte("AufbauErlaubt")) {
-			t.Fatal(datei, "setzt die Naht")
-		}
+		return string(raw)
 	}
-	raw, _ := os.ReadFile("../../main.go")
-	if !bytes.Contains(raw, []byte("LiesFenster: platform.LiesFenster")) {
+	if strings.Contains(lies("../../server_linux.go"), "AufbauErlaubt") {
+		t.Fatal("der Server-Läufer setzt die Naht")
+	}
+	main := lies("../../main.go")
+	if strings.Count(main, "AufbauErlaubt") != 1 || !strings.Contains(main, "engine.AufbauErlaubt = engine.OberflaecheErlaubt\n") {
+		t.Fatal("main.go setzt die Naht nicht genau einmal auf die Frage an den Kern")
+	}
+	if !strings.Contains(main, "LiesFenster: platform.LiesFenster") {
 		t.Fatal("main.go reicht den Fensterleser nicht durch")
 	}
 }

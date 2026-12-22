@@ -295,6 +295,9 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 		req.Header.Set(FolgelaufHeader, "1")
 		req.Header.Set(SofortstartHeader, "1")
 		req.Header.Set(AppBilderHeader, "1")
+		if ctx.Value(oberflaecheKey{}) != nil {
+			req.Header.Set(OberflaecheHeader, "1")
+		}
 	}
 	if endpoint != "pair" {
 		if a.token == "" {
@@ -497,10 +500,19 @@ func (a *API) Config(ctx context.Context) (Config, error) {
 			return out, e
 		}
 	}
+	if out, e = a.leseConfig(b); e != nil {
+		return out, e
+	}
+	a.platteOK.Store(confirmed)
+	return out, nil
+}
+
+// leseConfig dekodiert die Konfiguration streng: Ein unbekanntes Feld ist ein Protokollfehler.
+func (a *API) leseConfig(b []byte) (Config, error) {
+	var out Config
 	if strict(b, &out) != nil || !sofortstartValid(b) || out.Contract != a.Contract() || out.Device.ID == "" || !a.validDeviceConfig(out) || (out.StartPolicy.Mode != "always" && out.StartPolicy.Mode != "idle") || out.StartPolicy.IdleMinutes < 0 || out.StartPolicy.IdleMinutes > 525600 || out.HeartbeatS != 60 || out.PollHoldS != 25 {
 		return out, ErrProtocol
 	}
-	a.platteOK.Store(confirmed)
 	return out, nil
 }
 func (a *API) Manifest(ctx context.Context) (SignedManifest, error) {

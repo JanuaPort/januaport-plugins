@@ -21,6 +21,8 @@ TYPEN = PURE + "typen.go"
 TABELLE = PURE + "tabelle.go"
 ELEMENT = "internal/client/element.go"
 ENGINE = "internal/client/engine.go"
+SCHALTER = "internal/client/oberflaeche_schalter.go"
+HTTP = "internal/client/http.go"
 P, C = "internal/oberflaeche", "internal/client"
 
 
@@ -131,14 +133,46 @@ CASES = [
          edit(ELEMENT, "context.WithTimeout(ctx, elementLeseGrenze)", "context.WithTimeout(ctx, time.Hour)")),
     # Aufbewahren und Senden (SEC L1, L3).
     case("aufbau-ohne-faehigkeit-gelesen", C, "TestAufbauNurMitFaehigkeit",
-         edit(ELEMENT, "aufbauen := h.aufbauErlaubt()", "aufbauen := true")),
-    case("aufbau-im-testlauf", C, "TestAufbauNurMitFaehigkeit", edit(ELEMENT, " && !h.stand.testlauf", "")),
+         edit(ELEMENT, "aufbauen := h.aufbauErlaubt(ctx)", "aufbauen := true")),
+    case("aufbau-im-testlauf", C, "TestAufbauNurMitFaehigkeit", edit(ELEMENT, " || h.stand.testlauf", "")),
     case("aufbau-offline", C, "TestAufbauNurMitFaehigkeit",
          # Zwei Schichten: beim Bilden und beim Senden.
-         edit(ELEMENT, "!h.stand.lauf.RanOffline && ", ""),
+         edit(ELEMENT, "h.stand.lauf.RanOffline || ", ""),
          edit(ELEMENT, ' && r.End == "error" && !r.RanOffline', ' && r.End == "error"')),
-    case("senden-ohne-faehigkeit", C, "TestAufbauFaehigkeitFaelltVorDemSenden",
-         edit(ELEMENT, "if ok && (e.AufbauErlaubt == nil || !e.AufbauErlaubt(p.pin, r)) {", "if false {")),
+    case("senden-ohne-faehigkeit", C, "TestAufbauFaehigkeitFaelltVorDemSenden|TestSchalterFrischBeimFehlgriffUndVorDemSenden",
+         edit(ELEMENT, "if erlaubt && frage == nil {", "if true || erlaubt && frage == nil {")),
+    # Der Schalter des Kerns (K2): frisch gefragt, streng gelesen, nie ein Fehler als Ja.
+    case("frage-schon-vor-der-suche", C, "TestSchalterKeineFrageOhneAnlass",
+         edit(ELEMENT, "	eintrag, bekannt := ", "	h.aufbauErlaubt(ctx)\n	eintrag, bekannt := ")),
+    case("fehler-beim-fehlgriff-gilt-als-ja", C, "TestSchalterFrischBeimFehlgriffUndVorDemSenden",
+         edit(ELEMENT, "return ok && err == nil", "return ok || err != nil")),
+    case("netzfehler-der-frage-wirft-weg", C, "TestSchalterNetzfehlerBehaeltDenAufbau",
+         edit(ELEMENT, "if frage == nil || !isNetworkFailure(frage) {", "if true {")),
+    case("nein-des-kerns-behaelt", C, "TestAufbauFaehigkeitFaelltVorDemSenden",
+         edit(ELEMENT, "if frage == nil || !isNetworkFailure(frage) {", "if false {")),
+    case("widerruf-der-frage-legt-ab", C, "TestSchalterWiderrufBeimFehlgriff",
+         edit(ELEMENT, "	if ctx.Err() != nil {\n		return nil\n	}\n	if aufbauen {", "	aufbauen = aufbauen || ctx.Err() != nil\n	if aufbauen {")),
+    case("frage-ohne-frist", C, "TestSchalterHaengenderKern",
+         edit(SCHALTER, "2 * time.Second", "time.Hour")),
+    case("frage-ohne-geraet", C, "TestSchalterFrischBeimFehlgriffUndVorDemSenden", edit(SCHALTER, "geraet != e.Credential.DeviceID", 'geraet == ""')),
+    case("frage-ohne-skriptname", C, "TestSchalterFrischBeimFehlgriffUndVorDemSenden",
+         edit(SCHALTER, "slices.Contains(skripte, pin)", "slices.Contains(skripte, pin) || len(skripte) > 0")),
+    case("frage-ohne-header", C, "TestOberflaecheHeaderNurBeiDerFrage",
+         edit(HTTP, "ctx.Value(oberflaecheKey{}) != nil", "false")),
+    case("header-an-jeder-anfrage", C, "TestOberflaecheHeaderNurBeiDerFrage",
+         edit(HTTP, "ctx.Value(oberflaecheKey{}) != nil", "true")),
+    case("server-fragt", C, "TestOberflaecheHeaderNurBeiDerFrage",
+         edit(SCHALTER, "a.Contract() != WindowsContract", "false")),
+    case("liste-doppeltes-feld", C, "TestOberflaecheSkripteStreng",
+         edit(SCHALTER, "_, err = canonical(b); err != nil", "err != nil")),
+    case("liste-null", C, "TestOberflaecheSkripteStreng", edit(SCHALTER, "skripte == nil || ", "")),
+    case("liste-ohne-namen", C, "TestOberflaecheSkripteStreng",
+         edit(SCHALTER, "!hotkeyName.MatchString(name) || ", "")),
+    case("liste-doppelte-erlaubt", C, "TestOberflaecheSkripteStreng",
+         edit(SCHALTER, "namen[i-1] >= name", "namen[i-1] > name")),
+    case("main-ohne-schalter", C, "TestAufbauNurDerWindowsLaeuferFragt",
+         edit("main.go", "engine.AufbauErlaubt = engine.OberflaecheErlaubt",
+              "engine.AufbauErlaubt = func(context.Context, string) (bool, error) { return true, nil }")),
     case("aufbau-bei-jedem-ende", C, "TestAufbauNurBeiEndeError", edit(ELEMENT, ' && r.End == "error"', "")),
     case("aufbau-fuer-fremden-lauf", C, "TestAufbauNaechsterLaufErsetztDenPlatz|TestAufbauAbweisungTrifftNurDenEigenen",
          edit(ELEMENT, " && p.key == r.Key()", "")),
