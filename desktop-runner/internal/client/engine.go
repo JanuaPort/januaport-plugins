@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/oberflaeche"
 	panel "github.com/januaport/januaport-plugins/desktop-runner/internal/pipe"
 )
 
@@ -23,14 +24,18 @@ type Bundle struct {
 	Environments map[string]Environment `json:"environments"`
 }
 type Engine struct {
-	Container       ContainerExecutor
-	State           *State
-	API             *API
-	Credential      Credential
-	Version         string
-	Session         func() (Session, error)
-	Spawn           Spawn
-	Capture         func(context.Context) ([]byte, error) // platform GDI, only after Go authorization
+	Container  ContainerExecutor
+	State      *State
+	API        *API
+	Credential Credential
+	Version    string
+	Session    func() (Session, error)
+	Spawn      Spawn
+	Capture    func(context.Context) ([]byte, error) // platform GDI, only after Go authorization
+	// LiesFenster liest genau das übergebene Fenster (platform UIA, #1919); nil: jeder jnpt.element ist ein Fehlgriff.
+	LiesFenster func(context.Context, uint64) (oberflaeche.Lesung, error)
+	// AufbauErlaubt ist die einzige Naht für den Fensteraufbau (#1919 SEC L1): nil heißt aus. main setzt sie nicht.
+	AufbauErlaubt   func(Result) bool
 	ChildEnv        []string
 	Temps           *RunTemps // nil: State.Root/tmp ohne OS-Schutz (Tests); main verdrahtet MkdirPrivate
 	Log             *Logger   // optional, nur feste Codes
