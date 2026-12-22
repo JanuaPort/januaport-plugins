@@ -198,10 +198,12 @@ func TestStorageApprovalRequiresKeyFreshnessAndHash(t *testing.T) {
 				return
 			}
 			x.failed(reason)
-			if which == "changed_key" || which == "missing_key" || which == "golden_key" {
-				if s.HighestSeq != 0 || s.Accepted != nil {
-					t.Fatal("key reset retained sequence or accepted list")
-				}
+			if which == "changed_key" && (s.HighestSeq != 0 || s.Accepted != nil) {
+				t.Fatal("key reset retained sequence or accepted list")
+			}
+			// Fehlender Schlüssel (#2109): kein Recht, aber der Höchststand bleibt.
+			if (which == "missing_key" || which == "golden_key") && (s.HighestSeq != x.manifest.Seq || s.Accepted == nil) {
+				t.Fatal("missing key discarded sequence or accepted list", s.HighestSeq)
 			}
 			if which == "golden_key" && !strings.Contains(x.logs.String(), "storage_key_missing") {
 				t.Fatal("golden trust key not blocked")

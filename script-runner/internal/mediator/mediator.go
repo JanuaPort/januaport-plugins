@@ -75,6 +75,9 @@ type Mediator struct {
 
 	probeSeen *probegrant.Seen // Einmal-Liste der Probe-Freigaben, nur im RAM (#1839)
 	probeBusy chan struct{}    // höchstens eine Probe zugleich, auch während des Paket-Abrufs
+	// Nur für die Log-Zeile je Wechsel des Probe-Schlüssels (#2110).
+	probeKeyMu      sync.Mutex
+	probeKeyMissing bool
 }
 
 // New prüft die Konfiguration.
