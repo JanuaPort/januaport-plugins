@@ -342,7 +342,12 @@ type nativeElement struct{ Art, Kennung, Klasse, Beschriftung string }
 
 func aufbau(t *testing.T, l oberflaeche.Lesung, tab *oberflaeche.Tabelle) (bool, []nativeElement, string) {
 	t.Helper()
-	raw := oberflaeche.Aufbau(tab, &l, oberflaeche.Ziel{Eintrag: "buchen", Fenster: "hauptfenster", Vergleich: []string{`DOMAENE\mmuster`}})
+	return aufbauFuer(t, l, tab, "buchen")
+}
+
+func aufbauFuer(t *testing.T, l oberflaeche.Lesung, tab *oberflaeche.Tabelle, eintrag string) (bool, []nativeElement, string) {
+	t.Helper()
+	raw := oberflaeche.Aufbau(tab, &l, oberflaeche.Ziel{Eintrag: eintrag, Fenster: "hauptfenster", Vergleich: []string{`DOMAENE\mmuster`}})
 	var a struct {
 		Hinweisfenster bool
 		Elemente       []nativeElement
@@ -525,14 +530,19 @@ func TestWindowsUIAWinForms(t *testing.T) {
 	uiaProbe(t)
 	l := lies(t, powershellFenster(t, winFormsFenster))
 	tab := tabelle(t, `"buchen":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Buchen"},
-		"oeffnen":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Öffnen"}`)
+		"oeffnen":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Öffnen"},
+		"feld":{"fenster":"hauptfenster","art":"eingabefeld","kennung":"feld"}`)
 	if got := suche(t, l, tab, "buchen"); len(got) != 1 || got[0].Handle == 0 {
 		t.Fatal("Knopf", got)
 	}
 	if got := suche(t, l, tab, "oeffnen"); len(got) != 0 {
 		t.Error("Knopf in der Tabellenzeile getroffen", got)
 	}
-	_, elements, raw := aufbau(t, l, tab)
+	// Im Webbereich liegt ein Knopf: Wird ein Knopf gesucht, bleibt der Aufbau leer (SEC P2), bei einem Feld nicht.
+	if _, elements, raw := aufbau(t, l, tab); len(elements) != 0 {
+		t.Error("Knopf im Webbereich", raw)
+	}
+	_, elements, raw := aufbauFuer(t, l, tab, "feld")
 	ohne(t, raw, "GEHEIM", "Müller")
 	if !slices.ContainsFunc(elements, func(e nativeElement) bool { return e.Art == "knopf" && e.Beschriftung == "Buchen" }) {
 		t.Error(elements)
