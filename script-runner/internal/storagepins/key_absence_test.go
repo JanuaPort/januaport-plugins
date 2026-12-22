@@ -246,12 +246,11 @@ func TestShortKeyAbsenceNeitherExtendsNorShortensQuarantine(t *testing.T) {
 	c.t = start.Add(6 * time.Minute)
 	setKey(t, j, p)
 	c.t = start.Add(MaxAge + Skew)
-	signed, list, e := j.Check(signPinned(t, k, 1, c.t))
-	if e == nil {
+	if _, _, e := j.Check(signPinned(t, k, 1, c.t)); e == nil {
 		t.Fatal("quarantine shortened")
 	}
 	// SEC A3: Auch Publish geht in der Sperre weiter durch Check.
-	signed, list, e = Verify(signPinned(t, k, 1, c.t), p, 0, time.Time{}, c.t)
+	signed, list, e := Verify(signPinned(t, k, 1, c.t), p, 0, time.Time{}, c.t)
 	if e != nil {
 		t.Fatal(e)
 	}
