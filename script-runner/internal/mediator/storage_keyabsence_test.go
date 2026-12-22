@@ -1,10 +1,12 @@
 package mediator
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/fetcher"
 	"github.com/januaport/januaport-plugins/script-runner/internal/storagepins"
@@ -54,7 +56,11 @@ func TestStorageKeyAbsenceRefusesAtSinkAndRecovers(t *testing.T) {
 			if err = os.WriteFile(x.keyPath, key, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			x.transport() // der Bote holt ein inzwischen abgeräumtes Paket neu
+			// Erst räumt der Vermittler das entzogene Paket ab, dann holt der Bote es
+			// neu, frühestens eine Minute nach dem letzten Abruf desselben Pakets.
+			x.e.m.refresh(context.Background())
+			x.clock.Add(int64(storageErrorInterval + time.Second))
+			x.transport()
 			x.f.StorageOnce()
 			if err = x.e.m.pinSource(p).CheckStorage(); err != nil {
 				t.Fatal("quarantine after the same key returned", err)
