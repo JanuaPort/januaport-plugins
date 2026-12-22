@@ -439,19 +439,25 @@ func TestElementRahmenStreng(t *testing.T) {
 // SEC L3: Ohne Fähigkeit, offline oder im Testauftrag wird kein Aufbau gebildet; die Suche läuft normal.
 func TestAufbauNurMitFaehigkeit(t *testing.T) {
 	for name, tc := range map[string]struct {
-		test, offline bool
-		erlaubt       func(string, Result) bool
+		test, offline, kaputt bool // kaputt: unlesbare Testfreigabe liegt ab
+		erlaubt               func(string, Result) bool
 	}{
 		"nil":         {},
 		"nein":        {erlaubt: func(string, Result) bool { return false }},
 		"offline":     {offline: true, erlaubt: func(string, Result) bool { return true }},
 		"testauftrag": {test: true, erlaubt: func(string, Result) bool { return true }},
+		"kaputt":      {kaputt: true, erlaubt: func(string, Result) bool { return true }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := elBed(t, elTabelle, tc.test)
 			f := elMit(b, elGeaendert())
 			b.engine.AufbauErlaubt = tc.erlaubt
 			b.result.RanOffline = tc.offline
+			if tc.kaputt {
+				if err := os.WriteFile(filepath.Join(b.st.Root, "test-"+b.result.JobID), []byte("kaputt"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			l5PythonScript(t, b, elSkript)
 			r := b.execute()
 			if r.End != "error" || f.gelesen() != 1 {
