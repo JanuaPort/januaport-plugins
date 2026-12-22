@@ -183,6 +183,9 @@ type Config struct {
 	// Sofortstart ist der Schalter des Geräts für Sofort-Aufträge (#1726): aus, bestaetigen oder fern. Fehlt das Feld
 	// (alter Kern oder ohne Header), gilt aus. Der Läufer nennt den Modus im Claim und wendet genau ihn an.
 	Sofortstart string `json:"sofortstart,omitempty"`
+	// ElementFehlt: Der Kern nimmt das Signal `element_fehlt` am Ergebnis an (#1919 N3). Fehlt das Feld, wird es nie
+	// gesendet, denn ein älterer Kern wiese das ganze Ergebnis ab.
+	ElementFehlt bool `json:"element_fehlt,omitempty"`
 }
 type Heartbeat struct {
 	Contract      int    `json:"contract"`
@@ -222,6 +225,9 @@ type Result struct {
 	Log                string                 `json:"log"`
 	RanOffline         bool                   `json:"ran_offline"`
 	FinishedAt         string                 `json:"finished_at"`
+	// ElementFehlt: Der Lauf fand ein Element nicht (#1919 N3). Nur der Name aus oberflaeche.json, leer wenn unbekannt,
+	// nie Text des Skripts oder Fensters. Hinaus geht es nur über Engine.mitSignal.
+	ElementFehlt *string `json:"element_fehlt,omitempty"`
 }
 
 func (r Result) Key() string {

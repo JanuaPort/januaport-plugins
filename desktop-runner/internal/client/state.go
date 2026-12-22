@@ -265,6 +265,22 @@ func (s *State) Mark(r Result, phase string) error {
 	j.Marker = &Marker{r, phase}
 	return s.saveJournal(j)
 }
+
+// MerkeFehlgriff schreibt das Signal an den Marker des laufenden Laufs (#1919 N3), damit es einen Absturz überlebt. Ohne
+// eigenen Marker geschieht nichts.
+func (s *State) MerkeFehlgriff(key, eintrag string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dead {
+		return ErrRevoked
+	}
+	j := s.cloneJournal()
+	if j.Marker == nil || j.Marker.Result.Key() != key {
+		return nil
+	}
+	j.Marker.Result.ElementFehlt = &eintrag
+	return s.saveJournal(j)
+}
 func (s *State) ReserveSlot(schedule, key string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

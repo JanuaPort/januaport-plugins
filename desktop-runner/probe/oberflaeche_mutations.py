@@ -23,6 +23,7 @@ ELEMENT = "internal/client/element.go"
 ENGINE = "internal/client/engine.go"
 SCHALTER = "internal/client/oberflaeche_schalter.go"
 HTTP = "internal/client/http.go"
+STATE = "internal/client/state.go"
 P, C = "internal/oberflaeche", "internal/client"
 
 
@@ -173,6 +174,35 @@ CASES = [
     case("main-ohne-schalter", C, "TestAufbauNurDerWindowsLaeuferFragt",
          edit("main.go", "engine.AufbauErlaubt = engine.OberflaecheErlaubt",
               "engine.AufbauErlaubt = func(context.Context, string) (bool, error) { return true, nil }")),
+    # Das Signal element_fehlt (SEC N3).
+    case("signal-ohne-faehigkeit", C, "TestElementSignalGehtMitDemErgebnis",
+         edit(ELEMENT, "!e.bundle.Config.ElementFehlt || ", "")),
+    case("signal-nie", C, "TestElementSignalGehtMitDemErgebnis",
+         edit(ELEMENT, "!e.bundle.Config.ElementFehlt || e.signalAbgelehnt == r.Key()", "true")),
+    case("signal-mit-text-des-skripts", C, "TestElementSignalGehtMitDemErgebnis",
+         edit(ELEMENT, "h.stand.fehlt = ziel.Eintrag", "h.stand.fehlt = q.Eintrag")),
+    case("signal-nur-bei-error", C, "TestElementSignalAuchNachAbbruch",
+         edit(ENGINE, "		if helpers.stand.fehlgriff {", '		if helpers.stand.fehlgriff && out.End == "error" {')),
+    case("signal-trotz-400", C, "TestElementSignalKostetNieDasErgebnis",
+         edit(ELEMENT, " || e.signalAbgelehnt == r.Key()", "")),
+    case("signal-faellt-mit-dem-aufbau", C, "TestElementSignalFaelltErstNachDemAufbau",
+         edit(ELEMENT, "err = e.API.ReportMitOberflaeche(ctx, r, p.roh)",
+              "err = e.nachSignal(r, e.API.ReportMitOberflaeche(ctx, r, p.roh))")),
+    case("signal-faellt-still", C, "TestElementSignalFaelltErstNachDemAufbau",
+         edit(ELEMENT, "e.logCode(LogElementSignal, 1)", "_ = LogElementSignal")),
+    case("signal-ohne-merker-nach-frage", C, "TestElementSignalNachNeinDesKerns",
+         edit(ELEMENT, "		err = e.nachSignal(r, e.API.Report(ctx, r))", "		err = e.API.Report(ctx, r)")),
+    case("signal-weg-nach-serverfehler", C, "TestElementSignalBeiJedemVersuch",
+         edit(ELEMENT, "he.Status == 400", "he.Status >= 400")),
+    case("signal-bleibt-fuer-alle-weg", C, "TestElementSignalKostetNieDasErgebnis",
+         edit(ELEMENT, "e.signalAbgelehnt == r.Key()", 'e.signalAbgelehnt != ""')),
+    case("signal-nicht-am-marker", C, "TestElementSignalUeberlebtDenAbsturz",
+         edit(ELEMENT, "_ = h.engine.State.MerkeFehlgriff(h.stand.lauf.Key(), h.stand.fehlt)", "")),
+    case("signal-an-fremdem-marker", C, "TestElementSignalNurAmEigenenMarker",
+         edit(STATE, "j.Marker == nil || j.Marker.Result.Key() != key", "j.Marker == nil")),
+    case("signal-header-ueberall", C, "TestElementHeaderNurAnDerKonfiguration",
+         edit(HTTP, 'if endpoint == "config" {\n			req.Header.Set(ElementHeader', 'if true {\n			req.Header.Set(ElementHeader')),
+    case("signal-am-server", C, "TestConfigElementFehltOptionalUndStreng", edit(HTTP, " && !c.ElementFehlt", "")),
     case("aufbau-bei-jedem-ende", C, "TestAufbauNurBeiEndeError", edit(ELEMENT, ' && r.End == "error"', "")),
     case("aufbau-fuer-fremden-lauf", C, "TestAufbauNaechsterLaufErsetztDenPlatz|TestAufbauAbweisungTrifftNurDenEigenen",
          edit(ELEMENT, " && p.key == r.Key()", "")),

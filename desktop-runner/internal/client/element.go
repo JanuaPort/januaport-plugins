@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/oberflaeche"
@@ -30,7 +31,8 @@ type elementStand struct {
 	konto     string // aus der Sitzung, nie aus der Umgebung des Kinds
 	eingabe   json.RawMessage
 	testlauf  bool
-	fehlgriff bool // nach dem ersten wird nicht mehr gelesen und der Lauf ist rot
+	fehlgriff bool   // nach dem ersten wird nicht mehr gelesen und der Lauf ist rot
+	fehlt     string // Eintrag des ersten Fehlgriffs, leer wenn nicht in der Tabelle
 }
 
 type elementAnfrage struct {
@@ -80,6 +82,9 @@ func (h *runHelpers) element(ctx context.Context, raw []byte, write func(any) er
 		}
 	}
 	h.stand.fehlgriff = true
+	h.stand.fehlt = ziel.Eintrag
+	// Scheitert das Schreiben, trägt noch das Ergebnis selbst das Signal.
+	_ = h.engine.State.MerkeFehlgriff(h.stand.lauf.Key(), h.stand.fehlt)
 	// Gefragt wird erst jetzt: Ein Treffer kostet keine Anfrage. Ohne Ja entsteht kein Aufbau.
 	aufbauen := h.aufbauErlaubt(ctx)
 	if ctx.Err() != nil {
@@ -212,7 +217,7 @@ func (e *Engine) aufbauFuer(r Result) (aufbauPlatz, bool) {
 func (e *Engine) meldeErgebnis(ctx context.Context, r Result) error {
 	p, ok := e.aufbauFuer(r)
 	if !ok {
-		return e.API.Report(ctx, r)
+		return e.nachSignal(r, e.API.Report(ctx, r))
 	}
 	erlaubt, frage := false, error(nil)
 	if e.AufbauErlaubt != nil {
@@ -220,15 +225,42 @@ func (e *Engine) meldeErgebnis(ctx context.Context, r Result) error {
 	}
 	var err error
 	if erlaubt && frage == nil {
+		// Ein 400 trifft hier zuerst nur den Aufbau; das Signal geht mit dem nächsten Versuch noch einmal hinaus.
 		err = e.API.ReportMitOberflaeche(ctx, r, p.roh)
 	} else {
 		if frage == nil || !isNetworkFailure(frage) {
 			e.verwirfAufbau(p.nr)
 		}
-		err = e.API.Report(ctx, r)
+		err = e.nachSignal(r, e.API.Report(ctx, r))
 	}
 	if err == nil || !isNetworkFailure(err) {
 		e.verwirfAufbau(p.nr)
+	}
+	return err
+}
+
+// mitSignal liefert r so, wie es hinausgehen darf: das Signal `element_fehlt` nur, wenn der Kern es laut letztem
+// Abgleich kennt und es an diesem Ergebnis nicht schon abgewiesen hat (#1919 N3). Es hängt weder am Schalter für den
+// Fensteraufbau noch am Ende des Laufs.
+func (e *Engine) mitSignal(r Result) Result {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.bundle.Config.ElementFehlt || e.signalAbgelehnt == r.Key() {
+		r.ElementFehlt = nil
+	}
+	return r
+}
+
+// nachSignal merkt ein 400 auf ein Ergebnis mit Signal und ohne Aufbau: Ein zurückgesetzter Kern kennt das Feld nicht
+// und wiese den Bericht jedes Mal ab. Der nächste Versuch geht ohne, damit das Ergebnis nie am Signal hängt; das steht
+// im Protokoll, denn der Kern hält die Zeitpläne dann nicht an (SEC V1).
+func (e *Engine) nachSignal(r Result, err error) error {
+	var he *HTTPError
+	if r.ElementFehlt != nil && errors.As(err, &he) && he.Status == 400 {
+		e.mu.Lock()
+		e.signalAbgelehnt = r.Key()
+		e.mu.Unlock()
+		e.logCode(LogElementSignal, 1)
 	}
 	return err
 }

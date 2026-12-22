@@ -80,6 +80,7 @@ type Engine struct {
 	sofortBis       time.Time          // guarded by mu; bis dahin kein Sofort-Claim nach 400 sofort_ungueltig (#1726)
 	helferStop      context.CancelFunc // guarded by mu; bricht ein laufendes jnpt.element ab (#1919)
 	aufbau          aufbauPlatz        // guarded by mu; der Fensteraufbau eines Fehlgriffs, nur im Arbeitsspeicher (#1919)
+	signalAbgelehnt string             // guarded by mu; Ergebnis, dessen Signal element_fehlt der Kern mit 400 abwies (#1919 N3)
 }
 
 func envKey(p Pin) string      { return p.Commit + "-" + sum([]byte(p.Path)) }
@@ -531,6 +532,9 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 		if helpers.stand.fehlgriff && out.End != "cancelled" {
 			out = finish(r, "error", "")
 		}
+		if helpers.stand.fehlgriff {
+			out.ElementFehlt = &helpers.stand.fehlt
+		}
 		out.Result = helpers.result // reader has stopped; last value, including null
 		// Completion capture shares the five-attempt budget. Its own bounded
 		// context permits an end capture after the script's wall deadline.
@@ -723,6 +727,7 @@ func (e *Engine) deliverOne(ctx context.Context) {
 	var reported string // Testauftrag, dessen Ergebnis der Kern bestätigt hat
 	err := e.State.DeliverOne(func(r Result) error {
 		reported = ""
+		r = e.mitSignal(r)
 		if len(r.Result) > 0 {
 			var order TestOrder
 			if !uuidRE.MatchString(r.JobID) {
@@ -731,7 +736,7 @@ func (e *Engine) deliverOne(ctx context.Context) {
 			if err := e.State.Load("test-"+r.JobID, &order); err != nil {
 				return err
 			}
-			if err := e.API.ReportTest(ctx, r, e.Credential, order); err != nil {
+			if err := e.nachSignal(r, e.API.ReportTest(ctx, r, e.Credential, order)); err != nil {
 				return err
 			}
 			reported = r.JobID

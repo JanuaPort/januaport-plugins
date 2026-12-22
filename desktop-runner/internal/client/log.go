@@ -26,6 +26,9 @@ const (
 	LogFolgelauf
 	// LogSofortstart (#1726): n=1 der Kern lehnte den Sofort-Claim mit 400 sofort_ungueltig ab; kein Neuversuch in dieser Runde, die Konfiguration wird neu geladen
 	LogSofortstart
+	// LogElementSignal (#1919 N3, SEC V1): n=1 der Kern lehnte ein Ergebnis mit dem Signal element_fehlt mit 400 ab; es geht
+	// ohne das Signal hinaus, der Kern hält die Zeitpläne dann nicht an
+	LogElementSignal
 )
 
 type Logger struct {
@@ -34,7 +37,7 @@ type Logger struct {
 }
 
 func (l *Logger) Write(code LogCode, n uint64) error {
-	if code < LogStarted || code > LogSofortstart {
+	if code < LogStarted || code > LogElementSignal {
 		return ErrProtocol
 	}
 	l.mu.Lock()

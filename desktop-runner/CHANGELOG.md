@@ -7,7 +7,8 @@
   `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau
   bilden; er sendet ihn nur, wenn der Kern (Release mit JanuaPort/januaport#1919) den Schalter dieses Skripts als an meldet;
   ab Werk ist er aus, ein älterer Kern bekommt nichts Neues. Neu am Draht: nach einem Fehlgriff eine Anfrage `GET config` mit
-  `X-Jnpt-Desktop-Oberflaeche: 1`. Vor dem Update vorbereitete
+  `X-Jnpt-Desktop-Oberflaeche: 1`. Unabhängig vom Schalter meldet er das fehlende Element als `element_fehlt` am Ergebnis
+  (nur der Name aus der Tabelle), wenn der Kern das kann; der Kern hält dann die Zeitpläne des Skripts an. Vor dem Update vorbereitete
   Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Noch nicht am Gerät belegt.
 - **Linux-Server** (JanuaPort/januaport#2064): Bei unzulässigen Rechten im Elternordner des Zustands nennt der Läufer dort liegende Konfiguration und Zustand mit Pfad. `pair` erklärt Kopplungs-, Zeit-, Netzwerk- und TLS-Fehler, ohne Geheimnisse auszugeben.
 
