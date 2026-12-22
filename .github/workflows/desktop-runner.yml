@@ -64,6 +64,8 @@ jobs:
           CGO_ENABLED: '0'
   windows:
     runs-on: windows-latest
+    env:
+      JNPT_UIA_REQUIRED: '1' # Testfenster für jnpt.element ohne Skip (#1919)
     defaults:
       run:
         shell: pwsh
