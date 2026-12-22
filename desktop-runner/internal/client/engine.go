@@ -742,7 +742,7 @@ func (e *Engine) deliverOne(ctx context.Context) {
 			reported = r.JobID
 			return nil
 		}
-		return e.nachSignal(r, e.meldeErgebnis(ctx, r))
+		return e.meldeErgebnis(ctx, r)
 	})
 	e.raeumeAufbau() // auch ohne Ergebnis im Rückstau
 	// Erst nach dem Journal: Scheitert dessen Speichern, wiederholt sich die Zustellung und braucht das Siegel noch.

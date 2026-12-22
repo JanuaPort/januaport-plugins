@@ -217,7 +217,7 @@ func (e *Engine) aufbauFuer(r Result) (aufbauPlatz, bool) {
 func (e *Engine) meldeErgebnis(ctx context.Context, r Result) error {
 	p, ok := e.aufbauFuer(r)
 	if !ok {
-		return e.API.Report(ctx, r)
+		return e.nachSignal(r, e.API.Report(ctx, r))
 	}
 	erlaubt, frage := false, error(nil)
 	if e.AufbauErlaubt != nil {
@@ -225,12 +225,13 @@ func (e *Engine) meldeErgebnis(ctx context.Context, r Result) error {
 	}
 	var err error
 	if erlaubt && frage == nil {
+		// Ein 400 trifft hier zuerst nur den Aufbau; das Signal geht mit dem nächsten Versuch noch einmal hinaus.
 		err = e.API.ReportMitOberflaeche(ctx, r, p.roh)
 	} else {
 		if frage == nil || !isNetworkFailure(frage) {
 			e.verwirfAufbau(p.nr)
 		}
-		err = e.API.Report(ctx, r)
+		err = e.nachSignal(r, e.API.Report(ctx, r))
 	}
 	if err == nil || !isNetworkFailure(err) {
 		e.verwirfAufbau(p.nr)
@@ -250,14 +251,16 @@ func (e *Engine) mitSignal(r Result) Result {
 	return r
 }
 
-// nachSignal merkt ein 400 auf ein Ergebnis mit Signal: Ein zurückgesetzter Kern kennt das Feld nicht und wiese den
-// Bericht jedes Mal ab. Der nächste Versuch geht ohne, damit das Ergebnis nie am Signal hängt.
+// nachSignal merkt ein 400 auf ein Ergebnis mit Signal und ohne Aufbau: Ein zurückgesetzter Kern kennt das Feld nicht
+// und wiese den Bericht jedes Mal ab. Der nächste Versuch geht ohne, damit das Ergebnis nie am Signal hängt; das steht
+// im Protokoll, denn der Kern hält die Zeitpläne dann nicht an (SEC V1).
 func (e *Engine) nachSignal(r Result, err error) error {
 	var he *HTTPError
 	if r.ElementFehlt != nil && errors.As(err, &he) && he.Status == 400 {
 		e.mu.Lock()
 		e.signalAbgelehnt = r.Key()
 		e.mu.Unlock()
+		e.logCode(LogElementSignal, 1)
 	}
 	return err
 }

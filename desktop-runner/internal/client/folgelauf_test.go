@@ -1109,7 +1109,7 @@ func TestLogFolgelaufCodeIstFest(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Seit #1726 folgt Code 12 (LogSofortstart); über ihn hinaus bleibt die Menge geschlossen.
-	if LogSofortstart != LogFolgelauf+1 || l.Write(LogSofortstart+1, 1) != ErrProtocol {
+	if LogSofortstart != LogFolgelauf+1 || l.Write(LogElementSignal+1, 1) != ErrProtocol {
 		t.Fatal("Logcode über LogSofortstart angenommen")
 	}
 	raw, _ := os.ReadFile(filepath.Join(l.Root, "runner.log"))

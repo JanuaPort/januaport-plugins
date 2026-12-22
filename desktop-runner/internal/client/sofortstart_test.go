@@ -577,8 +577,8 @@ func TestLogSofortstartCodeIstFest(t *testing.T) {
 	if err := l.Write(LogSofortstart, 1); err != nil {
 		t.Fatal(err)
 	}
-	if l.Write(LogSofortstart+1, 1) != ErrProtocol {
-		t.Fatal("Logcode über LogSofortstart angenommen")
+	if l.Write(LogElementSignal+1, 1) != ErrProtocol {
+		t.Fatal("Logcode über der Menge angenommen")
 	}
 	raw, _ := os.ReadFile(filepath.Join(l.Root, "runner.log"))
 	if string(raw) != "12 1\n" {

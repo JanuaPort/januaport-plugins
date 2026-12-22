@@ -252,3 +252,18 @@ func TestElementSignalFaelltErstNachDemAufbau(t *testing.T) {
 		t.Fatalf("Protokoll %q", got)
 	}
 }
+
+// Sagt der Kern vor dem Senden nein zum Aufbau und weist dann den Bericht ab, war kein Aufbau dabei: Das Signal fällt.
+func TestElementSignalNachNeinDesKerns(t *testing.T) {
+	b := signalBed(t, true, false)
+	elAn(b)
+	l5PythonScript(t, b, elSkript)
+	r := b.execute()
+	b.engine.AufbauErlaubt = elAntwort(false, nil)
+	s := elAPI(t, b, 400, 204)
+	elZustellen(t, b, r)
+	b.engine.deliverOne(context.Background())
+	if s.feld(t, 0) != "" || s.signal(t, 0) != `"buchen"` || s.signal(t, 1) != "" || len(b.st.Journal().Results) != 0 {
+		t.Fatalf("%q", s.koerper)
+	}
+}

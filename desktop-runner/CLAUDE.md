@@ -1187,7 +1187,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     trägt ihn auch `interrupted`) und dann im Journal: nur der Eintragsname aus der Tabelle, sonst leer, nie Text des
     Skripts oder Fensters. `Engine.mitSignal` lässt es bei jedem Versuch nur hinaus, wenn der Kern im letzten Abgleich
     `element_fehlt: true` meldete (Header `X-Jnpt-Desktop-Element: 1`, nur an `config`), unabhängig von Schalter,
-    Laufende, Testauftrag und offline. Weist ein zurückgesetzter Kern den Bericht mit 400 ab, geht der nächste Versuch ohne.
+    Laufende, Testauftrag und offline. Ein 400 auf Aufbau und Signal
+    nimmt zuerst nur den Aufbau weg; erst ein 400 ohne Aufbau (zurückgesetzter Kern) nimmt das Signal weg, mit Logcode `13 1`,
+    denn der Kern hält die Zeitpläne dann nicht an (SEC V1).
     Der gemerkte Stand genügt hier, anders als beim Schalter: Es ist eine Fähigkeit des Kerns, kein Wille eines Menschen.
     **Rückweg auf einen älteren Läufer:** Dessen strenger Decoder liest den gespeicherten Abgleich mit `element_fehlt` nicht und
     bricht beim Start ab, ebenso ein Journal mit offenem Fehlgriff. Das galt schon bei `folgelauf` und `sofortstart`.
@@ -1364,7 +1366,7 @@ Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirecto
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
 Startmenü, Einzelinstanz, Icon (#1653, #1654): `python3 probe/startmenue_icon_mutations.py [label …]` (lokal mit Go, 32 Mutanten, Bedienfeld-Mutanten zusätzlich für Windows kompiliert, Datei-Mutanten benennen die `.syso` um und stellen sie wieder her).
-Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 96 Mutanten;
+Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 99 Mutanten;
 der Windows-Leser ist nicht mutiert, ihn belegen die nativen Proben der Windows-CI mit `JNPT_UIA_REQUIRED=1`).
 Der Icon-Erzeuger ist ein eigenes Modul: `cd tools/icon && go vet ./... && go test ./...` (der Vergleich mit der eingecheckten `.syso` braucht `JNPT_ICON_QUELLE` und `JNPT_ICON_SYSO`).
 Der Installtest ist nur syntaktisch zu prüfen (PowerShell), nie lokal auszuführen.
