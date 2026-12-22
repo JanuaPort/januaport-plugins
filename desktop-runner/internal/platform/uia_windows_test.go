@@ -380,6 +380,10 @@ func TestWindowsUIAWin32(t *testing.T) {
 	if l.Hinweisfenster {
 		t.Fatal("Hinweisfenster")
 	}
+	// Feldwerte gehören zum Abgleich, ein Kennwortfeld wird nie gelesen.
+	if werte := strings.Join(l.Vergleich, " "); !strings.Contains(werte, "GEHEIM-FELD") || strings.Contains(werte, "KENNWORT") {
+		t.Fatal("Abgleichwerte")
+	}
 	tab := tabelle(t, `"buchen":{"fenster":"hauptfenster","art":"knopf","kennung":"110","klasse":"Button","beschriftung":"Buchen"},
 		"rechnung":{"fenster":"hauptfenster","art":"eingabefeld","kennung":"101","beschriftung":"Rechnung"}`)
 	got := suche(t, l, tab, "buchen")
