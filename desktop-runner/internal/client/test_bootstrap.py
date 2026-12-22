@@ -40,6 +40,33 @@ class BootstrapTests(unittest.TestCase):
         self.reply({"type": "tool_result", "id": 1, "result": {"content": []}})
         self.assertEqual(self.ns["call"]("demo"), {"content": []})
 
+    def written(self):
+        raw = self.ns["_writer"].getvalue()
+        return json.loads(raw[4:4 + struct.unpack(">I", raw[:4])[0]])
+
+    def test_element_rahmen_und_objekt(self):
+        self.reply({"type": "element", "ok": True, "hwnd": 7, "rechteck": [1, 2, 3, 4]})
+        treffer = self.ns["element"]("buchen", 4711)
+        self.assertEqual((treffer.hwnd, treffer.rechteck), (7, (1, 2, 3, 4)))
+        self.assertEqual(self.written(), {"type": "element", "eintrag": "buchen", "fenster": 4711, "frist_s": 10})
+
+    def test_element_ohne_fensterhandle(self):
+        self.reply({"type": "fehler", "code": "element_fehlt"})
+        with self.assertRaises(self.ns["ElementFehlt"]):
+            self.ns["element"]("buchen", None, 0)
+        self.assertEqual(self.written()["fenster"], 0)
+
+    def test_element_fehlt_ohne_text(self):
+        self.reply({"type": "fehler", "code": "element_fehlt"})
+        with self.assertRaises(self.ns["ElementFehlt"]) as fehler:
+            self.ns["element"]("GEHEIM", 1, 0)
+        self.assertEqual((str(fehler.exception), fehler.exception.args), ("", ()))
+
+    def test_element_fremde_antwort(self):
+        self.reply({"type": "element", "ok": False})
+        with self.assertRaises(ValueError):
+            self.ns["element"]("buchen", 1)
+
 
 if __name__ == "__main__":
     unittest.main()
