@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
+  Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet
+  `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau
+  bilden; **das Senden ist ausgeschaltet**, es geht in dieser Fassung nichts Neues an den Kern. Vor dem Update vorbereitete
+  Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Noch nicht am Gerät belegt.
 - **Linux-Server** (JanuaPort/januaport#2064): Bei unzulässigen Rechten im Elternordner des Zustands nennt der Läufer dort liegende Konfiguration und Zustand mit Pfad. `pair` erklärt Kopplungs-, Zeit-, Netzwerk- und TLS-Fehler, ohne Geheimnisse auszugeben.
 
 - **Abhängigkeiten:** `github.com/pjbgf/sha1cd` v0.7.0 → v0.8.0 (JanuaPort/januaport#1883), `golang.org/x/net` v0.64.0 → v0.65.0

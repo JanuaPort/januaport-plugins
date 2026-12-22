@@ -688,7 +688,22 @@ func (a *API) Report(ctx context.Context, r Result) error {
 	}
 	return a.report(ctx, r)
 }
-func (a *API) report(ctx context.Context, r Result) error {
+
+// ReportMitOberflaeche sendet ein Ergebnis mit dem Fensteraufbau im Feld oberflaeche (#1919, nur Windows). Der
+// Aufbau ist kein Feld von Result, damit er nie ins Journal gerät.
+func (a *API) ReportMitOberflaeche(ctx context.Context, r Result, aufbau []byte) error {
+	if len(r.Result) != 0 || serverContract(a.Contract()) {
+		return ErrProtocol
+	}
+	return a.sende(ctx, r, struct {
+		Result
+		Oberflaeche json.RawMessage `json:"oberflaeche"`
+	}{r, aufbau})
+}
+func (a *API) report(ctx context.Context, r Result) error { return a.sende(ctx, r, r) }
+
+// sende prüft r und schickt body, der r ist oder r mit Zusatzfeld.
+func (a *API) sende(ctx context.Context, r Result, body any) error {
 	if r.Stream != nil && (a.Contract() != ServerContract || r.MountedSecretNames != nil) {
 		return ErrProtocol
 	}
@@ -699,7 +714,7 @@ func (a *API) report(ctx context.Context, r Result) error {
 	} else if r.Log != "" || r.MountedSecretNames != nil {
 		return ErrProtocol
 	}
-	_, s, e := a.request(ctx, "POST", "runs/result", r, 0, "", 80<<10)
+	_, s, e := a.request(ctx, "POST", "runs/result", body, 0, "", 80<<10)
 	if e != nil {
 		return e
 	}

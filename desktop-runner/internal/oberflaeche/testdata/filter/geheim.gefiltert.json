@@ -1,0 +1,10 @@
+{"version":1,"eintrag":"buchen","fenster":"hauptfenster","hinweisfenster":false,"elemente":[
+{"nummer":1,"art":"eingabefeld","kennung":"txtKunde","klasse":"Edit","beschriftung":"[Beschriftung entfernt]"},
+{"nummer":2,"art":"liste","kennung":"lstBelege","klasse":"ListBox","beschriftung":"[Beschriftung entfernt]"},
+{"nummer":3,"art":"auswahlfeld","kennung":"cmbKunde","klasse":"ComboBox","beschriftung":"[Beschriftung entfernt]"},
+{"nummer":4,"art":"sonstiges","kennung":"lblKunde","klasse":"Static","beschriftung":"[Beschriftung entfernt]"},
+{"nummer":5,"art":"eingabefeld","kennung":"txtBetrag","klasse":"Edit","beschriftung":"Betrag"},
+{"nummer":6,"art":"knopf","kennung":"btnBuchen","klasse":"Button","beschriftung":"Übernehmen"},
+{"nummer":7,"art":"knopf","kennung":"[variabel]","klasse":"Button","beschriftung":"[Beschriftung entfernt]"},
+{"nummer":8,"art":"eingabefeld","kennung":"txtNotiz","klasse":"Edit","beschriftung":"[Beschriftung entfernt]"}
+]}

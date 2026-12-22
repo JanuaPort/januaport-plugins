@@ -1,0 +1,1 @@
+{"version":1,"elemente":{"betrag":{"fenster":"hauptfenster","art":"eingabefeld","kennung":"txtBetrag","klasse":"Edit","beschriftung":"Betrag"},"buchen":{"fenster":"hauptfenster","art":"knopf","kennung":"btnBuchen","klasse":"Button","beschriftung":"Buchen"}}}

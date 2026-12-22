@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "elemente": {
+    "brutto": {"fenster": "hauptfenster", "art": "optionsfeld", "kennung": "optBrutto"},
+    "drucken": {"fenster": "hauptfenster", "art": "kontrollkaestchen", "kennung": "1003"},
+    "positionen": {"fenster": "hauptfenster", "art": "registerkarte", "kennung": "tabPositionen"}
+  }
+}

@@ -62,6 +62,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/copied_contract.go`, `internal/client/canon_export.go`, `internal/client/package.go` | Stellen Kanonisierung, Gitobjektprüfung mit SHA-1DC und die geprüften Paketdateien bereit. |
 | `internal/client/types.go` | Definiert Drahttypen, striktes JSON und die Startregeln für Sitzung, Konto und Leerlauf. |
 | `internal/client/helpers.go`, `internal/client/questions.go`, `internal/pipe/questions.go` | Verbinden Skript-Rahmen mit Test-Ergebnissen, Bildschirmaufnahme und lokalen Rückfragen. |
+| `internal/client/element.go` | `jnpt.element` (#1919, Invariante 33): Rahmen `element`, Suche bis zur Frist, RAM-Platz für den Fensteraufbau und sein Versand |
+| `internal/oberflaeche/`, `internal/platform/uia_windows.go`, `internal/platform/uia_other.go` | Reine Regeln für `oberflaeche.json`, Suche und Filter ([CLAUDE.md](internal/oberflaeche/CLAUDE.md)); UIA-Leser eines Fensters (COM ohne CGO) und Stub |
 | `internal/client/python-allowlist.json`, `contract/python-allowlist.json` | Halten Laufzeit-Allowlist und Vertragsreferenz der Python-ZIP-Prüfsummen. |
 | `internal/anmeldung/anmeldung.go`, `internal/fensterio/login.go`, `internal/fensterio/login_windows.go`, `internal/fensterio/loopback_windows.go`, `internal/fensterio/login_surface_windows.go` | Definieren Anmeldefluss und Rückrufprüfung und verbinden sie mit Systembrowser und nativer Anmeldeleiste. |
 | `cmd/bedienfeld/apps_windows.go`, `cmd/bedienfeld/native_windows.go`, `internal/panel/tray.go` | Verbinden App-Fenster (Nähte `appSurface`, `openAsync`, `newSurface` für Tests ohne WebView; kein Fenster für eine während des Öffnens entzogene App, #1342), native Aufrufhüllen und Tray-Aktualisierung mit dem Bedienfeld. |
@@ -235,7 +237,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `crypto/rand` (22 Zeichen base64url) und bindet `X-Jnpt-Manifest-Seq`.
     `API.Halt` meldet nur; `Engine.Halt` steuert seit L2 lokal (Invariante 14).
     L3 ergänzt Pipe und Setup-Zulassung, L4 das native Bedienfeld. L5 ergänzt
-    `jnpt.frage/ergebnis/screenshot` ausschließlich über den Rahmenkanal.
+    `jnpt.frage/ergebnis/screenshot` ausschließlich über den Rahmenkanal, seit #1919 auch `jnpt.element` (Invariante 33).
     L3-2: Go prüft rohe Skript-Rahmen strikt, nie auf Python-Prüfung vertrauen.
     `ergebnis`: höchstens 64 KiB JSON einschließlich Report-Escapes, letzter
     Aufruf gilt; `None` entfernt das Feld, normale Aufträge verwerfen still.
@@ -1162,6 +1164,23 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     die Laufart beim Claim). Tests: `internal/client/sofortstart_test.go`, `internal/pipe/sofort_test.go`, `internal/pipe/sofort_questions_test.go`,
     `internal/panel/sofort_test.go`, `internal/panel/hinweis_guard_test.go`.
 
+33. Fensteraufbau und `jnpt.element` (#1919 D1, nur Windows; SEC L1–L3, L10): **Go sucht, Python fragt nur.** Die
+    Tabelle `oberflaeche.json` kommt allein aus den geprüften Paketdateien (`executeReserved`, nie Arbeitsordner);
+    ungültig → `refused/manifest`, fehlend → Bestand unverändert. Gelesen wird nur das übergebene Fenster, nie das
+    Vordergrundfenster, nie ein Bildschirmfoto: sichtbares Hauptfenster derselben Sitzung, nicht Läufer oder
+    Bedienfeld. Nur genau ein exakter Treffer in einem vollständig gelesenen Baum ohne Hinweisfenster zählt. Nach dem
+    ersten Fehlgriff wird nicht mehr gelesen und der Lauf endet `error` (außer `cancelled`). Fensterlesen läuft mit der
+    Lesefrist in eigener Goroutine; Halt, Widerruf und Laufende kommen sofort durch. **Aufbau (fest aus):** nur wenn
+    `Engine.AufbauErlaubt(pin, lauf)` gesetzt ist und zustimmt (`main` setzt es nicht, K2 legt Name und Ort fest), nie
+    offline, nie mit abgelegter Testfreigabe (auch unlesbarer). Er steht nur im RAM (ein Platz, an den Lauf-Schlüssel
+    gebunden, höchstens 10 min, der nächste Lauf und der Widerruf räumen ihn), nie in `Result`, Journal, Log, Zustand
+    oder Bedienfeld. Er geht nur bei `end=error` als Feld `oberflaeche` hinaus; die Fähigkeit wird vor dem Lesen und vor
+    dem Senden geprüft. Netzfehler: nächster Versuch mit Aufbau; jeder andere Fehler: ohne, damit das Ergebnis nie
+    verloren geht. Logs tragen nur feste Codes, nie Fenster- oder Skripttext. Nicht am Gerät belegt; Beleg sind die
+    nativen Proben der Windows-CI (`JNPT_UIA_REQUIRED=1`, ohne Skip) und `probe/oberflaeche_mutations.py`.
+    **Alte Umgebungen:** Eine vor diesem Läufer versiegelte Umgebung behält ihr altes `bootstrap.py` ohne
+    `jnpt.element` (`prepare` schreibt es nur beim Bauen); erst ein neuer Commit des Pins bringt den Helfer.
+
 ## Benannte Grenzen
 
 Widerruf wird offline erst beim Kontakt sichtbar, bis zur Gnadenfrist kann
@@ -1214,6 +1233,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 
 | Invariante | Tests |
 |---|---|
+| Fensteraufbau und `jnpt.element`, Invariante 33 (#1919) | oberflaeche: TestTabelleStreng, TestSuche, TestAufbau*, TestGolden*, FuzzTabelleLesen; client: TestElement*, TestAufbau*; `internal/client/test_bootstrap.py`; platform (Windows nativ): TestWindowsUIA*; Mutanten: probe/oberflaeche_mutations.py |
 | Anmeldeleiste #1321, mode nur a/b/leer, alte Kerne und Manifestwechsel | client: TestManifestAppModeAmHTTPAdapter, TestManifestV5GoldenRoundtrip; fensterio: TestRuntimeAppModeAusAktuellemManifest, TestRuntimeAppModeUmgehtPersonRequiredNicht, TestRuntimeWatchMeldetModuswechsel, TestAppModeNativVerdrahtet; Windows ohne GUI: TestSurfaceAnmeldeleisteNachModus, TestSurfaceModusAErzeugtKeineControls, TestSurfaceAnzeigemodusVerwirftAltenStand; BOX: TestWindowsWebViewAnmeldeleisteNachModus; Mutanten: leiste-immer, app-mode-ungueltig, anzeige-alter-stand |
 | B1: Git vor Spawn, Objektmenge/Modi/Namen | TestFalscherHashBrichtVorDemStartAb, TestPaketObjektmengeModiUndNamen, TestSHA1Collision, TestPaketMedientypAmHTTPAdapter, TestGoldenPaketeBytegenauUndManipulation |
 | Runtime/Lock/Umgebung | TestPythonAllowlistUndWheel, TestUmgebungVorJedemStart, TestUmgebungFehlendeZusaetzlicheDateien, TestWheelTagsLockUndManifestVerbote, TestWindowsPythonEchterStartUndManipulation |
@@ -1329,6 +1349,8 @@ Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirecto
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
 Startmenü, Einzelinstanz, Icon (#1653, #1654): `python3 probe/startmenue_icon_mutations.py [label …]` (lokal mit Go, 32 Mutanten, Bedienfeld-Mutanten zusätzlich für Windows kompiliert, Datei-Mutanten benennen die `.syso` um und stellen sie wieder her).
+Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 69 Mutanten;
+der Windows-Leser ist nicht mutiert, ihn belegen die nativen Proben der Windows-CI mit `JNPT_UIA_REQUIRED=1`).
 Der Icon-Erzeuger ist ein eigenes Modul: `cd tools/icon && go vet ./... && go test ./...` (der Vergleich mit der eingecheckten `.syso` braucht `JNPT_ICON_QUELLE` und `JNPT_ICON_SYSO`).
 Der Installtest ist nur syntaktisch zu prüfen (PowerShell), nie lokal auszuführen.
 Mutationen nur bei exklusivem Worktree-Zugriff: python probe/mutations.py. Sofortstart (#1726): `python3 probe/sofort_mutations.py [label …]` (lokal mit Go, 49 Mutanten, davon 7 `bild-*` für Bilder im App-Paket, Bedienfeld-Mutanten zusätzlich für Windows kompiliert).

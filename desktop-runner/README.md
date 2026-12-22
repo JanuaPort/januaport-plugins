@@ -320,6 +320,7 @@ den vorhandenen Rahmenkanal. Der Helfer eröffnet keinen Netzweg.
 | `jnpt.frage(text, optionen, frist_s)` | Nullbasierter Auswahlindex; `None` ohne Bedienfeld, bei Frist oder `fehler`. Text bis 500 Zeichen, 2–4 Optionen mit je bis zu 40 Zeichen, Frist 5–3600 Sekunden. |
 | `jnpt.ergebnis(wert)` | JSON bis 64 KiB; letzter Aufruf gilt. `None` löscht das Ergebnis, kein `result`-Feld. Normale Aufträge verwerfen gültige Werte still. |
 | `jnpt.screenshot()` | `True` nach Aufnahme und Upload, sonst `None`. Nur für Testaufträge mit signiertem `test_device:true` und Geräte-Testpin, niemals eine Aufnahme vor dieser Prüfung. |
+| `jnpt.element(eintrag, fenster, frist_s=10)` | Sucht im Fenster mit dem Handle `fenster` das Element `eintrag` aus `oberflaeche.json` des Pakets. Treffer: Objekt mit `hwnd` (0, wenn das Element keins hat) und `rechteck` `(links, oben, rechts, unten)`. Sonst `jnpt.ElementFehlt`; der Lauf endet dann `error`, auch wenn das Skript die Ausnahme fängt. `frist_s` 0–60. |
 
 Beispiel: `jnpt.ergebnis({"wahl": jnpt.frage("Fortfahren?", ["Ja", "Nein"], 30)})`.
 JSON-Größen gelten in Bytes, einschließlich der Escape-Zeichen des Reports.
@@ -327,6 +328,24 @@ Nicht serialisierbare Werte und NaN/Infinity erzeugen einen Python-Fehler.
 Ungültige rohe Rahmen (auch unbekannte Felder/Typen oder übergroße Ergebnisse)
 beenden den Lauf mit `internal`; gültige Screenshot-Anfragen ohne Freigabe
 antworten mit `fehler`, im Helfer also `None`.
+
+### `jnpt.element` und `oberflaeche.json` (JanuaPort/januaport#1919)
+
+`oberflaeche.json` liegt im Paket neben dem Einstieg:
+
+```json
+{"version": 1, "elemente": {
+  "buchen": {"fenster": "hauptfenster", "art": "knopf", "kennung": "110", "klasse": "Button", "beschriftung": "Buchen"}}}
+```
+
+`art`: `knopf`, `menuepunkt`, `kontrollkaestchen`, `optionsfeld`, `registerkarte`, `eingabefeld`. Mindestens `kennung`
+(UIA AutomationId) oder `beschriftung`; alle gesetzten Felder müssen exakt treffen, genau ein Element. Bei WinForms
+`klasse` weglassen (wechselt je Start). Höchstens 64 KiB und 200 Einträge. Eine ungültige Datei verweigert den Lauf
+(`refused/manifest`). Das Fensterhandle ermittelt das Skript selbst (nur eigenes sichtbares Hauptfenster derselben
+Sitzung). Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; **das Senden ist in dieser
+Fassung aus**, bis Kern und Läufer die Fähigkeit vereinbart haben (Regeln:
+[internal/oberflaeche/CLAUDE.md](internal/oberflaeche/CLAUDE.md)). Schon vorbereitete Umgebungen kennen den Helfer
+erst nach einem neuen Commit des Pins.
 
 **L3-2:** Sämtliche Grenzen und Berechtigungen werden in Go am Läufer geprüft.
 Python läuft im selben Interpreter wie das Skript und bildet keine Grenze.
