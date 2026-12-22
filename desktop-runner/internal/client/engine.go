@@ -738,7 +738,7 @@ func (e *Engine) deliverOne(ctx context.Context) {
 		}
 		return e.meldeErgebnis(ctx, r)
 	})
-	e.aufbauFuer(Result{}) // räumt einen abgelaufenen Aufbau, auch ohne Ergebnis im Rückstau
+	e.raeumeAufbau() // auch ohne Ergebnis im Rückstau
 	// Erst nach dem Journal: Scheitert dessen Speichern, wiederholt sich die Zustellung und braucht das Siegel noch.
 	if err == nil && reported != "" {
 		e.dropTestSeal(reported)

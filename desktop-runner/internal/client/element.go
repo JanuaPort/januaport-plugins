@@ -182,13 +182,20 @@ func (e *Engine) verwirfAufbau(nr uint64) {
 	}
 }
 
-// aufbauFuer liefert den Aufbau, der mit r hinausgehen soll, und räumt dabei einen abgelaufenen.
-func (e *Engine) aufbauFuer(r Result) (aufbauPlatz, bool) {
+// raeumeAufbau wirft einen abgelaufenen Aufbau weg; die Zustellung ruft es in jedem Takt.
+func (e *Engine) raeumeAufbau() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.aufbau.roh != nil && !e.now().Before(e.aufbau.bis) {
 		e.leereAufbauLocked()
 	}
+}
+
+// aufbauFuer liefert den Aufbau, der mit r hinausgehen soll.
+func (e *Engine) aufbauFuer(r Result) (aufbauPlatz, bool) {
+	e.raeumeAufbau()
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	p := e.aufbau
 	return p, p.roh != nil && p.key == r.Key() && r.End == "error" && !r.RanOffline
 }

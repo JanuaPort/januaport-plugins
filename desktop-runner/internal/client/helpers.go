@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 )
 
 // L3-2: this state belongs to one Execute, never to the Python interpreter.
@@ -19,9 +20,11 @@ type runHelpers struct {
 
 func (e *Engine) newRunHelpers(r Result, pin Pin) *runHelpers {
 	h := &runHelpers{engine: e, stand: elementStand{lauf: r, pin: pin.Pin}}
-	// Jede abgelegte Testfreigabe macht den Lauf zum Testlauf, ob geprüft oder nicht.
-	var freigabe TestOrder
-	h.stand.testlauf = uuidRE.MatchString(r.JobID) && e.State.Load("test-"+r.JobID, &freigabe) == nil
+	// Jede abgelegte Testfreigabe macht den Lauf zum Testlauf, ob geprüft, lesbar oder nicht.
+	if uuidRE.MatchString(r.JobID) {
+		var freigabe TestOrder
+		h.stand.testlauf = !os.IsNotExist(e.State.Load("test-"+r.JobID, &freigabe))
+	}
 	if r.RunKey != "" || r.RanOffline || !uuidRE.MatchString(r.JobID) || e.Container != nil || e.API == nil || e.API.Contract() != WindowsContract {
 		return h
 	}
