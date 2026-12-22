@@ -7,44 +7,23 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
-	"os"
 	"strings"
 	"testing"
 )
 
-// Probelauf (JanuaPort/januaport#1839, SEC L1, L8): Der Vermittler sieht den
-// öffentlichen Prüfschlüssel der Probe-Freigabe als einzelne Datei, nur lesend,
-// und sonst nichts aus dem Ordner des Deploy-Keys. Sandbox und Abholer-Ordner
-// bekommen die Datei nicht.
-//
-// Die ausgelieferte Compose bindet einen festen Host-Pfad
-// (/run/jnpt/plugins/script-runner-git/probe-grant.pub). Den gibt es auf einem
-// Testrechner nicht; die Überlagerung compose.probe.yml ersetzt NUR die Quelle
-// durch P2_PROBE_KEY_FILE (Standard /dev/null). Ziel und :ro bleiben die der
-// Compose. setup() legt die Datei in einem Wegwerf-Volume an und setzt die Variable.
+// Probelauf (JanuaPort/januaport#1839, #2110): Der Vermittler liest den
+// öffentlichen Prüfschlüssel der Probe-Freigabe aus seinem eigenen, nur lesend
+// eingehängten Schlüsselordner. Aus dem Ordner des Deploy-Keys bekommt er
+// nichts, Sandbox und Abholer sehen die Datei nicht.
 
-var probeKeyVolume = prefix + "-probe-grant"
-
-// prepareProbeKey legt einen gültigen öffentlichen Schlüssel in einem Volume an
-// und trägt dessen Host-Pfad als P2_PROBE_KEY_FILE ein (vor jedem compose up).
-func prepareProbeKey() error {
+// seedProbeKey legt einen gültigen öffentlichen Schlüssel in den laufenden
+// Stack, so wie der Materialisierer des Gateways.
+func seedProbeKey() error {
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return err
 	}
-	_, _ = run("docker", "volume", "rm", "-f", probeKeyVolume)
-	if out, err := run("docker", "volume", "create", probeKeyVolume); err != nil {
-		return fmt.Errorf("volume create: %v %s", err, out)
-	}
-	if err = seed(probeKeyVolume, "probe-grant.pub", base64.StdEncoding.EncodeToString(pub)+"\n"); err != nil {
-		return err
-	}
-	out, err := run("docker", "volume", "inspect", "-f", "{{.Mountpoint}}", probeKeyVolume)
-	if err != nil || strings.TrimSpace(out) == "" {
-		return fmt.Errorf("volume inspect: %v %s", err, out)
-	}
-	return os.Setenv("P2_PROBE_KEY_FILE", strings.TrimSpace(out)+"/probe-grant.pub")
+	return seed(project+"_probe-keys", "probe-grant.pub", base64.StdEncoding.EncodeToString(pub)+"\n")
 }
 
 type dockerMount struct {
@@ -63,28 +42,30 @@ func mountsOf(t *testing.T, container string) []dockerMount {
 	return ms
 }
 
-func TestProbeGrantKeyIsOneReadOnlyFileForTheMediatorOnly(t *testing.T) {
-	const target = "/run/jnpt/probe-grant.pub"
+func TestProbeGrantKeyComesFromTheMediatorKeyFolder(t *testing.T) {
+	const (
+		dir    = "/run/jnpt/plugins/script-runner"
+		target = dir + "/probe-grant.pub"
+	)
 	mediator := project + "-script-runner-1"
 	var found []dockerMount
 	for _, m := range mountsOf(t, mediator) {
-		if m.Destination == target {
+		if m.Destination == dir {
 			found = append(found, m)
 		}
-		// Weder der Ordner des Deploy-Keys noch runner-pins.pub sind eingehängt (B3).
-		if strings.HasPrefix(m.Destination, "/run/jnpt/plugins/script-runner-git") || strings.Contains(m.Destination, "runner-pins.pub") || strings.Contains(m.Source, "runner-pins.pub") {
-			t.Fatalf("mediator mounts deploy-key material: %+v", m)
+		// Weder der Ordner des Deploy-Keys noch eine Datei daraus ist eingehängt.
+		if strings.HasPrefix(m.Destination, "/run/jnpt/plugins/script-runner-git") || strings.Contains(m.Source, "runner-pins.pub") || strings.Contains(m.Source, "probe-grant") {
+			t.Fatalf("mediator mounts deploy-key material or a single key file: %+v", m)
 		}
 	}
-	if len(found) != 1 || found[0].Type != "bind" || found[0].RW {
-		t.Fatalf("probe key mount: %+v (want exactly one read-only bind)", found)
+	if len(found) != 1 || found[0].RW {
+		t.Fatalf("key folder mount: %+v (want exactly one read-only mount)", found)
 	}
 	sh := func(script string) error {
 		_, err := run("docker", "exec", mediator, "sh", "-c", script)
 		return err
 	}
-	// Der Vermittler liest die Datei, sieht aber den Ordner des Deploy-Keys nicht.
-	if err := sh("test -s " + target + " && test ! -e /run/jnpt/plugins/script-runner-git && test ! -e /run/jnpt/plugins/script-runner-git/runner-pins.pub && test ! -e /run/jnpt/plugins/script-runner-git/runtime-key"); err != nil {
+	if err := sh("test -s " + target + " && test ! -e /run/jnpt/plugins/script-runner-git"); err != nil {
 		t.Fatalf("mediator view of the key files: %v", err)
 	}
 	// Nur lesend: Anhängen, Überschreiben, Löschen und Umbenennen scheitern.
@@ -96,10 +77,10 @@ func TestProbeGrantKeyIsOneReadOnlyFileForTheMediatorOnly(t *testing.T) {
 	if err := sh("test -s " + target); err != nil {
 		t.Fatal("probe key changed or vanished")
 	}
-	// Sandbox und Abholer bekommen die Datei nicht.
+	// Sandbox und Abholer bekommen den Ordner nicht.
 	for _, svc := range []string{"-script-runner-sandbox-1", "-script-runner-fetcher-1"} {
 		for _, m := range mountsOf(t, project+svc) {
-			if m.Destination == target || strings.Contains(m.Source, "probe-grant") {
+			if m.Destination == dir || strings.Contains(m.Source, "probe-grant") {
 				t.Fatalf("%s mounts the probe key: %+v", svc, m)
 			}
 		}
