@@ -1,0 +1,35 @@
+# Wegwerf-Sonde JanuaPort/januaport#1919 D1. Nur auf diesem Zweig, nicht mergen.
+name: d1-uia-probe
+on:
+  push:
+    branches: [claude/project-thread-6s7n7j]
+permissions:
+  contents: read
+jobs:
+  uia:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop-runner/probe/uia-d1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: desktop-runner/go.mod
+          cache: false
+      - run: go build -o uia-d1.exe .
+        env:
+          CGO_ENABLED: '0'
+      - run: python -m pip install --quiet pywinauto==0.6.9 comtypes==1.5.0
+      - name: vtable-Reihenfolge gegen den SDK-Header
+        run: |
+          $h = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' -Recurse -Filter UIAutomationClient.h | Select-Object -Last 1
+          $t = Get-Content $h.FullName -Raw
+          foreach ($i in 'IUIAutomation2','IUIAutomationElement','IUIAutomationTreeWalker') {
+            $b = [regex]::Match($t, "typedef struct ${i}Vtbl(.*?)END_INTERFACE", 'Singleline').Groups[1].Value
+            $m = [regex]::Matches($b, 'STDMETHODCALLTYPE \*(\w+)')
+            "$i"; 0..($m.Count-1) | Where-Object { $m[$_].Groups[1].Value -match 'ElementFromHandle$|get_(Control|Raw)ViewWalker|Timeout|get_Current(ControlType|Name|AutomationId|ClassName|FrameworkId|IsPassword)$|GetFirstChild|GetNextSibling' -and $m[$_].Groups[1].Value -notmatch 'BuildCache' } | ForEach-Object { "  $_ $($m[$_].Groups[1].Value)" }
+          }
+      - run: ./lauf.ps1
