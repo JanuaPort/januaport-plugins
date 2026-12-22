@@ -42,13 +42,15 @@ func elBed(t *testing.T, tabelle string, testauftrag bool) *bed {
 	old := b.env.Dir
 	b.env.Origin.Commit = commit
 	b.env.Dir = envKey(b.env.Origin)
-	newDir := filepath.Join(b.st.Root, "envs", b.env.Dir)
-	if err := os.Rename(b.envDir, newDir); err != nil {
-		t.Fatal(err)
+	if b.env.Dir != old { // ohne Tabelle ist es dasselbe Paket wie in l5Bed
+		newDir := filepath.Join(b.st.Root, "envs", b.env.Dir)
+		if err := os.Rename(b.envDir, newDir); err != nil {
+			t.Fatal(err)
+		}
+		b.envDir = newDir
+		os.Remove(filepath.Join(b.st.Root, "packages", old))
 	}
-	b.envDir = newDir
 	b.result.Commit = commit
-	os.Remove(filepath.Join(b.st.Root, "packages", old))
 	if err := os.WriteFile(filepath.Join(b.st.Root, "packages", b.env.Dir), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -639,6 +641,9 @@ func TestAufbauNaechsterLaufErsetztDenPlatz(t *testing.T) {
 		elAn(b)
 		l5PythonScript(t, b, elSkript)
 		erster := b.execute()
+		if err := b.engine.report(erster); err != nil { // gemeldet, aber noch nicht zugestellt
+			t.Fatal(err)
+		}
 		zweiter := b.result
 		zweiter.JobID = "12345678-1234-4234-8234-123456789abe"
 		if !zweiterFehlt {
@@ -646,8 +651,11 @@ func TestAufbauNaechsterLaufErsetztDenPlatz(t *testing.T) {
 		}
 		b.result = zweiter
 		ergebnis := b.execute()
+		if want := map[bool]string{true: "error", false: "ok"}[zweiterFehlt]; ergebnis.End != want {
+			t.Fatal(zweiterFehlt, ergebnis)
+		}
 		s := elAPI(t, b)
-		elZustellen(t, b, erster)
+		b.engine.deliverOne(context.Background())
 		elZustellen(t, b, ergebnis)
 		if s.feld(t, 0) != "" || (s.feld(t, 1) != "") != zweiterFehlt {
 			t.Fatal(zweiterFehlt, s.feld(t, 0), s.feld(t, 1))
