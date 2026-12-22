@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -118,7 +120,7 @@ func elMit(b *bed, f ...oberflaeche.Lesung) *elFenster {
 	return r
 }
 
-func elAn(b *bed) { b.engine.AufbauErlaubt = func(Result) bool { return true } }
+func elAn(b *bed) { b.engine.AufbauErlaubt = func(string, Result) bool { return true } }
 
 // elSender nimmt Berichte an und antwortet der Reihe nach mit den Statuswerten (0: Verbindung abbrechen).
 type elSender struct {
@@ -436,12 +438,12 @@ func TestElementRahmenStreng(t *testing.T) {
 func TestAufbauNurMitFaehigkeit(t *testing.T) {
 	for name, tc := range map[string]struct {
 		test, offline bool
-		erlaubt       func(Result) bool
+		erlaubt       func(string, Result) bool
 	}{
 		"nil":         {},
-		"nein":        {erlaubt: func(Result) bool { return false }},
-		"offline":     {offline: true, erlaubt: func(Result) bool { return true }},
-		"testauftrag": {test: true, erlaubt: func(Result) bool { return true }},
+		"nein":        {erlaubt: func(string, Result) bool { return false }},
+		"offline":     {offline: true, erlaubt: func(string, Result) bool { return true }},
+		"testauftrag": {test: true, erlaubt: func(string, Result) bool { return true }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := elBed(t, elTabelle, tc.test)
@@ -461,15 +463,45 @@ func TestAufbauNurMitFaehigkeit(t *testing.T) {
 			}
 		})
 	}
-	// Die Fähigkeit wird je Lauf mit dessen Ergebnisschlüssel gefragt.
+	// Die Fähigkeit wird je Lauf mit Skriptname und Ergebnisschlüssel gefragt, vor dem Lesen und vor dem Senden.
 	b := elBed(t, elTabelle, false)
-	elMit(b, elGeaendert())
-	var keys []string
-	b.engine.AufbauErlaubt = func(r Result) bool { keys = append(keys, r.Key()); return true }
+	f := elMit(b, elGeaendert())
+	var fragen []string
+	b.engine.AufbauErlaubt = func(pin string, r Result) bool {
+		fragen = append(fragen, pin+" "+r.Key()+" "+strconv.Itoa(f.gelesen()))
+		return true
+	}
 	l5PythonScript(t, b, elSkript)
-	b.execute()
-	if len(keys) != 1 || keys[0] != b.result.Key() {
-		t.Fatal(keys)
+	r := b.execute()
+	want := []string{"demo " + b.result.Key() + " 0"}
+	if !slices.Equal(fragen, want) {
+		t.Fatal("vor dem Lesen", fragen)
+	}
+	s := elAPI(t, b)
+	elZustellen(t, b, r)
+	if want = append(want, "demo "+b.result.Key()+" 1"); !slices.Equal(fragen, want) || s.feld(t, 0) != elErwartet {
+		t.Fatal("vor dem Senden", fragen, s.feld(t, 0))
+	}
+}
+
+// Fällt die Fähigkeit zwischen Lesen und Senden weg, geht der Bericht ohne Aufbau hinaus und der Aufbau bleibt weg.
+func TestAufbauFaehigkeitFaelltVorDemSenden(t *testing.T) {
+	b := elBed(t, elTabelle, false)
+	f := elMit(b, elGeaendert())
+	an := true
+	b.engine.AufbauErlaubt = func(string, Result) bool { return an }
+	l5PythonScript(t, b, elSkript)
+	r := b.execute()
+	if r.End != "error" || f.gelesen() != 1 {
+		t.Fatal(r, f.gelesen())
+	}
+	an = false
+	s := elAPI(t, b, 0, 204)
+	elZustellen(t, b, r) // Netzfehler, ohne Aufbau
+	an = true
+	b.engine.deliverOne(context.Background())
+	if s.feld(t, 0) != "" || s.feld(t, 1) != "" || len(b.st.Journal().Results) != 0 {
+		t.Fatal(s.feld(t, 0), s.feld(t, 1), b.st.Journal().Results)
 	}
 }
 
@@ -505,7 +537,7 @@ func TestAufbauNurBeiEndeError(t *testing.T) {
 		c := r
 		c.End = end
 		s := elAPI(t, b)
-		b.engine.merkeAufbau(c.Key(), []byte(elErwartet))
+		b.engine.merkeAufbau("demo", c.Key(), []byte(elErwartet))
 		elZustellen(t, b, c)
 		if got := s.feld(t, 0); got != "" {
 			t.Fatal(end, got)
@@ -636,7 +668,7 @@ func TestAufbauAbweisungTrifftNurDenEigenen(t *testing.T) {
 	s := elAPI(t, b, 400, 204, 204)
 	s.hook = func(n int) {
 		if n == 0 {
-			b.engine.merkeAufbau(zweiter.Key(), []byte(elErwartet))
+			b.engine.merkeAufbau("demo", zweiter.Key(), []byte(elErwartet))
 		}
 	}
 	elZustellen(t, b, a)

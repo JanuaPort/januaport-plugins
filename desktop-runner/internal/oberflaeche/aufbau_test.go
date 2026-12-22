@@ -52,7 +52,10 @@ func tabelle(t testing.TB) *Tabelle {
 	 "buchen":{"fenster":"hauptfenster","art":"knopf","kennung":"110","beschriftung":"Buchen"},
 	 "nummer":{"fenster":"hauptfenster","art":"eingabefeld","beschriftung":"Rechnungsnummer"},
 	 "muster":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Muster anlegen"},
-	 "jahr":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Abschluss 2026"}}}`))
+	 "jahr":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Abschluss 2026"},
+	 "formular":{"fenster":"hauptfenster","art":"knopf","beschriftung":"Formular 100"},
+	 "seite":{"fenster":"hauptfenster","art":"menuepunkt","beschriftung":"www.intern"},
+	 "konto":{"fenster":"hauptfenster","art":"eingabefeld","beschriftung":"Konto 4400"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +65,9 @@ func tabelle(t testing.TB) *Tabelle {
 func baue(t testing.TB, l *Lesung, extra ...string) (ausgabe, []byte) {
 	t.Helper()
 	raw := Aufbau(tabelle(t), l, Ziel{Eintrag: "buchen", Fenster: "hauptfenster", Vergleich: extra})
+	if !pruefeAufbau(raw) {
+		t.Fatal("Form verletzt", string(raw))
+	}
 	var a ausgabe
 	if err := json.Unmarshal(raw, &a); err != nil {
 		t.Fatal(err, string(raw))
@@ -95,7 +101,11 @@ func TestAufbauVertragsform(t *testing.T) {
 	for name, got := range map[string][]byte{
 		"ohne_lesung": Aufbau(tabelle(t), nil, Ziel{Eintrag: "buchen", Fenster: "hauptfenster"}),
 		"unbekannt":   Aufbau(nil, nil, Ziel{}),
+		"halb":        Aufbau(tabelle(t), nil, Ziel{Eintrag: "buchen"}),
 	} {
+		if !pruefeAufbau(got) {
+			t.Fatal(name, "Form verletzt", string(got))
+		}
 		var a map[string]any
 		if json.Unmarshal(got, &a) != nil || a["version"] != float64(1) || len(a) != 5 {
 			t.Fatal(name, string(got))
@@ -103,7 +113,7 @@ func TestAufbauVertragsform(t *testing.T) {
 		if e, ok := a["elemente"].([]any); !ok || len(e) != 0 {
 			t.Fatal(name, "elemente muss leere Liste sein", string(got))
 		}
-		if name == "unbekannt" && (a["eintrag"] != "" || a["fenster"] != "") {
+		if name != "ohne_lesung" && (a["eintrag"] != "" || a["fenster"] != "") {
 			t.Fatal(string(got))
 		}
 	}
@@ -138,7 +148,16 @@ func TestAufbauBeschriftungen(t *testing.T) {
 		{name: "Teilwort zählt nicht", knopf: "Buchhaltung", vergleich: []string{"Buch"}, want: "Buchhaltung"},
 		{name: "Umlaut zählt zum Wort", knopf: "Büro", vergleich: []string{"ro"}, want: "Büro"},
 		{name: "Tabelle schlägt Abgleich", knopf: "Muster anlegen", vergleich: []string{"Muster"}, want: "Muster anlegen"},
-		{name: "Tabelle schlägt Form nicht", knopf: "Abschluss 2026", want: Entfernt},
+		{name: "Tabelle schlägt Form", knopf: "Abschluss 2026", want: "Abschluss 2026"},
+		{name: "Tabelle schlägt Ziffern", knopf: "Formular 100", want: "Formular 100"},
+		{name: "Tabelle schlägt Adresse", knopf: "www.intern", want: "www.intern"},
+		{name: "Ziffern fast wie Tabelle", knopf: "Formular 101", want: Entfernt},
+		{name: "IP-Adresse", knopf: "an 10.0.0.1", want: Entfernt},
+		{name: "mailto", knopf: "mailto:hans", want: Entfernt},
+		{name: "Punkt in voller Breite", knopf: "kunde\uff0ede", want: Entfernt},
+		{name: "getarnter Punkt", knopf: "kunde[.]de", want: Entfernt},
+		{name: "nur Leerraum", knopf: " \u00a0 ", want: Entfernt},
+		{name: "Ersatzzeichen", knopf: "a\ufffdb", want: Entfernt},
 		{name: "fast wie Tabelle", knopf: "Muster anlegen!", vergleich: []string{"Muster"}, want: Entfernt},
 		{name: "harmlos", knopf: "Speichern", vergleich: []string{"Müller"}, want: "Speichern"},
 	} {
@@ -188,7 +207,10 @@ func TestAufbauAbgleichUnvollstaendig(t *testing.T) {
 			z := Ziel{Eintrag: "buchen", Fenster: "hauptfenster"}
 			fall(&b.l, &z)
 			var a ausgabe
-			json.Unmarshal(Aufbau(tabelle(t), &b.l, z), &a)
+			raw := Aufbau(tabelle(t), &b.l, z)
+			if json.Unmarshal(raw, &a) != nil || !pruefeAufbau(raw) {
+				t.Fatal(string(raw))
+			}
 			if label(t, a, "s") != Entfernt || label(t, a, "110") != "Buchen" || label(t, a, "f") != "Rechnungsnummer" {
 				t.Fatal(a)
 			}
@@ -199,56 +221,58 @@ func TestAufbauAbgleichUnvollstaendig(t *testing.T) {
 // SEC L2 neu: Windows leiht Namen vom Text davor.
 func TestAufbauGelieheneNamen(t *testing.T) {
 	const geheim = "GEHEIM-Kunde Muster"
+	// want "-": Beschriftung gilt als nicht vorhanden; Feld, Auswahlfeld und Liste tragen die Marke wie beim Kern.
 	faelle := []struct {
 		name string
 		bau  func(b *bau)
+		want string
 	}{
 		{"Eingabefeld", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypEingabefeld, Name: geheim, Kennung: "x", Klasse: "Edit", Handle: 5})
-		}},
+		}, Entfernt},
 		{"Auswahlfeld", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypAuswahlfeld, Name: geheim, Kennung: "x", Klasse: "ComboBox", Handle: 5})
-		}},
+		}, Entfernt},
 		{"Liste", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypListe, Name: geheim, Kennung: "x", Klasse: "ListBox", Handle: 5})
-		}},
+		}, Entfernt},
 		{"Knopf ohne eigene Beschriftung", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypKnopf, Name: geheim, Kennung: "x", Handle: 5, Fenstertext: "", HatFenstertext: true})
-		}},
+		}, "-"},
 		{"Kontrollkästchen ohne eigene Beschriftung", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypKontrollkaestchen, Name: geheim, Kennung: "x", Handle: 5, HatFenstertext: true})
-		}},
+		}, "-"},
 		{"Optionsfeld ohne eigene Beschriftung", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypOptionsfeld, Name: geheim, Kennung: "x", Handle: 5, HatFenstertext: true})
-		}},
+		}, "-"},
 		{"ohne Handle nur Vorgänger", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypKontrollkaestchen, Name: geheim, Kennung: "x"})
-		}},
+		}, "-"},
 		{"Text nicht direkt davor", func(b *bau) {
 			b.text(geheim)
 			b.k(Knoten{Eltern: 0, Typ: TypEingabefeld, Kennung: "e"})
 			b.k(Knoten{Eltern: 0, Typ: TypRegisterkarte, Name: geheim, Kennung: "x"})
-		}},
+		}, "-"},
 		{"Name weicht vom Fenstertext ab", func(b *bau) {
 			b.k(Knoten{Eltern: 0, Typ: TypKnopf, Name: geheim, Kennung: "x", Handle: 5, Fenstertext: "&Ok", HatFenstertext: true})
-		}},
+		}, "-"},
 		{"Fenstertext nicht lesbar", func(b *bau) {
 			b.k(Knoten{Eltern: 0, Typ: TypKnopf, Name: geheim, Kennung: "x", Handle: 5})
-		}},
+		}, "-"},
 	}
 	for _, tc := range faelle {
 		t.Run(tc.name, func(t *testing.T) {
 			b := neuBau("Fenster")
 			tc.bau(b)
 			a, raw := baue(t, &b.l)
-			if got := label(t, a, "x"); got != "-" {
+			if got := label(t, a, "x"); got != tc.want {
 				t.Fatal("Name übernommen", got)
 			}
 			if strings.Contains(string(raw), "GEHEIM") {
@@ -269,11 +293,13 @@ func TestAufbauGelieheneNamen(t *testing.T) {
 func TestAufbauEingabefeldName(t *testing.T) {
 	for _, tc := range []struct{ name, feld, want string }{
 		{"exakt", "Rechnungsnummer", "Rechnungsnummer"},
-		{"Doppelpunkt", "Rechnungsnummer:", "-"},
-		{"klein", "rechnungsnummer", "-"},
-		{"Leerzeichen", "Rechnungsnummer ", "-"},
-		{"nur bei Knopf hinterlegt", "Buchen", "-"},
-		{"Kundenname", "Müller", "-"},
+		{"Ziffern aus der Tabelle", "Konto 4400", "Konto 4400"},
+		{"Doppelpunkt", "Rechnungsnummer:", Entfernt},
+		{"klein", "rechnungsnummer", Entfernt},
+		{"Leerzeichen", "Rechnungsnummer ", Entfernt},
+		{"nur bei Knopf hinterlegt", "Buchen", Entfernt},
+		{"Kundenname", "Müller", Entfernt},
+		{"ohne Namen", "", "-"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := neuBau("Fenster")
@@ -381,6 +407,7 @@ func TestAufbauGrenzen(t *testing.T) {
 	}
 }
 
+// Im Hinweisfenster behält nur ein Knopf Text und Kennung; alles andere bleibt sichtbar, ohne beides.
 func TestAufbauHinweisfenster(t *testing.T) {
 	b := neuBau("Hinweis")
 	b.l.Hinweisfenster = true
@@ -389,8 +416,13 @@ func TestAufbauHinweisfenster(t *testing.T) {
 	b.k(Knoten{Eltern: 0, Typ: TypKontrollkaestchen, Kennung: "c", Name: "Nicht mehr"})
 	b.k(Knoten{Eltern: 0, Typ: TypSonstiges, Kennung: "p"})
 	b.knopf("OK", "2")
-	a, raw := baue(t, &b.l)
-	if !a.Hinweisfenster || len(a.Elemente) != 1 || a.Elemente[0].Art != ArtKnopf || label(t, a, "2") != "OK" || strings.Contains(string(raw), "Müller") {
+	_, raw := baue(t, &b.l)
+	want := `{"version":1,"eintrag":"buchen","fenster":"hauptfenster","hinweisfenster":true,"elemente":[` +
+		`{"nummer":1,"art":"eingabefeld","kennung":"","klasse":"","beschriftung":"[Beschriftung entfernt]"},` +
+		`{"nummer":2,"art":"kontrollkaestchen","kennung":"","klasse":"","beschriftung":"[Beschriftung entfernt]"},` +
+		`{"nummer":3,"art":"sonstiges","kennung":"","klasse":""},` +
+		`{"nummer":4,"art":"knopf","kennung":"2","klasse":"Button","beschriftung":"OK"}]}`
+	if string(raw) != want {
 		t.Fatal(string(raw))
 	}
 }

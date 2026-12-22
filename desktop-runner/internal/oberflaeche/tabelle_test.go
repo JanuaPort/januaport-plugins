@@ -102,6 +102,10 @@ func TestTabelleStreng(t *testing.T) {
 		"beschriftung_bidi":     eintrag(basis + `,"beschriftung":"a\u202eb"`),
 		"beschriftung_format":   eintrag(basis + `,"beschriftung":"a\u200bb"`),
 		"beschriftung_trenner":  eintrag(basis + `,"beschriftung":"a\u2028b"`),
+		"beschriftung_leerraum": eintrag(basis + `,"beschriftung":"   "`),
+		"beschriftung_nbsp":     eintrag(basis + `,"beschriftung":"\u00a0","kennung":"x"`),
+		"beschriftung_ersatz":   eintrag(basis + `,"beschriftung":"a\ufffdb"`),
+		"beschriftung_marke":    eintrag(basis + `,"beschriftung":"[Beschriftung entfernt]"`),
 		"beschriftung_surrogat": eintrag(basis + `,"beschriftung":"a\ud800b"`),
 		"kein_utf8":             eintrag(basis + `,"beschriftung":"a` + "\xff" + `"`),
 		"zu_viele":              `{"version":1,"elemente":{` + strings.Join(viele, ",") + `}}`,
@@ -161,7 +165,7 @@ func FuzzTabelleLesen(f *testing.F) {
 		}
 		for name := range doc.Elemente {
 			e, ok := tab.Eintrag(name)
-			if !ok || (e.Kennung == "" && e.Beschriftung == "") || utf8.RuneCountInString(e.Beschriftung) > MaxBeschriftung || len(e.Kennung) > MaxKennung || len(e.Klasse) > MaxKennung {
+			if !ok || (e.Kennung == "" && strings.TrimSpace(e.Beschriftung) == "") || utf8.RuneCountInString(e.Beschriftung) > MaxBeschriftung || len(e.Kennung) > MaxKennung || len(e.Klasse) > MaxKennung {
 				t.Fatal("Grenze verletzt", e)
 			}
 			for _, r := range e.Beschriftung {

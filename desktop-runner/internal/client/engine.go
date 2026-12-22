@@ -35,7 +35,8 @@ type Engine struct {
 	// LiesFenster liest genau das übergebene Fenster (platform UIA, #1919); nil: jeder jnpt.element ist ein Fehlgriff.
 	LiesFenster func(context.Context, uint64) (oberflaeche.Lesung, error)
 	// AufbauErlaubt ist die einzige Naht für den Fensteraufbau (#1919 SEC L1): nil heißt aus. main setzt sie nicht.
-	AufbauErlaubt   func(Result) bool
+	// pin ist der Skriptname; gefragt wird vor dem Lesen und noch einmal vor dem Senden.
+	AufbauErlaubt   func(pin string, r Result) bool
 	ChildEnv        []string
 	Temps           *RunTemps // nil: State.Root/tmp ohne OS-Schutz (Tests); main verdrahtet MkdirPrivate
 	Log             *Logger   // optional, nur feste Codes
