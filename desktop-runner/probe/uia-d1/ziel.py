@@ -61,7 +61,7 @@ def klasse(name, proc):
 
 klasse("D1Haupt", haupt)
 namen = {"EDIT": "EDIT", "BUTTON": "BUTTON", "STATIC": "STATIC", "LISTBOX": "LISTBOX"}
-if art == "ableitung":  # so benennen Delphi und VB6 ihre abgeleiteten Standardklassen
+if art in ("ableitung", "vcl"):  # so benennen Delphi und VB6 ihre abgeleiteten Standardklassen
     namen = {"EDIT": "TEdit", "BUTTON": "ThunderRT6CommandButton", "STATIC": "TStaticText", "LISTBOX": "TListBox"}
     for alt, neu in namen.items():
         c = WC(); assert u.GetClassInfoW(None, alt, C.byref(c))
@@ -71,13 +71,25 @@ if art == "ableitung":  # so benennen Delphi und VB6 ihre abgeleiteten Standardk
 f = u.CreateWindowExW(0, "D1Haupt", TITEL, 0x10CF0000, 50, 50, 700, 420, None, None, inst, None)
 
 
+u.SetWindowLongPtrW.argtypes = (w.HWND, C.c_int, C.c_ssize_t)
+
+
 def kind(kl, text, stil, x, y, b, h, ident):
+    if art == "vcl":  # Beschriftung ohne eigenes Fenster (TLabel, VB6-Label), Kennung = Fensterhandle
+        if kl == "STATIC":
+            return None
+        neu = u.CreateWindowExW(0, namen[kl], text, 0x50000000 | stil, x, y, b, h, f, None, inst, None)
+        u.SetWindowLongPtrW(neu, -12, neu)
+        return neu
     return u.CreateWindowExW(0, namen.get(kl, kl), text, 0x50000000 | stil, x, y, b, h, f, ident, inst, None)
 
 
 if art != "selbst":
     kind("STATIC", "Rechnungsnummer", 0, 20, 20, 150, 20, 200)
     kind("EDIT", "GEHEIM-FELD", 0x800000, 180, 20, 150, 24, 101)
+    getippt = kind("EDIT", "", 0x800000, 350, 20, 150, 24, 103)
+    for z in "GEHEIM-GETIPPT":
+        u.SendMessageW(getippt, 0x102, ord(z), None)
     kind("STATIC", "GEHEIM-Kunde Muster", 0, 20, 60, 200, 20, 201)
     kind("EDIT", "GEHEIM-OHNE-FELDNAME", 0x800000, 400, 200, 150, 24, 102)
     kind("BUTTON", "Buchen", 0, 180, 100, 100, 30, 110)

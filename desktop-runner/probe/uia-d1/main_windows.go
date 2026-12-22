@@ -17,6 +17,13 @@ import (
 
 type obj = unsafe.Pointer
 
+var beginn time.Time
+var filtern bool
+
+// Filterregel der Sonde: Beschriftung nur bei Bedienelementen, Listen und Tabellen ohne Inhalt, Text nie.
+var mitName = map[int32]bool{50000: true, 50002: true, 50011: true, 50013: true, 50019: true}
+var ohneInhalt = map[int32]bool{50008: true, 50023: true, 50028: true, 50030: true, 50036: true, 50037: true}
+
 type knoten struct {
 	Tiefe  int    `json:"t"`
 	Art    int32  `json:"art,omitempty"`
@@ -59,7 +66,7 @@ func bstr(o obj, idx int) string {
 }
 func must(what string, hr uintptr) {
 	if bad(hr) {
-		fmt.Printf("FEHLER %s hr=0x%08x\n", what, uint32(hr))
+		fmt.Printf("FEHLER %s hr=0x%08x nach %d ms\n", what, uint32(hr), time.Since(beginn).Milliseconds())
 		os.Exit(3)
 	}
 }
@@ -95,8 +102,24 @@ func uia(hwnd uintptr, roh bool, grenze int, frist uint32) (out []knoten) {
 		}
 		k := knoten{Tiefe: t}
 		call(e, 21, uintptr(unsafe.Pointer(&k.Art)))
-		k.Name, k.ID, k.Klasse, k.FW = bstr(e, 23), bstr(e, 29), bstr(e, 30), bstr(e, 40)
+		if filtern && k.Art == 50020 {
+			return
+		}
+		if !filtern || mitName[k.Art] {
+			k.Name = bstr(e, 23)
+		}
+		k.ID, k.Klasse, k.FW = bstr(e, 29), bstr(e, 30), bstr(e, 40)
+		if filtern {
+			var h uintptr
+			call(e, 36, uintptr(unsafe.Pointer(&h)))
+			if k.ID != "" && k.ID == strconv.Itoa(int(int32(h))) {
+				k.ID = "" // Kennung ist nur das Fensterhandle und wechselt bei jedem Start
+			}
+		}
 		out = append(out, k)
+		if filtern && ohneInhalt[k.Art] {
+			return
+		}
 		var c obj
 		if bad(call(w, 4, uintptr(e), uintptr(unsafe.Pointer(&c)))) {
 			return
@@ -171,7 +194,9 @@ func main() {
 	if len(os.Args) > 3 {
 		frist, _ = strconv.ParseUint(os.Args[3], 10, 32)
 	}
+	filtern = os.Args[2] == "filter"
 	start := time.Now()
+	beginn = start
 	var ks []knoten
 	if os.Args[2] == "win32" {
 		ks = win32(h)
