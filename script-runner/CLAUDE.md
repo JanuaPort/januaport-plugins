@@ -280,7 +280,7 @@ Fehlt `inbox/list.json` (auch bei fehlendem Inbox-Ordner), gilt für das Log
 danach genau einmal INFO je Wechsel (`storage_list_present` bei Rückkehr).
 Unverändert fehlend erzeugt kein WARN; Freigaben werden weiterhin sofort
 fail-closed entzogen. Signatur-, Hash- und Lesefehler einschließlich defekter
-Symlinks warnen in jedem Durchlauf mit `storage_fetch_failed`. Die zusätzliche
+Symlinks warnen außerhalb der Sperre in jedem Durchlauf mit `storage_fetch_failed`. Die zusätzliche
 Lstat-Abfrage wählt ausschließlich das Log-Level, niemals eine Freigabe.
 
 Freigabe verlangt Schlüssel, frische signierte Liste und passenden Pakethash.
@@ -303,7 +303,9 @@ zusammen per zufälliger Temp-Datei mit `O_CREATE|O_EXCL`, Datei-fsync, Rename
 und Ordner-fsync veröffentlicht. `package_sha256` ist der selbst berechnete
 Hash der geprüften Paketbytes; die Senke prüft ihn vor jeder Codeübergabe nach.
 Die Frist kommt ausschließlich aus `accepted.manifest.issued_at` im selben
-Zustand (`State.Fresh`), nie aus einem separaten Fristfeld.
+Zustand (`State.Fresh`), nie aus einem separaten Fristfeld. Fehlt der Schlüssel,
+bleiben `key_fpr`, `highest_seq` und `accepted` stehen, `approved` ist leer und
+`failed` trägt Index -1.
 
 **B2/H3:** Ist `highest_seq` beim Laden oder Rücksetzen 0, beginnt die Sperre
 mit der eigenen Uhr (`time.Now`) ab Prozessstart bzw. Rücksetzung. Erst
@@ -312,8 +314,26 @@ Dies gilt bei fehlender/kaputter Datei, Schlüsselwechsel und jedem Neustart
 während der Sperre. Zeitwerte aus dem Volume setzen die Sperruhr nie.
 Bei kaputtem Zustand wird `storage_state_reset` geloggt, bei Schlüsselwechsel
 `storage_key_changed`; alle Freigaben entfallen und der Höchststand wird 0.
-Fehlender Schlüssel (`storage_key_missing`) und Schlüsselwechsel schreiben
-`approved:[]` sofort im selben Durchlauf, auch bei A → B → A.
+Fehlender Schlüssel und Schlüsselwechsel schreiben `approved:[]` sofort im
+selben Durchlauf, auch bei A → B → A. Die Sperre entscheidet nur in
+`Journal.Check` (und damit in `Publish`). Solange sie läuft, steht **einmal je
+Beginn** `storage_quarantine` (WARN) im Log, statt je Takt
+`storage_fetch_failed` (SEC A3, reine Anzeige; `Fail()` läuft weiter).
+
+**Fehlender Schlüssel (#2109, SEC A1/A2):** Er entzieht sofort jedes Recht,
+verwirft aber weder Höchststand noch angenommene Liste und setzt die Sperruhr
+nicht neu; `storage_key_missing` steht einmal je Wechsel im Log. Kommt ein
+Schlüssel zurück, muss der Zustand **im Speicher** bei jeder Rückkehr den
+Fingerabdruck **und** `validState` gegen den echten Schlüssel bestehen (Signatur
+und Sequenz der angenommenen Liste). Sonst wird zurückgesetzt und neu gesperrt.
+Die Neuprüfung ist tragend: Ohne Schlüssel lässt `validState` beim Laden jeden
+Zustand mit 64-stelligem Fingerabdruck ohne Signaturprüfung durch. Eine
+Freigabe entsteht auch danach nur aus einer frischen signierten Liste der Inbox
+mit `seq >= highest_seq`; die gespeicherte Liste erteilt keine. Damit hängt der
+Speicherweg nicht mehr an der Startreihenfolge von Gateway und Läufer.
+**Bekannte Grenze:** Wer das Volume zurückdreht, kann Entzogenes höchstens bis
+zum Fristende der alten Liste weiterlaufen lassen (10 + 2 Minuten); das geht bei
+vorhandenem Schlüssel auch mit einem Neustart.
 
 **B1:** Inbox und Zustand sind feindliche Eingaben. Der Dateiadapter öffnet
 jede Datei und alle Verzeichniskomponenten ohne Linkverfolgung (`O_NOFOLLOW`),
@@ -353,6 +373,9 @@ Die echte Compose bleibt unverändert und sauber.
 | Symlinks auf Schlüssel, signierte Liste, Paket und Inbox-Elternteil gesperrt; kein Echo | `TestStorageInboxSymlinksAtAdapter`, `TestHostileFileAdapter` |
 | Vorhandene Temp-Namen werden nie beschrieben | `TestAtomicStateTempLinkNeverWritten`, `TestAtomicStateExistingRegularTempNeverWritten` |
 | Fehlend, kaputt, Wechsel und Neustart sperren auch exakt bei 12 min | `TestZeroSequenceQuarantineAllResetPaths`, `TestKeyBackAndForthRestartsQuarantine` |
+| Kurz fehlender Schlüssel: kein Recht, Höchststand bleibt, Rückkehr ohne Sperre, auch nach Neustart und 30 min (#2109) | `TestKeyAbsenceRevokesButKeepsSequence`, `TestKeyReturnContinuesWithoutQuarantine`, `TestStorageKeyAbsenceEndsWithoutQuarantineAtAdapter`, `TestStorageKeyAbsenceRefusesAtSinkAndRecovers` |
+| Jede Rückkehr prüft Fingerabdruck und Signatur; A → fehlt → B sperrt; kurze Lücke in der Sperre ändert ihr Ende nicht | `TestKeyReturnVerifiesStateLoadedWithoutKey`, `TestAbsentKeyThenOtherKeyRestartsQuarantine`, `TestShortKeyAbsenceNeitherExtendsNorShortensQuarantine` |
+| Log je Wechsel bzw. je Sperrbeginn | `TestKeyMissingLogsOncePerTransition`, `TestStorageQuarantineWarnsOncePerStartAtAdapter` |
 | Gleiche Sequenz niemals mit älterem issued_at; Entzug und Neustart öffnen keinen Replay | `TestVerifySameSequenceNeverMovesIssuedAtBackwards`, `TestStorageRefreshRevocationAndRestartReplay` |
 | Frist ausschließlich aus accepted | `TestExpiryDerivedOnlyFromAcceptedManifest` |
 | Inbox und Git-Dateien bleiben bytegleich; Git-Reset erhält Speicher | `TestStorageNeverWritesInboxOrGitPaths`, `TestGitInitLeavesStorageUntouched` |

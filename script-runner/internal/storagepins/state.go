@@ -60,8 +60,10 @@ type Journal struct {
 	logger *slog.Logger
 	start  time.Time
 	loaded bool
-	public ed25519.PublicKey
+	public ed25519.PublicKey // empty while the key is missing
 	state  State
+	// announced: the running quarantine already has its log line.
+	announced bool
 }
 
 func NewJournal(root string, now func() time.Time, logger *slog.Logger) *Journal {
@@ -98,8 +100,12 @@ func (j *Journal) write(s State) error {
 	return nil
 }
 
-// SetKey loads once, and immediately publishes empty approvals on missing or
-// changed keys. A failed publication is retried on the next call.
+// SetKey loads once and takes the key of this tick. A missing key revokes every
+// approval at once but keeps fingerprint, sequence and accepted list, so that
+// the same key can return without quarantine (#2109). On every return the state
+// must pass validState against the real key: what was loaded without a key is
+// unverified. Another key or a failed check resets and starts a new quarantine.
+// A failed publication is retried on the next call.
 func (j *Journal) SetKey(public ed25519.PublicKey) error {
 	fpr := ""
 	if len(public) > 0 {
@@ -108,7 +114,8 @@ func (j *Journal) SetKey(public ed25519.PublicKey) error {
 		}
 		fpr = fingerprint(public)
 	}
-	if !j.loaded {
+	first := !j.loaded
+	if first {
 		b, e := ReadFile(filepath.Join(j.root, "state.json"), MaxListBytes)
 		var s State
 		if e == nil && exact(b, &s) == nil && validState(s, public) {
@@ -120,19 +127,44 @@ func (j *Journal) SetKey(public ed25519.PublicKey) error {
 		}
 		j.loaded = true
 	}
-	if j.state.KeyFpr != fpr {
-		j.start = j.now()
-		j.state = emptyState(fpr)
-		j.logger.Warn("storage_key_changed")
-	}
-	j.public = append(ed25519.PublicKey(nil), public...)
 	if fpr == "" {
-		j.logger.Warn("storage_key_missing")
+		if first || len(j.public) > 0 {
+			j.logger.Warn("storage_key_missing")
+		}
+		j.public = nil
 		j.state.Approved = []Approval{}
 		j.state.Failed = []Failure{{-1, "invalid", "fetch_failed"}}
+		return j.write(j.state)
+	}
+	switch {
+	case j.state.KeyFpr != fpr:
+		j.reset(fpr, "storage_key_changed")
+	case len(j.public) == 0 && !validState(j.state, public):
+		j.reset(fpr, "storage_state_reset")
+	}
+	j.public = append(ed25519.PublicKey(nil), public...)
+	if !j.announced && j.Quarantined() {
+		j.announced = true
+		j.logger.Warn("storage_quarantine")
 	}
 	// Also materialize a reset on first load (including a zero-sequence restart).
 	return j.write(j.state)
+}
+
+func (j *Journal) reset(fpr, code string) {
+	j.start = j.now()
+	j.announced = false
+	j.state = emptyState(fpr)
+	j.logger.Warn(code)
+}
+
+// Quarantined reports whether no sequence is known and the own clock has not yet
+// passed one full list lifetime. Only Check decides with it; callers may use it
+// to choose a log line.
+func (j *Journal) Quarantined() bool { return j.quarantinedAt(j.now()) }
+
+func (j *Journal) quarantinedAt(now time.Time) bool {
+	return j.state.HighestSeq == 0 && !now.After(j.start.Add(MaxAge+Skew))
 }
 
 func validState(s State, public ed25519.PublicKey) bool {
@@ -142,8 +174,8 @@ func validState(s State, public ed25519.PublicKey) bool {
 	if s.HighestSeq == 0 {
 		return s.Accepted == nil && len(s.Approved) == 0 && validFailures(s.Failed, 0)
 	}
-	// On a changed key only the old fingerprint is used to trigger reset; none
-	// of its approval data survives SetKey.
+	// With another key (or none) only the fingerprint is used: a changed key
+	// resets in SetKey, and a kept state is checked again when its key returns.
 	if s.KeyFpr != fingerprint(public) {
 		return len(s.KeyFpr) == 64
 	}
@@ -196,7 +228,7 @@ func validFailures(failed []Failure, n int) bool {
 
 func (j *Journal) Check(raw []byte) (Signed, Manifest, error) {
 	now := j.now()
-	if len(j.public) == 0 || (j.state.HighestSeq == 0 && !now.After(j.start.Add(MaxAge+Skew))) {
+	if len(j.public) == 0 || j.quarantinedAt(now) {
 		return Signed{}, Manifest{}, ErrInvalid
 	}
 	return Verify(raw, j.public, j.state.HighestSeq, j.state.IssuedAt(), now)
