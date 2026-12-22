@@ -410,6 +410,7 @@ func TestElementRahmenStreng(t *testing.T) {
 		"eintrag_zahl": `{"type":"element","eintrag":1,"fenster":4711,"frist_s":0}`,
 		"nachlauf":     gut + `{}`,
 		"gross":        `{"type":"element","Eintrag":"buchen","fenster":4711,"frist_s":0}`,
+		"zweit_gross":  `{"type":"element","eintrag":"buchen","Eintrag":"nummer","fenster":4711,"frist_s":0}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := elBed(t, elTabelle, false)
@@ -666,6 +667,46 @@ func TestAufbauNaechsterLaufErsetztDenPlatz(t *testing.T) {
 		if s.feld(t, 0) != "" || (s.feld(t, 1) != "") != zweiterFehlt {
 			t.Fatal(zweiterFehlt, s.feld(t, 0), s.feld(t, 1))
 		}
+	}
+}
+
+// Auch ein nächster Lauf, der ohne Fehlgriff scheitert, ersetzt den Aufbau des vorigen.
+func TestAufbauNaechsterLaufOhneFehlgriffErsetztDenPlatz(t *testing.T) {
+	b := elBed(t, elTabelle, false)
+	elMit(b, elGeaendert())
+	elAn(b)
+	l5PythonScript(t, b, elSkript)
+	erster := b.execute()
+	if err := b.engine.report(erster); err != nil {
+		t.Fatal(err)
+	}
+	b.result.JobID = "12345678-1234-4234-8234-123456789abe"
+	l5PythonScript(t, b, "raise SystemExit(3)\n")
+	if r := b.execute(); r.End != "error" {
+		t.Fatal(r)
+	}
+	s := elAPI(t, b)
+	b.engine.deliverOne(context.Background())
+	if got := s.feld(t, 0); got != "" {
+		t.Fatal(got)
+	}
+}
+
+// Der Widerruf räumt den Aufbau auch aus dem Arbeitsspeicher.
+func TestAufbauWiderrufRaeumtDenPlatz(t *testing.T) {
+	b := elBed(t, elTabelle, false)
+	elMit(b, elGeaendert())
+	elAn(b)
+	l5PythonScript(t, b, elSkript)
+	b.execute()
+	if b.engine.aufbau.roh == nil {
+		t.Fatal("kein Aufbau")
+	}
+	if err := b.engine.Revoke(); err != nil {
+		t.Fatal(err)
+	}
+	if b.engine.aufbau.roh != nil {
+		t.Fatal("Aufbau nach Widerruf im Speicher")
 	}
 }
 

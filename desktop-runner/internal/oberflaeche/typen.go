@@ -77,7 +77,7 @@ type Knoten struct {
 
 // Lesung ist ein Lesevorgang eines Fensters. Vergleich verlässt die Fachlogik nie.
 type Lesung struct {
-	Knoten                []Knoten // Vorordnung, Wurzel zuerst
+	Knoten                []Knoten // Wurzel zuerst, Eltern vor Kindern, Geschwister in Fensterreihenfolge
 	Vergleich             []string // Feldwerte, Listen- und Tabellenzeilen, Fenstertitel
 	BaumVollstaendig      bool
 	VergleichVollstaendig bool
