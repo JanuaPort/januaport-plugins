@@ -494,7 +494,7 @@ func TestWindowsUIAHaengendesFenster(t *testing.T) {
 const winFormsFenster = `$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object Windows.Forms.Form; $f.Text = 'Buchungserfassung (Demo)'; $f.Width = 760; $f.Height = 560
-function neu($typ, $text, $x, $y, $b) { $c = New-Object "Windows.Forms.$typ"; $c.Text = $text; $c.Left = $x; $c.Top = $y; $c.Width = $b; $f.Controls.Add($c); $c }
+function neu($typ, $text, $x, $y, $b) { $c = New-Object "Windows.Forms.$typ"; if ($text) { $c.Text = $text }; $c.Left = $x; $c.Top = $y; $c.Width = $b; $f.Controls.Add($c); $c }
 $null = neu 'Label' 'Rechnung' 20 20 150
 $t = neu 'TextBox' 'GEHEIM-FELD' 180 20 150
 $null = neu 'Label' 'GEHEIM-Kunde Muster' 20 60 150
