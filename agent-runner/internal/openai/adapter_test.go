@@ -171,9 +171,8 @@ func TestToolResultTextProjection(t *testing.T) {
 		if Validate(b) != nil || m.Role != "tool" || m.ToolCallID != "a" || strings.Contains(string(b), "SECRET") {
 			t.Fatalf("tool projection: %s", b)
 		}
-		// JanuaPort/januaport#1786: Neben einem Text steht structuredContent nicht noch einmal in der Historie.
-		if strings.Contains(raw, `"n"`) && string(m.Content) != `"ok"` {
-			t.Fatalf("structured result duplicated: %s", m.Content)
+		if strings.Contains(raw, `"n"`) && !strings.Contains(string(m.Content), `\"n\":1`) {
+			t.Fatal("structured result lost")
 		}
 		if strings.Contains(raw, "SECRET") && !strings.Contains(string(m.Content), Placeholder) {
 			t.Fatal("missing placeholder")
@@ -181,32 +180,66 @@ func TestToolResultTextProjection(t *testing.T) {
 	}
 }
 
-// JanuaPort/januaport#1786: structuredContent geht nur dann in die Historie, wenn kein
-// Textblock mit Inhalt vorhanden ist. Ein Platzhalter für ein Bild oder einen fremden
-// Block zählt nicht als Text, sonst gingen die Daten verloren.
+// JanuaPort/januaport#1786: structuredContent entfällt nur, wenn ein Textblock denselben
+// JSON-Wert trägt. Sonst geht beides mit, es darf keine Information verloren gehen.
 func TestToolResultStructuredContent(t *testing.T) {
-	const structured = `{"n":1}`
+	const doc = `{"a":1,"b":[true,null,"ä"]}`
+	const spaced = "{\n  \"b\": [ true, null, \"\\u00e4\" ],\n  \"a\": 1\n}"
+	const one = `{"n":1}`
+	const big = `{"id":9007199254740993}`
+	const bigOther = `{"id":9007199254740992}`
+	const record = `{"id":7,"name":"x"}`
+	const saved = "Satz gespeichert (ID 7)."
 	const image = `{"type":"image","data":"AAAA","mimeType":"image/png"}`
-	for name, tc := range map[string]struct{ raw, want string }{
-		"nur Text":                  {`{"content":[{"type":"text","text":"a"}]}`, "a"},
-		"nur structured":            {`{"content":[],"structuredContent":{"n":1}}`, structured},
-		"beides":                    {`{"content":[{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, "a"},
-		"zwei Texte und structured": {`{"content":[{"type":"text","text":""},{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, "\na"},
-		"leerer Text":               {`{"content":[{"type":"text","text":""}],"structuredContent":{"n":1}}`, "\n" + structured},
-		"nur Leerraum":              {`{"content":[{"type":"text","text":" "}],"structuredContent":{"n":1}}`, " \n" + structured},
-		"Bild und structured":       {`{"content":[` + image + `],"structuredContent":{"n":1}}`, Placeholder + "\n" + structured},
-		"Bild, Text und structured": {`{"content":[` + image + `,{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, Placeholder + "\na"},
-		"fremder Block":             {`{"content":[{"type":"resource"}],"structuredContent":{"n":1}}`, Placeholder + "\n" + structured},
-		"isError mit beidem":        {`{"isError":true,"content":[{"type":"text","text":"Fehler"}],"structuredContent":{"n":1}}`, "Fehler"},
-		"isError nur structured":    {`{"isError":true,"structuredContent":{"n":1}}`, structured},
+	block := func(s string) string {
+		b, _ := json.Marshal(map[string]string{"type": "text", "text": s})
+		return string(b)
+	}
+	raw := func(structured string, isError bool, blocks []string) json.RawMessage {
+		r := `{"content":[` + strings.Join(blocks, ",") + `]`
+		if structured != "" {
+			r += `,"structuredContent":` + structured
+		}
+		if isError {
+			r += `,"isError":true`
+		}
+		return json.RawMessage(r + `}`)
+	}
+	for _, tc := range []struct {
+		name, structured string
+		blocks           []string
+		want             []string
+		isError          bool
+	}{
+		{"nur Text", "", []string{block("a")}, []string{"a"}, false},
+		{"nur structured", one, []string{}, []string{one}, false},
+		{"gleich", doc, []string{block(doc)}, []string{doc}, false},
+		{"gleich, andere Reihenfolge und Leerraum", doc, []string{block(spaced)}, []string{spaced}, false},
+		{"Kurzfassung im Text", record, []string{block(saved)}, []string{saved, record}, false},
+		{"Text nennt anderen Wert", one, []string{block(`{"n":2}`)}, []string{`{"n":2}`, one}, false},
+		{"Text nennt nur einen Teil", record, []string{block(`{"id":7}`)}, []string{`{"id":7}`, record}, false},
+		{"Zahl in anderer Schreibweise", one, []string{block(`{"n":1.0}`)}, []string{`{"n":1.0}`, one}, false},
+		{"große Zahl gleich", big, []string{block(big)}, []string{big}, false},
+		{"große Zahl, letzte Stelle verschieden", big, []string{block(bigOther)}, []string{bigOther, big}, false},
+		{"JSON mit Nachsatz", one, []string{block(one + " ok")}, []string{one + " ok", one}, false},
+		{"zwei JSON-Werte in einem Block", one, []string{block(one + one)}, []string{one + one, one}, false},
+		{"leerer Text", one, []string{block("")}, []string{"", one}, false},
+		{"einer von mehreren Blöcken ist gleich", one, []string{block("Hinweis"), block(one)}, []string{"Hinweis", one}, false},
+		{"mehrere Blöcke, keiner gleich", one, []string{block("a"), block("b")}, []string{"a", "b", one}, false},
+		{"Bild und structured", one, []string{image}, []string{Placeholder, one}, false},
+		{"Bild, gleicher Text", one, []string{image, block(one)}, []string{Placeholder, one}, false},
+		{"fremder Block", one, []string{`{"type":"resource"}`}, []string{Placeholder, one}, false},
+		{"isError mit Kurzfassung", one, []string{block("Fehler")}, []string{"Fehler", one}, true},
+		{"isError mit gleichem Text", one, []string{block(one)}, []string{one}, true},
+		{"isError nur structured", one, []string{}, []string{one}, true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			m := ToolResult("a", json.RawMessage(tc.raw))
+		t.Run(tc.name, func(t *testing.T) {
+			m := ToolResult("a", raw(tc.structured, tc.isError, tc.blocks))
 			var content string
 			if err := json.Unmarshal(m.Content, &content); err != nil {
 				t.Fatal(err)
 			}
-			if m.Role != "tool" || m.ToolCallID != "a" || content != tc.want {
+			if m.Role != "tool" || m.ToolCallID != "a" || content != strings.Join(tc.want, "\n") {
 				t.Fatalf("%q", content)
 			}
 		})

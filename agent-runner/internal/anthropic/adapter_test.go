@@ -129,33 +129,63 @@ func TestToolUseCaller(t *testing.T) {
 	}
 }
 
-// JanuaPort/januaport#1786: structuredContent geht nur dann in die Historie, wenn kein
-// Textblock mit Inhalt vorhanden ist. Ein Platzhalter für ein Bild oder einen fremden
-// Block zählt nicht als Text, sonst gingen die Daten verloren.
+// JanuaPort/januaport#1786: structuredContent entfällt nur, wenn ein Textblock denselben
+// JSON-Wert trägt. Sonst geht beides mit, es darf keine Information verloren gehen.
 func TestToolResultStructuredContent(t *testing.T) {
-	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
-	structured := text(`{"n":1}`)
-	png := map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": "AAAA"}}
+	const doc = `{"a":1,"b":[true,null,"ä"]}`
+	const spaced = "{\n  \"b\": [ true, null, \"\\u00e4\" ],\n  \"a\": 1\n}"
+	const one = `{"n":1}`
+	const big = `{"id":9007199254740993}`
+	const bigOther = `{"id":9007199254740992}`
+	const record = `{"id":7,"name":"x"}`
+	const saved = "Satz gespeichert (ID 7)."
 	const image = `{"type":"image","data":"AAAA","mimeType":"image/png"}`
-	for name, tc := range map[string]struct {
-		raw     string
-		want    []any
-		isError bool
+	block := func(s string) string {
+		b, _ := json.Marshal(map[string]string{"type": "text", "text": s})
+		return string(b)
+	}
+	raw := func(structured string, isError bool, blocks []string) json.RawMessage {
+		r := `{"content":[` + strings.Join(blocks, ",") + `]`
+		if structured != "" {
+			r += `,"structuredContent":` + structured
+		}
+		if isError {
+			r += `,"isError":true`
+		}
+		return json.RawMessage(r + `}`)
+	}
+	text := func(s string) any { return map[string]any{"type": "text", "text": s} }
+	png := map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": "AAAA"}}
+	for _, tc := range []struct {
+		name, structured string
+		blocks           []string
+		want             []any
+		isError          bool
 	}{
-		"nur Text":                  {`{"content":[{"type":"text","text":"a"}]}`, []any{text("a")}, false},
-		"nur structured":            {`{"content":[],"structuredContent":{"n":1}}`, []any{structured}, false},
-		"beides":                    {`{"content":[{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, []any{text("a")}, false},
-		"zwei Texte und structured": {`{"content":[{"type":"text","text":""},{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, []any{text(""), text("a")}, false},
-		"leerer Text":               {`{"content":[{"type":"text","text":""}],"structuredContent":{"n":1}}`, []any{text(""), structured}, false},
-		"nur Leerraum":              {`{"content":[{"type":"text","text":" \n"}],"structuredContent":{"n":1}}`, []any{text(" \n"), structured}, false},
-		"Bild und structured":       {`{"content":[` + image + `],"structuredContent":{"n":1}}`, []any{png, structured}, false},
-		"Bild, Text und structured": {`{"content":[` + image + `,{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, []any{png, text("a")}, false},
-		"fremder Block":             {`{"content":[{"type":"resource"}],"structuredContent":{"n":1}}`, []any{text(Placeholder), structured}, false},
-		"isError mit beidem":        {`{"isError":true,"content":[{"type":"text","text":"Fehler"}],"structuredContent":{"n":1}}`, []any{text("Fehler")}, true},
-		"isError nur structured":    {`{"isError":true,"structuredContent":{"n":1}}`, []any{structured}, true},
+		{"nur Text", "", []string{block("a")}, []any{text("a")}, false},
+		{"nur structured", one, []string{}, []any{text(one)}, false},
+		{"gleich", doc, []string{block(doc)}, []any{text(doc)}, false},
+		{"gleich, andere Reihenfolge und Leerraum", doc, []string{block(spaced)}, []any{text(spaced)}, false},
+		{"Kurzfassung im Text", record, []string{block(saved)}, []any{text(saved), text(record)}, false},
+		{"Text nennt anderen Wert", one, []string{block(`{"n":2}`)}, []any{text(`{"n":2}`), text(one)}, false},
+		{"Text nennt nur einen Teil", record, []string{block(`{"id":7}`)}, []any{text(`{"id":7}`), text(record)}, false},
+		{"Zahl in anderer Schreibweise", one, []string{block(`{"n":1.0}`)}, []any{text(`{"n":1.0}`), text(one)}, false},
+		{"große Zahl gleich", big, []string{block(big)}, []any{text(big)}, false},
+		{"große Zahl, letzte Stelle verschieden", big, []string{block(bigOther)}, []any{text(bigOther), text(big)}, false},
+		{"JSON mit Nachsatz", one, []string{block(one + " ok")}, []any{text(one + " ok"), text(one)}, false},
+		{"zwei JSON-Werte in einem Block", one, []string{block(one + one)}, []any{text(one + one), text(one)}, false},
+		{"leerer Text", one, []string{block("")}, []any{text(""), text(one)}, false},
+		{"einer von mehreren Blöcken ist gleich", one, []string{block("Hinweis"), block(one)}, []any{text("Hinweis"), text(one)}, false},
+		{"mehrere Blöcke, keiner gleich", one, []string{block("a"), block("b")}, []any{text("a"), text("b"), text(one)}, false},
+		{"Bild und structured", one, []string{image}, []any{png, text(one)}, false},
+		{"Bild, gleicher Text", one, []string{image, block(one)}, []any{png, text(one)}, false},
+		{"fremder Block", one, []string{`{"type":"resource"}`}, []any{text(Placeholder), text(one)}, false},
+		{"isError mit Kurzfassung", one, []string{block("Fehler")}, []any{text("Fehler"), text(one)}, true},
+		{"isError mit gleichem Text", one, []string{block(one)}, []any{text(one)}, true},
+		{"isError nur structured", one, []string{}, []any{text(one)}, true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			b := ToolResult("one", json.RawMessage(tc.raw))
+		t.Run(tc.name, func(t *testing.T) {
+			b := ToolResult("one", raw(tc.structured, tc.isError, tc.blocks))
 			var got map[string]any
 			if err := json.Unmarshal(b, &got); err != nil {
 				t.Fatal(err)
