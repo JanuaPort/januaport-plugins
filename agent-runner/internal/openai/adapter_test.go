@@ -171,11 +171,44 @@ func TestToolResultTextProjection(t *testing.T) {
 		if Validate(b) != nil || m.Role != "tool" || m.ToolCallID != "a" || strings.Contains(string(b), "SECRET") {
 			t.Fatalf("tool projection: %s", b)
 		}
-		if strings.Contains(raw, `"n"`) && !strings.Contains(string(m.Content), `\"n\":1`) {
-			t.Fatal("structured result lost")
+		// JanuaPort/januaport#1786: Neben einem Text steht structuredContent nicht noch einmal in der Historie.
+		if strings.Contains(raw, `"n"`) && string(m.Content) != `"ok"` {
+			t.Fatalf("structured result duplicated: %s", m.Content)
 		}
 		if strings.Contains(raw, "SECRET") && !strings.Contains(string(m.Content), Placeholder) {
 			t.Fatal("missing placeholder")
 		}
+	}
+}
+
+// JanuaPort/januaport#1786: structuredContent geht nur dann in die Historie, wenn kein
+// Textblock mit Inhalt vorhanden ist. Ein Platzhalter für ein Bild oder einen fremden
+// Block zählt nicht als Text, sonst gingen die Daten verloren.
+func TestToolResultStructuredContent(t *testing.T) {
+	const structured = `{"n":1}`
+	const image = `{"type":"image","data":"AAAA","mimeType":"image/png"}`
+	for name, tc := range map[string]struct{ raw, want string }{
+		"nur Text":                  {`{"content":[{"type":"text","text":"a"}]}`, "a"},
+		"nur structured":            {`{"content":[],"structuredContent":{"n":1}}`, structured},
+		"beides":                    {`{"content":[{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, "a"},
+		"zwei Texte und structured": {`{"content":[{"type":"text","text":""},{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, "\na"},
+		"leerer Text":               {`{"content":[{"type":"text","text":""}],"structuredContent":{"n":1}}`, "\n" + structured},
+		"nur Leerraum":              {`{"content":[{"type":"text","text":" "}],"structuredContent":{"n":1}}`, " \n" + structured},
+		"Bild und structured":       {`{"content":[` + image + `],"structuredContent":{"n":1}}`, Placeholder + "\n" + structured},
+		"Bild, Text und structured": {`{"content":[` + image + `,{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, Placeholder + "\na"},
+		"fremder Block":             {`{"content":[{"type":"resource"}],"structuredContent":{"n":1}}`, Placeholder + "\n" + structured},
+		"isError mit beidem":        {`{"isError":true,"content":[{"type":"text","text":"Fehler"}],"structuredContent":{"n":1}}`, "Fehler"},
+		"isError nur structured":    {`{"isError":true,"structuredContent":{"n":1}}`, structured},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := ToolResult("a", json.RawMessage(tc.raw))
+			var content string
+			if err := json.Unmarshal(m.Content, &content); err != nil {
+				t.Fatal(err)
+			}
+			if m.Role != "tool" || m.ToolCallID != "a" || content != tc.want {
+				t.Fatalf("%q", content)
+			}
+		})
 	}
 }

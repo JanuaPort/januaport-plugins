@@ -377,7 +377,7 @@ func TestParseResponseMalformedEnvelope(t *testing.T) {
 func TestToolResult(t *testing.T) {
 	for name, tc := range map[string]struct{ raw, wantOutput string }{
 		"Text":         {`{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}`, "a\nb"},
-		"strukturiert": {`{"content":[{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, "a\n{\"n\":1}"},
+		"strukturiert": {`{"content":[{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, "a"},
 		"Bild":         {`{"content":[{"type":"image","data":"AAAA","mimeType":"image/png"}]}`, "[Werkzeug-Inhalt in diesem Modell-Durchgang nicht darstellbar.]"},
 		"leer":         {`{}`, "[Werkzeug-Inhalt in diesem Modell-Durchgang nicht darstellbar.]"},
 	} {

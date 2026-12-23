@@ -128,3 +128,42 @@ func TestToolUseCaller(t *testing.T) {
 		}
 	}
 }
+
+// JanuaPort/januaport#1786: structuredContent geht nur dann in die Historie, wenn kein
+// Textblock mit Inhalt vorhanden ist. Ein Platzhalter für ein Bild oder einen fremden
+// Block zählt nicht als Text, sonst gingen die Daten verloren.
+func TestToolResultStructuredContent(t *testing.T) {
+	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
+	structured := text(`{"n":1}`)
+	png := map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": "AAAA"}}
+	const image = `{"type":"image","data":"AAAA","mimeType":"image/png"}`
+	for name, tc := range map[string]struct {
+		raw     string
+		want    []any
+		isError bool
+	}{
+		"nur Text":                  {`{"content":[{"type":"text","text":"a"}]}`, []any{text("a")}, false},
+		"nur structured":            {`{"content":[],"structuredContent":{"n":1}}`, []any{structured}, false},
+		"beides":                    {`{"content":[{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, []any{text("a")}, false},
+		"zwei Texte und structured": {`{"content":[{"type":"text","text":""},{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, []any{text(""), text("a")}, false},
+		"leerer Text":               {`{"content":[{"type":"text","text":""}],"structuredContent":{"n":1}}`, []any{text(""), structured}, false},
+		"nur Leerraum":              {`{"content":[{"type":"text","text":" \n"}],"structuredContent":{"n":1}}`, []any{text(" \n"), structured}, false},
+		"Bild und structured":       {`{"content":[` + image + `],"structuredContent":{"n":1}}`, []any{png, structured}, false},
+		"Bild, Text und structured": {`{"content":[` + image + `,{"type":"text","text":"a"}],"structuredContent":{"n":1}}`, []any{png, text("a")}, false},
+		"fremder Block":             {`{"content":[{"type":"resource"}],"structuredContent":{"n":1}}`, []any{text(Placeholder), structured}, false},
+		"isError mit beidem":        {`{"isError":true,"content":[{"type":"text","text":"Fehler"}],"structuredContent":{"n":1}}`, []any{text("Fehler")}, true},
+		"isError nur structured":    {`{"isError":true,"structuredContent":{"n":1}}`, []any{structured}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := ToolResult("one", json.RawMessage(tc.raw))
+			var got map[string]any
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]any{"type": "tool_result", "tool_use_id": "one", "content": tc.want, "is_error": tc.isError}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s", b)
+			}
+		})
+	}
+}
