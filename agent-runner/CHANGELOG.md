@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- **`structuredContent` steht nicht mehr doppelt in der Historie** (JanuaPort/januaport#1786). Der Läufer hängte
+  `structuredContent` eines Werkzeugergebnisses immer zusätzlich zum Text an, bei Anthropic, OpenAI Chat und OpenAI
+  Responses. Jetzt geht es nur noch mit, wenn kein Textblock Inhalt hat; ein Bild ohne Text behält beides.
+  Das spart Eingabe-Tokens bei jedem weiteren Modellaufruf, und die Summengrenze der Werkzeugergebnisse greift
+  erst bei rund doppelt so vielen Nutzdaten. **Verhaltensänderung:** Nennt ein Werkzeug im Text nur eine Kurzfassung
+  seines strukturierten Ergebnisses, sieht das Modell die Struktur nicht mehr.
+
 ## 1.1.1 — 2026-12-15 (JanuaPort/januaport#1846, #1862)
 
 - **Responses: Werkzeuge mit `"strict": false`** (JanuaPort/januaport#1846, Live-Befund 15.12. c-7727594876). Ohne das Feld prüft

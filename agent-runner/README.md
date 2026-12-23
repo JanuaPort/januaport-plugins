@@ -108,7 +108,11 @@ endet der Lauf `error/rejected`, ohne dass einer der Aufrufe gelaufen ist.
 Im Anthropic-Pfad werden Bilder nur als base64 mit `image/png`, `image/jpeg`, `image/gif`
 oder `image/webp` weitergegeben. Andere Bild-Medientypen und URL-Bilder aus
 Werkzeugergebnissen werden zum festen Platzhalter aus dem Draht-Vertrag.
-Der OpenAI-Pfad übergibt Werkzeugtext und strukturierte Ergebnisse als Text;
+In allen Protokollen geht `structuredContent` nur dann mit in die Historie, wenn
+das Werkzeugergebnis keinen Textblock mit Inhalt hat: Der Text ist nach der
+MCP-Spezifikation dessen serialisierte Fassung und stünde sonst doppelt darin.
+Ein Bild ohne Text behält `structuredContent`.
+Der OpenAI-Pfad übergibt Werkzeugtext oder ersatzweise das strukturierte Ergebnis als Text;
 andere Inhaltsblöcke werden ebenfalls zum Platzhalter. Werkzeugergebnisse
 stehen dort als `role: tool` mit `tool_call_id` in der Historie. Ungültige
 JSON-Argumente erhalten lokal einen festen Fehlertext als Werkzeugergebnis.

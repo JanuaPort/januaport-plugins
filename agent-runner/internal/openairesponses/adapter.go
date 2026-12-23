@@ -348,7 +348,8 @@ func completed(rawOutput json.RawMessage) (Response, error) {
 }
 
 // ToolResult projects an MCP result into a function_call_output item. Like the Chat adapter,
-// it passes text and structured results as text and everything else as a fixed placeholder.
+// it passes text (or, without text, the structured result) as text and everything else as a
+// fixed placeholder.
 func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 	item, _ := json.Marshal(struct {
 		Type   string          `json:"type"`

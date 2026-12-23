@@ -124,8 +124,10 @@ Anbieterquellen (abgerufen am 2026-10-28):
 Nachrichtenfelder und hängt die Assistant-Nachricht an. Provider-Metadaten
 bleiben außerhalb der Historie. Funktionsargumente sind JSON-Strings.
 Werkzeugergebnisse folgen als einzelne `role: tool`-Nachrichten mit passender
-`tool_call_id`. Text und `structuredContent` werden als Text übertragen;
-andere MCP-Blöcke werden zum oben genannten festen Platzhalter.
+`tool_call_id`. Der Text wird übertragen; `structuredContent` geht nur dann als
+Text mit, wenn kein Textblock Inhalt hat (in allen Protokollen, ein Platzhalter
+zählt nicht als Text). Andere MCP-Blöcke werden zum oben genannten festen
+Platzhalter.
 
 Bei syntaktisch ungültigen oder nicht objektförmigen `arguments` erfolgt
 kein MCP-Werkzeugaufruf. Die korrelierte tool-Nachricht enthält den festen

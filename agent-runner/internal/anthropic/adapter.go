@@ -156,6 +156,9 @@ func ValidateContent(raw json.RawMessage) error {
 
 // ToolResult projects MCP content into the restricted Messages vocabulary.
 // Unsupported blocks become a fixed text, without retaining their URLs/data.
+// structuredContent is added only when no text block carries content: MCP text is
+// its serialised form, and both would sit twice in every later request (#1786).
+// Placeholders do not count as text, otherwise the data would be lost.
 func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 	var result struct {
 		Content           []map[string]json.RawMessage `json:"content"`
@@ -166,11 +169,13 @@ func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 		result.IsError = true
 	}
 	blocks := make([]any, 0, len(result.Content)+1)
+	hasText := false
 	for _, b := range result.Content {
 		var projected any = map[string]string{"type": "text", "text": Placeholder}
 		switch str(b["type"]) {
 		case "text":
 			projected = map[string]string{"type": "text", "text": str(b["text"])}
+			hasText = hasText || strings.TrimSpace(str(b["text"])) != ""
 		case "image":
 			candidate := map[string]any{"type": "image", "source": map[string]string{"type": "base64", "media_type": str(b["mimeType"]), "data": str(b["data"])}}
 			encoded, _ := json.Marshal([]any{candidate})
@@ -180,7 +185,7 @@ func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 		}
 		blocks = append(blocks, projected)
 	}
-	if len(result.StructuredContent) > 0 {
+	if len(result.StructuredContent) > 0 && !hasText {
 		blocks = append(blocks, map[string]string{"type": "text", "text": string(result.StructuredContent)})
 	}
 	if len(blocks) == 0 {

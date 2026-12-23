@@ -84,6 +84,7 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | error/rejected nennt unabhängig vom Feld die abgewiesene Läuferanfrage | `TestRejectedMessageAtAdapter`, `TestAllResultGoldens` |
 | Antworten auf beiden Gateway-Pfaden höchstens 4 MiB: genau 4 MiB werden angenommen (auch chunked), ein Byte mehr ohne Fristablauf abgewiesen | `TestResponseBody4MiBLimitAtAdapter` |
 | JanuaPort/januaport#1782: Die Summe aller Werkzeugergebnisse eines Laufs, wie sie in die Historie gehen, ist auf 4 MiB (`MaxToolResultBytes`) begrenzt; wer sie überschreitet, beendet den Lauf lokal als `limit/tokens_in`, vor dem nächsten `CallTool` und vor dem nächsten Modellaufruf; genau 4 MiB bleiben erlaubt, das sprengende Ergebnis wird verworfen. Die Heap-Spitze bleibt unter 64 MiB (gemessen 19 bis 27 MiB im Prozess mit Fake-Kern; ohne Grenze 234 MiB bei 10 und 932 MiB bei 40 Aufrufen). Im Protokoll nur der feste Code (AG8) | `TestToolResultSumLimitAtAdapter`, `TestToolResultSumBelowLimitContinuesAtAdapter`, `TestToolResultSumPeakHeapAtAdapter`, `TestFixedMessagePerDetail` |
+| JanuaPort/januaport#1786: `structuredContent` geht in allen drei Protokollen nur in die Historie, wenn kein `text`-Block des Werkzeugergebnisses Inhalt hat (leer oder nur Leerraum zählt nicht, ein Platzhalter für Bild oder fremden Block auch nicht); sonst stünde dasselbe Ergebnis bei jedem weiteren Modellaufruf doppelt. Grenze: Liefert ein Server neben `structuredContent` nur eine Kurzfassung als Text, sieht das Modell die Struktur nicht | `TestToolResultStructuredContent` (Anthropic und OpenAI), `TestToolResultTextProjection`, `TestToolResult` |
 | Alle Werkzeugaufrufe einer Antwort (Name, ID) werden geprüft, bevor einer läuft; ein unzulässiger weist die ganze Antwort ab (`error/rejected`), ohne Wirkung vorher (#1438) | `TestInvalidCallRejectsWholeAnswerBeforeAnyExecution`, `TestToolListAndMultiToolGuards`, `TestOpenAIToolAuthorizationAndLimits` |
 | Die HTTP-Schreibfrist folgt aus der wirksamen Wandzeit (0 = Standard 300 s), plus Lesefrist und Aufräumfrist; ungültige Werte scheitern beim Start (#1431) | `TestParseWallS`, `TestWriteTimeoutCoversReadWallAndCleanup`, `TestNewHTTPServerTimeouts` |
 | Eine Versionskonstante; der Release-Tag muss zu ihr passen, sonst bricht der Release ab (#1436) | `TestServerInfoReportsVersion`, `TestClientInfoReportsVersion`, `TestNoVersionLiteralOutsideConstant`, `TestReleaseTagMatchesVersionConstant`, `TestDocsNameVersionConstant` |
@@ -144,9 +145,7 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   Werkzeugliste und, bei den anderen Protokollen, Modellantworten; die Anfrage an den Kern kann deshalb knapp darüber
   liegen, der Kern weist sie dann selbst ab. Das Detail `tokens_in` ist die einzige
   passende feste Grenze in Contract 1 (der Satz sagt „Eingabe-Tokens“, gemeint ist die
-  Eingabegröße); ein neues Detail braucht den Kern. Nicht Teil davon: Anthropic hängt
-  `structuredContent` zusätzlich zum Text an (`internal/anthropic/adapter.go`), das
-  verdoppelt ein Ergebnis in der Historie.
+  Eingabegröße); ein neues Detail braucht den Kern.
 - OpenAI Responses (JanuaPort/januaport#1846, 1.1.0): Der Läufer ist die weniger vertraute Seite und sendet nur fünf
   Felder; `store:false` und `include:["reasoning.encrypted_content"]` setzt der Kern fest (wie `model` und `stream`), ein
   Läufer, der sie sendet, wird abgewiesen. Ohne gespeicherten Zustand kennt der Anbieter das Reasoning der Vorrunde nur,

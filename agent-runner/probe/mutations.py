@@ -117,6 +117,12 @@ CASES = [
     ("#1782 Summengrenze exklusiv", "TestToolResultSumLimitAtAdapter/[a-z]+/Summe_genau", [(L, 'if toolResultBytes > MaxToolResultBytes {', 'if toolResultBytes >= MaxToolResultBytes {')]),
     ("#1782 Summengrenze verdoppelt", "TestToolResultSumLimitAtAdapter", [("internal/runner/conversation.go", 'const MaxToolResultBytes = 4 << 20', 'const MaxToolResultBytes = 8 << 20')]),
     ("#1782 Summe zaehlt nicht je Ergebnis", "TestToolResultSumLimitAtAdapter", [(L, 'toolResultBytes += history.historyBytes(result)', 'toolResultBytes = history.historyBytes(result)')]),
+    ("#1786 structuredContent immer doppelt (Anthropic)", "TestToolResultStructuredContent", [(A, 'len(result.StructuredContent) > 0 && !hasText', 'len(result.StructuredContent) > 0')]),
+    ("#1786 structuredContent immer doppelt (OpenAI)", "TestToolResultStructuredContent", [("internal/openai/adapter.go", 'len(result.StructuredContent) > 0 && !hasText', 'len(result.StructuredContent) > 0')]),
+    ("#1786 structuredContent faellt neben Bild weg (Anthropic)", "TestToolResultStructuredContent", [(A, 'len(result.StructuredContent) > 0 && !hasText', 'len(result.StructuredContent) > 0 && len(blocks) == 0')]),
+    ("#1786 structuredContent faellt neben Bild weg (OpenAI)", "TestToolResultStructuredContent", [("internal/openai/adapter.go", 'len(result.StructuredContent) > 0 && !hasText', 'len(result.StructuredContent) > 0 && len(parts) == 0')]),
+    ("#1786 leerer Text zaehlt als Text (Anthropic)", "TestToolResultStructuredContent", [(A, 'hasText = hasText || strings.TrimSpace(str(b["text"])) != ""', 'hasText = true')]),
+    ("#1786 leerer Text zaehlt als Text (OpenAI)", "TestToolResultStructuredContent", [("internal/openai/adapter.go", 'hasText = hasText || strings.TrimSpace(str(block["text"])) != ""', 'hasText = true')]),
     ("#1438 CI ohne pull_request", "TestCIRunsOnPullRequestWithModulePaths", [(CI, '  pull_request:' + chr(10), '  merge_group:' + chr(10))]),
 ]
 
