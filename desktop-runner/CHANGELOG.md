@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
+  blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
   Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet
   `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau
