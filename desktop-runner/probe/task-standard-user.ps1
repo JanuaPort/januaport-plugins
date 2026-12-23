@@ -1,5 +1,7 @@
 # CI only: register/delete a test task in a newly created standard account.
 # The test itself refuses an elevated token. No change to any existing user.
+# The child token and environment rights probes (#1780) run here too: the CI
+# account is an administrator and does not prove the customer case.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'ci_only' }
 go test -c -o .probe/platform.test.exe ./internal/platform
@@ -15,7 +17,7 @@ try {
     & icacls $probeDir /grant "${probeUser}:(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'acl_failed' }
     $credential = [pscredential]::new("$env:COMPUTERNAME\$probeUser", $probePassword)
-    $process = Start-Process -FilePath $binary -ArgumentList '-test.run=^TestWindowsAufgabeOhneAdmin$', '-test.v=true' -WorkingDirectory $probeDir -Credential $credential -LoadUserProfile -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput "$probeDir/task.out" -RedirectStandardError "$probeDir/task.err"
+    $process = Start-Process -FilePath $binary -ArgumentList '-test.run=^(TestWindowsAufgabeOhneAdmin|TestWindowsKind|TestWindowsEnvSchutz)', '-test.v=true' -WorkingDirectory $probeDir -Credential $credential -LoadUserProfile -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput "$probeDir/task.out" -RedirectStandardError "$probeDir/task.err"
     Get-Content -LiteralPath "$probeDir/task.out"
     Get-Content -LiteralPath "$probeDir/task.err"
     if ($process.ExitCode -ne 0) { throw 'standard_user_probe_failed' }

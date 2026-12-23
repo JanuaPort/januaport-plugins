@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"github.com/januaport/januaport-plugins/agent-runner/internal/toolresult"
 )
 
 const Placeholder = "[Werkzeug-Inhalt in diesem Modell-Durchgang nicht darstellbar.]"
@@ -179,6 +181,8 @@ func ParseResponse(raw []byte) (Response, error) {
 
 // ToolResult projects text and structured MCP results into a tool message.
 // Other content gets the same fixed placeholder as the Messages adapter.
+// structuredContent is left out only when a text block carries the same JSON value,
+// which would otherwise sit twice in every later request (#1786).
 func ToolResult(id string, raw json.RawMessage) Message {
 	var result struct {
 		Content           []map[string]json.RawMessage `json:"content"`
@@ -186,14 +190,16 @@ func ToolResult(id string, raw json.RawMessage) Message {
 	}
 	_ = json.Unmarshal(raw, &result)
 	parts := []string{}
+	texts := []string{}
 	for _, block := range result.Content {
 		if str(block["type"]) == "text" {
 			parts = append(parts, str(block["text"]))
+			texts = append(texts, str(block["text"]))
 		} else {
 			parts = append(parts, Placeholder)
 		}
 	}
-	if len(result.StructuredContent) > 0 {
+	if len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts) {
 		parts = append(parts, string(result.StructuredContent))
 	}
 	if len(parts) == 0 {

@@ -29,16 +29,24 @@ func (e *Engine) pruneEnvironments(m Manifest) {
 		if key := e.heldEnv(); key != "" {
 			keep[key] = true
 		}
-		return pruneEnvStore(e.State.Root, keep)
+		return pruneEnvStore(e.State, keep)
 	})
 	e.noteFault(&e.envPruneFault, err)
+}
+
+// schuetzeUmgebungen holt beim Start die Rechte an den Umgebungen nach (#1780). Ein Fehler hält den Start nicht auf;
+// er steht wie ein Aufräumfehler als Code 10 2 im Log.
+func (e *Engine) schuetzeUmgebungen() {
+	err := e.State.Use(func() error { return schutzSetzen(e.State.Root, e.State.Envs) })
+	e.noteFault(&e.envSchutzFault, err)
 }
 
 // pruneEnvStore zählt die Einträge lokal auf (nie aus Servernamen) und löscht nur gültige, nicht gehaltene
 // Schlüssel. Reihenfolge: erst das Siegel, dann Paket und Umgebung. Jeder Zwischenstand heilt sich selbst: Ohne
 // Siegel baut der nächste Pin-Schritt die Umgebung neu (ersetzt ein vorhandenes Verzeichnis, Invariante 25), und
 // ein Siegel ohne Verzeichnis, das ihn dauerhaft sperrte, entsteht nie.
-func pruneEnvStore(root string, keep map[string]bool) error {
+func pruneEnvStore(s *State, keep map[string]bool) error {
+	root := s.Root
 	var first error
 	note := func(err error) {
 		if err != nil && first == nil {
@@ -48,6 +56,14 @@ func pruneEnvStore(root string, keep map[string]bool) error {
 	stale := func(name string) bool { return validEnvKey(name) && !keep[name] }
 	note(pruneEnvSeals(root, stale))
 	note(pruneArea(filepath.Join(root, "packages"), stale))
+	// Vor dem Löschen die Rechte lösen (#1780), nur an den Ordnern, die gehen.
+	dirs, err := envOrdner(root)
+	note(err)
+	for _, dir := range dirs {
+		if stale(filepath.Base(dir)) {
+			note(s.envSchutzAufheben(dir))
+		}
+	}
 	note(pruneArea(filepath.Join(root, "envs"), stale))
 	return first
 }

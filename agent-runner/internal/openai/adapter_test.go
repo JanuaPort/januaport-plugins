@@ -179,3 +179,69 @@ func TestToolResultTextProjection(t *testing.T) {
 		}
 	}
 }
+
+// JanuaPort/januaport#1786: structuredContent entfällt nur, wenn ein Textblock denselben
+// JSON-Wert trägt. Sonst geht beides mit, es darf keine Information verloren gehen.
+func TestToolResultStructuredContent(t *testing.T) {
+	const doc = `{"a":1,"b":[true,null,"ä"]}`
+	const spaced = "{\n  \"b\": [ true, null, \"\\u00e4\" ],\n  \"a\": 1\n}"
+	const one = `{"n":1}`
+	const big = `{"id":9007199254740993}`
+	const bigOther = `{"id":9007199254740992}`
+	const record = `{"id":7,"name":"x"}`
+	const saved = "Satz gespeichert (ID 7)."
+	const image = `{"type":"image","data":"AAAA","mimeType":"image/png"}`
+	block := func(s string) string {
+		b, _ := json.Marshal(map[string]string{"type": "text", "text": s})
+		return string(b)
+	}
+	raw := func(structured string, isError bool, blocks []string) json.RawMessage {
+		r := `{"content":[` + strings.Join(blocks, ",") + `]`
+		if structured != "" {
+			r += `,"structuredContent":` + structured
+		}
+		if isError {
+			r += `,"isError":true`
+		}
+		return json.RawMessage(r + `}`)
+	}
+	for _, tc := range []struct {
+		name, structured string
+		blocks           []string
+		want             []string
+		isError          bool
+	}{
+		{"nur Text", "", []string{block("a")}, []string{"a"}, false},
+		{"nur structured", one, []string{}, []string{one}, false},
+		{"gleich", doc, []string{block(doc)}, []string{doc}, false},
+		{"gleich, andere Reihenfolge und Leerraum", doc, []string{block(spaced)}, []string{spaced}, false},
+		{"Kurzfassung im Text", record, []string{block(saved)}, []string{saved, record}, false},
+		{"Text nennt anderen Wert", one, []string{block(`{"n":2}`)}, []string{`{"n":2}`, one}, false},
+		{"Text nennt nur einen Teil", record, []string{block(`{"id":7}`)}, []string{`{"id":7}`, record}, false},
+		{"Zahl in anderer Schreibweise", one, []string{block(`{"n":1.0}`)}, []string{`{"n":1.0}`, one}, false},
+		{"große Zahl gleich", big, []string{block(big)}, []string{big}, false},
+		{"große Zahl, letzte Stelle verschieden", big, []string{block(bigOther)}, []string{bigOther, big}, false},
+		{"JSON mit Nachsatz", one, []string{block(one + " ok")}, []string{one + " ok", one}, false},
+		{"zwei JSON-Werte in einem Block", one, []string{block(one + one)}, []string{one + one, one}, false},
+		{"leerer Text", one, []string{block("")}, []string{"", one}, false},
+		{"einer von mehreren Blöcken ist gleich", one, []string{block("Hinweis"), block(one)}, []string{"Hinweis", one}, false},
+		{"mehrere Blöcke, keiner gleich", one, []string{block("a"), block("b")}, []string{"a", "b", one}, false},
+		{"Bild und structured", one, []string{image}, []string{Placeholder, one}, false},
+		{"Bild, gleicher Text", one, []string{image, block(one)}, []string{Placeholder, one}, false},
+		{"fremder Block", one, []string{`{"type":"resource"}`}, []string{Placeholder, one}, false},
+		{"isError mit Kurzfassung", one, []string{block("Fehler")}, []string{"Fehler", one}, true},
+		{"isError mit gleichem Text", one, []string{block(one)}, []string{one}, true},
+		{"isError nur structured", one, []string{}, []string{one}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := ToolResult("a", raw(tc.structured, tc.isError, tc.blocks))
+			var content string
+			if err := json.Unmarshal(m.Content, &content); err != nil {
+				t.Fatal(err)
+			}
+			if m.Role != "tool" || m.ToolCallID != "a" || content != strings.Join(tc.want, "\n") {
+				t.Fatalf("%q", content)
+			}
+		})
+	}
+}

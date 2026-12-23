@@ -125,7 +125,7 @@ func TestWindowsKindOhneBedienfeldPipe(t *testing.T) {
 	defer cancel()
 	// Same production Spawn and explicit handle list used for Python, with a native
 	// test executable to inspect handles without requiring the Python ZIP.
-	p, err := Spawn(ctx, client.Launch{Exe: exe, Args: []string{"-test.run=^TestWindowsPipeChildHelper$", "--", "pipe-probe"}, Dir: t.TempDir(), Env: WindowsEnv()})
+	p, err := Spawn(ctx, client.Launch{Exe: exe, Args: []string{"-test.run=^TestWindowsPipeChildHelper$", "--", "pipe-probe"}, Dir: l6WorkDirTemp(t), Env: WindowsEnv()})
 	if err != nil {
 		t.Fatal(err)
 	}

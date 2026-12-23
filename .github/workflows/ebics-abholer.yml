@@ -43,8 +43,26 @@ env:
   TRIVY_SHA256: c6e65abddb348e25f10549df887045629cf28cc72453cd1c63acb717316b3f3f
 
 jobs:
+  # JanuaPort/januaport#2151: Gebaut wird nur, was auf main liegt. Alle anderen Jobs hängen daran.
+  herkunft:
+    name: Tag liegt auf main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Zweig-, PR- und Handläufe haben keinen Tag: Der Job läuft dort leer durch,
+      # damit die abhängigen Jobs nicht übersprungen werden.
+      - name: Getaggter Commit ist Vorfahr von origin/main
+        if: github.ref_type == 'tag'
+        run: sh scripts/release-tag-herkunft.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
   pruefen:
     name: Pruefen (${{ matrix.plattform }})
+    needs: herkunft
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

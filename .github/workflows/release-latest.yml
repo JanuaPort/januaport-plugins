@@ -33,6 +33,8 @@ jobs:
         run: sh scripts/check-release-linux_test.sh
       - name: Tabellentest der Tag-Prüfung
         run: sh scripts/release-tag-check_test.sh
+      - name: Tag-Weg prüft die Herkunft (#2151)
+        run: sh scripts/release-tag-herkunft_test.sh
       - name: Tabellentest der Promote-Prüfung
         run: sh scripts/release-promote-check_test.sh
       - name: Tabellentest des L1-Wächters

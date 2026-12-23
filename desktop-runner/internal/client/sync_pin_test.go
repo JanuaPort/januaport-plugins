@@ -42,6 +42,8 @@ type syncBed struct {
 	zweite  App
 	dritte  App
 	gut     Pin
+	// pruefeFertig: probeSchutz verlangt beim Setzen den fertigen, noch nicht versiegelten Ordner (#1780).
+	pruefeFertig bool
 }
 
 func neueApp(name string, body string) (App, []byte) {

@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,7 +31,8 @@ func main() {
 	attachConsole()
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		meldung := fehlerE1
-		if m, ok := err.(serverMeldung); ok {
+		var m serverMeldung
+		if errors.As(err, &m) {
 			meldung = string(m)
 		} else if runtime.GOOS == "linux" && len(os.Args) > 1 && os.Args[1] == "pair" {
 			meldung += " unbekannter Fehler"
@@ -39,6 +41,18 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// openState öffnet den Zustand des Windows-Läufers samt Rechteschutz der Umgebungen (#1780): Widerruf und
+// Neukopplung lösen ihn vor dem Löschen, der Dauerbetrieb setzt ihn.
+func openState(root string) (*client.State, error) {
+	state, err := client.OpenState(root, platform.DPAPI{})
+	if err != nil {
+		return nil, err
+	}
+	state.Envs = platform.EnvSchutz{}
+	return state, nil
+}
+
 func run(args []string, out io.Writer) error {
 	if runtime.GOOS == "linux" {
 		return runServer(args, out)
@@ -56,7 +70,8 @@ func run(args []string, out io.Writer) error {
 		return nil
 	}
 	if args[0] == "uninstall" && len(args) == 1 {
-		if err = platform.Uninstall(); err != nil {
+		// Auch die Rechte der Umgebungen lösen (#1780): Nach der Deinstallation bleibt keine Sonderregel liegen.
+		if err = errors.Join(platform.Uninstall(), client.SchutzAufheben(root, platform.EnvSchutz{})); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "Desktop-Läufer: Autostart entfernt.")
@@ -82,7 +97,7 @@ func run(args []string, out io.Writer) error {
 	if err = platform.SecureRoot(root); err != nil {
 		return err
 	}
-	state, err := client.OpenState(root, platform.DPAPI{})
+	state, err := openState(root)
 	if err != nil {
 		return err
 	}
@@ -126,7 +141,7 @@ func run(args []string, out io.Writer) error {
 		if err = platform.SecureRoot(root); err != nil {
 			return err
 		}
-		state, err = client.OpenState(root, platform.DPAPI{})
+		state, err = openState(root)
 		if err != nil {
 			return err
 		}
