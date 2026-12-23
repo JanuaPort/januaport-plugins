@@ -39,6 +39,11 @@ func TestAufbauKennungGefiltert(t *testing.T) {
 		{name: "I ohne Punkt", kennung: "btnYildiz", vergleich: []string{"Yıldız"}, want: Variabel},
 		{name: "I mit Punkt", kennung: "btnIpek", vergleich: []string{"İpek"}, want: Variabel},
 		{name: "Akzent als eigenes Zeichen", kennung: "btnJose", vergleich: []string{"Jose\u0301"}, want: Variabel},
+		{name: "Umlaut als eigenes Zeichen", kennung: "btnMueller", vergleich: []string{"Mu\u0308ller"}, want: Variabel},
+		{name: "kurzes Wort, CamelCase", kennung: "btnOttoOeffnen", vergleich: []string{"Otto"}, want: Variabel},
+		{name: "kurzes Wort nach Abkürzung", kennung: "XMLOtto", vergleich: []string{"Otto"}, want: Variabel},
+		{name: "kurzes Wort neben Ziffer", kennung: "otto7", vergleich: []string{"Otto"}, want: Variabel},
+		{name: "kurzes Wort ungetrennt", kennung: "btn_McOt", vergleich: []string{"mcot"}, want: Variabel},
 		{name: "Umlaut und Akzent", kennung: "btnMuellerova", vergleich: []string{"Müllerová"}, want: Variabel},
 		{name: "Name mit innerem Großbuchstaben", kennung: "btnMcDonald", vergleich: []string{"McDonald"}, want: Variabel},
 		{name: "Kennung anders getrennt", kennung: "btnMusterMann", vergleich: []string{"Mustermann"}, want: Variabel},
@@ -89,6 +94,8 @@ func TestAufbauKennungUndEigenerName(t *testing.T) {
 		want string
 	}{
 		{"geliehener Name am Knopf", "Mustermann", Knoten{Typ: TypKontrollkaestchen, Name: "Mustermann", Kennung: "chkMustermann"}, Variabel},
+		{"kurzer eigener Name", "", Knoten{Typ: TypSonstiges, Name: "Otto", Kennung: "pnlOtto"}, Variabel},
+		{"eigener Name ohne Wortgrenze", "", Knoten{Typ: TypSonstiges, Name: "Mustermann", Kennung: "pnlmustermann"}, Variabel},
 		{"abweichender Fenstertext", "", Knoten{Typ: TypKnopf, Name: "Mustermann", Kennung: "btnMustermann", Handle: 5, Fenstertext: "Ok", HatFenstertext: true}, Variabel},
 		{"Feld mit Text davor", "Kunde Muster", Knoten{Typ: TypEingabefeld, Name: "Kunde Muster", Kennung: "txtKunde"}, "txtKunde"},
 		{"Feld mit eigenem Namen", "Suche", Knoten{Typ: TypEingabefeld, Name: "Kunde Muster", Kennung: "txtKunde"}, Variabel},

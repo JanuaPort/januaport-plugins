@@ -30,7 +30,22 @@ func (f *filter) ausgabeKennung(knoten Knoten, eigenerName string) string {
 			return Variabel
 		}
 	}
+	if f.enthaeltWort(k, f.kennungVergleich) || f.enthaeltWort(k, eigen) {
+		return Variabel
+	}
 	return k
+}
+
+// enthaeltWort findet ein Abgleichwort ab fünf Zeichen auch dort, wo die Kennung keine oder eine andere Wortgrenze hat
+// ("btnmustermann", "btnMcDonald"). Kürzere Wörter träfen zu oft zufällig.
+func (f *filter) enthaeltWort(k string, menge map[string]bool) bool {
+	k = strings.ToLower(strings.Join(teile(k), ""))
+	for w := range menge {
+		if len([]rune(w)) >= 5 && !f.tabellenwoerter[w] && strings.Contains(k, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // datennummer: vier Ziffern am Stück, außer die Kennung ist eine Win32-Steuerelementnummer (16 Bit).
@@ -39,19 +54,62 @@ func datennummer(k string) bool {
 	return err != nil && ziffernfolge(k, 4)
 }
 
-// gefaltet schreibt Umlaute so, wie sie in einer Kennung aus ASCII-Zeichen stehen.
-var gefaltet = []*strings.Replacer{
-	strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss"),
-	strings.NewReplacer("ä", "a", "ö", "o", "ü", "u", "ß", "ss"),
+// umlaute schreibt deutsche Umlaute aus; grundbuchstaben lässt bei jedem Buchstaben das Zeichen weg. Beide Formen
+// kommen in Kennungen aus ASCII-Zeichen vor.
+var (
+	umlaute = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue",
+		"a\u0308", "ae", "o\u0308", "oe", "u\u0308", "ue")
+	grundbuchstaben = grundbuchstabenErsetzer()
+)
+
+var mitZeichen = map[string]string{
+	"a": "àáâãäåāăąǎ",
+	"c": "çćĉċč",
+	"d": "ďđð",
+	"e": "èéêëēĕėęě",
+	"g": "ĝğġģ",
+	"h": "ĥħ",
+	"i": "ìíîïĩīĭįǐı",
+	"j": "ĵ",
+	"k": "ķ",
+	"l": "ĺļľł",
+	"n": "ñńņň",
+	"o": "òóôõöōŏőǒø",
+	"r": "ŕŗř",
+	"s": "śŝşšș",
+	"t": "ţťțŧ",
+	"u": "ùúûüũūŭůűųǔ",
+	"w": "ŵ",
+	"y": "ýÿŷ",
+	"z": "źżž",
+}
+
+func grundbuchstabenErsetzer() *strings.Replacer {
+	paare := []string{"ß", "ss", "æ", "ae", "œ", "oe", "þ", "th"}
+	for grund, zeichen := range mitZeichen {
+		for _, z := range zeichen {
+			paare = append(paare, string(z), grund)
+		}
+	}
+	return strings.NewReplacer(paare...)
+}
+
+// grundform nimmt Zeichen von den Buchstaben, auch solche, die als eigenes Unicode-Zeichen folgen.
+func grundform(w string) string {
+	return grundbuchstaben.Replace(strings.Map(func(r rune) rune {
+		if unicode.IsMark(r) {
+			return -1
+		}
+		return r
+	}, w))
 }
 
 // merkeGefaltet legt die Wörter von s samt ihren ASCII-Schreibweisen in menge ab.
 func merkeGefaltet(menge map[string]bool, s string) {
 	for _, w := range woerter(s) {
 		menge[w] = true
-		for _, r := range gefaltet {
-			menge[r.Replace(w)] = true
-		}
+		menge[grundform(w)] = true
+		menge[grundform(umlaute.Replace(w))] = true
 	}
 }
 

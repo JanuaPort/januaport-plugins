@@ -13,7 +13,7 @@
   Hülle. Verhalten sonst unverändert. Auf echtem Windows noch nicht belegt.
 - **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
   `oberflaeche.json` bleibt immer, auch wenn sie dem Fensterhandle gleicht. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
-  eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht.
+  eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht, auch ohne Akzente und ab fünf Zeichen als Teil der Kennung.
   Die Suche nach Elementen ändert sich nicht.
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
   Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet

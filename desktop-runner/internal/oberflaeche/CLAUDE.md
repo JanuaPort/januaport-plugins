@@ -37,7 +37,9 @@ Windows und kein Netz. Den Leser des Fensters stellt `platform.LiesFenster`, den
   sonst erkennt der Kern das belegte Ziel nicht. Im Hinweisfenster haben Nicht-Knöpfe weiter keine Kennung. Sonst `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie vier Ziffern am Stück
   hat (außer rein numerisch bis 65535, Win32-Nummer) oder wenn eines ihrer Wörter im Abgleich steht. Wörter der
   Kennung: Teile zwischen Trennzeichen, ungetrennt und an Groß-/Klein- sowie Buchstabe/Ziffer-Grenzen, ab 3 Zeichen.
-  Abgleichwörter gelten auch mit ae/oe/ue/ss und a/o/u. Dazu zählt der eigene Name des Elements, wenn er nicht
+  Abgleichwörter gelten auch mit ae/oe/ue/ss und ohne Zeichen am Buchstaben (Çelik → celik, Łukasz → lukasz). Ab fünf
+  Zeichen genügt es, wenn die klein geschriebene Kennung ohne Trennzeichen das Wort enthält (`btnmustermann`,
+  `btnMcDonald`; SEC A1). Dazu zählt der eigene Name des Elements, wenn er nicht
   ausgegeben wird; bei Feldern, Listen und Sonstigem nicht, wenn er nur dem freien Text davor gleicht
   (`testdata/filter`). Wörter, die in der Tabelle stehen (Kennung, Beschriftung, Fenster), sind kein Treffer.
 - **Hinweisfenster:** Nur Knöpfe behalten Text und Kennung; auch diese Kennung läuft durch die Ausgabestufe.
@@ -57,8 +59,11 @@ noch nicht gemergt; ändert der Kern ihn, den Spiegel nachziehen. Die Adressrege
 
 - Steht ein Personenname in der **eigenen** Beschriftung eines Knopfs und sonst nur als freier Text oder als
   Gruppenname im Fenster, kann er im Aufbau stehen: Beides gehört bewusst nicht zum Abgleich. Der Abgleich trifft
-  außerdem nur ganze Wörter ab drei Zeichen. Dasselbe gilt für Kennungen: Zusammengeschriebenes ohne
-  Groß-/Klein-Grenze (`btnmustermann`) wird nicht zerlegt.
+  außerdem nur ganze Wörter ab drei Zeichen. In Kennungen bleiben Namen mit drei oder vier Zeichen ohne Wortgrenze
+  (`btnotto`) und andere Umschriften als die genannten (`Jørgen` als `joergen`) unerkannt.
+- Ein nicht ausgegebener Text macht auch eine harmlose Kennung `[variabel]`, wenn beide ein Wort teilen („Akte Müller
+  öffnen“ und `btnAkte`). Das ist gewollt: Der Läufer kann Fachwort und Name nicht unterscheiden. Wer das Element
+  heilbar halten will, nennt es in `oberflaeche.json`.
 - Die Ausgabestufe der Kennung gilt nicht für `klasse`: Sie geht nur durch die Formprüfung hinaus.
 - **WinForms** vergibt Klassennamen je Start neu (`WindowsForms10.BUTTON.app.0.…`): Dort `klasse` in
   `oberflaeche.json` leer lassen. Die Kennung ist dort der Steuerelementname.
