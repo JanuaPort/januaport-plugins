@@ -117,6 +117,14 @@ CASES = [
     ("#1782 Summengrenze exklusiv", "TestToolResultSumLimitAtAdapter/[a-z]+/Summe_genau", [(L, 'if toolResultBytes > MaxToolResultBytes {', 'if toolResultBytes >= MaxToolResultBytes {')]),
     ("#1782 Summengrenze verdoppelt", "TestToolResultSumLimitAtAdapter", [("internal/runner/conversation.go", 'const MaxToolResultBytes = 4 << 20', 'const MaxToolResultBytes = 8 << 20')]),
     ("#1782 Summe zaehlt nicht je Ergebnis", "TestToolResultSumLimitAtAdapter", [(L, 'toolResultBytes += history.historyBytes(result)', 'toolResultBytes = history.historyBytes(result)')]),
+    ("#1786 jeder Text verdraengt structuredContent (Anthropic)", "TestToolResultStructuredContent", [(A, 'len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts)', 'len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts) && len(texts) == 0')]),
+    ("#1786 structuredContent faellt neben Bild weg (Anthropic)", "TestToolResultStructuredContent", [(A, 'len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts)', 'len(result.StructuredContent) > 0 && len(blocks) == 0' + ' && !toolresult.CarriedByText(result.StructuredContent, texts)')]),
+    ("#1786 jeder Text verdraengt structuredContent (OpenAI)", "TestToolResultStructuredContent", [("internal/openai/adapter.go", 'len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts)', 'len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts) && len(texts) == 0')]),
+    ("#1786 structuredContent faellt neben Bild weg (OpenAI)", "TestToolResultStructuredContent", [("internal/openai/adapter.go", 'len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts)', 'len(result.StructuredContent) > 0 && len(parts) == 0' + ' && !toolresult.CarriedByText(result.StructuredContent, texts)')]),
+    ("#1786 structuredContent immer doppelt", "TestToolResultStructuredContent", [("internal/toolresult/toolresult.go", 'ok && reflect.DeepEqual(got, want)', 'ok && reflect.DeepEqual(got, want) && false')]),
+    ("#1786 jeder JSON-Text gilt als gleich", "TestToolResultStructuredContent", [("internal/toolresult/toolresult.go", 'ok && reflect.DeepEqual(got, want)', 'ok && (reflect.DeepEqual(got, want) || got != nil)')]),
+    ("#1786 Zahlen als float verglichen", "TestToolResultStructuredContent", [("internal/toolresult/toolresult.go", 'd.UseNumber()', '_ = d')]),
+    ("#1786 Nachsatz hinter JSON zaehlt nicht", "TestToolResultStructuredContent", [("internal/toolresult/toolresult.go", 'err != io.EOF', 'err != io.EOF && false')]),
     ("#1438 CI ohne pull_request", "TestCIRunsOnPullRequestWithModulePaths", [(CI, '  pull_request:' + chr(10), '  merge_group:' + chr(10))]),
 ]
 

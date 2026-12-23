@@ -27,6 +27,7 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/openairesponses/adapter.go` | Responses-Projektion (#1846): Anfrage, Positivliste je Item (`Validate`), `ParseResponse` (`ErrItem` für unbekannte Items), `ToolResult`, `MinOutputTokens` |
 | `internal/openairesponses/diagnose.go` | Schlüssellisten der Positivliste; `ItemError` nennt bei Abweisung Item-Typ und ersten unbekannten Schlüsselnamen (nur `[a-z0-9_]`, nie ein Wert) für die Container-Zeile (`rejected_item`, `rejected_key`, ab 1.1.1) |
 | `internal/anthropic/adapter.go` | Messages-Projektion, Prüfung, Cache, Werkzeugergebnisse |
+| `internal/toolresult/toolresult.go` | Gemeinsame Regel der Adapter (#1786): `CarriedByText`, ob ein Text `structuredContent` schon trägt |
 | `internal/runlog/log.go` | Inhaltfreies JSON-Protokoll auf stdout (feste Codes und Zahlen: `detail`, `reason`, `provider_status`) |
 | `internal/hygiene/hygiene_test.go` | Strenge Compose-Prüfung und Dockerfile-Gegenproben |
 | `contract/golden/SHA256SUMS` | Prüfsummen der byte-identischen Referenzdateien des Kerns. |
@@ -84,6 +85,7 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | error/rejected nennt unabhängig vom Feld die abgewiesene Läuferanfrage | `TestRejectedMessageAtAdapter`, `TestAllResultGoldens` |
 | Antworten auf beiden Gateway-Pfaden höchstens 4 MiB: genau 4 MiB werden angenommen (auch chunked), ein Byte mehr ohne Fristablauf abgewiesen | `TestResponseBody4MiBLimitAtAdapter` |
 | JanuaPort/januaport#1782: Die Summe aller Werkzeugergebnisse eines Laufs, wie sie in die Historie gehen, ist auf 4 MiB (`MaxToolResultBytes`) begrenzt; wer sie überschreitet, beendet den Lauf lokal als `limit/tokens_in`, vor dem nächsten `CallTool` und vor dem nächsten Modellaufruf; genau 4 MiB bleiben erlaubt, das sprengende Ergebnis wird verworfen. Die Heap-Spitze bleibt unter 64 MiB (gemessen 19 bis 27 MiB im Prozess mit Fake-Kern; ohne Grenze 234 MiB bei 10 und 932 MiB bei 40 Aufrufen). Im Protokoll nur der feste Code (AG8) | `TestToolResultSumLimitAtAdapter`, `TestToolResultSumBelowLimitContinuesAtAdapter`, `TestToolResultSumPeakHeapAtAdapter`, `TestFixedMessagePerDetail` |
+| JanuaPort/januaport#1786: `structuredContent` entfällt in allen drei Protokollen nur, wenn ein `text`-Block des Werkzeugergebnisses denselben JSON-Wert trägt (mit `UseNumber` dekodiert; Schlüsselreihenfolge und Leerraum egal, die Schreibweise einer Zahl nicht). Sonst geht es mit, auch neben einer Kurzfassung im Text: Es darf keine Information verloren gehen | `TestToolResultStructuredContent` (Anthropic und OpenAI), `TestToolResultTextProjection`, `TestToolResult` |
 | Alle Werkzeugaufrufe einer Antwort (Name, ID) werden geprüft, bevor einer läuft; ein unzulässiger weist die ganze Antwort ab (`error/rejected`), ohne Wirkung vorher (#1438) | `TestInvalidCallRejectsWholeAnswerBeforeAnyExecution`, `TestToolListAndMultiToolGuards`, `TestOpenAIToolAuthorizationAndLimits` |
 | Die HTTP-Schreibfrist folgt aus der wirksamen Wandzeit (0 = Standard 300 s), plus Lesefrist und Aufräumfrist; ungültige Werte scheitern beim Start (#1431) | `TestParseWallS`, `TestWriteTimeoutCoversReadWallAndCleanup`, `TestNewHTTPServerTimeouts` |
 | Eine Versionskonstante; der Release-Tag muss zu ihr passen, sonst bricht der Release ab (#1436) | `TestServerInfoReportsVersion`, `TestClientInfoReportsVersion`, `TestNoVersionLiteralOutsideConstant`, `TestReleaseTagMatchesVersionConstant`, `TestDocsNameVersionConstant` |
@@ -144,9 +146,7 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   Werkzeugliste und, bei den anderen Protokollen, Modellantworten; die Anfrage an den Kern kann deshalb knapp darüber
   liegen, der Kern weist sie dann selbst ab. Das Detail `tokens_in` ist die einzige
   passende feste Grenze in Contract 1 (der Satz sagt „Eingabe-Tokens“, gemeint ist die
-  Eingabegröße); ein neues Detail braucht den Kern. Nicht Teil davon: Anthropic hängt
-  `structuredContent` zusätzlich zum Text an (`internal/anthropic/adapter.go`), das
-  verdoppelt ein Ergebnis in der Historie.
+  Eingabegröße); ein neues Detail braucht den Kern.
 - OpenAI Responses (JanuaPort/januaport#1846, 1.1.0): Der Läufer ist die weniger vertraute Seite und sendet nur fünf
   Felder; `store:false` und `include:["reasoning.encrypted_content"]` setzt der Kern fest (wie `model` und `stream`), ein
   Läufer, der sie sendet, wird abgewiesen. Ohne gespeicherten Zustand kennt der Anbieter das Reasoning der Vorrunde nur,

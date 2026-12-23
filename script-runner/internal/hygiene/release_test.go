@@ -148,12 +148,13 @@ func TestReleaseWorkflowPermissions(t *testing.T) {
 		t.Fatalf("Workflow-permissions = %v", w.Permissions)
 	}
 	want := map[string]map[string]string{
-		"unit":    {"contents": "read"},
-		"build":   {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
-		"probes":  {"contents": "read", "packages": "read"},
-		"scan":    {"contents": "read", "packages": "read"},
-		"publish": {"contents": "read", "packages": "write"},
-		"basis":   {"contents": "write", "packages": "read", "attestations": "write", "id-token": "write"},
+		"herkunft": {"contents": "read"},
+		"unit":     {"contents": "read"},
+		"build":    {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
+		"probes":   {"contents": "read", "packages": "read"},
+		"scan":     {"contents": "read", "packages": "read"},
+		"publish":  {"contents": "read", "packages": "write"},
+		"basis":    {"contents": "write", "packages": "read", "attestations": "write", "id-token": "write"},
 	}
 	for name, perms := range want {
 		if got := w.Jobs[name].Permissions; !maps.Equal(got, perms) {

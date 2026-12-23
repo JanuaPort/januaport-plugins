@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"github.com/januaport/januaport-plugins/agent-runner/internal/toolresult"
 )
 
 const Placeholder = "[Werkzeug-Inhalt in diesem Modell-Durchgang nicht darstellbar.]"
@@ -156,6 +158,8 @@ func ValidateContent(raw json.RawMessage) error {
 
 // ToolResult projects MCP content into the restricted Messages vocabulary.
 // Unsupported blocks become a fixed text, without retaining their URLs/data.
+// structuredContent is left out only when a text block carries the same JSON value,
+// which would otherwise sit twice in every later request (#1786).
 func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 	var result struct {
 		Content           []map[string]json.RawMessage `json:"content"`
@@ -166,11 +170,13 @@ func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 		result.IsError = true
 	}
 	blocks := make([]any, 0, len(result.Content)+1)
+	texts := []string{}
 	for _, b := range result.Content {
 		var projected any = map[string]string{"type": "text", "text": Placeholder}
 		switch str(b["type"]) {
 		case "text":
 			projected = map[string]string{"type": "text", "text": str(b["text"])}
+			texts = append(texts, str(b["text"]))
 		case "image":
 			candidate := map[string]any{"type": "image", "source": map[string]string{"type": "base64", "media_type": str(b["mimeType"]), "data": str(b["data"])}}
 			encoded, _ := json.Marshal([]any{candidate})
@@ -180,7 +186,7 @@ func ToolResult(id string, raw json.RawMessage) json.RawMessage {
 		}
 		blocks = append(blocks, projected)
 	}
-	if len(result.StructuredContent) > 0 {
+	if len(result.StructuredContent) > 0 && !toolresult.CarriedByText(result.StructuredContent, texts) {
 		blocks = append(blocks, map[string]string{"type": "text", "text": string(result.StructuredContent)})
 	}
 	if len(blocks) == 0 {

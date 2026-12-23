@@ -41,6 +41,13 @@ Die Linux-Vorschau (`linux-runner-v0.Y.Z`) bleibt immer Pre-Release.
 Auch der Windows-Läufer entsteht zunächst als Pre-Release (Tag-Push oder `workflow_dispatch`). Auf Latest hebt ihn
 nur `desktop-runner-promote.yml` mit der PO-Freigabe als Eingabe (`desktop-runner/README.md`, „Release auslösen“).
 
+**Herkunft beim Tag-Weg (JanuaPort/januaport#2151):** Die Tags von `agent-runner`, `script-runner`, `google-reporting`,
+`linkedin-seite`, `bing-webmaster` und `ebics-abholer` bauen nur, wenn der getaggte Commit auf `main` liegt. Der erste Job
+`herkunft` prüft das (`scripts/release-tag-herkunft.sh`), alle anderen Jobs hängen daran; `scripts/release-tag-herkunft_test.sh`
+hält das im Workflow `release-latest` fest. Die Läufer-Tags `desktop-runner-v*` und `linux-runner-v*` schützt die Tag-Regel
+(nur Admins legen an).
+Die Prüfung ergänzt die Regeln des Repositorys, sie ersetzt sie nicht.
+
 **Sicherheitslücken** bitte nicht als öffentliches Issue, sondern an
 `security@januaport.ai`.
 

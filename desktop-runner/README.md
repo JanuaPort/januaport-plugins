@@ -788,7 +788,8 @@ Registrierung durch Zugriffsschutz/Richtlinie meldet die Installation deutlich
 den Rückfall auf HKCU Run. Dort fehlt die automatische Wiederaufnahme nach
 Absturz. Die HKCU-Run-Werte heißen `JanuaPortDesktopLaeufer` und
 `JanuaPortBedienfeld`. Deinstallation entfernt COM und HKCU Run für beide Exe und den Startmenü-Eintrag,
-beendet ein laufendes Bedienfeld aus diesem Ordner für den eigenen Benutzer und
+beendet ein laufendes Bedienfeld aus diesem Ordner für den eigenen Benutzer,
+hebt den Schreibschutz der Umgebungen unter `envs\` auf (JanuaPort/januaport#1780) und
 lässt die DPAPI-Dateien einschließlich Halt, Kopplung und unbestätigten Ergebnissen
 liegen. Einen laufenden Läufer nötigenfalls über die Aufgabenplanung beenden.
 Status zeigt nur Kopplungs-/Installations-Bools; installiert verlangt beide Exe;
@@ -859,6 +860,20 @@ Bricht der Läufer ab, nachdem eine Umgebung nach `envs\` umbenannt, ihr Siegel 
 ihn vollständig (ohne Verweisen zu folgen). Ist dagegen ein Siegel gespeichert, bleibt ein abweichendes Verzeichnis
 Manipulation (`refused/hash`) und wird nie still repariert.
 
+**Fertige Umgebungen sind für die Person nicht beschreibbar (JanuaPort/januaport#1780).** Nach dem Verschieben
+nach `envs\` und vor dem Speichern des Siegels setzt der Läufer auf den Ordner eine geschützte, vererbte Eintragung:
+Lesen, Ausführen und Löschen, dazu das Recht, die Rechte zu ändern. Schreiben, Anhängen und Anlegen fehlen. Löschen
+bleibt erlaubt, damit auch eine ältere Fassung die Umgebung räumen kann; eine Umgebung mit fehlenden Dateien gilt nicht
+als fertig (`refused/hash`). Der Läufer löst die Rechte vor dem Aufräumen und Neubau, bei Widerruf und Neukopplung und bei `uninstall`. Beim Start von `run` holt er die Rechte an
+vorhandenen Umgebungen nach (Abbruch dazwischen, Bestand älterer Fassungen). Scheitert das Setzen beim Bauen, entsteht
+kein Siegel und der Pin ist nicht bereit; scheitert das Nachholen beim Start, steht `10 2` im Log und der Start geht
+weiter. `__pycache__` entsteht ohnehin nicht (`-B`). Ein Skript oder eine Bibliothek, die neben sich Zwischendateien
+ablegen will, bekommt einen Zugriffsfehler und muss nach `TEMP` ausweichen.
+
+**Rückweg auf eine ältere Fassung:** Der Schreibschutz braucht dafür keinen eigenen Schritt. Eine ältere Fassung kennt
+ihn nicht, darf die Dateien aber löschen und kann deshalb aufräumen, widerrufen und neu koppeln. Andere Grenzen des
+Rückwegs bleiben (gespeicherter Abgleich, siehe „`jnpt.element` und `oberflaeche.json`“).
+
 **Skripte bekommen ein privates TEMP.** Jeder Lauf erhält ein frisches, leeres
 Verzeichnis <code>%LOCALAPPDATA%\JanuaPort\desktop-runner\tmp\&lt;Lauf-ID&gt;\</code>
 (Lauf-ID: SHA-256 des Lauf-Schlüssels). Es ist <code>TEMP</code>, <code>TMP</code>
@@ -869,7 +884,8 @@ Lauf, es gibt keine Größenbremse (Wandzeit, eigene Platte). Wer Daten behalten
 will, übergibt sie als Ergebnis an Werkzeuge der Anlage. Aufräumen und Start-Besen
 steigen nie in Junctions oder Symlinks ein, auch nicht in solche, die das Skript
 selbst angelegt hat. Schreiben ins Pin-Verzeichnis oder die Umgebung bleibt
-verboten: die Prüfung vor jedem Start verweigert danach mit `refused/hash`.
+verboten: Die Rechte lassen den Versuch mit einem Zugriffsfehler scheitern. Löscht ein Skript Dateien oder hebt es die
+Rechte auf und ändert etwas, verweigert die Prüfung vor dem nächsten Start mit `refused/hash`.
 `LOCALAPPDATA`, `USERPROFILE` und `APPDATA` fehlen in der Kind-Umgebung; wer sie
 braucht, nimmt TEMP.
 
@@ -930,6 +946,21 @@ fälligen Slot eines anderen Pins auf demselben Gerät aufrufen. Alle Pins eines
 Geräts teilen damit ihr Vertrauen und ihre Werkzeugrechte. Wer getrennte
 Werkzeugrechte braucht, nimmt getrennte Geräte bzw. getrennte Konten.
 
+**Gefiltertes Token für Skripte (JanuaPort/januaport#1780, Teil 1).** Ein Skript startet mit einem eingeschränkten
+Token: Die Gruppe `LOCAL` (S-1-2-0) kann nur noch verweigern, und alle Privilegien außer dem zum Durchqueren von Ordnern
+fehlen. Die übrigen Gruppen, Integrität, Fenster-Station und Desktop bleiben; Kindprozesse des Skripts erben das Token.
+Scheitert das Filtern, startet das Skript nicht. **Das ist noch keine Grenze:** Kein Objekt des Läufers verlangt bisher
+`LOCAL`, der Absatz oben gilt unverändert. Restwege auch mit dem Schreibschutz der Umgebung:
+
+- Ein Skript derselben Person kann die Rechte an `envs\<key>` selbst wieder ändern.
+- Es kann Dateien der Umgebung löschen oder hinausschieben. Austauschen kann es sie so nicht, aber der Pin startet dann
+  nicht mehr, bis ein neuer Commit des Pins oder eine neue Kopplung die Umgebung neu aufbaut.
+- Der Ordner `envs\` darüber bleibt beschreibbar, ein Skript kann `envs\<key>` umbenennen und einen eigenen an die Stelle
+  setzen. Vor jedem Start rechnet der Läufer weiter gegen das Siegel.
+- Ein Skript kann einen Prozess mit dem Explorer als Elternprozess starten; dieser bekommt das volle Token. Dasselbe
+  gilt für Prozesse, die über COM, Aufgabenplanung oder WMI entstehen.
+- Läuft der Läufer erhöht, bleibt auch das Skript erhöht.
+
 ## Prüfung und Release
 
 ~~~powershell
@@ -967,6 +998,8 @@ bricht das Release ab; ein unsigniertes Release gibt es nicht.
 
 Zwei Wege, ein Bau-Pfad (Tests, Bau, Signatur, Provenance, Veröffentlichung); beide enden in einem
 **Pre-Release** (`prerelease: true`, `make_latest: "false"`):
+
+Vor dem Auslösen: [Prüfpunkt je Läufer-Release: Python-Allowlist](CLAUDE.md#benannte-grenzen), das Ergebnis steht im Release-Eintrag.
 
 1. **Tag-Push** `desktop-runner-vX.Y.Z` (lokal, Admin; der Tag liegt vor dem Lauf).
 2. **Dispatch** (Cloud-Brains, ohne Tag-Push). Der Job `tag` löst `ref` einmal zu einer vollen SHA auf und prüft
@@ -1228,9 +1261,11 @@ Die systemweite Beschränkung bleibt aktiv.
    Eigene Cache-Pfade brauchen Schreibzugriff in der Unit und müssen auch
    für die lokale Container-Laufzeit unter demselben Pfad erreichbar sein.
    Zustand und Geheimnisverzeichnis dürfen sich nicht überlappen. `runner.json`
-   und das `docker_path`-Programm samt ihren Ordnern müssen root oder `jnpt-runner`
-   gehören und dürfen für Gruppe und andere nicht schreibbar sein (zum Beispiel
-   `chmod 644 /etc/jnpt-runner/runner.json`); sonst bricht der Läufer ab.
+   und das `docker_path`-Programm samt **allen** Ordnern bis `/` müssen root oder
+   `jnpt-runner` gehören und dürfen für Gruppe und andere nicht schreibbar sein
+   (zum Beispiel `chmod 644 /etc/jnpt-runner/runner.json`); sonst bricht der Läufer ab.
+   Bei Symlinks gilt das für den Link, seinen Ordner und den ganzen Weg zum Ziel.
+   Sticky-Ordner von root wie `/tmp` sind als Durchgang erlaubt.
 3. `/var/lib/jnpt-runner` und `/var/lib/jnpt-runner/state` mit Eigentümer
    `jnpt-runner`, Modus 0700 anlegen. Credential, Integritätsschlüssel, Manifest,
    Journal und Sperrdatei erhalten 0600. Fremde Rechte oder Symlinks werden
@@ -1264,6 +1299,7 @@ Die systemweite Beschränkung bleibt aktiv.
 | Uhr des Servers weicht ab: `<Wert>` | Zeitsynchronisation von Läufer und Anlage prüfen. Bei TLS auch den Gültigkeitsbeginn des Zertifikats prüfen. |
 | Kern nicht erreichbar: `<Host>` | DNS, Netzwerk, Port und Erreichbarkeit des Kerns prüfen. |
 | TLS-Prüfung fehlgeschlagen: `<Klasse>`, Host `<Host>` | Hostnamen, Zertifikatskette, Gültigkeit und gegebenenfalls den hinterlegten Fingerabdruck prüfen. |
+| Pfad `"<Pfad>"` ist nicht vertrauenswürdig: `<Grund>`. | Eigentümer oder Schreibrecht des genannten Eintrags korrigieren (`namei -l` zeigt die Kette). Erscheint auch bei `run` und `status`. |
 | Desktop-Läufer: Vorgang fehlgeschlagen (E1). unbekannter Fehler | Konfiguration, Laufzeit und Anlagen-URL prüfen. Bei Rückfragen nur die Meldung weitergeben. |
 
 Die Zeitangabe vergleicht den Gültigkeitsbeginn eines noch nicht gültigen

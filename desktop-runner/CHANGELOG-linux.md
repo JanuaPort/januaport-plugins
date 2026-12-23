@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#1785 Die Rechteprüfung für `runner.json` und `docker_path`
+  folgt Symlinks bis zum Ziel und prüft jeden Ordner bis `/`, nicht mehr nur
+  die Datei und den Ordner des genannten Pfads. **Vor dem Update prüfen:** Ist
+  irgendein Ordner auf dem Weg für Gruppe oder andere schreibbar (etwa
+  `/usr/local` mit Modus 2775 auf älteren Debian-Anlagen) oder gehört er weder
+  root noch dem Läufer, startet der Läufer nicht. Die Meldung nennt den
+  abgewiesenen Pfad und den Grund (Eigentümer oder Schreibrecht) statt nur „E1“;
+  `namei -l <Pfad>` zeigt die Kette.
+
 - JanuaPort/januaport#2067 Sandbox-Jobs können mit Vertrag 7 und
   `etl_objekt_url` einzelne Objekte lesen. Der Läufer holt die Freigabe
   beim Kern und überträgt den Inhalt per HTTPS in die netzlose Sandbox.

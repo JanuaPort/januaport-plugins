@@ -12,6 +12,12 @@ von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kern
   v1.0.23 vom 13.11.2025, nichts relevant; govulncheck für Windows 0 Treffer. Python-Allowlist unverändert (3.12.10, 3.13.9): Für 3.12 gibt es bei
   python.org kein neueres Embeddable-ZIP, für 3.13 gibt es 3.13.10 bis 3.13.17; das Anheben ist ein eigener Schritt.
 
+- **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
+  blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
+- **Skripte unter Windows** (JanuaPort/januaport#1780, Teil 1): Skripte starten mit gefiltertem Token (LOCAL nur
+  verweigern, ohne Privilegien); fertige Umgebungen sind nicht mehr beschreibbar (Lesen, Ausführen, Löschen).
+  **Bitte prüfen:** Ein Skript oder eine Bibliothek, die Dateien neben sich ablegt, bekommt jetzt einen Zugriffsfehler und
+  muss nach `TEMP` ausweichen.
 - **Heben auf Latest** (JanuaPort/januaport#2163): Vor dem Heben werden die Dateien des Release geladen und gegen
   `SHA256SUMS` und den Herkunftsnachweis geprüft, danach mit den Dateien von latest verglichen. Betrifft nur den
   Release-Ablauf.

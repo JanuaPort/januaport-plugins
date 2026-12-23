@@ -6,6 +6,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 sha=0123456789abcdef0123456789abcdef01234567
+# Ohne permissions-Block ist ein Workflow schon deshalb release-erreichbar.
+lesend='permissions:
+  contents: read'
 
 # case_ <name> <expected exit> <file>=<content> ...
 case_() {
@@ -70,11 +73,13 @@ case_ release_setup_go_name_davor 0 "x-release.yml=    steps:
 case_ promote_auch 1 "x-promote.yml=      - uses: actions/setup-go@$sha"
 case_ aufgerufener_workflow_ist_release_erreichbar 1 "x-release.yml=jobs:
   tests:
-    uses: ./.github/workflows/ci.yml" "ci.yml=    steps:
+    uses: ./.github/workflows/ci.yml" "ci.yml=$lesend
+    steps:
       - uses: actions/setup-go@$sha
         with:
           go-version-file: go.mod"
-case_ nicht_erreichbarer_ci_cache_erlaubt 0 "ci.yml=    steps:
+case_ nicht_erreichbarer_ci_cache_erlaubt 0 "ci.yml=$lesend
+    steps:
       - uses: actions/setup-go@$sha
         with:
           go-version-file: go.mod"
@@ -87,7 +92,8 @@ case_ zweiter_setup_go_ohne_cache_aus 1 "x-release.yml=    steps:
           go-version: '1.26'"
 
 # Ilka W1 (#1779): Release-Job in einer CI-Datei ohne release im Namen.
-case_ tag_ausloeser_ohne_namen 1 "ci.yml=on:
+case_ tag_ausloeser_ohne_namen 1 "ci.yml=$lesend
+on:
   push:
     tags:
       - 'x/v*'
@@ -115,12 +121,88 @@ jobs:
     steps:
       - uses: actions/setup-go@$sha # v5.6.0"
 case_ docker_tags_kein_ausloeser 0 "ci.yml=on: push
+$lesend
 jobs:
   b:
     steps:
       - uses: docker/build-push-action@$sha
         with:
           tags: x:lokal
+      - uses: actions/setup-go@$sha # v5.6.0"
+
+# Hinweise aus der R4 zu #1779: write-all, fehlender permissions-Block und das Ereignis release.
+go_mit_cache="jobs:
+  b:
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0"
+case_ write_all_oben 1 "ci.yml=on: push
+permissions: write-all
+$go_mit_cache"
+case_ write_all_gequotet 1 "ci.yml=on: push
+permissions: 'write-all' # alles
+$go_mit_cache"
+case_ write_all_am_job 1 "ci.yml=on: push
+$lesend
+jobs:
+  b:
+    permissions: write-all
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0"
+case_ ohne_permissions_block 1 "ci.yml=on: push
+$go_mit_cache"
+case_ ohne_permissions_block_cache_aus 0 "ci.yml=on: push
+$go_mit_cache
+        with:
+          cache: false"
+case_ permissions_nur_im_kommentar 1 "ci.yml=on: push
+# permissions: erbt vom Repo
+$go_mit_cache"
+case_ leerer_permissions_block_zaehlt 0 "ci.yml=on: push
+permissions: {}
+$go_mit_cache"
+case_ read_all_ist_kein_schreibrecht 0 "ci.yml=on: push
+permissions: read-all
+$go_mit_cache"
+case_ on_release_mapping 1 "ci.yml=$lesend
+on:
+  release:
+    types: [published]
+$go_mit_cache"
+case_ on_release_skalar 1 "ci.yml=$lesend
+on: release
+$go_mit_cache"
+case_ on_release_flussliste 1 "ci.yml=$lesend
+on: [push, release]
+$go_mit_cache"
+case_ on_release_blockliste 1 "ci.yml=$lesend
+on:
+  - push
+  - release
+$go_mit_cache"
+case_ on_release_blockliste_ohne_einzug 1 "ci.yml=$lesend
+on:
+- release
+$go_mit_cache"
+case_ on_gequotet_release 1 "ci.yml=$lesend
+\"on\":
+  # Kommentar vor dem ersten Ereignis
+  release:
+$go_mit_cache"
+case_ release_als_zweigname_kein_ereignis 0 "ci.yml=$lesend
+on:
+  push:
+    branches:
+      - release
+$go_mit_cache"
+case_ release_im_kommentar_kein_ereignis 0 "ci.yml=$lesend
+on: push # kein release
+$go_mit_cache"
+case_ job_namens_release_kein_ereignis 0 "ci.yml=$lesend
+on:
+  push:
+jobs:
+  release:
+    steps:
       - uses: actions/setup-go@$sha # v5.6.0"
 
 exit $fails

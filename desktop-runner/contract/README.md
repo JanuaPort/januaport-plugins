@@ -275,8 +275,8 @@ Hex-Zeichen), ein Punkt und drei Gruppen zu vier Zeichen aus Crockford-Base32
 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, ohne I/L/O/U oder Alias-Schreibweisen).
 Die Geräte-ID ordnet die fünf Fehlversuche dem Gerät zu; die zwölf Zeichen
 dahinter sind gleichverteilt kryptografisch zufällig: **60 Bit Geheimnis**. Die
-Geräte-ID ist öffentlich und eindeutig. Nach **5 Fehlversuchen** zu diesem Gerät ist der Code verbrannt;
-Erfolg und Verbrennen bleiben bis zum ursprünglichen Ablauf vermerkt. Unbekannte,
+Geräte-ID ist öffentlich und eindeutig. Nach **5 Fehlversuchen** zu diesem Gerät ist der Code verbrannt.
+Erfolg, Verbrennen und ein Versuch nach Ablauf löschen den Code in der Anlage. Unbekannte,
 verbrannte und verbrauchte Codes ergeben denselben 401-Fehler. Eine
 **globale Bremse** gilt auch für unbekannte Kennungen: `429` plus `Retry-After`.
 
