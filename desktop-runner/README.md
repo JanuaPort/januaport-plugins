@@ -1219,9 +1219,11 @@ Die systemweite Beschränkung bleibt aktiv.
    Eigene Cache-Pfade brauchen Schreibzugriff in der Unit und müssen auch
    für die lokale Container-Laufzeit unter demselben Pfad erreichbar sein.
    Zustand und Geheimnisverzeichnis dürfen sich nicht überlappen. `runner.json`
-   und das `docker_path`-Programm samt ihren Ordnern müssen root oder `jnpt-runner`
-   gehören und dürfen für Gruppe und andere nicht schreibbar sein (zum Beispiel
-   `chmod 644 /etc/jnpt-runner/runner.json`); sonst bricht der Läufer ab.
+   und das `docker_path`-Programm samt **allen** Ordnern bis `/` müssen root oder
+   `jnpt-runner` gehören und dürfen für Gruppe und andere nicht schreibbar sein
+   (zum Beispiel `chmod 644 /etc/jnpt-runner/runner.json`); sonst bricht der Läufer ab.
+   Bei Symlinks gilt das für den Link, seinen Ordner und den ganzen Weg zum Ziel.
+   Sticky-Ordner von root wie `/tmp` sind als Durchgang erlaubt.
 3. `/var/lib/jnpt-runner` und `/var/lib/jnpt-runner/state` mit Eigentümer
    `jnpt-runner`, Modus 0700 anlegen. Credential, Integritätsschlüssel, Manifest,
    Journal und Sperrdatei erhalten 0600. Fremde Rechte oder Symlinks werden

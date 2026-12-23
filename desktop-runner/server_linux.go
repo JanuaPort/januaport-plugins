@@ -31,23 +31,77 @@ type serverConfig struct {
 	SecretsDir string `json:"secrets_dir"`
 }
 
-// trustedFile verlangt, dass die Datei und ihr Ordner nur root oder dem Läufer
-// gehören und für andere nicht schreibbar sind (JanuaPort/januaport#1785):
-// Wer runner.json oder das docker-Programm ersetzen kann, lässt den Läufer ein
-// fremdes Programm mit seinen Rechten starten. Symlinks werden aufgelöst; der
-// Ordner des Eintrags selbst zählt, weil dort ein Ersatz Platz fände.
+// trustedFile verlangt, dass nur root oder der Läufer ersetzen kann, was der
+// Kernel unter path öffnet (JanuaPort/januaport#1785): Jeder Eintrag von / bis zum
+// Ziel, auch jeder Symlink und der Weg zu dessen Ziel, gehört root oder dem
+// Läufer, Ordner und Datei sind für Gruppe und andere nicht schreibbar.
+// Aufgelöst wird Glied für Glied statt mit filepath.EvalSymlinks: So zählen auch
+// die Zwischenglieder einer Kette, und ".." meint den Ordner über dem Linkziel.
 func trustedFile(path string) error {
-	for _, p := range []string{path, filepath.Dir(path)} {
-		info, err := os.Stat(p)
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
 		if err != nil {
 			return err
 		}
-		st, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || (st.Uid != 0 && int(st.Uid) != os.Geteuid()) || info.Mode().Perm()&0o022 != 0 {
-			return client.ErrProtocol
+		path = wd + "/" + path // filepath.Join kürzte ".." vor der Auflösung
+	}
+	if _, err := trustedEntry("/", true); err != nil {
+		return err
+	}
+	dir, rest, links := "/", strings.Split(path, "/"), 0
+	for len(rest) > 0 {
+		name := rest[0]
+		rest = rest[1:]
+		switch name {
+		case "", ".":
+			continue
+		case "..":
+			dir = filepath.Dir(dir) // dir ist schon aufgelöst und geprüft
+			continue
 		}
+		entry := filepath.Join(dir, name)
+		mode, err := trustedEntry(entry, len(rest) > 0)
+		if err != nil {
+			return err
+		}
+		if mode&os.ModeSymlink == 0 {
+			dir = entry
+			continue
+		}
+		if links++; links > 40 {
+			return syscall.ELOOP
+		}
+		target, err := os.Readlink(entry)
+		if err != nil {
+			return err
+		}
+		if filepath.IsAbs(target) {
+			dir = "/"
+		}
+		rest = append(strings.Split(target, "/"), rest...)
 	}
 	return nil
+}
+
+// trustedEntry prüft einen Eintrag der Kette, ohne einem Symlink zu folgen. Ein
+// Sticky-Ordner von root (wie /tmp) ist als Durchgang erlaubt: Dort ersetzt nur
+// der Eigentümer seinen Eintrag, und den prüft der nächste Aufruf.
+func trustedEntry(path string, durchgang bool) (os.FileMode, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || (st.Uid != 0 && int(st.Uid) != os.Geteuid()) {
+		return 0, client.ErrProtocol
+	}
+	mode := info.Mode()
+	sticky := durchgang && mode.IsDir() && mode&os.ModeSticky != 0 && st.Uid == 0
+	// Die Rechtebits eines Symlinks gelten nicht, ihn schützt sein Ordner.
+	if mode&os.ModeSymlink == 0 && mode.Perm()&0o022 != 0 && !sticky {
+		return 0, client.ErrProtocol
+	}
+	return mode, nil
 }
 
 func loadServerConfig(path string) (serverConfig, error) {

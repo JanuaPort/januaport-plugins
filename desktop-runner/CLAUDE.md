@@ -1656,12 +1656,17 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   auf die Code-Meldung (#2072). Nur feste Klassen, geprüfter Host und gemessene
   Zeitdifferenz gelangen in Kopplungsdiagnosen, keine Antworttexte oder Geheimnisse.
   Tests: TestLinuxElternordner, TestLinuxKopplungsfehler, TestFehlerCLI (Windows E1).
-- D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Datei und
-  ihr Ordner gehören root oder dem Läufer (euid) und sind für Gruppe und andere nicht schreibbar
-  (`mode & 022 == 0`); Symlinks werden aufgelöst, ein fehlendes `docker_path` ist ein Fehler.
-  Sonst ließe sich das Programm austauschen, das der Läufer mit seinen Rechten startet.
-  Tests: `TestLinuxKonfigurationRechtepruefung`, `…FremderEigentuemer` (nur als root prüfbar, sonst Skip),
-  `…OrdnerFuerAndereSchreibbar`.
+- D6 (#1785): `loadServerConfig` prüft `runner.json` und `docker_path` mit `trustedFile`: Jeder Eintrag
+  von `/` bis zum Ziel gehört root oder dem Läufer (euid), Ordner und Datei sind für Gruppe und andere
+  nicht schreibbar (`mode & 022 == 0`). Symlinks werden Glied für Glied aufgelöst: Geprüft werden der
+  Ordner jedes Links, der Eigentümer des Links und die ganze Kette zu seinem Ziel. Nicht
+  `filepath.EvalSymlinks` (Zwischenglieder einer Kette blieben ungeprüft) und kein `filepath.Join`/`Abs`
+  vor der Auflösung (`link/..` meint den Ordner über dem Ziel). Ausnahme: Ein Sticky-Ordner von root (wie
+  `/tmp`) darf als Durchgang schreibbar sein. Ein fehlendes `docker_path` ist ein Fehler. Sonst ließe sich
+  das Programm austauschen, das der Läufer mit seinen Rechten startet. Grenze: Die Prüfung läuft beim
+  Start, nicht vor jedem Aufruf des Programms.
+  Tests: `TestTrustedFile*`, `TestLinuxKonfigurationRechtepruefung`, `…FremderEigentuemer`,
+  `…OrdnerFuerAndereSchreibbar`, `…SymlinkZiel`; fremder Eigentümer und root-Sticky nur als root, sonst Skip.
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal
   in Vertrag 6 und 7. Nur Container-Pins erlauben rootful.
