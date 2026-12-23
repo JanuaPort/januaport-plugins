@@ -228,9 +228,9 @@ Paket zu aktualisieren genügt deshalb nicht. So stellen Sie um:
 4. Probelauf mit einem Testsatz.
 
 Bis zur Umstellung: Setzen Sie vor die Aktionen 3 und 4 die Aktion **„Text
-ersetzen"** / *Replace text* mit dem regulären Ausdruck `[\r\n]+`, ersetzt
-durch ein Leerzeichen, für `Buchungsnr`, `Schritt` und `Meldung`, damit die
-Werte sicher einzeilig ankommen.
+ersetzen"** / *Replace text* mit dem regulären Ausdruck
+`[\r\n'\u2018-\u201B]+`, ersetzt durch ein Leerzeichen, für `Buchungsnr`,
+`Schritt` und `Meldung`. Das ist eine Übergangslösung, stellen Sie zeitnah um.
 
 Ein Endpunkt, der mit `http://` beginnt, wird ab dieser Fassung abgewiesen,
 auch von den bisherigen Skripttexten, weil sie dasselbe Modul laden.
