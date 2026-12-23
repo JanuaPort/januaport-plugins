@@ -82,6 +82,8 @@ Regeln:
   Modul prüft die Kernversion nicht selbst — vor dem Rollout den Kern
   aktualisieren.
 - Eine Kartei-Satzart mit den Feldern oben, auf der Anlage eingerichtet.
+- Die Anlage ist über **https** erreichbar. Modul und Anschluss-Prüfung weisen
+  jede andere Adresse ab, bevor ein Token gelesen wird, auch `localhost`.
 - Ein **Token** für den Roboter mit genau zwei Scopes — die Satzart lesen und
   **ein** werkzeug-genaues Schreibrecht:
 
@@ -116,10 +118,12 @@ Get-ExecutionPolicy -List
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # falls Restricted oder AllSigned
 ```
 
-**4. Token ablegen.** Der Wert erscheint bei `token create` genau einmal:
+**4. Token ablegen.** Der Wert erscheint bei `token create` genau einmal.
+`/pass` steht ohne Wert: `cmdkey` fragt danach, der Token landet so nicht in
+der Befehlszeile und ihrem Verlauf.
 
 ```powershell
-cmdkey /generic:jnpt-roboter /user:roboter /pass:<Token-Wert>
+cmdkey /generic:jnpt-roboter /user:roboter /pass
 ```
 
 Der Name nach `/generic:` muss `CredentialTarget` entsprechen. Prüfen, ohne
@@ -153,6 +157,13 @@ Connect-Jnpt -Endpoint $ep -Token $tok
 
 Erwartet: `<satzart>_get`, `_search`, `_update` — weder `_add` noch `_delete`.
 
+**7. Übergabeordner anlegen.** Einmalig, im Konto des Flows. Dorthin schreibt
+der Flow vor jeder Skript-Aktion die Werte (`pad/FLOW-VORLAGE.md`):
+
+```powershell
+New-Item -ItemType Directory -Force (Join-Path $env:USERPROFILE 'JanuaPort\uebergabe')
+```
+
 ## Ein Probelauf ohne PAD
 
 ```powershell
@@ -181,7 +192,8 @@ Die Ausgabe trägt nur Zähler und die Lauf-Kennung, nie Satzinhalte.
 ## Mit PAD
 
 `pad/FLOW-VORLAGE.md` lesen, dann den Inhalt der vier Skripte je in eine
-Aktion **„PowerShell-Skript ausführen"** einfügen:
+Aktion **„PowerShell-Skript ausführen"** einfügen und davor je eine Aktion
+**„Text in Datei schreiben"** setzen:
 
 | Skript | Schritt | Ausgabe (eine Zeile JSON) |
 |---|---|---|
@@ -192,12 +204,36 @@ Aktion **„PowerShell-Skript ausführen"** einfügen:
 
 Ein Abbruch ist immer ein Skriptfehler (PAD-Variable `ScriptError`).
 
-Die Platzhalter in Prozentzeichen sind PAD-Variablen: `Modulpfad`,
-`Endpoint`, `Satzart`, `SatzId`, `Lauf`, `Buchungsnr`, `Schritt`, `Meldung`.
-Es gibt **keinen** Platzhalter für den Token. Zwei Einstellungen je Aktion
-sind nicht verhandelbar: **Timeout 120** (der Default 10 reißt den Lauf) und
-**„Bei Fehler wiederholen" AUS**. Läuft ein Skript versehentlich ohne PAD,
-bricht es mit „Platzhalter nicht ersetzt" ab.
+**Die Skripttexte sind konstant.** Sie fügen sie ein, wie sie sind;
+Flow-Variablen gehören nie in den Text einer Skript-Aktion. Die Werte kommen
+aus der Übergabedatei unter
+`<Benutzerordner des Flow-Kontos>\JanuaPort\uebergabe\`: eine Zeile je Wert,
+`Name=Wert`, feste Reihenfolge, der letzte Wert reicht bis zum Dateiende. Das
+Skript liest die Datei und löscht sie sofort, erst danach arbeitet es. Fehlt
+sie, bricht es mit „Uebergabedatei fehlt" ab; ein Lauf ohne PAD geht mit
+`Invoke-Lauf.ps1`. Der Token steht in **keiner** Datei.
+
+Zwei Einstellungen je Skript-Aktion sind nicht verhandelbar: **Timeout 120**
+(der Default 10 reißt den Lauf) und **„Bei Fehler wiederholen" AUS**.
+
+## Bestehende Flows umstellen
+
+Die Skripttexte liegen **im Flow**, nicht in den Dateien dieses Pakets. Das
+Paket zu aktualisieren genügt deshalb nicht. So stellen Sie um:
+
+1. Den Übergabeordner anlegen (Einrichtung, Schritt 7).
+2. Vor jede der vier Skript-Aktionen die Aktion „Text in Datei schreiben"
+   einfügen (`pad/FLOW-VORLAGE.md`, Abschnitt 3).
+3. Die vier Skripttexte durch die neuen ersetzen.
+4. Probelauf mit einem Testsatz.
+
+Bis zur Umstellung: Setzen Sie vor die Aktionen 3 und 4 die Aktion **„Text
+ersetzen"** / *Replace text* mit dem regulären Ausdruck `[\r\n]+`, ersetzt
+durch ein Leerzeichen, für `Buchungsnr`, `Schritt` und `Meldung`, damit die
+Werte sicher einzeilig ankommen.
+
+Ein Endpunkt, der mit `http://` beginnt, wird ab dieser Fassung abgewiesen,
+auch von den bisherigen Skripttexten, weil sie dasselbe Modul laden.
 
 ## Was das Modul garantiert
 
@@ -235,7 +271,10 @@ bricht es mit „Platzhalter nicht ersetzt" ab.
 - **Kein Retry auf Schreibschritten.** JanuaPort sendet jeden Aufruf genau
   einmal, es gibt keine Deduplizierung.
 - **Der Token erscheint nie** in einer Ausgabe, einem Protokoll oder einem
-  Fehlertext.
+  Fehlertext, und er geht nur über **https** hinaus.
+- **Jeder Wert gilt für genau einen Schritt:** Die Übergabedatei wird gelesen
+  und gelöscht, bevor etwas geladen oder gesendet wird. Ein wiederholter
+  Schritt ohne neue Datei schreibt nichts.
 - **Der Fehlertext ist eine Meldung, kein Protokoll:** eine Zeile, höchstens
   200 Zeichen. Keine personenbezogenen Daten hineinschreiben.
 
@@ -263,8 +302,8 @@ bricht es mit „Platzhalter nicht ersetzt" ab.
 - **Getestet:** mit Pester unter Windows PowerShell 5.1, Transport gemockt
   (Workflow `kartei-rpa`). Die Tests prüfen jede Verweigerung, das
   Zurücksenden aller gelesenen Felder, die Einstellungen, die Ausgabeformen der vier
-  PAD-Skripte und den Quelltext selbst (nur ASCII, kein Token-Wert, keine
-  fremden Prozent-Paare in `pad/`).
+  PAD-Skripte, die Übergabedateien, die Ablehnung von `http` und den Quelltext
+  selbst (nur ASCII, kein Token-Wert, kein Prozentzeichen in `pad/`).
 - **Herkunft:** Die Vorfassung dieses Moduls wurde gegen eine echte Anlage
   über TLS erprobt. Im Pilotbetrieb, aus dem das Rezept `zahlungseingang`
   stammt, bucht dagegen ein von Hand gebauter Flow; weder die Vorfassung noch
