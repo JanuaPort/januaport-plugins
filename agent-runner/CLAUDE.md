@@ -129,6 +129,9 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 - 4 MiB je eingehender HTTP-Anfrage und je HTTP-Antwort auf beiden
   Gateway-Pfaden (Bearer-Transport), 1024 Werkzeugdefinitionen und
   höchstens 1024 unterschiedliche Folgeseiten sind Protokollschutz.
+- Parallele Läufe begrenzt nur der Kern (`max_concurrent_runs`); der Speicherbedarf
+  wächst mit ihnen. Rechenregel für `mem_limit` mit Mess- und Rechenanteil: README
+  „Speicher bei parallelen Läufen“ (JanuaPort/januaport#2166).
 - Summengrenze für Werkzeugergebnisse (JanuaPort/januaport#1782): Jeder Modellaufruf
   schickt die ganze Historie neu, der Kern nimmt höchstens 4 MiB Anfrage an
   (`internal/modelgate/request.go` im Kern-Repo), und der Container hat `mem_limit: 256m`.

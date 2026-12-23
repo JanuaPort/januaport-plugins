@@ -79,6 +79,34 @@ der Compose: 256 MiB, 64 PIDs. Der HTTP-Client folgt keinen Weiterleitungen
 und verwendet keinen Proxy aus der Umgebung. Eine Netzfreigabe ist in B1
 nicht vorgesehen.
 
+## Speicher bei parallelen Läufen
+
+Wie viele Agenten-Läufe gleichzeitig laufen, stellt der Admin im Kern ein
+(`max_concurrent_runs`, ab Werk 2). Der Läufer hat dafür keine eigene Grenze;
+`mem_limit` in der Compose muss mitwachsen. Läuft der Container über den Wert,
+beendet ihn der Kernel und alle laufenden Agenten-Läufe brechen ab.
+
+**Rechenregel:** `mem_limit` ≥ 32 MiB + Läufe × 64 MiB.
+
+| gleichzeitige Läufe | rechnerisch | `mem_limit` |
+|---|---|---|
+| 1 bis 3 | 96 bis 224 MiB | `256m` (Vorgabe) |
+| 4 | 288 MiB | `320m` |
+| 8 | 544 MiB | `576m` |
+
+Gemessen:
+
+- **Grundbedarf** rund 10 MiB (`VmRSS` des statischen Binaries im Leerlauf,
+  Linux amd64, außerhalb eines Containers). Die 32 MiB sind das mit Reserve.
+- **Je Lauf** höchstens 33 MiB Heap-Zuwachs bei Werkzeugergebnissen an der
+  4-MiB-Summengrenze (`TestToolResultSumPeakHeapAtAdapter`, Protokolle
+  `anthropic` und `openai`, knapp eingestellter Speicherbereiniger, je Test ein
+  Lauf). Der Test lässt bis 64 MiB zu; mit diesem Wert wird gerechnet.
+
+Gerechnet und nicht gemessen sind die Tabelle, mehrere Läufe zugleich, das
+Protokoll `openai-responses` und der Speicherbereiniger in seiner
+Standardeinstellung. Die Regel ist ein Planungswert, keine Zusage.
+
 ## Grenzen und Protokoll
 
 Schritte und Werkzeugaufrufe werden nach den Anfragegrenzen im Runner

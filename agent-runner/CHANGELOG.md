@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2166** — Doku: Rechenregel für `mem_limit` bei mehr
+  gleichzeitigen Läufen (README, Kommentar in der Compose). Keine neue
+  Einstellung, die Vorgabe bleibt `256m`.
+
 ## 1.1.1 — 2026-12-15 (JanuaPort/januaport#1846, #1862)
 
 - **Responses: Werkzeuge mit `"strict": false`** (JanuaPort/januaport#1846, Live-Befund 15.12. c-7727594876). Ohne das Feld prüft
