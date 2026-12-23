@@ -1,6 +1,6 @@
 # Änderungen — Bing Webmaster
 
-## 0.1.3 — unveröffentlicht
+## 0.1.3 — 2026-12-23
 
 - Sicherheits-Update des Basis-Abbilds (JanuaPort/januaport#2125): `python:3.12-slim` von Debian 13.7 auf 13.8.
   Schließt die behebbaren hohen Meldungen in openssl, libc6, zlib1g, libzstd1, apt und passwd. Programm,
