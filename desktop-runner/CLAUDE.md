@@ -1664,8 +1664,9 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   vor der Auflösung (`link/..` meint den Ordner über dem Ziel). Ausnahme: Ein Sticky-Ordner von root (wie
   `/tmp`) darf als Durchgang schreibbar sein. Ein fehlendes `docker_path` ist ein Fehler. Sonst ließe sich
   das Programm austauschen, das der Läufer mit seinen Rechten startet. Grenze: Die Prüfung läuft beim
-  Start, nicht vor jedem Aufruf des Programms.
-  Tests: `TestTrustedFile*`, `TestLinuxKonfigurationRechtepruefung`, `…FremderEigentuemer`,
+  Start, nicht vor jedem Aufruf des Programms. Die CLI nennt den abgewiesenen Eintrag und den Grund
+  (Eigentümer oder Schreibrecht; `pfadFehler`, `errors.Is(err, client.ErrProtocol)` gilt weiter).
+  Tests: `TestLinuxStartmeldungNenntPfad` (nicht als root), `TestTrustedFile*`, `TestLinuxKonfigurationRechtepruefung`, `…FremderEigentuemer`,
   `…OrdnerFuerAndereSchreibbar`, `…SymlinkZiel`; fremder Eigentümer und root-Sticky nur als root, sonst Skip.
 - D5: Runtime beim Start aus Docker SecurityOptions bzw. Podman host.security
   erkennen, unbekannt/zu alt → refused/runtime. Pair/Heartbeat melden das Merkmal

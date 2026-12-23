@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,7 +31,8 @@ func main() {
 	attachConsole()
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		meldung := fehlerE1
-		if m, ok := err.(serverMeldung); ok {
+		var m serverMeldung
+		if errors.As(err, &m) {
 			meldung = string(m)
 		} else if runtime.GOOS == "linux" && len(os.Args) > 1 && os.Args[1] == "pair" {
 			meldung += " unbekannter Fehler"

@@ -1259,6 +1259,7 @@ Die systemweite Beschränkung bleibt aktiv.
 | Uhr des Servers weicht ab: `<Wert>` | Zeitsynchronisation von Läufer und Anlage prüfen. Bei TLS auch den Gültigkeitsbeginn des Zertifikats prüfen. |
 | Kern nicht erreichbar: `<Host>` | DNS, Netzwerk, Port und Erreichbarkeit des Kerns prüfen. |
 | TLS-Prüfung fehlgeschlagen: `<Klasse>`, Host `<Host>` | Hostnamen, Zertifikatskette, Gültigkeit und gegebenenfalls den hinterlegten Fingerabdruck prüfen. |
+| Pfad `"<Pfad>"` ist nicht vertrauenswürdig: `<Grund>`. | Eigentümer oder Schreibrecht des genannten Eintrags korrigieren (`namei -l` zeigt die Kette). Erscheint auch bei `run` und `status`. |
 | Desktop-Läufer: Vorgang fehlgeschlagen (E1). unbekannter Fehler | Konfiguration, Laufzeit und Anlagen-URL prüfen. Bei Rückfragen nur die Meldung weitergeben. |
 
 Die Zeitangabe vergleicht den Gültigkeitsbeginn eines noch nicht gültigen

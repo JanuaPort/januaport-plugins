@@ -93,15 +93,25 @@ func trustedEntry(path string, durchgang bool) (os.FileMode, error) {
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || (st.Uid != 0 && int(st.Uid) != os.Geteuid()) {
-		return 0, client.ErrProtocol
+		grund := "Eigentümer ist weder root noch der Läufer"
+		if ok {
+			grund += fmt.Sprintf(" (uid %d)", st.Uid)
+		}
+		return 0, pfadFehler(path, grund)
 	}
 	mode := info.Mode()
 	sticky := durchgang && mode.IsDir() && mode&os.ModeSticky != 0 && st.Uid == 0
 	// Die Rechtebits eines Symlinks gelten nicht, ihn schützt sein Ordner.
 	if mode&os.ModeSymlink == 0 && mode.Perm()&0o022 != 0 && !sticky {
-		return 0, client.ErrProtocol
+		return 0, pfadFehler(path, fmt.Sprintf("Schreibrecht für Gruppe oder andere (Rechte %04o)", mode.Perm()))
 	}
 	return mode, nil
+}
+
+// pfadFehler nennt dem Betreiber Eintrag und Grund; ein Pfad ist kein Geheimnis.
+func pfadFehler(path, grund string) error {
+	meldung := serverMeldung(fmt.Sprintf("Pfad %q ist nicht vertrauenswürdig: %s.", path, grund))
+	return fmt.Errorf("%w (%w)", meldung, client.ErrProtocol)
 }
 
 func loadServerConfig(path string) (serverConfig, error) {
