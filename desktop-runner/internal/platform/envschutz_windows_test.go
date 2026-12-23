@@ -242,7 +242,8 @@ func TestWindowsPythonInGeschuetzterUmgebung(t *testing.T) {
 assert helfer.WERT == 42
 assert sys.dont_write_bytecode
 pin = os.path.dirname(os.path.abspath(__file__))
-for path, mode in ((os.path.join(pin, "neu.txt"), "w"), (__file__, "a"), (sys.executable, "ab")):
+boot = os.path.join(pin, "..", "runtime", "bootstrap.py")
+for path, mode in ((os.path.join(pin, "neu.txt"), "w"), (__file__, "a"), (boot, "a")):
     try:
         open(path, mode).close()
     except PermissionError:
