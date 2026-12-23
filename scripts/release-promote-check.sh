@@ -68,10 +68,12 @@ nachher() {
     [ "$(jq -r '.prerelease' "$2")" = false ] || fail "latest_is_prerelease"
 }
 
+summen() { :; }
+
 [ $# -ge 1 ] || fail "usage: vorab|notiz|nachher ..."
 mode=$1
 shift
 case $mode in
-    tag | vorab | notiz | nachher) "$mode" "$@" ;;
+    tag | vorab | notiz | summen | nachher) "$mode" "$@" ;;
     *) fail "unknown mode" ;;
 esac
