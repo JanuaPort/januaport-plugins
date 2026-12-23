@@ -502,7 +502,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     ist an Tags gebunden, und `installtest.ps1` verifiziert die Provenance mit `--source-ref
     refs/tags/desktop-runner-v<version>`; ein Bau am main-Lauf hätte beides gebrochen. Jedes Release ist
     Pre-Release (`prerelease: true`, `make_latest: "false"`); Latest hebt nur `desktop-runner-promote.yml`
-    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). L1: Eingaben nur über `env:`
+    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). Vor dem Heben lädt er die vier Dateien,
+    prüft `SHA256SUMS` streng und den Herkunftsnachweis beider EXE (`attestations: read`), danach vergleicht er die
+    Digests der Dateien von latest damit; scheitert erst das, ist das Release schon Latest und nichts wird
+    zurückgenommen (#2163). L1: Eingaben nur über `env:`
     (`check-release-inputs.sh`, `TestReleaseDispatchWeg`, `TestPromoteWorkflow`). Stolperfalle: Das Ruleset
     `desktop-runner-tags-nur-admins` lässt nur Admins Tags anlegen; ohne Bypass für GitHub Actions scheitert der
     Tag-Job (Admin-Einstellung des PO, nicht umgehen). Ein Tag bleibt nach einem Fehlschlag stehen und wird nie

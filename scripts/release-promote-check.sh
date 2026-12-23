@@ -5,7 +5,9 @@
 #   tag     <version> <po_freigabe>                  Eingaben prüfen, Tag-Namen auf stdout (vor jedem API-Pfad)
 #   vorab   <version> <po_freigabe> <release.json>   Release prüfen, bei Erfolg Release-ID auf stdout
 #   notiz   <po_freigabe> <release.json>             neuer Release-Text: alte Notizen + Freigabe-Zeile
-#   nachher <version> <latest.json>                  releases/latest ist der gehobene Tag
+#   summen  <ordner>                                 geladene Dateien vollständig, SHA256SUMS passt zu beiden EXE
+#   nachher <version> <latest.json> <ordner>         releases/latest ist der gehobene Tag mit denselben Dateien
+# Die Herkunft der EXE prüft der Workflow selbst (gh attestation verify, braucht Netz).
 set -eu
 
 tag_prefix=desktop-runner-v
@@ -60,17 +62,34 @@ notiz() {
     if [ -n "$old" ]; then printf '%s\n\n%s\n' "$old" "$line"; else printf '%s\n' "$line"; fi
 }
 
+summen() {
+    [ $# -eq 1 ] || fail "usage: summen <ordner>"
+    for asset in $assets; do
+        [ -f "$1/$asset" ] || fail "file_missing:$asset"
+    done
+    # Genau die beiden EXE, je einmal und ohne Pfad: sha256sum --check prüft nur, was in der Liste steht.
+    names=$(sed -nE 's/^[0-9a-f]{64} [ *](desktop-runner\.exe|jnpt-bedienfeld\.exe)$/\1/p' "$1/SHA256SUMS" | sort)
+    [ "$(wc -l < "$1/SHA256SUMS")" -eq 2 ] && [ "$names" = "desktop-runner.exe
+jnpt-bedienfeld.exe" ] || fail "sums_invalid"
+    (cd "$1" && sha256sum --check --strict SHA256SUMS > /dev/null) || fail "sums_mismatch"
+}
+
 nachher() {
-    [ $# -eq 2 ] || fail "usage: nachher <version> <latest.json>"
+    [ $# -eq 3 ] || fail "usage: nachher <version> <latest.json> <ordner>"
     check_version "$1"
     release_json "$2"
     [ "$(jq -r '.tag_name' "$2")" = "$tag_prefix$1" ] || fail "latest_is_other_tag"
     [ "$(jq -r '.prerelease' "$2")" = false ] || fail "latest_is_prerelease"
+    # GitHub nennt je Datei einen Digest; fehlt er oder steht die Datei nicht genau einmal da, ist das ein Fehler.
+    for asset in $assets; do
+        [ -f "$3/$asset" ] || fail "file_missing:$asset"
+        local_sum=$(sha256sum < "$3/$asset" | cut -d' ' -f1)
+        remote=$(jq -r --arg a "$asset" '[.assets[]? | select(.name == $a) | .digest] | if length == 1 then .[0] // "" else "" end' "$2")
+        [ "$remote" = "sha256:$local_sum" ] || fail "asset_changed:$asset"
+    done
 }
 
-summen() { :; }
-
-[ $# -ge 1 ] || fail "usage: vorab|notiz|nachher ..."
+[ $# -ge 1 ] || fail "usage: tag|vorab|notiz|summen|nachher ..."
 mode=$1
 shift
 case $mode in

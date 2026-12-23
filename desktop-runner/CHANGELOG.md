@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Heben auf Latest** (JanuaPort/januaport#2163): Vor dem Heben werden die Dateien des Release geladen und gegen
+  `SHA256SUMS` und den Herkunftsnachweis geprüft, danach mit den Dateien von latest verglichen. Betrifft nur den
+  Release-Ablauf.
 - **Linkdialog** (JanuaPort/januaport#2163): „Öffnen“ wirkt erst 700 ms nach dem Anzeigen; ein früherer Klick wird
   verworfen und der Dialog bleibt offen. „Abbrechen“ und Schließen wirken wie bisher sofort. Nach dem Schließen
   erscheint 2 s lang keine neue Linkfrage.

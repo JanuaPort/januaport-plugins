@@ -1000,7 +1000,13 @@ macht nur der Workflow `desktop-runner-promote.yml` (nur Dispatch auf `main`, ke
 `po_freigabe` ist die https-URL des Threads/Kommentars mit dem PO-Ja; sie steht im Job-Summary und wird an die
 Release-Notizen angehängt („Auf Latest gehoben, PO-Freigabe: …“). `scripts/release-promote-check.sh` prüft vorher: Release
 `desktop-runner-v<version>` existiert, ist kein Draft, ist ein Pre-Release und hat `desktop-runner.exe`,
-`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`; danach muss `releases/latest` der gehobene Tag sein.
+`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`. Dann lädt der Workflow diese vier Dateien, prüft
+`SHA256SUMS` streng (genau die beiden EXE, je einmal, `sha256sum --check --strict`) und den Herkunftsnachweis beider EXE
+(`gh attestation verify`, Aussteller `desktop-runner-release.yml`, Quelle `refs/tags/desktop-runner-v<version>`). Erst
+danach hebt er. Zum Schluss muss `releases/latest` der gehobene Tag sein, und die Digests seiner vier Dateien
+(`assets[].digest`) müssen den geprüften Dateien entsprechen (#2163). Scheitert diese letzte Prüfung, ist das Release
+**schon Latest**: Der Lauf ist rot, der Workflow nimmt nichts zurück; dann die Dateien am Release prüfen und das
+vorherige Release von Hand wieder auf Latest setzen.
 
 ~~~sh
 gh api -X POST repos/JanuaPort/januaport-plugins/actions/workflows/desktop-runner-promote.yml/dispatches \
