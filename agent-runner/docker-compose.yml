@@ -12,6 +12,8 @@ services:
     volumes:
       - /run/jnpt/plugins/agent-runner:/run/jnpt/plugins/agent-runner:ro
     networks: [plugins]
+    # Mehr als 3 gleichzeitige Läufe (Kern: max_concurrent_runs) brauchen mehr:
+    # mindestens 32 MiB + Läufe x 64 MiB, siehe README „Speicher bei parallelen Läufen“.
     mem_limit: 256m
     pids_limit: 64
     healthcheck:

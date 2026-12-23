@@ -74,3 +74,25 @@ func TestMediatorRejectsInvalidMaxWallEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestStoreMaxEnv(t *testing.T) {
+	for _, tt := range []struct {
+		value string
+		want  int64
+	}{{"", 4 << 30}, {"64", 64 << 20}, {"512", 512 << 20}, {"1048576", 1 << 40}} {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Setenv("JNPT_SCRIPT_RUNNER_STORE_MAX_MB", tt.value)
+			if got, err := storeMaxFromEnv(); err != nil || got != tt.want {
+				t.Fatalf("got %d, %v; want %d", got, err, tt.want)
+			}
+		})
+	}
+	for _, value := range []string{"0", "63", "1048577", "-1", "4g", "1.5"} {
+		t.Run("ungültig "+value, func(t *testing.T) {
+			t.Setenv("JNPT_SCRIPT_RUNNER_STORE_MAX_MB", value)
+			if _, err := storeMaxFromEnv(); err == nil || err.Error() != "JNPT_SCRIPT_RUNNER_STORE_MAX_MB nicht in 64..1048576" {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}

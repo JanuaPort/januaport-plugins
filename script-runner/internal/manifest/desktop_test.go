@@ -29,6 +29,8 @@ func TestDesktopSchemaNurStringSchluessel(t *testing.T) {
 		{"zahl_schluessel", "{type: object, properties: {1: {type: string}}}", false},
 		{"bool_schluessel", "{type: object, properties: {true: {type: string}}}", false},
 		{"in_liste", "{type: object, anyOf: [{1: x}]}", false},
+		// Wie bei Skript-Pins: auch unter den Ebenen der Werkzeugliste ausgebbar.
+		{"zu_tief_verschachtelt", "{type: object, x: " + strings.Repeat("[", 9996) + strings.Repeat("]", 9996) + "}", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

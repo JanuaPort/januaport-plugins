@@ -93,7 +93,7 @@ func (s *Store) DesktopPackage(ctx context.Context, commit, path, algo string) (
 	defer b.close()
 	h := desktopHead{"gitobjects", 1, algo, commit, path, 0}
 	header, _ := json.Marshal(h)
-	w := desktopWalk{b: b, hashLen: len(commit) / 2, objects: map[string]desktopObject{}, heights: map[string]int{}, remaining: DesktopMaxBytes - int64(4+len(header))}
+	w := desktopWalk{b: b, hashLen: len(commit) / 2, objects: map[string]desktopObject{}, heights: map[string]int{}, remaining: DesktopMaxBytes - int64(4+len(header)), listable: MaxListingBytes}
 	raw, err := w.read(commit, "commit")
 	if err != nil {
 		return fail(err)
@@ -153,6 +153,9 @@ type desktopWalk struct {
 	order     []desktopObject
 	heights   map[string]int
 	remaining int64
+	// listed: Bytes der Ordnerlisten des Pin-Baums (jede wird nur einmal
+	// gelesen); listable: größte Liste, die jetzt noch gelesen werden darf.
+	listed, listable int64
 }
 
 func desktopInvalid(reason string) error {
@@ -182,7 +185,7 @@ func (w *desktopWalk) read(id, typ string) ([]byte, error) {
 		return nil, desktopInvalid(contract.ReasonHashMismatch)
 	}
 	// Includes the type and frame length, before allocation or object reading.
-	if size+5 > w.remaining {
+	if size+5 > w.remaining || typ == "tree" && size > w.listable {
 		return nil, ErrDesktopTooLarge
 	}
 	data := make([]byte, int(size))
@@ -241,10 +244,14 @@ func (w *desktopWalk) walk(id string, depth int) (int, error) {
 	if depth > desktopMaxDepth {
 		return 0, desktopInvalid(contract.ReasonBadPath)
 	}
+	// Wie bei Skript-Pins zählen die Listen des Pin-Ordners zusammen, die auf dem
+	// Weg dorthin je für sich.
+	w.listable = MaxListingBytes - w.listed
 	entries, err := w.tree(id)
 	if err != nil {
 		return 0, err
 	}
+	w.listed += int64(len(w.objects[id].data))
 	height := 0
 	for _, e := range entries {
 		childHeight := 0

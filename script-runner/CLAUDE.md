@@ -178,6 +178,30 @@ des Pools beziehen sich auf den Socket-Betrieb.
   Fassung 5 mit Kennung 2. Der Grund-Wert
   `not_on_default_branch` kam hinzu (`ReasonNotOnDefaultBranch`). Das Gateway
   reicht Gründe als Text durch und hat keine geschlossene Liste.
+- **Platz im Git-Speicher (#2166, `internal/fetcher/space.go`):** Der Store hat
+  keine Refs, jeder neue Kopf kommt mit ganzer Historie als weiteres Pack.
+  Invarianten:
+  - Der abholer ist der **einzige, serielle Schreiber** in `store.git`; der
+    vermittler liest gleichzeitig. Deshalb nie den Ordner tauschen.
+  - Ein Abbruch beendet die Prozessgruppe von git (ssh, index-pack),
+    `WaitDelay` 5 s. Reste (`tmp_*`, `incoming-*`) fallen vor jedem Fetch und
+    nach jedem gescheiterten.
+  - Grenze `JNPT_SCRIPT_RUNNER_STORE_MAX_MB` (64..1048576, Standard 4096),
+    geprüft jede Sekunde und nach dem Fetch. Darüber wird alles zurückgenommen,
+    was dieser Versuch schrieb, einmal neu gepackt und genau einmal neu geholt.
+    Danach `failed/<sha>` = `repo_too_large` (`ReasonRepoTooLarge`, der
+    vermittler reicht ihn durch), bestehende Freigaben bleiben, und derselbe
+    Kopf wird `RetryAfter` lang nicht geholt (Zustand im Speicher).
+  - Neupacken ohne Netz (`pack-objects --revs --window=0 --threads=1`): letzter
+    Kopf plus vorhandene `wanted/`-Commits. Alte Packs und lose Objekte fallen
+    erst, wenn das neue Pack liegt; `.idx` zuerst. Beantwortet git die Frage
+    nach den vorhandenen Commits nicht (Abbruch, Signal), fällt nichts.
+  - Auslöser: Grenze erreicht oder mindestens 8 Packs nach einem Durchlauf; ein
+    gescheitertes Neupacken wartet beim zweiten Auslöser `RetryAfter`.
+  - `wanted/` enthält alle gültigen Skript- und Desktop-Pins, auch längst
+    geladene (`mediator.refresh`). Was nicht darin steht und nicht am Kopf
+    hängt, fällt beim Neupacken; kehrt ein solcher Pin zurück, holt ihn der
+    nächste Durchlauf neu.
 
 ### Laufgrenzen und Kompatibilität (#1040 P3 / Schritt L)
 
@@ -240,7 +264,7 @@ Belege: `TestParseRunLimits`, `TestRunHeadersGoldenV1AndV2`,
 | `name` | ja | gleich dem Pin-Namen aus `pins.json` (`[a-z0-9_]{1,48}`) |
 | `description` | ja | 1–1024 Zeichen; die KI wählt danach aus |
 | `entry` | ja | relativer Pfad zu einer `.py`-Datei im Pin-Ordner |
-| `input_schema` | ja | JSON-Schema als YAML, `type: object` |
+| `input_schema` | ja | JSON-Schema als YAML, `type: object`, als JSON ausgebbar (JanuaPort/januaport#2165): kein `.nan`/`.inf`, keine Schlüssel wie `true`, `null` oder Kommazahlen, Verschachtelung auch innerhalb der Werkzeugliste in der Grenze des JSON-Schreibers; sonst `manifest_invalid`. Ganze Zahlen und Datumswerte als Schlüssel bleiben erlaubt (Ausgabe als Text), anders als beim Desktop-Manifest |
 | `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `etl_objekt_url` (auch mit Bindestrichen), `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
 | `timeout_s` | nein | Vorschlag in 1–86400 ganzen Sekunden; fehlt er, entscheidet die Kopfzeile (ohne Kopfzeile 25 s) |
 | `title`, `use_case` | nein (JanuaPort/januaport#1826, #1661) | Text; Beschreibung für den Kern (Skript-Verlauf, Use Case). Der Läufer nimmt sie an und verwirft sie: keine Wirkung auf Lauf, Pinprüfung, `tools/list` oder Draht. Ab script-runner 1.1.0; ein älterer Läufer weist sie als unbekannt ab (`manifest_invalid`). Nur `jnpt-script.yaml`: `jnpt-desktop.yaml` (`ParseDesktop`) bleibt ohne diese Felder streng |
@@ -648,6 +672,8 @@ YAML-Typen werden ausdrücklich geprüft: Text und Werkzeugnamen als Strings,
 Timeout als Ganzzahl, ohne Bool-/Bruchzahl-Konvertierung durch yaml.v3.
 `input_schema` verlangt String-Schlüssel auf jeder Ebene (`stringKeys`): Seit Go 1.27
 serialisiert `json.Marshal` auch `map[any]any`, der Fehler trägt die Prüfung nicht mehr (#1837).
+Zusätzlich gilt dieselbe Ausgabeprobe wie bei Skript-Pins (`asJSON`, #2165), auch für die
+Verschachtelungstiefe.
 Fehler bleiben feste Codes/Sätze ohne Echo. Eine Namensabweichung meldet
 `ParseDesktop` als eigenen Grund `manifest_name` (#1555), geprüft direkt nach dem
 YAML-Lesen und vor der Form, wie der Kern beim Speicher-Manifest; ein Name außerhalb
@@ -666,7 +692,10 @@ bei Paketen ausschließlich für aktuelle Pins.
 `store.DesktopPackage` rechnet Commit, Vorfahrenbäume und den ganzen Pin neu
 nach; Windows-Wheels und Python-ZIP sind dabei opake Blobs. Es gibt keine
 Linux-4-MiB-Codegrenze für Desktop-Pakete, sondern 128 MiB für den gesamten
-Drahtkörper. Das interne `DesktopTree` hält einen Objektgraphen und löst
+Drahtkörper. Zusätzlich gilt für Ordnerlisten `store.MaxListingBytes` (#2166):
+je Liste 4 MiB, im Pin-Ordner zusammen 4 MiB, sonst `manifest_invalid` und am
+Paketabruf 413. Gezählt wird jede Liste einmal, weil jeder Baum nur einmal
+gelesen wird. Das interne `DesktopTree` hält einen Objektgraphen und löst
 Dateien darin auf; geteilte Bäume werden nicht exponentiell in Pfadlisten
 expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 
@@ -824,8 +853,9 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    `-c maintenance.auto=false`. Die beiden Optionen verhindern automatische
    GC und Maintenance: Fetch darf keinen abgelösten Schreiber starten, der
    nach dem Git-Aufruf noch in `objects/` arbeitet und mit dem Entfernen des
-   Stores (auch beim Test-Cleanup) konkurriert (#1085). Der abholer führt
-   selbst keine GC oder Store-Pflege aus. Fetches ohne Tags und ohne
+   Stores (auch beim Test-Cleanup) konkurriert (#1085). Den Platz pflegt der
+   abholer nur selbst und seriell (Weg D, „Platz im Git-Speicher“), nie über
+   `git gc`. Fetches ohne Tags und ohne
    Schreiben von `FETCH_HEAD`; kein Checkout. Der Literal-Test
    `TestEveryGitCallDisablesAutomaticMaintenance` prüft die Optionen vor dem
    Unterbefehl für `init`, `config`, `fetch`, `ls-remote`, `cat-file` und
@@ -1207,6 +1237,16 @@ Diese Auslegungen aus dem Bau von P2 hat LEAD in Fassung 3 bestätigt —
 - Grenze v1 für lokale Skript-Pins: gepinnter Ordner ≤ 4 MiB und ≤ 1000 Dateien, sonst
   `manifest_invalid`. Mit `requirements` (#1041) gilt das für den Code ohne
   `wheels/`; die Wheels haben eigene Grenzen (`libs.DefaultLimits`). — ratifiziert (F3)
+  Seit JanuaPort/januaport#2166 gelten auch höchstens 4096 besuchte Ordner (der
+  Pin-Ordner zählt mit, ein mehrfach verwiesener Ordner je Besuch) und 64 Ebenen
+  darunter, mit demselben Grund (`store.MaxDirs`, `store.MaxDepth`).
+  Ordnerlisten (Baumobjekte, `store.MaxListingBytes` 4 MiB): Die Listen des
+  Pin-Baums zählen **je Besuch** zusammen, jede Liste auf dem Weg zum Pin-Ordner
+  gilt für sich, damit ein großes Wurzelverzeichnis keinen Pin sperrt (dort wird
+  nur eine zur Zeit gehalten). Abgewiesen wird anhand der Größe im Kopf von
+  `cat-file`, bevor der Inhalt gelesen ist; bei Paketen im Speicher an derselben
+  Stelle (`objectSource.get`). `ListWheels` hält höchstens den Pin-Ordner und
+  `wheels/`, je Liste begrenzt.
 - OOM = SIGKILL, das nicht vom Wächter kam → `limit/memory`. — ratifiziert (F3)
 - Fork-Bombe: runc → EAGAIN (`error/exception`, `BlockingIOError`), runsc →
   `limit/sandbox_lost`; beides zulässig. — ratifiziert (F3)
@@ -1230,6 +1270,15 @@ Diese Auslegungen aus dem Bau von P2 hat LEAD in Fassung 3 bestätigt —
   jeder Änderung“ und „alle 60 s“ ab und macht einen Neustart nach einem
   Schlüsselwechsel überflüssig. Die Prüfung an der Senke wird je
   (Name, Pfad, Commit) gecacht; vor jedem Lauf wird trotzdem neu gerechnet.
+  Nicht gecacht werden vorübergehende Befunde (`verdict.transient`): ein Lesefehler
+  von git, eine abgelaufene Frist, laufende Bibliotheksvorbereitung.
+- **Frist je Pin im Abgleich** (JanuaPort/januaport#2166, `Config.PinLoadTimeout`,
+  Standard 60 s, keine Umgebungsvariable). Gilt für Skript- und Desktop-Pins aus dem
+  Git-Store. Ihr Ablauf beendet den `git`-Prozess; der Pin ist `pending`, wird nicht
+  gecacht und im nächsten Abgleich neu geladen. Die Pins werden nacheinander geladen
+  und erst zusammen veröffentlicht; die Frist begrenzt, wie lange ein Pin den
+  Abgleich belegt. Speicher-Pins liest die Senke
+  aus dem Paket im RAM; dort begrenzen die Ordner-, Tiefen- und Listengrenzen den Gang.
   Die Standard-Zweigfreigabe wird vor dem Cache und vor jeder Codeübergabe
   erneut gelesen, auch nach dem Warten auf eine Sandbox. Der Abholer prüft
   alle gewünschten Commits alle 5 s gegen einen frisch aufgelösten Kopf;

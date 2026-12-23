@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
@@ -31,6 +32,7 @@ import (
 type Runner interface {
 	Run(ctx context.Context, env []string, args ...string) error
 	Output(ctx context.Context, env []string, args ...string) ([]byte, error)
+	Input(ctx context.Context, env []string, stdin []byte, args ...string) ([]byte, error)
 }
 
 // ExecGit ruft das git des Images. Stderr ist nur für Tests; im Betrieb
@@ -46,12 +48,33 @@ func (g ExecGit) command(ctx context.Context, env []string, args ...string) *exe
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = env
 	cmd.Stderr = g.Stderr
+	// git startet ssh und index-pack. Ein Abbruch beendet die ganze Gruppe,
+	// sonst schreibt ein Kind weiter in den Store.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	cmd.WaitDelay = 5 * time.Second
 	return cmd
 }
 
 // Output liest ausschließlich die begrenzte HEAD-Antwort von ls-remote.
 func (g ExecGit) Output(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	return shortOutput(g.command(ctx, env, args...))
+}
+
+// Input gibt stdin an pack-objects und liest die kurze Antwort (Packname).
+func (g ExecGit) Input(ctx context.Context, env []string, stdin []byte, args ...string) ([]byte, error) {
 	cmd := g.command(ctx, env, args...)
+	cmd.Stdin = bytes.NewReader(stdin)
+	return shortOutput(cmd)
+}
+
+func shortOutput(cmd *exec.Cmd) ([]byte, error) {
 	var out headOutput
 	cmd.Stdout = &out
 	err := cmd.Run()
@@ -62,7 +85,7 @@ type headOutput struct{ buf bytes.Buffer }
 
 func (b *headOutput) Write(p []byte) (int, error) {
 	if b.buf.Len()+len(p) > 4096 {
-		return 0, errors.New("fetcher: HEAD-Antwort zu groß")
+		return 0, errors.New("fetcher: git-Antwort zu groß")
 	}
 	return b.buf.Write(p)
 }
@@ -77,7 +100,14 @@ type Config struct {
 	Git        Runner
 	Logger     *slog.Logger
 	StorageNow func() time.Time // eigene Uhr nur für Speicher; Standard time.Now
+	// StoreMaxBytes begrenzt store.git, StoreCheckEvery ist der Takt der
+	// Größenprüfung während eines Fetch.
+	StoreMaxBytes   int64
+	StoreCheckEvery time.Duration
 }
+
+// DefaultStoreMaxBytes ist die Grenze des Git-Stores ohne eigene Angabe.
+const DefaultStoreMaxBytes = 4 << 30
 
 // Fetcher ist der abholer.
 type Fetcher struct {
@@ -86,6 +116,12 @@ type Fetcher struct {
 	storageMu          sync.Mutex
 	storage            *storagepins.Journal
 	storageListMissing bool // Log state only; guarded by storageMu.
+	// Nur im Speicher, nur aus Once: der letzte geholte Kopf, der an der Grenze
+	// gescheiterte Kopf und das letzte gescheiterte Neupacken.
+	lastHead       string
+	tooLargeHead   string
+	tooLargeAt     time.Time
+	repackFailedAt time.Time
 }
 
 // New setzt Standards für leere Felder.
@@ -95,6 +131,12 @@ func New(cfg Config) *Fetcher {
 	}
 	if cfg.RetryAfter == 0 {
 		cfg.RetryAfter = 5 * time.Minute
+	}
+	if cfg.StoreMaxBytes == 0 {
+		cfg.StoreMaxBytes = DefaultStoreMaxBytes
+	}
+	if cfg.StoreCheckEvery == 0 {
+		cfg.StoreCheckEvery = time.Second
 	}
 	if cfg.Git == nil {
 		cfg.Git = ExecGit{}
@@ -144,12 +186,12 @@ func (f *Fetcher) Once(ctx context.Context) {
 	}
 	if err := f.ensureStore(ctx, url, wanted[0]); err != nil {
 		f.cfg.Logger.Warn("Store nicht bereit")
-		f.failUnverified(wanted, url)
+		f.failUnverified(wanted, url, contract.ReasonFetchFailed)
 		return
 	}
 	key, err := f.copyKey()
 	if err != nil {
-		f.failUnverified(wanted, url)
+		f.failUnverified(wanted, url, contract.ReasonFetchFailed)
 		return
 	}
 	defer func() { _ = os.Remove(key) }()
@@ -157,18 +199,32 @@ func (f *Fetcher) Once(ctx context.Context) {
 	// Der Fetch holt exakt den angekündigten Hash, selbst wenn HEAD danach
 	// schon weitergezogen ist.
 	head, err := f.defaultHead(ctx, key)
-	if err != nil || f.fetchWithKey(ctx, head, key) != nil {
-		f.failUnverified(wanted, url)
+	if err != nil {
+		f.failUnverified(wanted, url, contract.ReasonFetchFailed)
 		return
 	}
+	// Ein Kopf, der nicht in den Store passt, wird erst nach RetryAfter wieder
+	// geholt. Bis dahin ist nichts neu geprüft.
+	if head == f.tooLargeHead && time.Since(f.tooLargeAt) < f.cfg.RetryAfter {
+		f.failUnverified(wanted, url, contract.ReasonRepoTooLarge)
+		return
+	}
+	if err := f.fetchBounded(ctx, head, key, wanted); err != nil {
+		if errors.Is(err, errStoreTooLarge) {
+			f.tooLargeHead, f.tooLargeAt = head, time.Now()
+		}
+		f.failUnverified(wanted, url, fetchReason(err))
+		return
+	}
+	f.lastHead = head
 	var fetched, failed int
 	for _, sha := range wanted {
 		if sha != head && !f.hasCommit(ctx, sha) {
 			if f.recentlyFailed(sha) {
 				continue
 			}
-			if err := f.fetchWithKey(ctx, sha, key); err != nil {
-				f.failUnverified([]string{sha}, url)
+			if err := f.fetchBounded(ctx, sha, key, wanted); err != nil {
+				f.failUnverified([]string{sha}, url, fetchReason(err))
 				failed++
 				continue
 			}
@@ -178,13 +234,13 @@ func (f *Fetcher) Once(ctx context.Context) {
 			if errors.As(err, &exit) && exit.ExitCode() == 1 {
 				f.markFailed(sha, contract.ReasonNotOnDefaultBranch)
 			} else {
-				f.failUnverified([]string{sha}, url)
+				f.failUnverified([]string{sha}, url, contract.ReasonFetchFailed)
 			}
 			failed++
 			continue
 		}
 		if err := f.markApproved(sha, url); err != nil {
-			f.failUnverified([]string{sha}, url)
+			f.failUnverified([]string{sha}, url, contract.ReasonFetchFailed)
 			failed++
 			continue
 		}
@@ -194,6 +250,17 @@ func (f *Fetcher) Once(ctx context.Context) {
 	if fetched+failed > 0 {
 		f.cfg.Logger.Info("Durchlauf", "fetched", fetched, "failed", failed, "rejected_total", f.Rejected())
 	}
+	// Ein scheiterndes Neupacken läuft nicht in jedem Durchlauf erneut.
+	if f.packCount() >= repackPacks && time.Since(f.repackFailedAt) >= f.cfg.RetryAfter && !f.repack(ctx, wanted) {
+		f.repackFailedAt = time.Now()
+	}
+}
+
+func fetchReason(err error) string {
+	if errors.Is(err, errStoreTooLarge) {
+		return contract.ReasonRepoTooLarge
+	}
+	return contract.ReasonFetchFailed
 }
 
 // wanted liest die Einträge aus wanted/. Jeder Name wird selbst geprüft
@@ -265,7 +332,7 @@ func (f *Fetcher) recentlyFailed(sha string) bool {
 
 // Ein Ausfall liefert keinen negativen Vorfahren-Befund. Bereits geprüfte
 // Freigaben für dieselbe Repository-URL bleiben erhalten; neue Pins nicht.
-func (f *Fetcher) failUnverified(wanted []string, url string) {
+func (f *Fetcher) failUnverified(wanted []string, url, reason string) {
 	// Keine Fehlertexte oder URLs loggen: Git kann Zugangsdaten darin tragen.
 	f.cfg.Logger.Warn("Prüfung nicht abgeschlossen", "wanted", len(wanted))
 	for _, sha := range wanted {
@@ -273,7 +340,7 @@ func (f *Fetcher) failUnverified(wanted []string, url string) {
 		if err == nil && string(approved) == url {
 			continue
 		}
-		f.markFailed(sha, contract.ReasonFetchFailed)
+		f.markFailed(sha, reason)
 	}
 }
 
@@ -307,7 +374,7 @@ func writeMarker(dir, sha, content string) error {
 // damit weder LFS-Filter noch Arbeitsbaum.
 // Keine automatische GC oder Maintenance: Fetch darf keinen abgelösten
 // Schreiber starten, der nach dem Aufruf noch in objects/ arbeitet (#1085).
-// Der abholer führt selbst keine GC oder Store-Pflege aus.
+// Aufräumen macht der abholer deshalb nur selbst und seriell (space.go).
 // Diese Liste wird auch allen lokalen Prüfungen und ls-remote mitgegeben.
 var hardening = []string{
 	"-c", "protocol.allow=never",

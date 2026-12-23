@@ -134,6 +134,10 @@ Ihre gültigen Commits werden mit den Skript-Pins in `wanted/<sha>` vereinigt,
 nach atomarer Veröffentlichung von `repo_url`. Der vorhandene Abholer prüft
 V2/M7 und Standard-Zweig-Abstammung L3 unverändert. Vorhandene Objekte allein
 erteilen keine Freigabe. `failed/` hat Vorrang; Freigaben sind URL-gebunden.
+Der Abholer begründet ein `invalid` mit `fetch_failed`, `not_on_default_branch`
+oder `repo_too_large` (das Repository passt nicht in den Git-Speicher,
+JanuaPort/januaport#2166), für Skript- und Desktop-Pins gleich. Die Gründe sind
+Text ohne geschlossene Liste; die Vertragsfassung ändert sich dadurch nicht.
 
 `tools/list` ergänzt `_meta["januaport.ai/runner"].desktop_pins` je Pin um
 `{name,commit,path,algo,state,reason,declared_tools,timeout_s,input_schema,description}`.
@@ -192,6 +196,8 @@ ausschließlich Pakete für aktuelle Pins.
   mit LF, `Content-Type: application/json`; keine internen Fehlertexte.
 - **413:** mehr als **128 MiB einschließlich Kopf und aller Rahmen**.
   Größenprüfung vor Objektallokation; keine teilweise geprüfte HTTP-Ausgabe.
+  Ebenso bei Ordnerlisten über 4 MiB (eine Liste, oder die Listen des
+  Pin-Ordners zusammen; JanuaPort/januaport#2166).
   JSON: `{"error":{"class":"too_large","message":"Die Anfrage überschreitet die zulässige Größe."}}`
   mit LF, `Content-Type: application/json`.
 - Bearer-Prüfung wie `/mcp` (401 bei fehlendem/falschem Schlüssel).

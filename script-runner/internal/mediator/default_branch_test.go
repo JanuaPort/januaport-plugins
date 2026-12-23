@@ -1,6 +1,7 @@
 package mediator
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -32,6 +33,12 @@ func (g branchTestGit) cmd(ctx context.Context, env []string, args ...string) *e
 
 func (g branchTestGit) Run(ctx context.Context, env []string, args ...string) error {
 	return g.cmd(ctx, env, args...).Run()
+}
+
+func (g branchTestGit) Input(ctx context.Context, env []string, stdin []byte, args ...string) ([]byte, error) {
+	cmd := g.cmd(ctx, env, args...)
+	cmd.Stdin = bytes.NewReader(stdin)
+	return cmd.Output()
 }
 
 func (g branchTestGit) Output(ctx context.Context, env []string, args ...string) ([]byte, error) {
@@ -122,7 +129,7 @@ func TestLegacyStoredObjectWithoutApprovalIsPending(t *testing.T) {
 }
 
 func TestFailureRevokesCachedReadyPin(t *testing.T) {
-	for _, reason := range []string{"not_on_default_branch", "fetch_failed"} {
+	for _, reason := range []string{"not_on_default_branch", "fetch_failed", "repo_too_large"} {
 		t.Run(reason, func(t *testing.T) {
 			e := newEnv(t, nil)
 			e.writePins(e.quickPin())

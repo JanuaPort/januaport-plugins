@@ -66,6 +66,8 @@ func (m *Mediator) readPinFiles() (pins.File, pins.DesktopFile, bool) {
 }
 
 func (m *Mediator) evaluateDesktop(ctx context.Context, p pins.DesktopPin, cache map[cacheKey]verdict) verdict {
+	ctx, cancel := context.WithTimeout(ctx, m.cfg.PinLoadTimeout)
+	defer cancel()
 	if p.Invalid != "" {
 		return verdict{state: contract.StateInvalid, reason: p.Invalid}
 	}

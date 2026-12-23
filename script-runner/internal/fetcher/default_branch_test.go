@@ -1,6 +1,7 @@
 package fetcher
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -21,6 +22,7 @@ type localRemoteGit struct {
 	failMerge   bool
 	lsText      string
 	beforeFetch func()
+	extra       []string // zusätzliche git-Optionen dieses Tests
 	calls       [][]string
 }
 
@@ -32,7 +34,7 @@ func (g *localRemoteGit) command(ctx context.Context, env []string, args ...stri
 			args[i+1] = g.remote
 		}
 	}
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "protocol.file.allow=always"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-c", "protocol.file.allow=always"}, g.extra, args)...)
 	cmd.Env = env
 	return cmd
 }
@@ -50,6 +52,12 @@ func (g *localRemoteGit) Run(ctx context.Context, env []string, args ...string) 
 		fn()
 	}
 	return g.command(ctx, env, args...).Run()
+}
+
+func (g *localRemoteGit) Input(ctx context.Context, env []string, stdin []byte, args ...string) ([]byte, error) {
+	cmd := g.command(ctx, env, args...)
+	cmd.Stdin = bytes.NewReader(stdin)
+	return cmd.Output()
 }
 
 func (g *localRemoteGit) Output(ctx context.Context, env []string, args ...string) ([]byte, error) {

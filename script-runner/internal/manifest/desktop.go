@@ -2,7 +2,6 @@ package manifest
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"path"
 
@@ -80,7 +79,7 @@ func ParseDesktop(b []byte, name string) (Desktop, error) {
 	if m.Tools == nil || !gitref.DesktopPath(m.Entry) || !gitref.DesktopPath(m.Python) || path.Ext(m.Python) != ".zip" {
 		return Desktop{}, invalid("Desktop-Pflichtfeld oder Pfad ungültig")
 	}
-	if _, err := json.Marshal(m.InputSchema); err != nil || !stringKeys(m.InputSchema) {
+	if !stringKeys(m.InputSchema) || !asJSON(m.InputSchema) {
 		return Desktop{}, invalid("input_schema ist kein JSON-Schema")
 	}
 	return m, nil

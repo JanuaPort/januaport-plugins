@@ -2,6 +2,29 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2166** — Der Git-Speicher des Abholers wächst nicht mehr
+  mit jedem neuen Zweigkopf: Er packt selbst neu und hält eine Grenze ein
+  (`JNPT_SCRIPT_RUNNER_STORE_MAX_MB`, 64..1048576, Standard 4096, in der
+  Compose beim Abholer). Passt ein Repository nicht hinein, melden neue Pins
+  `repo_too_large`, bestehende Freigaben bleiben. Ein Abbruch beendet auch die
+  Unterprozesse von git, liegengebliebene Teildateien werden entfernt.
+
+- **JanuaPort/januaport#2166** — Grenzen für Ordnerzahl und Tiefe: Ein gepinnter
+  Ordner darf höchstens 4096 Ordner (er selbst mitgezählt) und 64 Ebenen haben,
+  sonst `manifest_invalid` wie bei den übrigen Grenzen v1. Ebenso begrenzt sind
+  die Ordnerlisten: zusammen höchstens 4 MiB je Pin-Ordner (auch bei
+  Desktop-Paketen), jede Liste auf dem Weg dorthin höchstens 4 MiB. Das Laden eines Pins
+  hat im Abgleich eine Frist von 60 s; läuft sie ab, bleibt der Pin `pending` und
+  wird erneut geladen. Auch ein
+  Lesefehler von git wird nicht mehr gemerkt: Der nächste Abgleich lädt neu.
+
+- **JanuaPort/januaport#2165** — Das Eingabeschema wird strenger geprüft: Es
+  muss sich als JSON ausgeben lassen. `.nan`, `.inf`, Schlüssel wie `true`,
+  `null` oder Kommazahlen und eine übermäßig tiefe Verschachtelung machen den
+  Pin `invalid` (`manifest_invalid`). Ganze Zahlen und Datumswerte als
+  Schlüssel laufen wie bisher. Die Grenze der Verschachtelung gilt ebenso für
+  `jnpt-desktop.yaml`.
+
 ## 1.4.2 — 2026-12-22 (JanuaPort/januaport#2109, #2110)
 
 - **JanuaPort/januaport#2109** — Ein kurz fehlender Prüfschlüssel (etwa weil der

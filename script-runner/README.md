@@ -90,10 +90,11 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 | Ergebnis eines Werkzeugaufrufs | ≤ 8 MiB abzüglich Umschlag; ein größeres Ergebnis kommt als Werkzeugfehler („Werkzeugergebnis zu groß“) beim Skript an, der Lauf geht weiter |
 | Gleichzeitige Läufe | 1 |
 | Läufe in Folge | etwa 6 je Minute; dazwischen antwortet der Läufer „belegt, in etwa 10 Sekunden erneut versuchen“ |
-| Gepinnter Ordner | ≤ 4 MiB, ≤ 1000 Dateien (der Code, ohne `wheels/`) |
+| Gepinnter Ordner | ≤ 4 MiB, ≤ 1000 Dateien, ≤ 4096 Ordner, ≤ 64 Ebenen tief, Ordnerlisten zusammen ≤ 4 MiB (der Code, ohne `wheels/`) |
 | Bibliotheken | nur mit `requirements`: Wheels für Python 3.12 auf manylinux x86_64; ≤ 300 MiB und ≤ 30 000 Dateien je Lock installiert, ≤ 2 GiB für alle Locks; ein Thread für BLAS/OpenMP |
 | Sprache | Python 3.12 mit Standardbibliothek; reines Python unter `vendor/` im Skriptordner; Bibliotheken nur als geprüfte Wheels (siehe unten); **kein pip**, kein Paketindex-Download |
 | Git | nur ssh; ein Repository je Anlage |
+| Git-Speicher | ≤ 4096 MB. Passt das Repository nicht hinein, melden neue Pins `repo_too_large`; bestehende Freigaben bleiben |
 
 **Schritt L (0.3.0):** Die eigene 25-s-Kappe entfällt (SEC L6).
 `timeout_s` ist optional und schlägt 1..86400 ganze Sekunden vor; fehlt es,
@@ -106,6 +107,12 @@ Standard 86400; ungültige Werte verhindern den Start). Der Läufer meldet
 diese Decke als `max_wall_s` in den Ergebnis-Metadaten von `tools/list`,
 weiterhin mit `contract: 2` (oder 3 an einem Kern ab 0.100.0, siehe ETL-Rohstrom).
 **Wirkung erst mit JanuaPort-Schritt F, bis dahin bleibt der Kern-Riegel bei 25 s.**
+
+`JNPT_SCRIPT_RUNNER_STORE_MAX_MB` begrenzt den Git-Speicher des Abholers
+(64..1048576, Standard 4096; ungültige Werte verhindern seinen Start). Der
+Abholer packt den Speicher selbst neu, wenn die Grenze erreicht ist oder sich
+acht Packs gesammelt haben. Bleibt das Repository zu groß, versucht er denselben
+Zweigkopf erst nach 5 Minuten wieder.
 
 **Isolation:** Wo gVisor (Runtime `runsc-jnpt`) eingerichtet ist, läuft die
 Sandbox darin; sonst unter runc mit der Härtung oben und geteiltem Kernel.

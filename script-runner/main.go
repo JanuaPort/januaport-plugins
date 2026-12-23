@@ -188,6 +188,19 @@ func runMediator() int {
 	return 0
 }
 
+// storeMaxFromEnv liest die Grenze des Git-Stores in Bytes.
+func storeMaxFromEnv() (int64, error) {
+	value := os.Getenv("JNPT_SCRIPT_RUNNER_STORE_MAX_MB")
+	if value == "" {
+		return fetcher.DefaultStoreMaxBytes, nil
+	}
+	mb, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || mb < 64 || mb > 1<<20 {
+		return 0, errors.New("JNPT_SCRIPT_RUNNER_STORE_MAX_MB nicht in 64..1048576")
+	}
+	return mb << 20, nil
+}
+
 func maxWallFromEnv() (int, error) {
 	value := os.Getenv("JNPT_SCRIPT_RUNNER_MAX_WALL_S")
 	if value == "" {
@@ -203,7 +216,13 @@ func maxWallFromEnv() (int, error) {
 func runFetcher() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	f := fetcher.New(fetcher.Config{StoreDir: storeDir, KeyPath: gitKeyPath, TmpDir: os.TempDir(), Logger: logger()})
+	log := logger()
+	storeMax, err := storeMaxFromEnv()
+	if err != nil {
+		log.Error(err.Error())
+		return 1
+	}
+	f := fetcher.New(fetcher.Config{StoreDir: storeDir, KeyPath: gitKeyPath, TmpDir: os.TempDir(), Logger: log, StoreMaxBytes: storeMax})
 	if err := f.Run(ctx); err != nil {
 		return 1
 	}

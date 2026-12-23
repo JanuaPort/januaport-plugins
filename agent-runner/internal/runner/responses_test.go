@@ -73,7 +73,7 @@ func TestResponsesRequestShapeAtAdapter(t *testing.T) {
 	if len(want) > 0 {
 		t.Errorf("fehlt: %v", want)
 	}
-	if req["tool_choice"] != "auto" || req["max_output_tokens"] != float64(MaxTokensPerAnswer) || req["instructions"] != q.Arguments.Instructions {
+	if req["tool_choice"] != "auto" || req["max_output_tokens"] != float64(MaxTokensPerAnswer) || req["instructions"] != mitDatenSatz(q.Arguments.Instructions) {
 		t.Fatalf("%v", req)
 	}
 	tool := req["tools"].([]any)[0].(map[string]any)

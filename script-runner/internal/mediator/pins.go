@@ -124,7 +124,11 @@ func readKey(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
+// evaluate bewertet einen Pin. Sein Laden hat eine eigene Frist
+// (JanuaPort/januaport#2166); ihr Ablauf wird wie ein Lesefehler nicht gemerkt.
 func (m *Mediator) evaluate(ctx context.Context, p pins.Pin, cache map[cacheKey]verdict) verdict {
+	ctx, cancel := context.WithTimeout(ctx, m.cfg.PinLoadTimeout)
+	defer cancel()
 	if p.Invalid != "" {
 		return verdict{state: contract.StateInvalid, reason: p.Invalid}
 	}
@@ -167,8 +171,9 @@ func (m *Mediator) fetchVerdictFor(sha, url string) verdict {
 	b, err := os.ReadFile(filepath.Join(m.cfg.StoreDir, "failed", sha))
 	if err == nil || !errors.Is(err, os.ErrNotExist) {
 		reason := contract.ReasonFetchFailed
-		if string(b) == contract.ReasonNotOnDefaultBranch {
-			reason = contract.ReasonNotOnDefaultBranch
+		switch string(b) {
+		case contract.ReasonNotOnDefaultBranch, contract.ReasonRepoTooLarge:
+			reason = string(b)
 		}
 		return verdict{state: contract.StateInvalid, reason: reason}
 	}
@@ -234,7 +239,7 @@ func invalidVerdict(err error) verdict {
 		return verdict{state: contract.StateInvalid, reason: mi.Reason}
 	}
 	// Lesefehler von git: später erneut versuchen.
-	return verdict{state: contract.StatePending}
+	return verdict{state: contract.StatePending, transient: true}
 }
 
 // writeWanted meldet dem abholer repo_url und die gewünschten Commits
