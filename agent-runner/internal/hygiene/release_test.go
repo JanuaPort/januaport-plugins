@@ -318,6 +318,7 @@ func TestReleaseWorkflowBuildPushByDigest(t *testing.T) {
 func TestReleaseWorkflowOrderAndC1(t *testing.T) {
 	w := readWorkflow(t, releaseWorkflow)
 	need := map[string][]string{
+		"unit":    {"herkunft"},
 		"build":   {"unit"},
 		"probes":  {"build"},
 		"scan":    {"build"},
@@ -335,7 +336,7 @@ func TestReleaseWorkflowOrderAndC1(t *testing.T) {
 		}
 	}
 	unit := w.Jobs["unit"].text()
-	if len(w.Jobs) != 5 || w.Jobs["unit"].Defaults.Run.WorkingDirectory != "agent-runner" {
+	if len(w.Jobs) != 6 || w.Jobs["unit"].Defaults.Run.WorkingDirectory != "agent-runner" {
 		t.Fatal("Jobs oder unit-Arbeitsverzeichnis weichen ab")
 	}
 	for _, want := range []string{"go vet ./...", "go test -race -count=1 ./..."} {

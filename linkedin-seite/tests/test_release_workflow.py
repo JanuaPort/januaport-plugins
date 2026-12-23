@@ -34,10 +34,11 @@ def writes(job):
 
 @unittest.skipUnless(WORKFLOWS.is_dir(), "repository workflows not mounted")
 class ReleaseWorkflow(unittest.TestCase):
-    def test_the_workflow_exists_with_the_five_jobs(self):
+    def test_the_workflow_exists_with_the_six_jobs(self):
         self.assertTrue(RELEASE.is_file())
         self.assertEqual(
-            sorted(jobs(read())), ["build", "probes", "publish", "scan", "unit"]
+            sorted(jobs(read())),
+            ["build", "herkunft", "probes", "publish", "scan", "unit"],
         )
 
     def test_only_the_version_tag_triggers_it(self):
