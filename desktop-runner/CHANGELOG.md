@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Linkdialog** (JanuaPort/januaport#2163): „Öffnen“ wirkt erst 700 ms nach dem Anzeigen; ein früherer Klick wird
+  verworfen und der Dialog bleibt offen. „Abbrechen“ und Schließen wirken wie bisher sofort. Nach dem Schließen
+  erscheint 2 s lang keine neue Linkfrage.
 - **Zeiger bleiben während des Aufrufs am Ort** (JanuaPort/januaport#2157): Die Aufrufhüllen für Windows in App-Fenster,
   Bedienfeld, DPI, Startmenü-Eintrag und Job-Grenzen tragen die nötige Compiler-Anweisung oder sind selbst eine solche
   Hülle. Verhalten sonst unverändert. Auf echtem Windows noch nicht belegt.
