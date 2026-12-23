@@ -43,6 +43,15 @@ $script:JnptRpcId = 0
 # Transport - JSON-RPC ueber Streamable HTTP, drei POSTs fuer den ersten Aufruf
 # ---------------------------------------------------------------------------
 
+function Assert-JnptHttps {
+    # Der Token geht nur verschluesselt raus, auch nicht an localhost.
+    param([Parameter(Mandatory)][string]$Endpoint)
+    $uri = $Endpoint -as [Uri]
+    if ($null -eq $uri -or -not $uri.IsAbsoluteUri -or $uri.Scheme -ne 'https') {
+        throw 'Endpoint abgelehnt: erlaubt ist nur eine vollstaendige Adresse, die mit https:// beginnt.'
+    }
+}
+
 function Invoke-JnptRpc {
     param(
         [Parameter(Mandatory)][string]$Endpoint,
@@ -50,6 +59,7 @@ function Invoke-JnptRpc {
         [Parameter(Mandatory)][hashtable]$Message,
         [int]$TimeoutSec = 60
     )
+    Assert-JnptHttps -Endpoint $Endpoint
     # Mcp-Protocol-Version wird bewusst NICHT gesetzt: der Server leitet die
     # Fassung aus dem Handschlag ab, ein falscher Kopf bricht ihn.
     $headers = @{
@@ -279,9 +289,10 @@ function Connect-JnptKartei {
       Einstellungen pruefen, Token holen, Handschlag - liefert das Sitzungsobjekt.
     .DESCRIPTION
       Ein Aufruf je Skript-Aktion (jede ist ein eigener Prozess). Die
-      Einstellungen werden VOR dem Token geprueft; ein Tippfehler in der Datei
-      endet ohne jeden Netzaufruf. -Token ist fuer einen Handlauf von der
-      Konsole; im Betrieb kommt der Token aus dem Credential-Manager.
+      Einstellungen und das https-Schema des Endpoints werden VOR dem Token
+      geprueft; ein Tippfehler endet ohne jeden Netzaufruf. -Token ist fuer
+      einen Handlauf von der Konsole; im Betrieb kommt der Token aus dem
+      Credential-Manager.
     #>
     param(
         [Parameter(Mandatory)][string]$Endpoint,
@@ -294,6 +305,7 @@ function Connect-JnptKartei {
         [string[]]$Ausgabefelder,
         [string]$Einstellungsdatei = $script:JnptEinstellungsdatei
     )
+    Assert-JnptHttps -Endpoint $Endpoint
     $vorgabe = @{}
     foreach ($k in @('CredentialTarget', 'Quelle', 'Felder', 'Ausgabefelder')) {
         if ($PSBoundParameters.ContainsKey($k)) { $vorgabe[$k] = $PSBoundParameters[$k] }

@@ -1,9 +1,12 @@
 # JanuaPort kartei-rpa - PAD-Aktion 3 von 4: den Satz auf verbucht setzen.
 #
 # Letzte Aktion in der Schleife, NACH der erfolgreichen Klickfolge im
-# Fachsystem. Der Platzhalter Buchungsnr ist die Nummer, die das Fachsystem
-# nach dem Buchen anzeigt - die Klickfolge liest sie aus und reicht sie als
-# Flow-Variable hierher.
+# Fachsystem. Buchungsnr ist die Nummer, die das Fachsystem nach dem Buchen
+# anzeigt - die Klickfolge liest sie aus, der Flow schreibt sie in die
+# Uebergabedatei.
+#
+# Skripttext konstant, Werte aus der Uebergabedatei (pad/FLOW-VORLAGE.md):
+# <Benutzerordner>\JanuaPort\uebergabe\3-satz-verbuchen.txt
 #
 # Timeout der Aktion: 120 Sekunden. "Bei Fehler wiederholen": AUS - ein
 # wiederholter Schreibschritt ist genau das, was hier nie passieren darf.
@@ -16,39 +19,27 @@
 
 $ErrorActionPreference = 'Stop'
 
-$Modulpfad = @'
-%Modulpfad%
-'@
-$Endpoint = @'
-%Endpoint%
-'@
-$Satzart = @'
-%Satzart%
-'@
-$SatzId = @'
-%SatzId%
-'@
-$Lauf = @'
-%Lauf%
-'@
-$Buchungsnr = @'
-%Buchungsnr%
-'@
-
-foreach ($p in @($Modulpfad, $Endpoint, $Satzart, $SatzId, $Lauf, $Buchungsnr)) {
-    # Das Muster wird BERECHNET statt hingeschrieben: PAD ersetzt jedes
-    # Prozent-Paar im Skripttext vor der Ausfuehrung - AUCH IN KOMMENTAREN -
-    # und meldet "Syntaxfehler", wenn darin keine bekannte Flow-Variable
-    # steht. Hingeschrieben macht ausgerechnet diese Pruefung die Datei in
-    # PAD unbrauchbar.
-    if ($p.Trim() -like ([char]37 + '*' + [char]37)) {
-        throw 'Platzhalter nicht ersetzt - dieses Skript laeuft nur als PAD-Aktion. Ohne PAD: Invoke-Lauf.ps1.'
-    }
+# Uebergabedatei des Flows: einmal lesen, sofort loeschen, dann erst arbeiten.
+# Je Zeile Name=Wert in fester Reihenfolge, der letzte Wert reicht bis zum Ende.
+$datei = Join-Path (Join-Path (Join-Path $env:USERPROFILE 'JanuaPort') 'uebergabe') '3-satz-verbuchen.txt'
+$namen = @('Modulpfad', 'Endpoint', 'Satzart', 'SatzId', 'Lauf', 'Buchungsnr')
+if (-not (Test-Path -LiteralPath $datei -PathType Leaf)) {
+    throw "Uebergabedatei fehlt: $datei - der Flow schreibt sie vor jeder Aktion neu (pad/FLOW-VORLAGE.md). Ohne PAD: Invoke-Lauf.ps1."
+}
+$inhalt = [System.IO.File]::ReadAllText($datei)
+Remove-Item -LiteralPath $datei -Force
+$muster = '\A' + (@($namen | ForEach-Object { $_ + '=(.*?)' }) -join '(?:\r\n|\n|\r)') + '\z'
+$treffer = [regex]::Match($inhalt, $muster, 'Singleline')
+$werte = @{}
+for ($i = 0; $i -lt $namen.Count; $i++) { $werte[$namen[$i]] = $treffer.Groups[$i + 1].Value.Trim() }
+$leer = @($namen | Where-Object { @('Modulpfad', 'Endpoint', 'Satzart', 'SatzId', 'Lauf') -contains $_ -and -not $werte[$_] })
+if (-not $treffer.Success -or $leer.Count -gt 0) {
+    throw "Uebergabedatei $datei passt nicht: je Zeile Name=Wert in der Reihenfolge $($namen -join ', '); Modulpfad, Endpoint, Satzart, SatzId und Lauf sind nicht leer."
 }
 
-Import-Module (Join-Path $Modulpfad.Trim() 'JanuaPort.Kartei.psm1') -Force
+Import-Module (Join-Path $werte.Modulpfad 'JanuaPort.Kartei.psm1') -Force
 
-$jnpt = Connect-JnptKartei -Endpoint $Endpoint.Trim() -Satzart $Satzart.Trim()
-$r = Set-JnptSatzErgebnis -Session $jnpt -Id $SatzId.Trim() -Lauf $Lauf.Trim() -Buchungsnr $Buchungsnr.Trim()
+$jnpt = Connect-JnptKartei -Endpoint $werte.Endpoint -Satzart $werte.Satzart
+$r = Set-JnptSatzErgebnis -Session $jnpt -Id $werte.SatzId -Lauf $werte.Lauf -Buchungsnr $werte.Buchungsnr
 
 Write-Output (ConvertTo-Json ([ordered]@{ id = $r.id; status = $r.status }) -Depth 5 -Compress)
