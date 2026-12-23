@@ -857,20 +857,19 @@ Bricht der Läufer ab, nachdem eine Umgebung nach `envs\` umbenannt, ihr Siegel 
 ihn vollständig (ohne Verweisen zu folgen). Ist dagegen ein Siegel gespeichert, bleibt ein abweichendes Verzeichnis
 Manipulation (`refused/hash`) und wird nie still repariert.
 
-**Fertige Umgebungen sind für die Person nur les- und ausführbar (JanuaPort/januaport#1780).** Nach dem Verschieben
+**Fertige Umgebungen sind für die Person nicht beschreibbar (JanuaPort/januaport#1780).** Nach dem Verschieben
 nach `envs\` und vor dem Speichern des Siegels setzt der Läufer auf den Ordner eine geschützte, vererbte Eintragung:
-Lesen und Ausführen, dazu das Recht, die Rechte zu ändern, damit er sie selbst wieder lösen kann. Er löst sie vor dem
-Aufräumen und Neubau, bei Widerruf und Neukopplung und bei `uninstall`. Beim Start von `run` holt er die Rechte an
+Lesen, Ausführen und Löschen, dazu das Recht, die Rechte zu ändern. Schreiben, Anhängen und Anlegen fehlen. Löschen
+bleibt erlaubt, damit auch eine ältere Fassung die Umgebung räumen kann; eine Umgebung mit fehlenden Dateien gilt nicht
+als fertig (`refused/hash`). Der Läufer löst die Rechte vor dem Aufräumen und Neubau, bei Widerruf und Neukopplung und bei `uninstall`. Beim Start von `run` holt er die Rechte an
 vorhandenen Umgebungen nach (Abbruch dazwischen, Bestand älterer Fassungen). Scheitert das Setzen beim Bauen, entsteht
 kein Siegel und der Pin ist nicht bereit; scheitert das Nachholen beim Start, steht `10 2` im Log und der Start geht
 weiter. `__pycache__` entsteht ohnehin nicht (`-B`). Ein Skript oder eine Bibliothek, die neben sich Zwischendateien
 ablegen will, bekommt einen Zugriffsfehler und muss nach `TEMP` ausweichen.
 
-**Rückweg auf eine ältere Fassung:** Eine ältere Fassung kennt den Schreibschutz nicht und kann geschützte Umgebungen
-weder aufräumen noch bei Widerruf oder Neukopplung löschen. Deshalb zuerst den laufenden Läufer beenden, dann **mit der
-neuen Fassung** `uninstall` aufrufen (die Kopplung bleibt) und danach die alte Fassung installieren. Ist die neue Fassung
-schon ersetzt, setzt die Person die Rechte selbst zurück:
-`icacls "%LOCALAPPDATA%\JanuaPort\desktop-runner\envs" /reset /t`.
+**Rückweg auf eine ältere Fassung:** Der Schreibschutz braucht dafür keinen eigenen Schritt. Eine ältere Fassung kennt
+ihn nicht, darf die Dateien aber löschen und kann deshalb aufräumen, widerrufen und neu koppeln. Andere Grenzen des
+Rückwegs bleiben (gespeicherter Abgleich, siehe „`jnpt.element` und `oberflaeche.json`“).
 
 **Skripte bekommen ein privates TEMP.** Jeder Lauf erhält ein frisches, leeres
 Verzeichnis <code>%LOCALAPPDATA%\JanuaPort\desktop-runner\tmp\&lt;Lauf-ID&gt;\</code>
@@ -882,8 +881,8 @@ Lauf, es gibt keine Größenbremse (Wandzeit, eigene Platte). Wer Daten behalten
 will, übergibt sie als Ergebnis an Werkzeuge der Anlage. Aufräumen und Start-Besen
 steigen nie in Junctions oder Symlinks ein, auch nicht in solche, die das Skript
 selbst angelegt hat. Schreiben ins Pin-Verzeichnis oder die Umgebung bleibt
-verboten: Die Rechte lassen den Versuch mit einem Zugriffsfehler scheitern; hebt ein Skript sie auf und ändert etwas,
-verweigert die Prüfung vor dem nächsten Start mit `refused/hash`.
+verboten: Die Rechte lassen den Versuch mit einem Zugriffsfehler scheitern. Löscht ein Skript Dateien oder hebt es die
+Rechte auf und ändert etwas, verweigert die Prüfung vor dem nächsten Start mit `refused/hash`.
 `LOCALAPPDATA`, `USERPROFILE` und `APPDATA` fehlen in der Kind-Umgebung; wer sie
 braucht, nimmt TEMP.
 
@@ -951,6 +950,8 @@ Scheitert das Filtern, startet das Skript nicht. **Das ist noch keine Grenze:** 
 `LOCAL`, der Absatz oben gilt unverändert. Restwege auch mit dem Schreibschutz der Umgebung:
 
 - Ein Skript derselben Person kann die Rechte an `envs\<key>` selbst wieder ändern.
+- Es kann Dateien der Umgebung löschen oder hinausschieben. Austauschen kann es sie so nicht, aber der Pin startet dann
+  nicht mehr, bis ein neuer Commit des Pins oder eine neue Kopplung die Umgebung neu aufbaut.
 - Der Ordner `envs\` darüber bleibt beschreibbar, ein Skript kann `envs\<key>` umbenennen und einen eigenen an die Stelle
   setzen. Vor jedem Start rechnet der Läufer weiter gegen das Siegel.
 - Ein Skript kann einen Prozess mit dem Explorer als Elternprozess starten; dieser bekommt das volle Token. Dasselbe

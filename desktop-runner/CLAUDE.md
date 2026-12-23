@@ -1199,21 +1199,26 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     **Alte Umgebungen:** Eine vor diesem Läufer versiegelte Umgebung behält ihr altes `bootstrap.py` ohne
     `jnpt.element` (`prepare` schreibt es nur beim Bauen); erst ein neuer Commit des Pins bringt den Helfer.
 
-34. Kind-Token und nur lesbare Umgebung (JanuaPort/januaport#1780 Teil 1, nur Windows-Läufer). **Token:** `spawn` leitet
+34. Kind-Token und nicht beschreibbare Umgebung (JanuaPort/januaport#1780 Teil 1, nur Windows-Läufer). **Token:** `spawn` leitet
     je Start mit `CreateRestrictedToken` (LazyProc, fehlt in x/sys/windows) aus dem eigenen Token ab: `LOCAL` (S-1-2-0)
     nur verweigern, `DISABLE_MAX_PRIVILEGE`, **keine einschränkenden SIDs**, keine Integritätsänderung; Start mit
     `CreateProcessAsUser`, `lpDesktop` leer. Ein fehlendes `LOCAL` ist kein Fehler; scheitert das Filtern, startet
     kein Kind (fail-closed). `newChildToken` ist nur die Testnaht. Job Object, Handle-Liste, Umgebung und
     Suspend/Resume bleiben. **Umgebung:** `State.Envs` (`EnvSchutz`, nur `main.openState`; nil auf Linux-Server und in
-    Tests) setzt auf `envs\<key>` eine geschützte, vererbte Eintragung der Person mit `FRFXWD` und löst sie mit `FA`.
+    Tests) setzt auf `envs\<key>` eine geschützte, vererbte Eintragung der Person mit `FRFXWDSD` (Maske `0x1700a9`: Lesen,
+    Ausführen, `DELETE`, `WRITE_DAC`; kein Schreiben, Anhängen, Anlegen, kein `FILE_DELETE_CHILD`) und löst sie mit `FA`.
+    **`DELETE` ist der Rückweg:** Eine ältere Fassung kennt den Schutz nicht und räumt, widerruft und koppelt neu mit
+    `removeTree`; ohne `DELETE` auf jedem Objekt bräuchte das eine Neukopplung. Kein `uninstall` vorher nötig. Löschen
+    ohne Anlegen tauscht nichts aus; das Siegel (Pfad, Größe, SHA-256 je Datei) lässt eine Umgebung mit fehlenden Dateien
+    als `ErrHash` scheitern, repariert wird sie nie (Invariante 25).
     `WRITE_DAC` steht bewusst dabei: Aus erhöhter Konsole angelegte Dateien gehören der Administratorgruppe, ohne das
     Recht ließen sie sich später nicht mehr lösen. Reihenfolge in `pinEnvironment`: bei fehlendem Siegel lösen, `prepare`,
     setzen (erst am fertigen Ordner, Verschieben nimmt die alten Rechte mit), Paket, Siegel; scheitert das Setzen, gibt es
     kein Siegel. `Setzen` weist jeden Verweis im Baum ab, `envOrdner` zählt Verweise nie. `Run` holt beim Start nach
     (nur gültige Schlüssel, Fehler `10 2`, eigenes Flag `envSchutzFault`). Gelöst wird vor `pruneEnvStore` (nur
     abzuräumende Ordner), in `State.Revoke` (alle Ordner) und bei `uninstall` (`client.SchutzAufheben`, ohne
-    DPAPI-Zustand). **Wer eine neue Stelle baut, die unter `envs\` schreibt oder löscht, löst zuerst.** `tmp\<RunID>`
-    bleibt unberührt. Ein älterer Läufer kann geschützte Umgebungen nicht löschen (Rückweg im README).
+    DPAPI-Zustand). **Wer eine neue Stelle baut, die unter `envs\` schreibt, löst zuerst.** Zum Löschen reichen die
+    gesetzten Rechte; das Lösen davor fängt nur ab, was ein Skript an ihnen verschärft hat. `tmp\<RunID>` bleibt unberührt.
     **Nicht hier:** bedingte Eintragungen mit `LOCAL`, Zustandsordner, `CheckPrivateACL` mit Bedingung,
     Prozessobjekte, Pipe und Status-Anzeige (Teil 2, nach Messung von `LOCAL` auf einem echten Rechner).
     Tests: `internal/client/envschutz_test.go` (`TestEnvSchutz*`), nativ `internal/platform/kind_windows_test.go`
@@ -1250,7 +1255,8 @@ UIA-Skripte desselben Benutzers können das Bedienfeld bedienen; eine Pause kann
 das laufende Skript selbst aufheben, endgültig für den Baum ist nur Anhalten.
 
 #1780 Teil 1 ist eine Hürde, keine Grenze: Kein Objekt des Läufers verlangt bisher `LOCAL`. Ein Skript derselben Person
-kann die DACL an `envs\<key>` zurücksetzen (keine OWNER-RIGHTS-Bedingung vor Teil 2; ohne die `LOCAL`-Bedingung wäre sie
+kann Dateien unter `envs\<key>` löschen oder hinausschieben (der Pin scheitert dann bis zu neuem Commit oder neuer
+Kopplung), die DACL dort zurücksetzen (keine OWNER-RIGHTS-Bedingung vor Teil 2; ohne die `LOCAL`-Bedingung wäre sie
 wirkungslos oder auch für den Läufer nicht umkehrbar), den Ordner über das beschreibbare `envs\` umbenennen und
 ersetzen und sich mit dem Explorer als Elternprozess das volle Token holen (SEC B4). Ein erhöht laufender Läufer gibt
 ein erhöhtes Kind.
@@ -1300,7 +1306,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | E4: Ciphertext-Deckel, Bestätigung, Neustart | TestJournalDeckelBestaetigungNeustart, TestJournalMisstVerschluesselteBytes, TestWindowsNeustartInterrupted, TestErgebnisrueckstauUndAtomarerSlot |
 | Widerruf an allen Wegen, keine Wiederbelebung | TestWiderrufAnAllenHTTPWegen, TestWiderrufAllesWeg, TestRevokeFolgtKeinemVerweisInTmp, TestRevokeFolgtKeinerJunctionInTmp (Windows) |
 | Native DPAPI/ACL/Entropie/Prozessbaum | TestWindowsFehlerBehaltenUrsache, TestPrivateACLAliasUndVerbote, TestPrivateACLAmDateisystem, TestSecureRootVerweigertJunction, TestDPAPIUndACL, TestWindowsDPAPIBrauchtEntropie, TestWindowsSuspendBisJobZuordnung, TestWindowsJobCloseBeendetEnkel |
-| Kind-Token ohne `LOCAL` und nur lesbare Umgebung, Invariante 34 (#1780) | client: TestEnvSchutz*; Windows nativ: TestWindowsKindLocalBedingung, TestWindowsKindToken, TestWindowsKindTokenOhneGruppeKeinFehler, TestWindowsKindStartetNichtOhneToken, TestWindowsEnvSchutz*, TestWindowsPythonInGeschuetzterUmgebung; Hauptmodul: TestOpenStateVerdrahtetEnvSchutz |
+| Kind-Token ohne `LOCAL` und nicht beschreibbare Umgebung, Invariante 34 (#1780) | client: TestEnvSchutz*; Windows nativ: TestWindowsKindLocalBedingung, TestWindowsKindToken, TestWindowsKindTokenOhneGruppeKeinFehler, TestWindowsKindStartetNichtOhneToken, TestWindowsEnvSchutz*, TestWindowsPythonInGeschuetzterUmgebung; Hauptmodul: TestOpenStateVerdrahtetEnvSchutz |
 | Task ohne Admin und begrenzter Rückfall | TestWindowsAufgabeOhneAdmin, TestAutostartRueckfallNurBeiRichtlinie |
 | Vertrag 4 / Testweg / K8 (#1240 L1) | TestVertragJeGeraeteart, TestGoldenV3AusKern, TestManifestV4StriktAmAdapter, TestTestgeraeteSynchronisieren1298, TestScreenshotNurTestgeraet, TestErgebnisNurTestauftrag, TestTestadapterVerweigernFalscheBindung, TestSetupUndHaltAmHTTPAdapter, TestSetupSchemaAmAdapter, TestSetupStartVerweigertFremdeFreigaben, TestL1WiderrufAmHTTPAdapter, TestOfflineFristJePinUndUhrMarke, TestOfflineNachmeldungAmAdapter, TestK8ArchivLaengsteWirksameFrist, TestErgebnisNachNeustartMitSignierterFreigabe, TestVertrag4ClaimUndErgebnisOhneServerfelder; Windows-CI: TestWindowsK8UhrmarkeDPAPINeustart |
 | Lokaler Halt B3/B6, L2-1/L2-2 (#1240 L2) | TestHaltUeberstehtNeustart, TestHaltDateiFehltOderDefekt, TestHaltZwischenClaimUndSpawn, TestHaltBeiWriteFrameFehler, TestAnhaltenBeendetLaufOhneNetz, TestPauseLaesstLaufendenZuEnde, TestFortsetzenHoltNichtsNach, TestHaltBefehleStartenNie, TestPauseEndetAutomatisch, TestHaltMeldungKoalesziert, TestHaltRunSperrtClaimsUndHaeltHeartbeat, TestHaltSpeicherfehlerSperrt, TestHaltMeldungNeustartUndBestaetigung, TestHaltMeldungOhneDauerhafteBremseGesperrt, TestHaltBrichtOffenenClaimAb, TestHaltDirekteStartwegeGesperrt, TestPauseNeustartUndAblaufOhneNachholen, TestHaltMeldungWiederholtFehler, TestHaltLaesstServerUnveraendert, TestHaltSperrtSlotreservierung; Windows-CI: TestWindowsAnhaltenBeendetEnkel |
