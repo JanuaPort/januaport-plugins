@@ -1,6 +1,6 @@
 # Änderungen — Google Reporting
 
-## 2.0.1 — unveröffentlicht
+## 2.0.1 — 2026-12-23
 
 - Sicherheits-Update der mittelbaren Abhängigkeiten (Update-Wächter JanuaPort/januaport#1847): `pyasn1`
   0.6.4 → 0.6.5 (vier Meldungen „hoch“, Überlast beim Lesen präparierter ASN.1-Daten: GHSA-2qm8-x737-gmw5,
