@@ -216,7 +216,7 @@ func (e *Engine) pinEnvironment(ctx context.Context, old Bundle, p Pin, key stri
 		unfertig := os.IsNotExist(e.State.loadLocked("env-"+key, &siegel))
 		envs := filepath.Join(e.State.Root, "envs")
 		if unfertig {
-			// Der Rest kann schon Leserechte tragen; ohne sie zu lösen, lässt er sich nicht ersetzen (#1780).
+			// Der Rest kann schon eingeschränkte Rechte tragen; vor dem Ersetzen lösen (#1780).
 			if x = e.State.envSchutzAufheben(filepath.Join(envs, key)); x != nil {
 				return x
 			}

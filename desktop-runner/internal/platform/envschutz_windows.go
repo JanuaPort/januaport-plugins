@@ -8,10 +8,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// EnvSchutz setzt die Rechte der fertigen Umgebung envs/<key> (#1780): Die Person liest und führt aus. WRITE_DAC steht
-// mit in der Eintragung, damit der Läufer die Rechte auch dann lösen kann, wenn ihm die Dateien nicht gehören (Start
-// aus erhöhter Konsole: Eigentümer ist dann die Administratorgruppe). Grenze: Ein Skript derselben Person kann die
-// Rechte ebenso lösen, und der Ordner envs darüber bleibt beschreibbar.
+// EnvSchutz setzt die Rechte der fertigen Umgebung envs/<key> (#1780): Die Person liest, führt aus und löscht, schreibt
+// und legt aber nichts an. DELETE bleibt, damit auch eine ältere Fassung die Umgebung räumen kann; Löschen legt die
+// Umgebung still (Siegel), tauscht aber nichts aus. WRITE_DAC steht mit in der Eintragung, damit der Läufer die Rechte
+// auch dann lösen kann, wenn ihm die Dateien nicht gehören (Start aus erhöhter Konsole: Eigentümer ist dann die
+// Administratorgruppe). Grenze: Ein Skript derselben Person kann die Rechte ebenso lösen, und der Ordner envs darüber
+// bleibt beschreibbar.
 type EnvSchutz struct{}
 
 // Setzen nimmt nur einen echten Baum aus Ordnern und Dateien: Rechte vererben sich nach unten und dürfen dabei nie
@@ -29,10 +31,10 @@ func (EnvSchutz) Setzen(dir string) error {
 	if err != nil {
 		return err
 	}
-	return setzeEnvRechte(dir, "FRFXWD")
+	return setzeEnvRechte(dir, "FRFXWDSD")
 }
 
-// Aufheben stellt den Vollzugriff der Person wieder her, damit sich die Umgebung löschen lässt.
+// Aufheben stellt den Vollzugriff der Person wieder her.
 func (EnvSchutz) Aufheben(dir string) error { return setzeEnvRechte(dir, "FA") }
 
 // setzeEnvRechte schreibt genau eine geschützte, vererbte Eintragung der Person auf den Ordner dir.

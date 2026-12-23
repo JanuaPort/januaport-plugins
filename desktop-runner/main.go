@@ -42,7 +42,7 @@ func main() {
 }
 
 // openState öffnet den Zustand des Windows-Läufers samt Rechteschutz der Umgebungen (#1780): Widerruf und
-// Neukopplung brauchen ihn zum Löschen, der Dauerbetrieb zum Setzen.
+// Neukopplung lösen ihn vor dem Löschen, der Dauerbetrieb setzt ihn.
 func openState(root string) (*client.State, error) {
 	state, err := client.OpenState(root, platform.DPAPI{})
 	if err != nil {
@@ -69,8 +69,7 @@ func run(args []string, out io.Writer) error {
 		return nil
 	}
 	if args[0] == "uninstall" && len(args) == 1 {
-		// Auch die Rechte der Umgebungen lösen (#1780): Der Ordner soll sich von Hand löschen lassen, und die
-		// vorige Fassung muss sie wieder räumen können.
+		// Auch die Rechte der Umgebungen lösen (#1780): Nach der Deinstallation bleibt keine Sonderregel liegen.
 		if err = errors.Join(platform.Uninstall(), client.SchutzAufheben(root, platform.EnvSchutz{})); err != nil {
 			return err
 		}

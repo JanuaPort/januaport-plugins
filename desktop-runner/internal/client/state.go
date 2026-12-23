@@ -413,7 +413,7 @@ func (s *State) Revoke() error {
 	if s.Root == "" || filepath.Dir(s.Root) == s.Root {
 		return errors.New("state_root")
 	}
-	// Die fertigen Umgebungen sind nur lesbar (#1780). Ein Fehler hier zeigt sich beim Löschen.
+	// Rechte der fertigen Umgebungen lösen (#1780). Ein Fehler hier zeigt sich beim Löschen.
 	_ = SchutzAufheben(s.Root, s.Envs)
 	// Kein os.RemoveAll: Das Kind kann im tmp-Ordner Junctions/Symlinks anlegen (#1245 L5).
 	return removeTree(s.Root)
