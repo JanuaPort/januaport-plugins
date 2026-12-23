@@ -108,3 +108,37 @@ func einzigeKennung(t *testing.T, tab *Tabelle, l *Lesung) string {
 	}
 	return a.Elemente[0].Kennung
 }
+
+// Bedingung aus JanuaPort/januaport#2163: Eine Kennung, die wörtlich in der Tabelle steht, wird nie ersetzt, sonst
+// erkennt der Kern das belegte Ziel nicht.
+func TestAufbauTabellenkennungNieVariabel(t *testing.T) {
+	const kennung = "txtZeppelin_20261"
+	tab, err := Lesen([]byte(`{"version":1,"elemente":{
+	 "suche":{"fenster":"rechnung","art":"eingabefeld","kennung":"` + kennung + `"},
+	 "buchen":{"fenster":"rechnung","art":"knopf","kennung":"110"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		bau  func(b *bau)
+		want string
+	}{
+		{"unvollständig", func(b *bau) { b.knopf("", kennung); b.l.VergleichVollstaendig = false }, kennung},
+		{"Ziffernfolge", func(b *bau) { b.knopf("", kennung) }, kennung},
+		{"Treffer im Abgleich", func(b *bau) { b.knopf("", kennung); b.l.Vergleich = []string{"Zeppelin", "20261"} }, kennung},
+		{"Treffer im eigenen Namen", func(b *bau) { b.knopf("Zeppelin 20261", kennung) }, kennung},
+		{"gleich dem Fensterhandle", func(b *bau) {
+			b.k(Knoten{Eltern: 0, Typ: TypKnopf, Kennung: "110", Handle: 110, HatFenstertext: true})
+		}, "110"},
+		{"Knopf im Hinweisfenster", func(b *bau) { b.l.Hinweisfenster = true; b.knopf("Zeppelin", kennung) }, kennung},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := neuBau("Fenster")
+			tc.bau(b)
+			if got := einzigeKennung(t, tab, &b.l); got != tc.want {
+				t.Fatalf("%q, erwartet %q", got, tc.want)
+			}
+		})
+	}
+}
