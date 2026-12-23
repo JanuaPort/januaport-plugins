@@ -38,4 +38,14 @@ func TestPythonAllowlistPruefpunktDokumentiert(t *testing.T) {
 	if !strings.Contains(doc, stand) {
 		t.Fatalf("CLAUDE.md: Zeile %q fehlt oder weicht von python-allowlist.json ab", stand)
 	}
+	// Wer ein Release auslöst, liest die Release-Anleitung: Dort steht der Verweis (SEC R4 zu #1785).
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, anleitung, ok := strings.Cut(string(readme), "\n### Release auslösen")
+	anleitung, _, _ = strings.Cut(anleitung, "\n### ")
+	if !ok || !strings.Contains(anleitung, "Prüfpunkt je Läufer-Release: Python-Allowlist") {
+		t.Fatal("README.md, „Release auslösen“ verweist nicht auf den Prüfpunkt Python-Allowlist")
+	}
 }
