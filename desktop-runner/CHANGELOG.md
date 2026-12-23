@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
+  `oberflaeche.json` bleibt. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
+  eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht.
+  Die Suche nach Elementen ändert sich nicht.
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
   Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet
   `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau

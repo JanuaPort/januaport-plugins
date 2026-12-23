@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PURE = "internal/oberflaeche/"
 AUFBAU = PURE + "aufbau.go"
 REGELN = PURE + "regeln.go"
+KENNUNG = PURE + "kennung.go"
 SUCHE = PURE + "suche.go"
 TYPEN = PURE + "typen.go"
 TABELLE = PURE + "tabelle.go"
@@ -41,8 +42,8 @@ CASES = [
     case("filter-jede-art-traegt-namen", P, "TestAufbauGelieheneNamen|TestGoldenFilter",
          edit(AUFBAU, "!mitBeschriftung(a) || !beschriftungForm(s)", "!beschriftungForm(s)")),
     case("filter-ohne-form", P, "TestAufbauBeschriftungen", edit(AUFBAU, "!beschriftungForm(s) || ", "")),
-    case("filter-ohne-ziffernregel", P, "TestAufbauBeschriftungen", edit(AUFBAU, "ziffernfolge(s) || ", "")),
-    case("filter-ziffern-erst-ab-vier", P, "TestAufbauBeschriftungen", edit(AUFBAU, "n++; n == 3", "n++; n == 4")),
+    case("filter-ohne-ziffernregel", P, "TestAufbauBeschriftungen", edit(AUFBAU, "ziffernfolge(s, 3) || ", "")),
+    case("filter-ziffern-erst-ab-vier", P, "TestAufbauBeschriftungen", edit(AUFBAU, "ziffernfolge(s, 3)", "ziffernfolge(s, 4)")),
     case("filter-ohne-adressregel", P, "TestAufbauBeschriftungen", edit(AUFBAU, "adresse(s) || ", "")),
     case("filter-ohne-tarnzeichen", P, "TestAufbauBeschriftungen",
          edit(AUFBAU, "adressen.MatchString(getarnt.Replace(s))", "adressen.MatchString(s)")),
@@ -82,7 +83,7 @@ CASES = [
     case("ausgabe-ueber-32k", P, "TestAufbauGrenzen", edit(AUFBAU, "len(raw) > MaxAufbauBytes", "len(raw) < 0")),
     case("ausgabe-gekuerzter-baum", P, "TestAufbauGrenzen", edit(AUFBAU, "l.BaumVollstaendig && !(ok", "!(ok")),
     case("name-vom-text-davor", P, "TestAufbauGelieheneNamen",
-         edit(REGELN, "if knoten[j].Name == k.Name {", "if false {")),
+         edit(REGELN, "if vomTextDavor(knoten, i) {", "if false && vomTextDavor(knoten, i) {")),
     case("name-ohne-fenstertext", P, "TestAufbauGelieheneNamen",
          edit(REGELN, "if k.Handle != 0 && (", "if k.Handle == 0 && (")),
     case("name-mit-kurzwahlzeichen", P, "TestAufbauGelieheneNamen",
@@ -93,6 +94,34 @@ CASES = [
          edit(REGELN, "!kennungOk(k.Kennung) || ", "")),
     case("klasse-jede-form", P, "TestAufbauKennungKlasseVariabel",
          edit(REGELN, 'if k.Klasse == "" || kennungOk(k.Klasse) {', "if true {")),
+    # Kennungen in der Ausgabe (#2163).
+    case("kennung-ungefiltert", P, "TestAufbauKennungGefiltert|TestAufbauKennungUndEigenerName",
+         edit(AUFBAU, "e.Kennung = f.ausgabeKennung(e.Kennung, eigen)", "_ = eigen")),
+    case("kennung-tabelle-nicht-ausgenommen", P, "TestAufbauKennungGefiltert", edit(KENNUNG, " || f.kennungen[k]", "")),
+    case("kennung-unvollstaendig-egal", P, "TestAufbauKennungGefiltert|TestAufbauAbgleichUnvollstaendig",
+         edit(KENNUNG, "f.unvollstaendig || ", "")),
+    case("kennung-ohne-ziffernregel", P, "TestAufbauKennungGefiltert", edit(KENNUNG, " || datennummer(k)", "")),
+    case("kennung-ohne-win32-ausnahme", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "return err != nil && ", "return (err != nil || true) && ")),
+    case("kennung-ohne-abgleich", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "f.kennungVergleich[w] || eigen[w]", "eigen[w]")),
+    case("kennung-ohne-eigenen-namen", P, "TestAufbauKennungUndEigenerName",
+         edit(KENNUNG, "f.kennungVergleich[w] || eigen[w]", "f.kennungVergleich[w]")),
+    case("kennung-tabellenwort-zaehlt", P, "TestAufbauKennungGefiltert", edit(KENNUNG, "!f.tabellenwoerter[w] && ", "")),
+    case("kennung-ohne-faltung", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "menge[r.Replace(w)] = true", "_ = r")),
+    case("kennung-ohne-ungetrennte-teile", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "out = append(out, woerter(teil)...)\n", "\n")),
+    case("kennung-ohne-camelcase", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "unicode.IsLower(a) && unicode.IsUpper(b) ||", "")),
+    case("kennung-ohne-abkuerzungsgrenze", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "i+1 < len(r) && unicode.IsLower(r[i+1])", "i < 0")),
+    case("kennung-ohne-zifferngrenze", P, "TestAufbauKennungGefiltert",
+         edit(KENNUNG, "unicode.IsNumber(a) != unicode.IsNumber(b) ||", "")),
+    case("kennung-feldname-zaehlt", P, "TestGoldenFilter|TestAufbauKennungUndEigenerName",
+         edit(AUFBAU, "(mitBeschriftung(e.Art) || !vomTextDavor(l.Knoten, i))", "true")),
+    case("kennung-geliehener-knopfname", P, "TestAufbauKennungUndEigenerName",
+         edit(AUFBAU, "(mitBeschriftung(e.Art) || !vomTextDavor(l.Knoten, i))", "!vomTextDavor(l.Knoten, i)")),
     # Suche (SEC L10).
     case("suche-im-rahmen", P, "TestSuche", edit(SUCHE, "wo[i].rahmen || ", "")),
     case("suche-in-datenzeilen", P, "TestSuche", edit(SUCHE, "wo[i].inDaten || ", "")),

@@ -342,7 +342,9 @@ antworten mit `fehler`, im Helfer also `None`.
 (UIA AutomationId) oder `beschriftung`; alle gesetzten Felder müssen exakt treffen, genau ein Element. Bei WinForms
 `klasse` weglassen (wechselt je Start). Höchstens 64 KiB und 200 Einträge. Eine ungültige Datei verweigert den Lauf
 (`refused/manifest`). Das Fensterhandle ermittelt das Skript selbst (nur eigenes sichtbares Hauptfenster derselben
-Sitzung). Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; das tut er nur,
+Sitzung). Im Fensteraufbau werden Kennungen wie Beschriftungen gefiltert: Eine Kennung, die nicht in
+`oberflaeche.json` steht und Werte aus dem Fenster enthalten kann, erscheint als `[variabel]`. Die Suche ist davon nicht
+betroffen. Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; das tut er nur,
 wenn der Schalter „Fensteraufbau“ dieses Skripts am Kern an ist (ab Werk aus). Er fragt den Kern jedes Mal frisch, nach dem
 Fehlgriff und vor dem Senden. Unabhängig davon meldet er dem Kern, dass ein Element fehlte, nur mit dem Namen aus der
 Tabelle; der Kern hält dann die Zeitpläne des Skripts an. Logcode `13 1`: Ein Kern ohne diese Fähigkeit wies die Meldung ab,

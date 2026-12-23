@@ -73,13 +73,24 @@ type filter struct {
 	texte, feldnamen map[string]bool // wörtlich in der Tabelle: aller Arten bzw. der Eingabefelder
 	woerter          map[string]bool
 	unvollstaendig   bool
+	// Für Kennungen: wörtlich in der Tabelle, Wörter der Tabelle und woerter samt ASCII-Schreibweisen.
+	kennungen, tabellenwoerter, kennungVergleich map[string]bool
 }
 
 func neuerFilter(t *Tabelle, l *Lesung, z Ziel) *filter {
 	f := &filter{texte: map[string]bool{}, feldnamen: map[string]bool{}, woerter: map[string]bool{},
-		unvollstaendig: z.Unvollstaendig || !l.VergleichVollstaendig}
+		unvollstaendig: z.Unvollstaendig || !l.VergleichVollstaendig,
+		kennungen:      map[string]bool{}, tabellenwoerter: map[string]bool{}, kennungVergleich: map[string]bool{}}
 	if t != nil {
 		for _, e := range t.eintraege {
+			for _, s := range []string{e.Kennung, e.Beschriftung, e.Fenster} {
+				for _, w := range kennungWoerter(s) {
+					f.tabellenwoerter[w] = true
+				}
+			}
+			if e.Kennung != "" {
+				f.kennungen[e.Kennung] = true
+			}
 			if e.Beschriftung == "" {
 				continue
 			}
@@ -101,6 +112,7 @@ func neuerFilter(t *Tabelle, l *Lesung, z Ziel) *filter {
 		for _, w := range woerter(q) {
 			f.woerter[w] = true
 		}
+		merkeGefaltet(f.kennungVergleich, q)
 	}
 	return f
 }
@@ -120,6 +132,13 @@ func (f *filter) elemente(l *Lesung) []element {
 			e.Kennung = ""
 		}
 		e.Beschriftung = f.text(e.Art, beschriftung(l.Knoten, i), stumm)
+		// Ein nicht ausgegebener eigener Name zählt für die Kennung mit. Felder, Listen und Ähnliches tragen den
+		// Text davor als Namen; er ist freier Text und zählt wie überall nicht (Vertrag testdata/filter).
+		eigen := ""
+		if e.Beschriftung != k.Name && (mitBeschriftung(e.Art) || !vomTextDavor(l.Knoten, i)) {
+			eigen = k.Name
+		}
+		e.Kennung = f.ausgabeKennung(e.Kennung, eigen)
 		out = append(out, e)
 	}
 	return out
@@ -140,7 +159,7 @@ func (f *filter) text(a Art, s string, stumm bool) string {
 		return Entfernt
 	case suchbar(a) && bekannt[s]:
 		return s
-	case !mitBeschriftung(a) || !beschriftungForm(s) || ziffernfolge(s) || adresse(s) || f.unvollstaendig || f.trifft(s):
+	case !mitBeschriftung(a) || !beschriftungForm(s) || ziffernfolge(s, 3) || adresse(s) || f.unvollstaendig || f.trifft(s):
 		return Entfernt
 	}
 	return s
@@ -155,12 +174,17 @@ func (f *filter) trifft(s string) bool {
 	return false
 }
 
+// teile zerlegt s an allem, was weder Buchstabe noch Ziffer noch Markierung ist.
+func teile(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
+	})
+}
+
 // woerter liefert die Wörter ab drei Zeichen ohne Unterschied zwischen Groß und Klein.
 func woerter(s string) []string {
 	var out []string
-	for _, w := range strings.FieldsFunc(s, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
-	}) {
+	for _, w := range teile(s) {
 		if len([]rune(w)) >= 3 {
 			out = append(out, strings.ToLower(strings.ToUpper(w)))
 		}
@@ -168,15 +192,15 @@ func woerter(s string) []string {
 	return out
 }
 
-// ziffernfolge: drei Ziffern am Stück können eine Kunden- oder Belegnummer sein.
-func ziffernfolge(s string) bool {
+// ziffernfolge: stellen Ziffern am Stück können eine Kunden- oder Belegnummer sein.
+func ziffernfolge(s string, stellen int) bool {
 	n := 0
 	for _, r := range s {
 		if !unicode.IsNumber(r) {
 			n = 0
 			continue
 		}
-		if n++; n == 3 {
+		if n++; n == stellen {
 			return true
 		}
 	}
