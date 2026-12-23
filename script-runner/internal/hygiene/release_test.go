@@ -474,6 +474,13 @@ func TestEnvExample(t *testing.T) {
 		t.Fatalf("Compose reicht Wandzeitdecke nicht mit Standard durch: %q", got)
 	}
 
+	if got := c.Services[fetcher].Environment["JNPT_SCRIPT_RUNNER_STORE_MAX_MB"]; got != "${JNPT_SCRIPT_RUNNER_STORE_MAX_MB:-4096}" {
+		t.Fatalf("Compose reicht Store-Grenze nicht mit Standard durch: %q", got)
+	}
+	if !slices.Contains(comments, "#JNPT_SCRIPT_RUNNER_STORE_MAX_MB=4096") {
+		t.Error("Kommentarzeile mit JNPT_SCRIPT_RUNNER_STORE_MAX_MB fehlt")
+	}
+
 	if !slices.ContainsFunc(comments, func(c string) bool {
 		return strings.Contains(c, "JNPT_SCRIPT_RUNNER_RUNTIME=runsc-jnpt")
 	}) {

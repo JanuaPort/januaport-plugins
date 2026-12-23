@@ -98,6 +98,7 @@ const (
 
 	ReasonFetchFailed        = "fetch_failed"
 	ReasonNotOnDefaultBranch = "not_on_default_branch"
+	ReasonRepoTooLarge       = "repo_too_large"
 	ReasonHashMismatch       = "hash_mismatch"
 	ReasonSymlink            = "symlink"
 	ReasonGitlink            = "gitlink"

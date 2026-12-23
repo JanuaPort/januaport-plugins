@@ -40,7 +40,7 @@ func (s *Store) ListWheels(ctx context.Context, commit, path string) ([]WheelRef
 		return nil, err
 	}
 	defer b.close()
-	data, err := w.read(treeID, "tree")
+	data, err := w.read(treeID, "tree", MaxListingBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (s *Store) ListWheels(ctx context.Context, commit, path string) ([]WheelRef
 	if wheelsID == "" {
 		return nil, nil
 	}
-	data, err = w.read(wheelsID, "tree")
+	data, err = w.read(wheelsID, "tree", MaxListingBytes)
 	if err != nil {
 		return nil, err
 	}

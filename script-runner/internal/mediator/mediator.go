@@ -46,6 +46,7 @@ type Config struct {
 	MaxWallS          int                             // gemeldete und eingehaltene Wandzeitdecke; 0 = contract.MaxWallS
 	NewWallTimer      func(time.Duration) *time.Timer // Lauf-Uhr; Standard time.NewTimer
 	ProbeKeyPath      string                          // öffentlicher Prüfschlüssel der Probe-Freigabe (#1839), nur lesend; leer = keine Probe
+	PinLoadTimeout    time.Duration                   // Frist für das Laden eines Pins im Abgleich; Standard 60 s
 }
 
 // Mediator ist der vermittler.
@@ -111,6 +112,9 @@ func New(cfg Config) (*Mediator, error) {
 	}
 	if cfg.CoreProbeInterval == 0 {
 		cfg.CoreProbeInterval = 30 * time.Second
+	}
+	if cfg.PinLoadTimeout == 0 {
+		cfg.PinLoadTimeout = time.Minute
 	}
 	m := &Mediator{
 		cfg:          cfg,

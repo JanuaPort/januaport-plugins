@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"math"
 	"path/filepath"
 	"time"
 
@@ -16,7 +17,8 @@ import (
 // objectSource is owned by the consuming sink. Git's batch adapter remains
 // unchanged; storage opens a newly authorized immutable graph per operation.
 type objectSource interface {
-	get(string) (string, []byte, error)
+	// get liefert Typ und Inhalt; ein Objekt über limit Byte ist ein Invalid.
+	get(id string, limit int) (string, []byte, error)
 	close()
 }
 type storageSource struct {
@@ -26,10 +28,13 @@ type storageSource struct {
 }
 type packageObjects map[string]gitobjects.Object
 
-func (p packageObjects) get(id string) (string, []byte, error) {
+func (p packageObjects) get(id string, limit int) (string, []byte, error) {
 	o, ok := p[id]
 	if !ok {
 		return "", nil, errMissing
+	}
+	if len(o.Data) > limit {
+		return "", nil, overLimits()
 	}
 	return o.Type, o.Data, nil
 }
@@ -137,7 +142,8 @@ func (s *Store) copyStorageBlob(ctx context.Context, id string, dst io.Writer, m
 		return 0, e
 	}
 	defer b.close()
-	typ, data, e := b.get(id)
+	// Die Grenze des Aufrufers prüft die Zeile darunter mit ihrem eigenen Grund.
+	typ, data, e := b.get(id, math.MaxInt)
 	if e != nil || typ != "blob" {
 		return 0, storageInvalid(contract.ReasonHashMismatch)
 	}

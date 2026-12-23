@@ -30,6 +30,17 @@ import (
 const (
 	MaxTreeBytes = 4 << 20
 	MaxFiles     = 1000
+	// Ordner und Tiefe zählen neben Dateien und Bytes (JanuaPort/januaport#2166);
+	// ein Ordner zählt je Besuch.
+	MaxDirs  = 4096
+	MaxDepth = 64
+	// MaxListingBytes begrenzt die Ordnerlisten (Baumobjekte): Die Listen eines
+	// Pin-Ordners zählen je Besuch zusammen, jede Liste auf dem Weg dorthin gilt
+	// für sich. So sperrt ein großes Wurzelverzeichnis keinen Pin.
+	MaxListingBytes = 4 << 20
+	// maxObjectBytes lässt eine Datei knapp über MaxTreeBytes noch bis zur
+	// Summenprüfung durch.
+	maxObjectBytes = MaxTreeBytes + 1
 )
 
 // File ist eine Datei im Pin-Ordner; Path ist relativ zu ihm.
@@ -85,7 +96,7 @@ func (s *Store) HasCommit(ctx context.Context, commit string) (bool, error) {
 		return false, err
 	}
 	defer b.close()
-	typ, _, err := b.get(commit)
+	typ, _, err := b.get(commit, maxObjectBytes)
 	if errors.Is(err, errMissing) {
 		return false, nil
 	}
@@ -142,7 +153,7 @@ func (s *Store) openPin(ctx context.Context, commit, path string) (objectSource,
 }
 
 func (w *walker) pinTree(commit, path string) (string, error) {
-	raw, err := w.read(commit, "commit")
+	raw, err := w.read(commit, "commit", maxObjectBytes)
 	if err != nil {
 		return "", err
 	}
@@ -163,11 +174,15 @@ type walker struct {
 	b          objectSource
 	hashLen    int
 	total      int
+	dirs       int // besuchte Ordner des Pin-Baums, der Pin-Ordner eingeschlossen
+	listed     int // Bytes der Ordnerlisten des Pin-Baums, je Besuch
 	skipWheels bool
 }
 
-func (w *walker) read(id, wantType string) ([]byte, error) {
-	typ, data, err := w.b.get(id)
+// read liest ein Objekt von höchstens limit Byte und rechnet seinen Hash nach.
+// Ein größeres wird abgewiesen, bevor sein Inhalt gelesen ist.
+func (w *walker) read(id, wantType string, limit int) ([]byte, error) {
+	typ, data, err := w.b.get(id, limit)
 	if errors.Is(err, errMissing) {
 		return nil, &Invalid{Reason: contract.ReasonHashMismatch, Msg: "Objekt fehlt"}
 	}
@@ -182,7 +197,7 @@ func (w *walker) read(id, wantType string) ([]byte, error) {
 
 // child sucht im Baum treeID den Unterordner name.
 func (w *walker) child(treeID, name string) (string, error) {
-	data, err := w.read(treeID, "tree")
+	data, err := w.read(treeID, "tree", MaxListingBytes)
 	if err != nil {
 		return "", err
 	}
@@ -208,10 +223,15 @@ func (w *walker) child(treeID, name string) (string, error) {
 }
 
 func (w *walker) walk(treeID, prefix string, t *Tree) error {
-	data, err := w.read(treeID, "tree")
+	// prefix endet je Ebene auf „/“; der Pin-Ordner selbst hat die Tiefe 0.
+	if w.dirs++; w.dirs > MaxDirs || strings.Count(prefix, "/") > MaxDepth {
+		return overLimits()
+	}
+	data, err := w.read(treeID, "tree", MaxListingBytes-w.listed)
 	if err != nil {
 		return err
 	}
+	w.listed += len(data)
 	entries, err := parseTree(data, w.hashLen)
 	if err != nil {
 		return err
@@ -246,16 +266,20 @@ func (w *walker) walk(treeID, prefix string, t *Tree) error {
 }
 
 func (w *walker) addBlob(id, rel string, t *Tree) error {
-	data, err := w.read(id, "blob")
+	data, err := w.read(id, "blob", maxObjectBytes)
 	if err != nil {
 		return err
 	}
 	w.total += len(data)
 	if w.total > MaxTreeBytes || len(t.Files) >= MaxFiles {
-		return &Invalid{Reason: contract.ReasonManifestInvalid, Msg: "Pin-Ordner über den Grenzen v1"}
+		return overLimits()
 	}
 	t.Files = append(t.Files, File{Path: rel, Data: data, BlobID: id})
 	return nil
+}
+
+func overLimits() error {
+	return &Invalid{Reason: contract.ReasonManifestInvalid, Msg: "Pin-Ordner über den Grenzen v1"}
 }
 
 // ObjectID rechnet die Git-Objekt-ID nach (SHA-1 bei 20, SHA-256 bei 32
@@ -334,7 +358,7 @@ func (s *Store) batch(ctx context.Context) (*batch, error) {
 	return &batch{cmd: cmd, in: in, out: bufio.NewReader(out), pipe: out}, nil
 }
 
-func (b *batch) get(id string) (string, []byte, error) {
+func (b *batch) get(id string, limit int) (string, []byte, error) {
 	if _, err := io.WriteString(b.in, id+"\n"); err != nil {
 		return "", nil, err
 	}
@@ -350,8 +374,8 @@ func (b *batch) get(id string) (string, []byte, error) {
 		return "", nil, errors.New("store: unerwartete Antwort von cat-file")
 	}
 	size, err := strconv.Atoi(fields[2])
-	if err != nil || size < 0 || size > MaxTreeBytes+1 {
-		return "", nil, &Invalid{Reason: contract.ReasonManifestInvalid, Msg: "Objekt über den Grenzen v1"}
+	if err != nil || size < 0 || size > limit {
+		return "", nil, overLimits()
 	}
 	data := make([]byte, size+1)
 	if _, err := io.ReadFull(b.out, data); err != nil {

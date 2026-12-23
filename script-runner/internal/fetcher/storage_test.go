@@ -416,6 +416,9 @@ func (g *storageBlockingGit) Run(ctx context.Context, _ []string, _ ...string) e
 	<-ctx.Done()
 	return ctx.Err()
 }
+func (g *storageBlockingGit) Input(ctx context.Context, env []string, _ []byte, args ...string) ([]byte, error) {
+	return nil, g.Run(ctx, env, args...)
+}
 func (g *storageBlockingGit) Output(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	return nil, g.Run(ctx, env, args...)
 }
