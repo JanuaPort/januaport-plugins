@@ -48,6 +48,9 @@ func (p *sysProc) Find() error {
 	return p.err
 }
 
+// Call reicht an syscall weiter. uintptrescapes hält Zeiger der Aufrufer während des Aufrufs am Ort.
+//
+//go:uintptrescapes
 func (p *sysProc) Call(a ...uintptr) (uintptr, uintptr, error) {
 	if err := p.Find(); err != nil {
 		return 0, 0, err

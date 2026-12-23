@@ -24,6 +24,14 @@ type process struct {
 	closed        bool
 }
 
+// setzeJobGrenzen reicht an SetInformationJobObject weiter; uintptrescapes hält die Grenzen während des Aufrufs am Ort.
+//
+//go:uintptrescapes
+func setzeJobGrenzen(job windows.Handle, klasse uint32, info uintptr, laenge uint32) error {
+	_, e := windows.SetInformationJobObject(job, klasse, info, laenge)
+	return e
+}
+
 func (p *process) Input() io.WriteCloser { return p.input }
 func (p *process) Output() io.ReadCloser { return p.output }
 func (p *process) Wait() error {
@@ -86,7 +94,7 @@ func spawn(ctx context.Context, l client.Launch, beforeAssign func(windows.Proce
 	}()
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if _, e = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); e != nil {
+	if e = setzeJobGrenzen(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); e != nil {
 		return nil, e
 	}
 	inRead, inWrite, e := os.Pipe()

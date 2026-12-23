@@ -4,6 +4,9 @@
 # von geprueft auf in_buchung und schreibt die Lauf-Kennung hinein - der
 # Status IST die Sperre, es gibt kein If-Match.
 #
+# Skripttext konstant, Werte aus der Uebergabedatei (pad/FLOW-VORLAGE.md):
+# <Benutzerordner>\JanuaPort\uebergabe\2-satz-sperren.txt
+#
 # Timeout der Aktion: 120 Sekunden. "Bei Fehler wiederholen": AUS.
 #
 # Ausgabe (PowershellOutput), genau eine Zeile JSON - frisch aus get, damit die
@@ -26,42 +29,33 @@
 
 $ErrorActionPreference = 'Stop'
 
-$Modulpfad = @'
-%Modulpfad%
-'@
-$Endpoint = @'
-%Endpoint%
-'@
-$Satzart = @'
-%Satzart%
-'@
-$SatzId = @'
-%SatzId%
-'@
-$Lauf = @'
-%Lauf%
-'@
-
-foreach ($p in @($Modulpfad, $Endpoint, $Satzart, $SatzId, $Lauf)) {
-    # Das Muster wird BERECHNET statt hingeschrieben: PAD ersetzt jedes
-    # Prozent-Paar im Skripttext vor der Ausfuehrung - AUCH IN KOMMENTAREN -
-    # und meldet "Syntaxfehler", wenn darin keine bekannte Flow-Variable
-    # steht. Hingeschrieben macht ausgerechnet diese Pruefung die Datei in
-    # PAD unbrauchbar.
-    if ($p.Trim() -like ([char]37 + '*' + [char]37)) {
-        throw 'Platzhalter nicht ersetzt - dieses Skript laeuft nur als PAD-Aktion. Ohne PAD: Invoke-Lauf.ps1.'
-    }
+# Uebergabedatei des Flows: einmal lesen, sofort loeschen, dann erst arbeiten.
+# Je Zeile Name=Wert in fester Reihenfolge, der letzte Wert reicht bis zum Ende.
+$datei = Join-Path (Join-Path (Join-Path $env:USERPROFILE 'JanuaPort') 'uebergabe') '2-satz-sperren.txt'
+$namen = @('Modulpfad', 'Endpoint', 'Satzart', 'SatzId', 'Lauf')
+if (-not (Test-Path -LiteralPath $datei -PathType Leaf)) {
+    throw "Uebergabedatei fehlt: $datei - der Flow schreibt sie vor jeder Aktion neu (pad/FLOW-VORLAGE.md). Ohne PAD: Invoke-Lauf.ps1."
+}
+$inhalt = [System.IO.File]::ReadAllText($datei)
+Remove-Item -LiteralPath $datei -Force
+$muster = '\A' + (@($namen | ForEach-Object { $_ + '=(.*?)' }) -join '(?:\r\n|\n|\r)') + '\z'
+$treffer = [regex]::Match($inhalt, $muster, 'Singleline')
+$werte = @{}
+for ($i = 0; $i -lt $namen.Count; $i++) { $werte[$namen[$i]] = $treffer.Groups[$i + 1].Value.Trim() }
+$leer = @($namen | Where-Object { @('Modulpfad', 'Endpoint', 'Satzart', 'SatzId', 'Lauf') -contains $_ -and -not $werte[$_] })
+if (-not $treffer.Success -or $leer.Count -gt 0) {
+    throw "Uebergabedatei $datei passt nicht: je Zeile Name=Wert in der Reihenfolge $($namen -join ', '); Modulpfad, Endpoint, Satzart, SatzId und Lauf sind nicht leer."
 }
 
-Import-Module (Join-Path $Modulpfad.Trim() 'JanuaPort.Kartei.psm1') -Force
+Import-Module (Join-Path $werte.Modulpfad 'JanuaPort.Kartei.psm1') -Force
 
-$jnpt = Connect-JnptKartei -Endpoint $Endpoint.Trim() -Satzart $Satzart.Trim()
+$jnpt = Connect-JnptKartei -Endpoint $werte.Endpoint -Satzart $werte.Satzart
 # 6>$null: Lock-JnptSatz meldet "vergeben" per Write-Host; die Zeile soll nicht
 # vor das JSON auf stdout geraten.
-$satz = Lock-JnptSatz -Session $jnpt -Id $SatzId.Trim() -Lauf $Lauf.Trim() 6>$null
+$satz = Lock-JnptSatz -Session $jnpt -Id $werte.SatzId -Lauf $werte.Lauf 6>$null
 
 if ($null -eq $satz) {
-    Write-Output (ConvertTo-Json ([ordered]@{ id = $SatzId.Trim(); vergeben = $true }) -Compress)
+    Write-Output (ConvertTo-Json ([ordered]@{ id = $werte.SatzId; vergeben = $true }) -Compress)
     return
 }
 

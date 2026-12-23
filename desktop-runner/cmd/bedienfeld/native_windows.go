@@ -44,6 +44,9 @@ func (d nativeDLL) proc(name string) nativeProc {
 	return p
 }
 
+// Call reicht an syscall weiter. uintptrescapes hält Zeiger der Aufrufer während des Aufrufs am Ort.
+//
+//go:uintptrescapes
 func (p nativeProc) Call(args ...uintptr) (uintptr, uintptr, error) {
 	if p.err != nil {
 		return 0, 0, p.err

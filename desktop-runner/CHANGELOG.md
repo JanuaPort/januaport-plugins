@@ -12,6 +12,19 @@ von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kern
   v1.0.23 vom 13.11.2025, nichts relevant; govulncheck für Windows 0 Treffer. Python-Allowlist unverändert (3.12.10, 3.13.9): Für 3.12 gibt es bei
   python.org kein neueres Embeddable-ZIP, für 3.13 gibt es 3.13.10 bis 3.13.17; das Anheben ist ein eigener Schritt.
 
+- **Heben auf Latest** (JanuaPort/januaport#2163): Vor dem Heben werden die Dateien des Release geladen und gegen
+  `SHA256SUMS` und den Herkunftsnachweis geprüft, danach mit den Dateien von latest verglichen. Betrifft nur den
+  Release-Ablauf.
+- **Linkdialog** (JanuaPort/januaport#2163): „Öffnen“ wirkt erst 700 ms nach dem Anzeigen; ein früherer Klick wird
+  verworfen und der Dialog bleibt offen. „Abbrechen“ und Schließen wirken wie bisher sofort. Nach dem Schließen
+  erscheint 2 s lang keine neue Linkfrage.
+- **Zeiger bleiben während des Aufrufs am Ort** (JanuaPort/januaport#2157): Die Aufrufhüllen für Windows in App-Fenster,
+  Bedienfeld, DPI, Startmenü-Eintrag und Job-Grenzen tragen die nötige Compiler-Anweisung oder sind selbst eine solche
+  Hülle. Verhalten sonst unverändert. Auf echtem Windows noch nicht belegt.
+- **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
+  `oberflaeche.json` bleibt immer, auch wenn sie dem Fensterhandle gleicht. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
+  eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht, auch ohne Akzente und ab fünf Zeichen als Teil der Kennung.
+  Die Suche nach Elementen ändert sich nicht.
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die
   Tabelle `oberflaeche.json` seines Pakets (UIA). Fehlt ein Element, wirft der Helfer `jnpt.ElementFehlt` und der Lauf endet
   `error`. Eine ungültige `oberflaeche.json` verweigert den Lauf. Der Läufer kann dazu einen gefilterten Fensteraufbau

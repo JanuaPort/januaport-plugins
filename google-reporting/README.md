@@ -1,4 +1,4 @@
-# Google Reporting 2.0.0 — #1130, #1176, #1379
+# Google Reporting 2.0.2 — #1130, #1176, #1379
 
 Stufe 1 „Sicher verbinden“. Gebaut und synthetisch geprüft; **noch nicht live
 abgenommen oder produktiv provisioniert**. Fassung 2.0.0 (#1130, #1148, #1150, #1176, #1379); den Tag

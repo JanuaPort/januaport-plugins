@@ -51,12 +51,18 @@ function Test-Uebersprungen {
     return $true
 }
 
-$uri = [Uri]$Endpoint
-$wirt = $uri.Host
-
 Write-Host 'JanuaPort - Anschluss-Pruefung'
 Write-Host "Endpunkt: $Endpoint"
 Write-Host "Konto:    $env:USERDOMAIN\$env:USERNAME"
+
+# Nur https - vor allen Stufen: nichts wird gesendet, kein Token gelesen.
+$uri = $Endpoint -as [Uri]
+if ($null -eq $uri -or -not $uri.IsAbsoluteUri -or $uri.Scheme -ne 'https') {
+    Write-Rot 'Der Endpunkt ist keine vollstaendige Adresse, die mit https:// beginnt.' `
+        'Den Endpunkt mit https:// angeben, z. B. https://example.com/mcp.'
+    exit 1
+}
+$wirt = $uri.Host
 
 # --- 1. Namensaufloesung -----------------------------------------------------
 # Eine nackte IP im Endpunkt ist ein eigener Fehler: Ohne Namen sendet der

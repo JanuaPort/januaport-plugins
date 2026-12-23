@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+- **Werte robuster übergeben, Skripttexte sind konstant
+  (JanuaPort/januaport#2155).** Die vier `pad/*.ps1` enthalten keine
+  Flow-Variablen mehr. Der Flow schreibt vor jeder Skript-Aktion eine
+  Übergabedatei unter `<Benutzerordner>\JanuaPort\uebergabe\`; das Skript
+  liest sie, löscht sie und arbeitet dann. Fehlt die Datei oder passt das
+  Format nicht, bricht der Schritt ab, ohne etwas zu senden. Modul und
+  `Test-JnptAnschluss.ps1` nehmen nur noch `https`-Adressen an. Der Token wird
+  mit `cmdkey … /pass` ohne Wert abgelegt. **Betreiber bestehender Flows:** Die
+  Umstellung ist empfohlen; die Skripttexte liegen im Flow, das Paket allein zu
+  aktualisieren genügt nicht (README, Abschnitt „Bestehende Flows umstellen").
+  Ein Endpunkt mit `http://` wird sofort abgewiesen.
+
 - **PAD-Schritt 2 meldet einen vergebenen Satz (JanuaPort/januaport#1545).**
   `pad/2-satz-sperren.ps1` gibt, wenn `Lock-JnptSatz` `$null` liefert (ein
   paralleler Lauf hat den Satz reserviert, #1540), genau eine Zeile

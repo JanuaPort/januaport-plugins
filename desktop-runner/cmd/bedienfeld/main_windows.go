@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panelio"
@@ -138,6 +139,7 @@ type application struct {
 	dialogGeo  dialogLayout // DPI und Kinder der Rückfrage (#1628)
 	auxGeo     dialogLayout // dasselbe für den kleinen Link-/Hinweisdialog
 	auxLink    *fensterio.Link
+	linkschutz fenster.Linkschutz // Wartezeit und Pause der Linkfrage
 	embedding  bool
 }
 
