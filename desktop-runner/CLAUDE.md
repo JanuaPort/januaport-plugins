@@ -40,9 +40,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
 | `internal/platform/security_linux.go`, `server_linux.go`, `kopplung_linux.go` | Linux-HMAC/Dateirechte, Sperre, Server-Konfiguration und sichere Kopplungsmeldungen |
 | `internal/client/bereitstellung.go`, `internal/client/container.go`, `internal/client/container_engine.go`, `internal/client/secrets_linux.go`, `internal/client/secrets_other.go` | Docker/Podman, Bereitstellung, T4, Startwege und Geheimnisgrenze |
-| `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke |
+| `internal/fenster/csp.go`, `internal/fenster/navigation.go`, `internal/fenster/resource.go`, `internal/fenster/umschlag.go`, `internal/fenster/bruecke.go`, `internal/fenster/settings.go`, `internal/fenster/extern.go`, `internal/fenster/linkschutz.go`, `internal/fenster/fehler.go`, `internal/fenster/diag.go` | Reines Go ohne Netz/Prozess/Datei/Windows (K6b-1): CSP-Literal, Navigation, Nachrichten, Einstellungen, Umschlag, Brücke, Wartezeit und Pause der Linkfrage |
 | `internal/fensterio/gateway.go`, `internal/fensterio/lokal.go`, `internal/fensterio/host.go`, `internal/fensterio/exchange.go`, `internal/fensterio/runtime.go`, `internal/fensterio/events.go`, `internal/fensterio/webview_windows.go` | Hinter der Tür des Bedienfelds (K6b-2): Gateway (App-Token im RAM, Modus a: 401 → einmal neu; Modus b: nativer Login), Pipe-Wrapper mit drei Operationen (`status`, `anhalten`, `folgelauf`), `Host` (UI-Thread-sicher), `PanelExchange` über die vorhandene Verbindung, `Runtime` (Apps lesen, öffnen), Urteile für native Ereignisse, `Surface` (nur Windows) |
 | `internal/wv2com/com_windows.go` | Nur Windows: dünner COM-Adapter für NavigationStarting, NewWindowRequested, DownloadStarting, Quelle der Webnachricht, ClearBrowsingData |
+| `zeiger_test.go` | Wächter für alle `*_windows.go` (läuft auch unter Linux, #2157): Zeiger bleiben während des Aufrufs am Ort. `uintptr(unsafe.Pointer(&x))` steht nur direkt als Argument von `syscall.SyscallN`, `.Call` eines `NewProc` oder einer eigenen Hülle mit `//go:uintptrescapes`; nie über eine Variable, Closure oder Funktion ohne die Direktive. Das gilt auch für eigene `Call`-Methoden (`nativeProc`, `sysProc`) und für `x/sys`-Funktionen mit `uintptr`-Parameter (`setzeJobGrenzen`) |
 | `internal/edge/chromium.go`, `internal/edge/doc.go`, `internal/edge/upstream-diff.sh` | Nur Windows: geprüfte, angepasste Kopie von go-webview2 v1.0.19 `pkg/edge` (MIT, NOTICE): kein `os.Exit`, kein `log.Fatal`, Start mit `Begin`/`Ready`/`Cancel`/`Close` statt `Embed` |
 | internal/client/reader.go | `Reader`: nur lesender Zugriff des Bedienfelds auf Zugangsdaten, geprüftes Manifest und App-Siegel; `Reader.Hotkeys` liefert Tastenkürzel nur bei gültigem Siegel |
 | internal/client/apphotkeys.go, internal/panel/hotkey.go, cmd/bedienfeld/hotkey_windows.go | Tastenkürzel für Setups (#1240 F-T, Invariante 22): strenges Parsen von `tasten`, Modell (Taste gleich Klick, Warten, Abweisung), Windows-Anmeldung als einzige Stelle für `RegisterHotKey` |
@@ -502,7 +503,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     ist an Tags gebunden, und `installtest.ps1` verifiziert die Provenance mit `--source-ref
     refs/tags/desktop-runner-v<version>`; ein Bau am main-Lauf hätte beides gebrochen. Jedes Release ist
     Pre-Release (`prerelease: true`, `make_latest: "false"`); Latest hebt nur `desktop-runner-promote.yml`
-    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). L1: Eingaben nur über `env:`
+    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). Vor dem Heben lädt er die vier Dateien,
+    prüft `SHA256SUMS` streng und den Herkunftsnachweis beider EXE (`attestations: read`), danach vergleicht er die
+    Digests der Dateien von latest damit; scheitert erst das, ist das Release schon Latest und nichts wird
+    zurückgenommen (#2163). L1: Eingaben nur über `env:`
     (`check-release-inputs.sh`, `TestReleaseDispatchWeg`, `TestPromoteWorkflow`). Stolperfalle: Das Ruleset
     `desktop-runner-tags-nur-admins` lässt nur Admins Tags anlegen; ohne Bypass für GitHub Actions scheitert der
     Tag-Job (Admin-Einstellung des PO, nicht umgehen). Ein Tag bleibt nach einem Fehlschlag stehen und wird nie
@@ -577,7 +581,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Fenster nicht** (`RunSteps`, fester Fehler `webview_nicht_nutzbar`): `NavigationStarting` und
     `FrameNavigationStarting` (Abbruch der Navigation, auch Redirect und meta refresh; nur `.html`-Seiten der
     eigenen App laufen; die Anfrage verhindert erst Schicht 1 und 2), `NewWindowRequested` (immer `Handled`, nie ein Fenster; externe https-Links nur über
-    den nativen Ja-Dialog mit Host sowie den Längen von Pfad und Abfrage (nie deren Inhalt; Hinweis ab 128 Zeichen, `LinkPromptText`, #1785), dann `ShellExecuteW`), `DownloadStarting` (Cancel und Handled),
+    den nativen Ja-Dialog mit Host sowie den Längen von Pfad und Abfrage (nie deren Inhalt; Hinweis ab 128 Zeichen, `LinkPromptText`, #1785), dann `ShellExecuteW`; „Öffnen“ wirkt erst 700 ms nach dem Anzeigen, ein früherer Klick wird
+    verworfen und der Dialog bleibt offen, „Abbrechen“ und Schließen wirken sofort, danach 2 s lang keine neue Linkfrage,
+    `fenster.Linkschutz`, #2163; Hinweisdialoge sind unberührt), `DownloadStarting` (Cancel und Handled),
     `WebMessageReceived` mit Quelle (`MessageSource` → `MessageAllowed`), `PermissionRequested` (global
     Deny), `ProcessFailed` (Fenster schließen, Host abbrechen). Dazu `Settings()` vollständig,
     `ClearBrowsingData` (A5, ICoreWebView2_13/Profile2), virtueller Host je App mit Zugriff `DENY`,
@@ -1184,6 +1190,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Fehlgriff, bevor er entsteht, und unmittelbar vor dem Senden; ein Fehler der Frage heißt nie ja, das Ergebnis geht
     dann ohne ihn. Sind Frage oder Bericht am Netz gescheitert und das Ergebnis noch nicht angekommen, trägt ihn der
     nächste Versuch (wieder mit frischer Frage); nach jeder Antwort auf den Bericht ist er weg.
+    **Kennungen** werden in der Ausgabe wie Beschriftungen gefiltert (#2163); die Suche bleibt davon unberührt
+    (Regel: [internal/oberflaeche/CLAUDE.md](internal/oberflaeche/CLAUDE.md)).
     **Signal `element_fehlt` (SEC N3):** Jeder Fehlgriff steht als `Result.ElementFehlt` am Ergebnis, sofort am Marker (so
     trägt ihn auch `interrupted`) und dann im Journal: nur der Eintragsname aus der Tabelle, sonst leer, nie Text des
     Skripts oder Fensters. `Engine.mitSignal` lässt es bei jedem Versuch nur hinaus, wenn der Kern im letzten Abgleich
@@ -1402,7 +1410,7 @@ Die echte Provenance-Negativprobe samt Mutation braucht explizit -ReleaseDirecto
 mit Release-EXE/Bundle und gh-Zugang; sie führt die Release-EXE nicht aus.
 
 Startmenü, Einzelinstanz, Icon (#1653, #1654): `python3 probe/startmenue_icon_mutations.py [label …]` (lokal mit Go, 32 Mutanten, Bedienfeld-Mutanten zusätzlich für Windows kompiliert, Datei-Mutanten benennen die `.syso` um und stellen sie wieder her).
-Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 99 Mutanten;
+Fensteraufbau und `jnpt.element` (#1919): `python3 probe/oberflaeche_mutations.py [label …]` (lokal mit Go, 123 Mutanten;
 der Windows-Leser ist nicht mutiert, ihn belegen die nativen Proben der Windows-CI mit `JNPT_UIA_REQUIRED=1`).
 Der Icon-Erzeuger ist ein eigenes Modul: `cd tools/icon && go vet ./... && go test ./...` (der Vergleich mit der eingecheckten `.syso` braucht `JNPT_ICON_QUELLE` und `JNPT_ICON_SYSO`).
 Der Installtest ist nur syntaktisch zu prüfen (PowerShell), nie lokal auszuführen.

@@ -578,7 +578,9 @@ func TestWindowsUIAWPF(t *testing.T) {
 	}
 	_, elements, raw := aufbau(t, l, tab)
 	ohne(t, raw, "GEHEIM", "Müller")
-	if e := mitKennung(t, elements, "btnAkte"); e.Beschriftung != oberflaeche.Entfernt {
+	// Die Beschriftung geht nicht hinaus, deshalb zählen ihre Wörter auch für die Kennung ("Akte" in btnAkte, #2163).
+	ohne(t, raw, "btnAkte")
+	if e := mitKennung(t, elements, oberflaeche.Variabel); e.Art != "knopf" || e.Beschriftung != oberflaeche.Entfernt {
 		t.Error(e)
 	}
 }

@@ -3,6 +3,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
@@ -126,9 +128,10 @@ func (a *application) closeSurfaces() {
 	}
 }
 
-// askLink fragt nativ, ob ein externer https-Link im Browser öffnen soll. Höchstens ein Dialog zugleich.
+// askLink fragt nativ, ob ein externer https-Link im Browser öffnen soll. Höchstens ein Dialog zugleich, und kurz
+// nach dem letzten keine neue Frage (fenster.Linkschutz).
 func (a *application) askLink(l fensterio.Link) {
-	if a.aux != 0 {
+	if a.aux != 0 || !a.linkschutz.DarfFragen(time.Now()) {
 		return
 	}
 	a.auxLink = &l
@@ -166,9 +169,15 @@ func (a *application) openAux(title, text string, options []string) {
 		}
 	}
 	showWindow.Call(h, showNoActivate)
+	if a.auxLink != nil {
+		a.linkschutz.Gezeigt(time.Now())
+	}
 }
 
 func (a *application) closeAux() {
+	if a.auxLink != nil {
+		a.linkschutz.Geschlossen(time.Now())
+	}
 	h := a.aux
 	a.aux = 0
 	a.auxLink = nil
@@ -177,9 +186,13 @@ func (a *application) closeAux() {
 	}
 }
 
-// auxCommand: Knopf 0 ist bei der Linkfrage „Öffnen“. Alles andere schließt nur.
+// auxCommand: Knopf 0 ist bei der Linkfrage „Öffnen“; ein zu früher Klick darauf wird verworfen und der Dialog
+// bleibt offen. Alles andere schließt nur, sofort.
 func (a *application) auxCommand(button int) {
 	link := a.auxLink
+	if link != nil && button == 0 && !a.linkschutz.DarfOeffnen(time.Now()) {
+		return
+	}
 	a.closeAux()
 	if link != nil && button == 0 {
 		_ = fensterio.OpenInBrowser(link.URL)

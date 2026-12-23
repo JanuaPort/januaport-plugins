@@ -84,18 +84,23 @@ func beschriftung(knoten []Knoten, i int) string {
 	if !mitBeschriftung(art(k.Typ)) || k.Name == "" {
 		return k.Name
 	}
-	for j := i - 1; j >= 0; j-- {
-		if knoten[j].Eltern == k.Eltern && knoten[j].Typ == TypText {
-			if knoten[j].Name == k.Name {
-				return ""
-			}
-			break
-		}
+	if vomTextDavor(knoten, i) {
+		return ""
 	}
 	if k.Handle != 0 && (!k.HatFenstertext || ohneUnd(k.Fenstertext) != k.Name) {
 		return ""
 	}
 	return k.Name
+}
+
+// vomTextDavor sagt, ob der Name von i dem letzten freien Text davor im selben Elternknoten gleicht.
+func vomTextDavor(knoten []Knoten, i int) bool {
+	for j := i - 1; j >= 0; j-- {
+		if knoten[j].Eltern == knoten[i].Eltern && knoten[j].Typ == TypText {
+			return knoten[j].Name == knoten[i].Name
+		}
+	}
+	return false
 }
 
 // ohneUnd entfernt die Kurzwahlzeichen eines Win32-Fenstertexts; "&&" steht für ein Und.
