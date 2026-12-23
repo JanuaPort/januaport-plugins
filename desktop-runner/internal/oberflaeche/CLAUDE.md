@@ -30,9 +30,11 @@ Windows und kein Netz. Den Leser des Fensters stellt `platform.LiesFenster`, den
 - **Ausnahme für Tabellentexte:** Texte, die wörtlich in der geprüften Tabelle stehen, sind vom Abgleich und von der
   Ziffern- und Adressregel ausgenommen. Sie steht an genau einer Stelle (`case suchbar(a) && bekannt[s]` in
   `aufbau.go`). SEC hat zugestimmt (c-7942537532).
-- **Kennung/Klasse** außerhalb `[A-Za-z0-9_.:-]`, über 128 Zeichen oder gleich dem Fensterhandle: `[variabel]`; trifft nie.
+- **Kennung/Klasse** außerhalb `[A-Za-z0-9_.:-]`, über 128 Zeichen oder gleich dem Fensterhandle: `[variabel]`; trifft nie (Ausgabe einer Tabellenkennung: siehe unten).
 - **Kennung in der Ausgabe** (#2163, `kennung.go`; die Suche nutzt diese Stufe nicht): Steht sie wörtlich als `kennung`
-  in der Tabelle, bleibt sie. Sonst `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie vier Ziffern am Stück
+  in der Tabelle, bleibt sie, **vor jeder anderen Regel und nie ersetzt** (auch bei unvollständigem Vergleich,
+  Ziffernfolge, Treffer oder wenn sie dem Fensterhandle gleicht; die Suche wertet den Handle-Fall weiter als Marke),
+  sonst erkennt der Kern das belegte Ziel nicht. Im Hinweisfenster haben Nicht-Knöpfe weiter keine Kennung. Sonst `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie vier Ziffern am Stück
   hat (außer rein numerisch bis 65535, Win32-Nummer) oder wenn eines ihrer Wörter im Abgleich steht. Wörter der
   Kennung: Teile zwischen Trennzeichen, ungetrennt und an Groß-/Klein- sowie Buchstabe/Ziffer-Grenzen, ab 3 Zeichen.
   Abgleichwörter gelten auch mit ae/oe/ue/ss und a/o/u. Dazu zählt der eigene Name des Elements, wenn er nicht

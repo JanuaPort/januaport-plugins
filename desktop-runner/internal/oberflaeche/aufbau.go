@@ -126,11 +126,8 @@ func (f *filter) elemente(l *Lesung) []element {
 		if i == 0 || wo[i].rahmen || wo[i].inDaten || wo[i].inDok || k.Typ == TypText || k.Typ == TypEintrag {
 			continue
 		}
-		e := element{Nummer: len(out) + 1, Art: art(k.Typ), Kennung: kennung(k), Klasse: klasse(k)}
+		e := element{Nummer: len(out) + 1, Art: art(k.Typ), Klasse: klasse(k)}
 		stumm := l.Hinweisfenster && e.Art != ArtKnopf
-		if stumm {
-			e.Kennung = ""
-		}
 		e.Beschriftung = f.text(e.Art, beschriftung(l.Knoten, i), stumm)
 		// Ein nicht ausgegebener eigener Name zählt für die Kennung mit. Felder, Listen und Ähnliches tragen den
 		// Text davor als Namen; er ist freier Text und zählt wie überall nicht (Vertrag testdata/filter).
@@ -138,7 +135,9 @@ func (f *filter) elemente(l *Lesung) []element {
 		if e.Beschriftung != k.Name && (mitBeschriftung(e.Art) || !vomTextDavor(l.Knoten, i)) {
 			eigen = k.Name
 		}
-		e.Kennung = f.ausgabeKennung(e.Kennung, eigen)
+		if !stumm {
+			e.Kennung = f.ausgabeKennung(k, eigen)
+		}
 		out = append(out, e)
 	}
 	return out

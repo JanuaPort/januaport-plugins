@@ -6,7 +6,7 @@
   Bedienfeld, DPI, Startmenü-Eintrag und Job-Grenzen tragen die nötige Compiler-Anweisung oder sind selbst eine solche
   Hülle. Verhalten sonst unverändert. Auf echtem Windows noch nicht belegt.
 - **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
-  `oberflaeche.json` bleibt. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
+  `oberflaeche.json` bleibt immer, auch wenn sie dem Fensterhandle gleicht. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
   eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht.
   Die Suche nach Elementen ändert sich nicht.
 - **Skript-Helfer `jnpt.element`** (JanuaPort/januaport#1919, Teil D1): Ein Skript findet Elemente eines Fensters über die

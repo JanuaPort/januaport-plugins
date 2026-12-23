@@ -6,11 +6,18 @@ import (
 	"unicode"
 )
 
-// ausgabeKennung entscheidet, ob eine Kennung aus kennung() das Gerät verlassen darf. Die Suche läuft auf dem Gerät
-// und nutzt sie nicht. eigenerName ist der nicht ausgegebene Name des Elements selbst (sonst leer). Wörter der
-// Tabelle zählen nicht als Treffer: Der Kern kennt sie schon.
-func (f *filter) ausgabeKennung(k, eigenerName string) string {
-	if k == "" || k == Variabel || f.kennungen[k] {
+// ausgabeKennung liefert die Kennung, die das Gerät verlassen darf. Die Suche läuft auf dem Gerät und nutzt sie
+// nicht. eigenerName ist der nicht ausgegebene Name des Elements selbst (sonst leer). Wörter der Tabelle zählen nicht
+// als Treffer: Der Kern kennt sie schon.
+//
+// Eine Kennung aus der Tabelle steht vor jeder anderen Regel, auch vor der Handle-Marke aus kennung(): Ersetzt,
+// sähe der Kern das belegte Ziel nicht.
+func (f *filter) ausgabeKennung(knoten Knoten, eigenerName string) string {
+	if f.kennungen[knoten.Kennung] {
+		return knoten.Kennung
+	}
+	k := kennung(knoten)
+	if k == "" || k == Variabel {
 		return k
 	}
 	if f.unvollstaendig || datennummer(k) {
