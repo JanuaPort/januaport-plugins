@@ -17,7 +17,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// JanuaPort/januaport#1780: envs/<key> ist für die Person nur lesbar und ausführbar.
+// JanuaPort/januaport#1780: envs/<key> ist für die Person nicht beschreibbar. Lesen, Ausführen und Löschen bleiben,
+// damit auch eine ältere Fassung des Läufers die Umgebung räumen kann.
 
 var envKey = strings.Repeat("a", 64) + "-" + strings.Repeat("b", 64)
 
@@ -65,7 +66,7 @@ func dacl(t *testing.T, path string) string {
 	return sd.String()
 }
 
-func TestWindowsEnvSchutzNurLesenUndAusfuehren(t *testing.T) {
+func TestWindowsEnvSchutzOhneSchreibrecht(t *testing.T) {
 	_, dir, tief := geschuetzteUmgebung(t)
 	if err := (EnvSchutz{}).Setzen(dir); err != nil {
 		t.Fatal(err)
@@ -94,19 +95,26 @@ func TestWindowsEnvSchutzNurLesenUndAusfuehren(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | WRITE_DAC: Lesen, Ausführen und das Zurücksetzen der Rechte.
-	if ace.Mask != 0x001600a9 || !own.Equals((*windows.SID)(unsafe.Pointer(&ace.SidStart))) {
+	// FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | DELETE | WRITE_DAC: kein Schreiben, Anhängen oder Anlegen und kein
+	// FILE_DELETE_CHILD.
+	if ace.Mask != 0x001700a9 || !own.Equals((*windows.SID)(unsafe.Pointer(&ace.SidStart))) {
 		t.Fatalf("Eintragung %#x: %s", ace.Mask, sd.String())
 	}
 
 	main := filepath.Join(dir, "pin", "main.py")
+	fremd := filepath.Join(l6WorkDirTemp(t), "fremd.py")
+	if err = os.WriteFile(fremd, []byte("boese"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, file := range []string{main, tief} {
 		if _, err = os.ReadFile(file); err != nil {
 			t.Error("lesen:", err)
 		}
 		verweigert(t, "überschreiben", os.WriteFile(file, []byte("boese"), 0o600))
+		verweigert(t, "anhängen", anhaengen(file))
 		verweigert(t, "neu anlegen", os.WriteFile(file+".neu", []byte("x"), 0o600))
-		verweigert(t, "löschen", os.Remove(file))
+		verweigert(t, "umbenennen", os.Rename(file, file+".alt"))
+		verweigert(t, "hineinschieben", os.Rename(fremd, file+".fremd"))
 	}
 	if _, err = os.ReadDir(filepath.Join(dir, "pin")); err != nil {
 		t.Error("auflisten:", err)
@@ -127,6 +135,15 @@ func TestWindowsEnvSchutzNurLesenUndAusfuehren(t *testing.T) {
 	}
 }
 
+// anhaengen öffnet nur zum Anhängen; ein gelungenes Öffnen ist schon der Fehlschlag der Prüfung.
+func anhaengen(path string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 func TestWindowsEnvSchutzKindSchreibtNicht(t *testing.T) {
 	_, dir, _ := geschuetzteUmgebung(t)
 	if err := (EnvSchutz{}).Setzen(dir); err != nil {
@@ -136,10 +153,14 @@ func TestWindowsEnvSchutzKindSchreibtNicht(t *testing.T) {
 	if got["tmp"] != "ok" || got["lesen"] != "ok" {
 		t.Fatalf("Kind: %v", got)
 	}
-	for _, was := range []string{"schreiben", "anlegen", "ordner", "loeschen"} {
+	for _, was := range []string{"schreiben", "anlegen", "ordner"} {
 		if got[was] != zugriffVerweigert {
 			t.Errorf("%s=%q, erwartet %s", was, got[was], zugriffVerweigert)
 		}
+	}
+	// Löschen ist erlaubt: Es legt die Umgebung still (Siegel), tauscht aber nichts aus.
+	if got["loeschen"] != "ok" {
+		t.Errorf("loeschen=%q, erwartet ok", got["loeschen"])
 	}
 }
 
@@ -181,37 +202,65 @@ func TestWindowsEnvSchutzVerweise(t *testing.T) {
 	unveraendert("Verweis als Umgebung")
 }
 
-// Widerruf und Neukopplung löschen trotz Leserechten. Die Kontrolle ohne Umsetzung zeigt, dass die Rechte das Löschen
-// wirklich aufhalten.
+// Widerruf und Neukopplung der neuen Fassung.
 func TestWindowsEnvSchutzWiderruf(t *testing.T) {
-	for name, mitSchutz := range map[string]bool{"mit Aufheben": true, "Kontrolle ohne Aufheben": false} {
-		t.Run(name, func(t *testing.T) {
-			root, dir, _ := geschuetzteUmgebung(t)
+	root, dir, _ := geschuetzteUmgebung(t)
+	st, err := client.OpenState(root, DPAPI{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Envs = EnvSchutz{}
+	if err = st.Envs.Setzen(dir); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Revoke()
+	if _, serr := os.Stat(root); err != nil || !os.IsNotExist(serr) {
+		t.Fatal("Zustand nicht gelöscht:", err, serr)
+	}
+}
+
+// Rückweg auf die vorige Fassung: Sie kennt den Schutz nicht und löst nichts, muss die Umgebung aber aufräumen,
+// widerrufen und neu koppeln können. Die Kontrolle ohne DELETE zeigt, dass die Rechte hier wirklich greifen.
+func TestWindowsEnvSchutzAlteFassungRaeumtAuf(t *testing.T) {
+	for name, fall := range map[string]func(root, dir string) (weg string, err error){
+		"os.RemoveAll": func(_, dir string) (string, error) { return dir, os.RemoveAll(dir) },
+		// Das alte Abräumen ist removeTree je Umgebung; Revoke ohne Envs ist genau das, hier mit dir als Wurzel.
+		"Abräumen je Umgebung": func(_, dir string) (string, error) { return dir, (&client.State{Root: dir}).Revoke() },
+		"Widerruf und Neukopplung": func(root, _ string) (string, error) {
 			st, err := client.OpenState(root, DPAPI{})
 			if err != nil {
+				return root, err
+			}
+			return root, st.Revoke()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, dir, _ := geschuetzteUmgebung(t)
+			if err := (EnvSchutz{}).Setzen(dir); err != nil {
 				t.Fatal(err)
 			}
-			if mitSchutz {
-				st.Envs = EnvSchutz{}
+			verweigert(t, "überschreiben", os.WriteFile(filepath.Join(dir, "pin", "main.py"), []byte("boese"), 0o600))
+			weg, err := fall(root, dir)
+			if err != nil {
+				t.Fatal("alte Fassung:", err)
 			}
-			if err = (EnvSchutz{}).Setzen(dir); err != nil {
-				t.Fatal(err)
-			}
-			err = st.Revoke()
-			if mitSchutz {
-				if _, serr := os.Stat(root); err != nil || !os.IsNotExist(serr) {
-					t.Fatal("Zustand nicht gelöscht:", err, serr)
-				}
-				return
-			}
-			if !errors.Is(err, fs.ErrPermission) {
-				t.Fatal("Kontrolle: Löschen ohne Aufheben erwartet verweigert, ist", err)
-			}
-			if _, err = os.Stat(filepath.Join(dir, "pin", "main.py")); err != nil {
-				t.Fatal("Kontrolle: Datei trotz Leserechten gelöscht", err)
+			if _, err = os.Lstat(weg); !os.IsNotExist(err) {
+				t.Fatal("nicht gelöscht:", weg, err)
 			}
 		})
 	}
+	t.Run("Kontrolle ohne DELETE", func(t *testing.T) {
+		_, dir, _ := geschuetzteUmgebung(t)
+		if err := setzeEnvRechte(dir, "FRFXWD"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(dir); !errors.Is(err, fs.ErrPermission) {
+			t.Fatal("Löschen ohne DELETE erwartet verweigert, ist", err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "pin", "main.py")); err != nil {
+			t.Fatal("Datei trotz fehlendem DELETE gelöscht:", err)
+		}
+	})
 }
 
 // Ein echtes Python läuft aus der geschützten Umgebung: kein __pycache__ nötig, das Lauf-TEMP bleibt beschreibbar.
