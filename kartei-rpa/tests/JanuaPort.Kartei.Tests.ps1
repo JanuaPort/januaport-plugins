@@ -90,6 +90,58 @@ Describe 'JanuaPort.Kartei' {
         }
     }
 
+    Context 'Nur https (#2155)' {
+
+        It 'Connect-JnptKartei weist <_> ab, bevor ein Token geholt wird' -ForEach @(
+            'http://example.com/mcp', 'http://localhost:8484/mcp', 'HTTP://example.com/mcp',
+            'ftp://example.com/mcp', 'example.com/mcp', '/mcp'
+        ) {
+            Mock -ModuleName JanuaPort.Kartei -CommandName Get-JnptTokenFromCredentialManager -MockWith { 'test-token' }
+            Add-TestHandschlag
+
+            { Connect-JnptKartei -Endpoint $_ -Satzart 'zahlungseingang' } | Should -Throw '*https://*'
+
+            Should -Invoke -ModuleName JanuaPort.Kartei -CommandName Get-JnptTokenFromCredentialManager -Times 0 -Exactly
+            $global:JnptTest.Aufrufe.Count | Should -Be 0
+        }
+
+        It 'Connect-JnptKartei weist http auch mit -Token ab, ohne zu senden' {
+            Add-TestHandschlag
+            { Connect-JnptKartei -Endpoint 'http://example.com/mcp' -Satzart 'zahlungseingang' -Token 'test-token' } |
+                Should -Throw '*https://*'
+            $global:JnptTest.Aufrufe.Count | Should -Be 0
+        }
+
+        It 'Invoke-JnptRpc sendet nicht ueber http und nennt den Token nicht' {
+            Add-TestErgebnis @{ ok = $true }
+            $meldung = $null
+            try {
+                Invoke-JnptRpc -Endpoint 'http://example.com/mcp' -Token 'test-token' `
+                    -Message @{ jsonrpc = '2.0'; id = 1; method = 'ping' }
+            } catch { $meldung = [string]$_ }
+
+            $meldung | Should -BeLike '*https://*'
+            $meldung | Should -Not -BeLike '*test-token*'
+            $global:JnptTest.Aufrufe.Count | Should -Be 0
+        }
+
+        It 'Test-JnptAnschluss bricht bei http vor Stufe 1 ab, ohne Token und ohne Netz' {
+            function Test-NetConnection { param($ComputerName, $Port) [pscustomobject]@{ TcpTestSucceeded = $true } }
+            Mock -CommandName Import-Module -MockWith { }
+            Mock -CommandName Invoke-WebRequest -MockWith { }
+            Mock -CommandName Get-JnptTokenFromCredentialManager -MockWith { 'test-token' }
+            $skript = Join-Path $script:Wurzel 'Test-JnptAnschluss.ps1'
+
+            $aus = (& $skript -Endpoint 'http://localhost/mcp' *>&1 | Out-String)
+
+            $LASTEXITCODE | Should -Be 1
+            $aus | Should -BeLike '*https://*'
+            $aus | Should -Not -BeLike '*`[1`]*'
+            Should -Invoke -CommandName Get-JnptTokenFromCredentialManager -Times 0 -Exactly
+            Should -Invoke -CommandName Invoke-WebRequest -Times 0 -Exactly
+        }
+    }
+
     Context 'Sitzung und Lauf' {
 
         It 'macht den Handschlag und liefert die ausgehandelte Fassung' {

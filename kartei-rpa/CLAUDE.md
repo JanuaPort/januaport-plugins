@@ -42,7 +42,7 @@ Nicht exportiert und frei änderbar: `Find-JnptSaetze`, `Get-JnptSatz`,
 `Set-JnptSatz` (optional `-Erwartet`), `New-JnptAenderung`,
 `New-JnptEigenerLaufErwartung`, `Test-JnptVorbedingungVerfehlt`, `Get-JnptFeld`,
 `Assert-JnptEigenerLauf`, `Format-JnptFehlerText`, `Merge-JnptEinstellungen`,
-`Assert-JnptEinstellungen`.
+`Assert-JnptEinstellungen`, `Assert-JnptHttps`.
 
 **Rückgabe von `Lock-JnptSatz`:** der gelesene Satz, oder `$null`, wenn ein
 gleichzeitiger Lauf den Satz zuerst reserviert hat (siehe Invariante 11). Jeder
@@ -60,10 +60,22 @@ Das **Sitzungsobjekt** aus `Connect-JnptKartei` trägt `Endpoint`, `Token`,
 `Buchungsnr`, `Lauf`, `FehlerText`, `BearbeitetAm`) und `Ausgabefelder`. Es ist
 die einzige Form, in der der Token durch den Code reist.
 
-Die **PAD-Platzhalter** sind Teil der Schnittstelle und eingefroren:
-`Modulpfad`, `Endpoint`, `Satzart`, `SatzId`, `Lauf`, `Buchungsnr`, `Schritt`,
-`Meldung`. Ein neuer Platzhalter bricht jeden gebauten Flow; neue Werte gehören
-in die Einstellungsdatei.
+Die **Übergabedateien** sind Teil der Schnittstelle. Jedes Skript liest
+`<Benutzerprofil>\JanuaPort\uebergabe\<Skriptname>.txt`, eine Zeile `Name=Wert`
+je Wert. **Die Reihenfolge ist der Vertrag mit dem Flow:**
+
+| Datei | Zeilen |
+|---|---|
+| `1-arbeitsliste.txt` | `Modulpfad`, `Endpoint`, `Satzart` |
+| `2-satz-sperren.txt` | dazu `SatzId`, `Lauf` |
+| `3-satz-verbuchen.txt` | dazu `SatzId`, `Lauf`, `Buchungsnr` |
+| `4-satz-fehler.txt` | dazu `SatzId`, `Lauf`, `Schritt`, `Meldung` |
+
+Der letzte Wert reicht bis zum Dateiende und darf mehrzeilig sein; ein Wert
+reicht bis zur Zeile mit dem nächsten erwarteten Namen, ein späterer
+überschreibt also keinen früheren. Werte werden getrimmt; `Modulpfad`,
+`Endpoint`, `Satzart`, `SatzId`, `Lauf` sind nicht leer. Eine neue Zeile bricht
+jeden gebauten Flow; neue Werte gehören in die Einstellungsdatei.
 
 Die **Ausgabeformen** der vier Skripte sind der Vertrag mit dem Flow:
 Schritt 1 `{"lauf","anzahl","saetze":[{"id",<Ausgabefelder>}]}`, Schritt 2
@@ -130,8 +142,9 @@ verschiedene Satzarten tragen kann.
 6. **Suche bis leer, Deckel 100 je Abfrage.** `Invoke-Lauf.ps1` holt in Runden,
    bis `geprueft` leer ist; `-Seitengroesse` ist kein Lauf-Deckel, nur
    `-Hoechstens` ist einer.
-7. **Der Token erscheint nie** in Log, Ausgabe oder Fehlertext. Es gibt keinen
-   PAD-Platzhalter für ihn — er kommt aus dem Credential-Manager.
+7. **Der Token erscheint nie** in Log, Ausgabe oder Fehlertext. Er steht in
+   keiner Flow-Variablen und keiner Übergabedatei — er kommt aus dem
+   Credential-Manager.
 8. **Der Fehlertext ist eine Meldung:** eine Zeile, höchstens 200 Zeichen.
 9. **Eingestellte Feldnamen kollidieren nicht** mit `id`, `status`, `source`,
    `as_of` und nicht miteinander — sonst könnte eine Einstellung den Status
@@ -155,13 +168,25 @@ verschiedene Satzarten tragen kann.
     weder `null` noch `""`, ein leeres Feld könnte falsch scheitern. Ohne `-Erwartet`
     bleibt die Anfrage von `Set-JnptSatz` byte-gleich wie vor #1540.
 
+12. **Der Skripttext ist konstant.** `pad/*.ps1` enthalten kein
+    Prozentzeichen, auch nicht in Kommentaren; PAD hat darin nichts einzusetzen.
+    Werte kommen nur aus der Übergabedatei.
+13. **Die Übergabedatei wird vor jeder Wirkung gelöscht** — vor Import und vor
+    jeder Anfrage; scheitert das Löschen, bricht der Schritt ab. Ein
+    wiederholter Schritt ohne neue Datei schreibt nichts, die Datei eines anderen
+    Schritts wird nie gelesen. Fehlermeldungen nennen den Dateinamen, nie den
+    Inhalt.
+14. **Nur https.** `Assert-JnptHttps` läuft in `Connect-JnptKartei` vor dem Token
+    und in `Invoke-JnptRpc` vor dem Senden; `Test-JnptAnschluss.ps1` bricht vor
+    Stufe 1 ab. Keine Ausnahme für `localhost`.
+
 Die Tests in `tests/Quelltext.Tests.ps1` erzwingen 10; 11 belegt der „Kern im
 Speicher" (`New-TestKern` in `tests/TestHelfer.ps1`), der `erwartet` wirklich
 prüft — eine feste Antwort-Warteschlange könnte nicht erkennen, dass das Modul
 `erwartet` weglässt. Dazu: kein Token-Wert,
 keine Kennung des Pilotbetriebs (Sperrliste als SHA-256), nur `example.com` und
-`localhost` als Host im Code. `tests/Pad.Tests.ps1` erzwingt, dass in `pad/*.ps1`
-kein Prozent-Paar außer den bekannten Platzhaltern steht.
+`localhost` als Host im Code. `tests/Pad.Tests.ps1` erzwingt 12 und 13 und
+vergleicht den Lese-Block der vier Skripte.
 
 ## Bewusste Design-Entscheidungen
 
@@ -170,9 +195,12 @@ kein Prozent-Paar außer den bekannten Platzhaltern steht.
   von UI-Aktionen. Deshalb liefert das Modul Schritte, `pad/*.ps1` ist je ein
   Schritt mit einer Zeile JSON. `Invoke-Lauf.ps1` ist dieselbe Schleife am
   Stück, für Probeläufe.
-- **Einstellungsdatei statt neuer Platzhalter.** Neue Platzhalter hätten jeden
-  Flow gebrochen und die Fehlerfläche in PAD vergrößert; eine optionale Datei
-  neben dem Modul ändert nichts, solange sie fehlt.
+- **Einstellungsdatei statt neuer Zeilen.** Neue Zeilen in den Übergabedateien
+  hätten jeden Flow gebrochen und die Fehlerfläche in PAD vergrößert; eine
+  optionale Datei neben dem Modul ändert nichts, solange sie fehlt.
+- **Der Ort liegt im Benutzerprofil.** Das Skript bildet ihn selbst. Nicht unter
+  AppData (die Store-Fassung von PAD kann dorthin umleiten) und nicht unter
+  `C:\` (dort dürfen andere Konten schreiben).
 - **Unbekannter Schlüssel = Fehler.** Ein still ignorierter Tippfehler hieße:
   der Roboter schreibt in das Voreinstellungsfeld, das es in dieser Satzart
   vielleicht gar nicht gibt — und die Doppelbuchungs-Prüfung sähe ein leeres
@@ -199,15 +227,17 @@ kein Prozent-Paar außer den bekannten Platzhaltern steht.
 
 ## Stolperfallen
 
-- **PAD ersetzt jedes Prozent-Paar im Skripttext — auch in Kommentaren** — und
-  meldet „Syntaxfehler", wenn darin keine bekannte Flow-Variable steht. Das
-  Prüfmuster für nicht ersetzte Platzhalter wird deshalb mit `[char]37`
-  **berechnet**, nie hingeschrieben. Ein Test wacht darüber.
-  In Kommentaren steht auch kein *bekanntes* Paar: Ein Zeilenumbruch im Wert
-  beendete die Kommentarzeile, der Rest liefe als Code. Kommentare nennen den
-  Namen ohne Prozentzeichen; `tests/Pad.Tests.ps1` prüft die Kommentar-Token (#1539).
-- **PAD-Platzhalter gehören in einfach quotierte Here-Strings.** Eine
-  Oberflächen-Meldung darf Anführungszeichen und Zeilenumbrüche tragen.
+- **PAD ersetzt jedes Prozent-Paar im Skripttext — auch in Kommentaren.** In
+  `pad/` steht deshalb keines; ein Test wacht darüber.
+- **Der Lese-Block steht in jedem der vier Skripte.** Das Modul ist erst ladbar,
+  wenn `Modulpfad` gelesen ist. Außer Dateiname und `$namen` ist er gleich; wer
+  ihn ändert, ändert alle vier (Test).
+- **Die Datei mit `[System.IO.File]::ReadAllText` lesen.** Es erkennt UTF-8 mit
+  und ohne BOM sowie UTF-16 mit BOM; `Get-Content` läse unter 5.1 UTF-8 ohne BOM
+  als ANSI.
+- **Die PAD-Tests setzen `$env:USERPROFILE` auf `$TestDrive`** und stellen es
+  danach wieder her. `Invoke-TestPad` schreibt die Übergabedatei und ersetzt
+  zusätzlich Prozent-Paare wie PAD.
 - **`Mock -ModuleName`.** Die Mocks laufen in der Sitzung des Moduls, die
   Tests in ihrer eigenen. Gemeinsamer Zustand geht über `$global:JnptTest`
   (`tests/TestHelfer.ps1`).
