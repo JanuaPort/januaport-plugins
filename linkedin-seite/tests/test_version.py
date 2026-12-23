@@ -72,14 +72,20 @@ class Version(unittest.TestCase):
                        'nicht_lesbar', 'Digest', 'nicht live belegt'):
             self.assertIn(phrase, section.group(0))
 
-    def test_the_audit_fixes_ship_consistently_as_0_4_2(self):
-        self.assertEqual(self.versions(), ('0.4.2',)*3)
-        self.assertIn('org.opencontainers.image.version="0.4.2"', self.read('Dockerfile'))
-        self.assertIn("'version': '0.4.2'", self.read('linkedin_seite/gateway.py'))
+    def test_the_audit_fixes_ship_from_0_4_2_with_their_changelog_entry(self):
+        self.assertGreaterEqual(triple(self.versions()[2]), (0, 4, 2))
         section = re.search(r'^## 0\.4\.2 — .*?(?=^## |\Z)', self.read('CHANGELOG.md'), re.M | re.S)
         self.assertIsNotNone(section)
         for phrase in ('JanuaPort/januaport#1435', 'JanuaPort/januaport#1438'):
             self.assertIn(phrase, section.group(0))
+
+    def test_the_base_image_update_ships_consistently_as_0_4_3(self):
+        self.assertEqual(self.versions(), ('0.4.3',)*3)
+        self.assertIn('org.opencontainers.image.version="0.4.3"', self.read('Dockerfile'))
+        self.assertIn("'version': '0.4.3'", self.read('linkedin_seite/gateway.py'))
+        section = re.search(r'^## 0\.4\.3 — .*?(?=^## |\Z)', self.read('CHANGELOG.md'), re.M | re.S)
+        self.assertIsNotNone(section)
+        self.assertIn('JanuaPort/januaport#2125', section.group(0))
 
 
 if __name__ == '__main__':

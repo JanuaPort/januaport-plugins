@@ -1,4 +1,4 @@
-# google-reporting 2.0.1 — Modulvertrag (#1130, #1148, #1150, #1176, #1379)
+# google-reporting 2.0.2 — Modulvertrag (#1130, #1148, #1150, #1176, #1379)
 
 Privater Python-REST-Beisteller, Apache2.0. Stufe 1, gebaut/synthetisch geprüft,
 Live-Abnahme offen. Kein eigener MCP-Server oder Gateway-Auth-Typ.
@@ -188,7 +188,7 @@ Mutationstests müssen Bridge-Key-Auth, Vorprüfung, Filter, Retries und Kill ab
 Fehler), Adapter-Konfiguration je Anfrage und den Deckel-Schlüssel mit Auflösung vor dem Zählen.
 Signatur/Katalog/Deployment nicht Teil der Implementierung.
 
-Release (#1138): Version 2.0.1 steht im Kopf dieser Datei, im README-Titel und im CHANGELOG
+Release (#1138): Version 2.0.2 steht im Kopf dieser Datei, im README-Titel und im CHANGELOG
 (sonst nirgends: Deskriptor und Compose tragen keine Version, Anlagen beziehen per Digest aus dem
 Katalog). Das Image baut nur `.github/workflows/google-reporting-release.yml` auf den Tag
 `google-reporting-vX.Y.Z` (Tag setzt GATE, nie ein Branch). Es spiegelt agent-runner-release:
