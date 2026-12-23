@@ -180,7 +180,8 @@ nötige Schnittstelle, öffnet das Fenster nicht und das Bedienfeld meldet das n
   (nur `.html`-Seiten der eigenen App; Abbruch der Navigation, auch Redirect und meta refresh; die Anfrage selbst sperren Ressourcenfilter und Netzsperre),
   NewWindowRequested (nie ein Fenster), DownloadStarting (Abbruch), WebMessageReceived mit Quelle,
   PermissionRequested (Deny), ProcessFailed. Externe `https`-Links öffnen nur nach einem nativen
-  Ja-Dialog mit Host und den Längen von Pfad und Abfrage im Standardbrowser (ab 128 Zeichen mit Hinweis). Auf Testgeräten zeigt eine native Leiste „Test – Testgerät“.
+  Ja-Dialog mit Host und den Längen von Pfad und Abfrage im Standardbrowser (ab 128 Zeichen mit Hinweis). „Öffnen“ wirkt
+  erst kurz nach dem Anzeigen; nach dem Schließen erscheint 2 s lang keine neue Linkfrage. Auf Testgeräten zeigt eine native Leiste „Test – Testgerät“.
 - **Benutzerdatenverzeichnis:** `%LOCALAPPDATA%\JanuaPort\desktop-runner\webview\<app>` mit privater DACL;
   der Widerruf des Läufers und der Entzug der App (siehe „App-Entzug“) löschen es, ohne Verweisen zu folgen.
 - **Restgrenzen:** Die ACL der Pipe schützt nicht gegen den WebView2-Hauptprozess (gleiches Konto, mittlere
@@ -342,7 +343,9 @@ antworten mit `fehler`, im Helfer also `None`.
 (UIA AutomationId) oder `beschriftung`; alle gesetzten Felder müssen exakt treffen, genau ein Element. Bei WinForms
 `klasse` weglassen (wechselt je Start). Höchstens 64 KiB und 200 Einträge. Eine ungültige Datei verweigert den Lauf
 (`refused/manifest`). Das Fensterhandle ermittelt das Skript selbst (nur eigenes sichtbares Hauptfenster derselben
-Sitzung). Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; das tut er nur,
+Sitzung). Im Fensteraufbau werden Kennungen wie Beschriftungen gefiltert: Eine Kennung, die nicht in
+`oberflaeche.json` steht und Werte aus dem Fenster enthalten kann, erscheint als `[variabel]`. Die Suche ist davon nicht
+betroffen. Nach einem Fehlgriff kann der Läufer einen gefilterten Fensteraufbau melden; das tut er nur,
 wenn der Schalter „Fensteraufbau“ dieses Skripts am Kern an ist (ab Werk aus). Er fragt den Kern jedes Mal frisch, nach dem
 Fehlgriff und vor dem Senden. Unabhängig davon meldet er dem Kern, dass ein Element fehlte, nur mit dem Namen aus der
 Tabelle; der Kern hält dann die Zeitpläne des Skripts an. Logcode `13 1`: Ein Kern ohne diese Fähigkeit wies die Meldung ab,
@@ -997,7 +1000,13 @@ macht nur der Workflow `desktop-runner-promote.yml` (nur Dispatch auf `main`, ke
 `po_freigabe` ist die https-URL des Threads/Kommentars mit dem PO-Ja; sie steht im Job-Summary und wird an die
 Release-Notizen angehängt („Auf Latest gehoben, PO-Freigabe: …“). `scripts/release-promote-check.sh` prüft vorher: Release
 `desktop-runner-v<version>` existiert, ist kein Draft, ist ein Pre-Release und hat `desktop-runner.exe`,
-`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`; danach muss `releases/latest` der gehobene Tag sein.
+`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`. Dann lädt der Workflow diese vier Dateien, prüft
+`SHA256SUMS` streng (genau die beiden EXE, je einmal, `sha256sum --check --strict`) und den Herkunftsnachweis beider EXE
+(`gh attestation verify`, Aussteller `desktop-runner-release.yml`, Quelle `refs/tags/desktop-runner-v<version>`). Erst
+danach hebt er. Zum Schluss muss `releases/latest` der gehobene Tag sein, und die Digests seiner vier Dateien
+(`assets[].digest`) müssen den geprüften Dateien entsprechen (#2163). Scheitert diese letzte Prüfung, ist das Release
+**schon Latest**: Der Lauf ist rot, der Workflow nimmt nichts zurück; dann die Dateien am Release prüfen und das
+vorherige Release von Hand wieder auf Latest setzen.
 
 ~~~sh
 gh api -X POST repos/JanuaPort/januaport-plugins/actions/workflows/desktop-runner-promote.yml/dispatches \

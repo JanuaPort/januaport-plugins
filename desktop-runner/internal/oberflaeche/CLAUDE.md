@@ -30,8 +30,19 @@ Windows und kein Netz. Den Leser des Fensters stellt `platform.LiesFenster`, den
 - **Ausnahme für Tabellentexte:** Texte, die wörtlich in der geprüften Tabelle stehen, sind vom Abgleich und von der
   Ziffern- und Adressregel ausgenommen. Sie steht an genau einer Stelle (`case suchbar(a) && bekannt[s]` in
   `aufbau.go`). SEC hat zugestimmt (c-7942537532).
-- **Kennung/Klasse** außerhalb `[A-Za-z0-9_.:-]`, über 128 Zeichen oder gleich dem Fensterhandle: `[variabel]`; trifft nie.
-- **Hinweisfenster:** Nur Knöpfe behalten Text und Kennung.
+- **Kennung/Klasse** außerhalb `[A-Za-z0-9_.:-]`, über 128 Zeichen oder gleich dem Fensterhandle: `[variabel]`; trifft nie (Ausgabe einer Tabellenkennung: siehe unten).
+- **Kennung in der Ausgabe** (#2163, `kennung.go`; die Suche nutzt diese Stufe nicht): Steht sie wörtlich als `kennung`
+  in der Tabelle, bleibt sie, **vor jeder anderen Regel und nie ersetzt** (auch bei unvollständigem Vergleich,
+  Ziffernfolge, Treffer oder wenn sie dem Fensterhandle gleicht; die Suche wertet den Handle-Fall weiter als Marke),
+  sonst erkennt der Kern das belegte Ziel nicht. Im Hinweisfenster haben Nicht-Knöpfe weiter keine Kennung. Sonst `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie vier Ziffern am Stück
+  hat (außer rein numerisch bis 65535, Win32-Nummer) oder wenn eines ihrer Wörter im Abgleich steht. Wörter der
+  Kennung: Teile zwischen Trennzeichen, ungetrennt und an Groß-/Klein- sowie Buchstabe/Ziffer-Grenzen, ab 3 Zeichen.
+  Abgleichwörter gelten auch mit ae/oe/ue/ss und ohne Zeichen am Buchstaben (Çelik → celik, Łukasz → lukasz). Ab fünf
+  Zeichen genügt es, wenn die klein geschriebene Kennung ohne Trennzeichen das Wort enthält (`btnmustermann`,
+  `btnMcDonald`; SEC A1). Dazu zählt der eigene Name des Elements, wenn er nicht
+  ausgegeben wird; bei Feldern, Listen und Sonstigem nicht, wenn er nur dem freien Text davor gleicht
+  (`testdata/filter`). Wörter, die in der Tabelle stehen (Kennung, Beschriftung, Fenster), sind kein Treffer.
+- **Hinweisfenster:** Nur Knöpfe behalten Text und Kennung; auch diese Kennung läuft durch die Ausgabestufe.
 - **Gesuchte Art im Dokument- oder Webbereich:** Liegt dort ein Element der Art des gesuchten Eintrags, bleibt `elemente`
   leer; `eintrag` und `fenster` bleiben gesetzt. Die Suche sieht solche Elemente, die Ausgabe nie; sonst sähe der Kern
   ein scheinbar vollständiges Fenster nur mit falschen Elementen (SEC P2).
@@ -48,7 +59,12 @@ noch nicht gemergt; ändert der Kern ihn, den Spiegel nachziehen. Die Adressrege
 
 - Steht ein Personenname in der **eigenen** Beschriftung eines Knopfs und sonst nur als freier Text oder als
   Gruppenname im Fenster, kann er im Aufbau stehen: Beides gehört bewusst nicht zum Abgleich. Der Abgleich trifft
-  außerdem nur ganze Wörter ab drei Zeichen.
+  außerdem nur ganze Wörter ab drei Zeichen. In Kennungen bleiben Namen mit drei oder vier Zeichen ohne Wortgrenze
+  (`btnotto`) und andere Umschriften als die genannten (`Jørgen` als `joergen`) unerkannt.
+- Ein nicht ausgegebener Text macht auch eine harmlose Kennung `[variabel]`, wenn beide ein Wort teilen („Akte Müller
+  öffnen“ und `btnAkte`). Das ist gewollt: Der Läufer kann Fachwort und Name nicht unterscheiden. Wer das Element
+  heilbar halten will, nennt es in `oberflaeche.json`.
+- Die Ausgabestufe der Kennung gilt nicht für `klasse`: Sie geht nur durch die Formprüfung hinaus.
 - **WinForms** vergibt Klassennamen je Start neu (`WindowsForms10.BUTTON.app.0.…`): Dort `klasse` in
   `oberflaeche.json` leer lassen. Die Kennung ist dort der Steuerelementname.
 - Nicht heilbar: Elemente ohne eigene Beschriftung und ohne feste Kennung, Inhalte von Listen und Tabellen, Elemente

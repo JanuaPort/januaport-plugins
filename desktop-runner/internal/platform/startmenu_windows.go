@@ -27,6 +27,7 @@ const (
 	vtPersistFileSave     = 6
 )
 
+//go:uintptrescapes
 func comCall(obj *ole.IUnknown, index uintptr, op string, args ...uintptr) error {
 	vtable := (*[32]uintptr)(unsafe.Pointer(obj.RawVTable))
 	hr, _, _ := syscall.SyscallN(vtable[index], append([]uintptr{uintptr(unsafe.Pointer(obj))}, args...)...)

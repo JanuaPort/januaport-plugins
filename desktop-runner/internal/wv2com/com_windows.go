@@ -89,7 +89,10 @@ func fnAt(o Obj, idx int) uintptr {
 	return *(*uintptr)(unsafe.Add(vt, idx*int(unsafe.Sizeof(uintptr(0)))))
 }
 
-// Call ruft die Methode idx der Vtable von o auf und liefert den HRESULT.
+// Call ruft die Methode idx der Vtable von o auf und liefert den HRESULT. uintptrescapes hält Zeiger während des
+// Aufrufs am Ort; das gilt nur für Umwandlungen direkt in der Argumentliste (TestWindowsZeigerBleibenAmOrt).
+//
+//go:uintptrescapes
 func Call(o Obj, idx int, args ...uintptr) uintptr {
 	all := make([]uintptr, 0, len(args)+1)
 	all = append(all, uintptr(o))
@@ -120,19 +123,9 @@ func Release(o Obj) {
 	}
 }
 
-// takeString liest einen LPWSTR-Ausgabewert und gibt ihn mit CoTaskMemFree frei.
-func takeString(get func(out uintptr) uintptr) (string, bool) {
-	var p *uint16
-	if Failed(get(uintptr(unsafe.Pointer(&p)))) || p == nil {
-		return "", false
-	}
-	s := windows.UTF16PtrToString(p)
-	windows.CoTaskMemFree(unsafe.Pointer(p))
-	return s, true
-}
-
-// ReadString wie GetString, nennt aber bei einem Fehlschlag den Grund: das HRESULT des Aufrufs und ob der Zeiger
-// trotz Erfolg leer war. Nur für die Diagnose der Sonden; der Wert selbst erscheint nie in Ausgaben.
+// ReadString liest einen LPWSTR-Ausgabewert und gibt ihn mit CoTaskMemFree frei. Bei einem Fehlschlag nennt es den
+// Grund: das HRESULT des Aufrufs und ob der Zeiger trotz Erfolg leer war. Nur für die Diagnose der Sonden; der Wert
+// selbst erscheint nie in Ausgaben.
 func ReadString(o Obj, idx int) (s string, hr uintptr, nilPtr, ok bool) {
 	var p *uint16
 	hr = Call(o, idx, uintptr(unsafe.Pointer(&p)))
@@ -149,7 +142,8 @@ func ReadString(o Obj, idx int) (s string, hr uintptr, nilPtr, ok bool) {
 
 // GetString ruft einen get_X-Zugriff mit LPWSTR-Ergebnis.
 func GetString(o Obj, idx int) (string, bool) {
-	return takeString(func(out uintptr) uintptr { return Call(o, idx, out) })
+	s, _, _, ok := ReadString(o, idx)
+	return s, ok
 }
 
 // Indizes für WebResourceRequested (Schicht 1).

@@ -79,18 +79,76 @@ got=$(sh "$here/release-promote-check.sh" notiz "$url" "$leer")
 if [ "$got" = "Auf Latest gehoben, PO-Freigabe: $url" ]; then echo "ok   notiz_ohne_alte_notizen"; else echo "FAIL notiz_ohne_alte_notizen: $got"; fails=1; fi
 if sh "$here/release-promote-check.sh" notiz 'ftp://x' "$good" > /dev/null 2>&1; then echo "FAIL notiz_ungueltige_freigabe"; fails=1; else echo "ok   notiz_ungueltige_freigabe"; fi
 
-# nachher: Latest muss der gehobene Tag sein (releases/latest)
-latest() { f=$(mktemp "$tmp/latest.XXXXXX"); jq -n --arg tag "$1" --argjson pre "$2" '{tag_name: $tag, prerelease: $pre, draft: false}' > "$f"; echo "$f"; }
+# summen <ordner>: die geladenen Dateien des Release, SHA256SUMS streng
+# dateien -> Pfad eines Ordners mit den vier Dateien und passender SHA256SUMS
+dateien() {
+    d=$(mktemp -d "$tmp/dat.XXXXXX")
+    echo runner > "$d/desktop-runner.exe"
+    echo panel > "$d/jnpt-bedienfeld.exe"
+    echo '{}' > "$d/provenance.jsonl"
+    (cd "$d" && sha256sum --binary desktop-runner.exe jnpt-bedienfeld.exe > SHA256SUMS)
+    echo "$d"
+}
+summen() {
+    name=$1 want=$2
+    if sh "$here/release-promote-check.sh" summen "$3" > /dev/null 2> "$tmp/err"; then got=0; else got=1; fi
+    if [ "$got" != "$want" ]; then echo "FAIL $name: want exit $want, got $got"; cat "$tmp/err"; fails=1; else echo "ok   $name"; fi
+}
+summen summen_passen 0 "$(dateien)"
+d=$(dateien); sed 's/ \*/  /' "$d/SHA256SUMS" > "$d/s" && mv "$d/s" "$d/SHA256SUMS"
+summen summen_textmodus 0 "$d"
+d=$(dateien); echo anders > "$d/desktop-runner.exe"
+summen summen_runner_getauscht 1 "$d"
+d=$(dateien); echo anders > "$d/jnpt-bedienfeld.exe"
+summen summen_bedienfeld_getauscht 1 "$d"
+d=$(dateien); sed -i '/bedienfeld/d' "$d/SHA256SUMS"
+summen summen_zeile_fehlt 1 "$d"
+d=$(dateien); (cd "$d" && sha256sum --binary provenance.jsonl >> SHA256SUMS)
+summen summen_zeile_zuviel 1 "$d"
+d=$(dateien); (cd "$d" && sha256sum --binary desktop-runner.exe desktop-runner.exe > SHA256SUMS)
+summen summen_name_doppelt 1 "$d"
+d=$(dateien); sed -i 's| \*desktop-runner| *./desktop-runner|' "$d/SHA256SUMS"
+summen summen_name_mit_pfad 1 "$d"
+d=$(dateien); echo 'kein Eintrag' >> "$d/SHA256SUMS"
+summen summen_formfehler 1 "$d"
+d=$(dateien); : > "$d/SHA256SUMS"
+summen summen_leer 1 "$d"
+for datei in desktop-runner.exe jnpt-bedienfeld.exe SHA256SUMS provenance.jsonl; do
+    d=$(dateien); rm "$d/$datei"
+    summen "summen_ohne_$datei" 1 "$d"
+done
+
+# nachher: Latest muss der gehobene Tag mit denselben Dateien sein (releases/latest)
+geladen=$(dateien)
+# latest <tag> <prerelease> [jq-Änderung] -> Pfad der JSON-Datei
+latest() {
+    f=$(mktemp "$tmp/latest.XXXXXX")
+    for datei in $ALLE; do
+        printf '{"name":"%s","digest":"sha256:%s"}\n' "$datei" "$(sha256sum "$geladen/$datei" | cut -d' ' -f1)"
+    done | jq -s --arg tag "$1" --argjson pre "$2" '{tag_name: $tag, prerelease: $pre, draft: false, assets: .}' |
+        jq "${3-.}" > "$f"
+    echo "$f"
+}
 nachher() {
     name=$1 want=$2
-    if sh "$here/release-promote-check.sh" nachher "$3" "$4" > /dev/null 2> "$tmp/err"; then got=0; else got=1; fi
+    if sh "$here/release-promote-check.sh" nachher "$3" "$4" "$geladen" > /dev/null 2> "$tmp/err"; then got=0; else got=1; fi
     if [ "$got" != "$want" ]; then echo "FAIL $name: want exit $want, got $got"; cat "$tmp/err"; fails=1; else echo "ok   $name"; fi
 }
 nachher latest_ist_gehobener_tag 0 0.6.2 "$(latest desktop-runner-v0.6.2 false)"
+nachher latest_zusatz_asset_ok   0 0.6.2 "$(latest desktop-runner-v0.6.2 false '.assets += [{name: "extra.txt"}]')"
 nachher latest_ist_anderer_tag   1 0.6.2 "$(latest desktop-runner-v0.6.1 false)"
 nachher latest_ist_anderes_modul 1 0.6.2 "$(latest script-runner-v0.6.2 false)"
 nachher latest_noch_pre_release  1 0.6.2 "$(latest desktop-runner-v0.6.2 true)"
 nachher latest_json_kaputt       1 0.6.2 "$tmp/kaputt.json"
+i=0
+for datei in $ALLE; do
+    nachher "latest_${datei}_anders" 1 0.6.2 "$(latest desktop-runner-v0.6.2 false ".assets[$i].digest = \"sha256:00\"")"
+    i=$((i + 1))
+done
+nachher latest_ohne_digest       1 0.6.2 "$(latest desktop-runner-v0.6.2 false 'del(.assets[0].digest)')"
+nachher latest_digest_null       1 0.6.2 "$(latest desktop-runner-v0.6.2 false '.assets[0].digest = null')"
+nachher latest_asset_fehlt       1 0.6.2 "$(latest desktop-runner-v0.6.2 false 'del(.assets[1])')"
+nachher latest_asset_doppelt     1 0.6.2 "$(latest desktop-runner-v0.6.2 false '.assets += [.assets[0]]')"
 
 # tag: prüft beide Eingaben, bevor der Tag-Name in einen API-Pfad geht
 tagmode() {

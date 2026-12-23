@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
@@ -149,5 +150,20 @@ func TestListeWaehrendNewSurfaceSchliesstDasNeueFenster(t *testing.T) {
 
 	if len(a.surfaces) != 0 || len(o.surfaces) != 1 || o.surfaces[0].closed != 1 {
 		t.Fatalf("Fenster %d, gebaut %d, Close %d", len(a.surfaces), len(o.surfaces), o.surfaces[0].closed)
+	}
+}
+
+// JanuaPort/januaport#2163: Ein früher Klick auf „Öffnen“ lässt den Linkdialog offen, „Abbrechen“ wirkt sofort.
+func TestLinkdialogFruehesOeffnenBleibtOffen(t *testing.T) {
+	a := newOpening(t).a
+	a.aux, a.auxLink = 1, &fensterio.Link{}
+	a.linkschutz.Gezeigt(time.Now())
+	a.auxCommand(0)
+	if a.aux != 1 || a.auxLink == nil {
+		t.Fatal("früher Klick auf Öffnen hat den Dialog geschlossen")
+	}
+	a.auxCommand(1)
+	if a.aux != 0 || a.auxLink != nil || a.linkschutz.DarfFragen(time.Now()) {
+		t.Fatal("Abbrechen schließt sofort und beginnt die Pause")
 	}
 }

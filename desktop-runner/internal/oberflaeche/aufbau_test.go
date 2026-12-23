@@ -188,12 +188,13 @@ func TestAufbauAbgleichQuellenImBaum(t *testing.T) {
 	tab := b.k(Knoten{Eltern: 0, Typ: TypTabelle})
 	zeile := b.k(Knoten{Eltern: tab, Typ: TypSonstiges})
 	b.k(Knoten{Eltern: zeile, Typ: TypText, Name: "Epsilon"})
-	for _, n := range []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon"} {
-		b.knopf(n+" öffnen", n)
+	namen := []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon"}
+	for i, n := range namen {
+		b.knopf(n+" öffnen", fmt.Sprintf("k%d", i))
 	}
 	a, _ := baue(t, &b.l)
-	for _, n := range []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon"} {
-		if got := label(t, a, n); got != Entfernt {
+	for i, n := range namen {
+		if got := label(t, a, fmt.Sprintf("k%d", i)); got != Entfernt {
 			t.Error(n, got)
 		}
 	}
@@ -280,8 +281,13 @@ func TestAufbauAbgleichUnvollstaendig(t *testing.T) {
 			if json.Unmarshal(raw, &a) != nil || !pruefeAufbau(raw) {
 				t.Fatal(string(raw))
 			}
-			if label(t, a, "s") != Entfernt || label(t, a, "110") != "Buchen" || label(t, a, "f") != "Rechnungsnummer" {
-				t.Fatal(a)
+			// Nur die Kennung aus der Tabelle bleibt, die übrigen sind unvollständig verglichen (#2163).
+			var got []string
+			for _, e := range a.Elemente {
+				got = append(got, e.Kennung+":"+*e.Beschriftung)
+			}
+			if !slices.Equal(got, []string{Variabel + ":" + Entfernt, "110:Buchen", Variabel + ":Rechnungsnummer"}) {
+				t.Fatal(got)
 			}
 		})
 	}

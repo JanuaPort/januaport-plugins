@@ -124,8 +124,8 @@ func TestPromoteWorkflow(t *testing.T) {
 		t.Fatal("ein Job")
 	}
 	job := jobs["promote"].(map[string]any)
-	if p := job["permissions"].(map[string]any); len(p) != 1 || p["contents"] != "write" {
-		t.Fatal("contents: write nur im Promote-Job")
+	if p := job["permissions"].(map[string]any); len(p) != 2 || p["contents"] != "write" || p["attestations"] != "read" {
+		t.Fatal("Promote-Job: genau contents write und attestations read")
 	}
 	if job["environment"] != nil {
 		t.Fatal("PO-Entscheid: keine GitHub-Environment, die Freigabe ist das PO-Ja im Thread")
@@ -161,5 +161,18 @@ func TestPromoteWorkflow(t *testing.T) {
 	}
 	if strings.Index(runs, "release-promote-check.sh vorab") > strings.Index(runs, "make_latest=true") {
 		t.Fatal("erst prüfen, dann heben")
+	}
+	// JanuaPort/januaport#2163: vor dem Heben die Dateien laden, Summen und Herkunft prüfen; danach vergleichen.
+	heben := strings.Index(runs, "make_latest=true")
+	for _, v := range []string{"gh release download", "-p desktop-runner.exe", "-p jnpt-bedienfeld.exe", "-p SHA256SUMS", "-p provenance.jsonl",
+		"release-promote-check.sh summen", "for name in desktop-runner.exe jnpt-bedienfeld.exe", "gh attestation verify",
+		"--repo JanuaPort/januaport-plugins", "--signer-workflow JanuaPort/januaport-plugins/.github/workflows/desktop-runner-release.yml",
+		`--source-ref "refs/tags/$tag"`} {
+		if i := strings.Index(runs, v); i < 0 || i > heben {
+			t.Fatal("vor dem Heben:", v)
+		}
+	}
+	if strings.Index(runs, "release-promote-check.sh nachher") < heben {
+		t.Fatal("nach dem Heben die Dateien von latest vergleichen")
 	}
 }
