@@ -3,10 +3,20 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/client"
 )
+
+// Die geprüften Ordner entstehen im Test: Mit umask 002 wären sie gruppenschreibbar.
+func init() { syscall.Umask(0o022) }
 
 // JanuaPort/januaport#1785 Punkt 8: trustedFile prüft die Datei, die der Kernel
 // wirklich öffnet, samt jedem Ordner bis / und jedem Symlink auf dem Weg dorthin.
@@ -227,5 +237,79 @@ func TestLinuxKonfigurationSymlinkZiel(t *testing.T) {
 				t.Fatal("Ziel in schreibbarem Ordner akzeptiert")
 			}
 		})
+	}
+}
+
+// Der Betreiber muss sehen, welcher Eintrag die Regel verletzt und warum.
+func TestTrustedFileMeldung(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		bauen func(b baum) (path, schuld string)
+		grund string
+	}{
+		{"höherer Ordner weltschreibbar", func(b baum) (string, string) {
+			b.datei("welt/bin/docker")
+			b.ordner("welt", 0o777)
+			return b.p("welt/bin/docker"), b.p("welt")
+		}, "Schreibrecht"},
+		{"Datei gruppenschreibbar", func(b baum) (string, string) {
+			b.datei("bin/docker")
+			if err := os.Chmod(b.p("bin/docker"), 0o720); err != nil {
+				b.t.Fatal(err)
+			}
+			return b.p("bin/docker"), b.p("bin/docker")
+		}, "Schreibrecht"},
+		{"Ziel des Symlinks in schreibbarem Ordner", func(b baum) (string, string) {
+			b.datei("welt/docker")
+			b.ordner("welt", 0o777)
+			b.link(b.p("welt/docker"), "bin/docker")
+			return b.p("bin/docker"), b.p("welt")
+		}, "Schreibrecht"},
+		{"höherer Ordner gehört einem Fremden", func(b baum) (string, string) {
+			b.datei("fremd/bin/docker")
+			b.fremd("fremd")
+			return b.p("fremd/bin/docker"), b.p("fremd")
+		}, "Eigentümer"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path, schuld := tt.bauen(baum{t, t.TempDir()})
+			err := trustedFile(path)
+			if !errors.Is(err, client.ErrProtocol) {
+				t.Fatalf("errors.Is(%v, ErrProtocol) = false", err)
+			}
+			for _, teil := range []string{strconv.Quote(schuld), tt.grund} {
+				if !strings.Contains(err.Error(), teil) {
+					t.Errorf("Meldung %q ohne %s", err, teil)
+				}
+			}
+		})
+	}
+}
+
+// Die Meldung muss den Betreiber erreichen: main() im Kindprozess, gelesen wird stderr.
+func TestLinuxStartmeldungNenntPfad(t *testing.T) {
+	if conf := os.Getenv("JNPT_TEST_KONFIG"); conf != "" {
+		os.Args = []string{"jnpt-runner", os.Getenv("JNPT_TEST_BEFEHL"), "--config", conf}
+		main()
+		os.Exit(0)
+	}
+	if os.Geteuid() == 0 || os.Geteuid() == 65532 {
+		t.Skip("der Läufer startet nicht als root")
+	}
+	conf, docker := rechteKonfig(t, 0o775, 0o644)
+	for _, befehl := range []string{"run", "status", "pair"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestLinuxStartmeldungNenntPfad$")
+		cmd.Env = append(os.Environ(), "JNPT_TEST_KONFIG="+conf, "JNPT_TEST_BEFEHL="+befehl)
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		var exit *exec.ExitError
+		if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			t.Fatalf("%s: %v, stderr %q", befehl, err, stderr.String())
+		}
+		for _, teil := range []string{strconv.Quote(docker), "Schreibrecht"} {
+			if !strings.Contains(stderr.String(), teil) {
+				t.Errorf("%s: Startmeldung %q ohne %s", befehl, stderr.String(), teil)
+			}
+		}
 	}
 }
