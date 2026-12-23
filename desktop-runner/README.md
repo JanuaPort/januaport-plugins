@@ -965,6 +965,8 @@ bricht das Release ab; ein unsigniertes Release gibt es nicht.
 Zwei Wege, ein Bau-Pfad (Tests, Bau, Signatur, Provenance, Veröffentlichung); beide enden in einem
 **Pre-Release** (`prerelease: true`, `make_latest: "false"`):
 
+Vor dem Auslösen: [Prüfpunkt je Läufer-Release: Python-Allowlist](CLAUDE.md#benannte-grenzen), das Ergebnis steht im Release-Eintrag.
+
 1. **Tag-Push** `desktop-runner-vX.Y.Z` (lokal, Admin; der Tag liegt vor dem Lauf).
 2. **Dispatch** (Cloud-Brains, ohne Tag-Push). Der Job `tag` löst `ref` einmal zu einer vollen SHA auf und prüft
    mit `scripts/release-tag-check.sh`: Version `^[0-9]+\.[0-9]+\.[0-9]+$`; die SHA liegt auf `origin/main` (kein
