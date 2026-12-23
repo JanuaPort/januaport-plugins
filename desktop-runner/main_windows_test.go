@@ -143,3 +143,15 @@ func TestWindowsStatusLiestKeineDPAPIDateien(t *testing.T) {
 		}
 	}
 }
+
+// JanuaPort/januaport#1780: Ohne die Umsetzung blieben die Umgebungen beschreibbar, und Widerruf und Neukopplung
+// könnten gesetzte Rechte nicht lösen.
+func TestOpenStateVerdrahtetEnvSchutz(t *testing.T) {
+	st, err := openState(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.Envs.(platform.EnvSchutz); !ok {
+		t.Fatalf("State.Envs = %T", st.Envs)
+	}
+}
