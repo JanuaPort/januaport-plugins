@@ -53,6 +53,7 @@ type Engine struct {
 	cancel          context.CancelFunc
 	syncErr         error
 	envPruneFault   bool       // guarded by mu; wie pruneFault, für das Abräumen der Umgebungen (#1537)
+	envSchutzFault  bool       // guarded by mu; wie pruneFault, für das Nachholen der Rechte beim Start (#1780)
 	pruneFault      bool       // guarded by mu; letzter Aufräumversuch scheiterte (Log nur beim ersten Mal)
 	pruneHook       func()     // nur Tests: läuft in pruneStored unter der Zustandssperre (#1421)
 	useMu           sync.Mutex // Blattsperre: nimmt nie eine andere Sperre
@@ -213,8 +214,20 @@ func (e *Engine) pinEnvironment(ctx context.Context, old Bundle, p Pin, key stri
 		// Kein Siegel gespeichert: Ein vorhandenes Verzeichnis ist der Rest eines Abbruchs vor dem Speichern (#1425).
 		var siegel Environment
 		unfertig := os.IsNotExist(e.State.loadLocked("env-"+key, &siegel))
-		env, x = prepare(filepath.Join(e.State.Root, "envs"), raw, p, unfertig)
+		envs := filepath.Join(e.State.Root, "envs")
+		if unfertig {
+			// Der Rest kann schon Leserechte tragen; ohne sie zu lösen, lässt er sich nicht ersetzen (#1780).
+			if x = e.State.envSchutzAufheben(filepath.Join(envs, key)); x != nil {
+				return x
+			}
+		}
+		env, x = prepare(envs, raw, p, unfertig)
 		if x != nil {
+			return x
+		}
+		// Rechte erst am fertigen Ordner, weil Verschieben die alten mitnimmt, und vor dem Siegel (#1780): Ohne
+		// Rechte gibt es keine Umgebung.
+		if x = e.State.envSchutzSetzen(filepath.Join(envs, env.Dir)); x != nil {
 			return x
 		}
 		dir := filepath.Join(e.State.Root, "packages")
@@ -1076,6 +1089,9 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 	if e.Container == nil && e.temps().Sweep() != nil {
 		e.logCode(LogTempLeft, 1)
+	}
+	if e.Container == nil {
+		e.schuetzeUmgebungen()
 	}
 	var cached Bundle
 	if err := e.State.Load("manifest", &cached); err == nil {

@@ -34,6 +34,8 @@ type State struct {
 	dead      bool
 	journal   Journal
 	reject    rejectCount
+	// Envs setzt und löst die Rechte unter Root/envs (#1780); nil: kein OS-Schutz. Nur der Start setzt es.
+	Envs EnvSchutz
 }
 
 // ObserveTime persists the maximum observed UTC time using the same OS cipher
@@ -411,8 +413,13 @@ func (s *State) Revoke() error {
 	if s.Root == "" || filepath.Dir(s.Root) == s.Root {
 		return errors.New("state_root")
 	}
+	// Die fertigen Umgebungen sind nur lesbar (#1780). Ein Fehler hier zeigt sich beim Löschen.
+	schutz := SchutzAufheben(s.Root, s.Envs)
 	// Kein os.RemoveAll: Das Kind kann im tmp-Ordner Junctions/Symlinks anlegen (#1245 L5).
-	return removeTree(s.Root)
+	if err := removeTree(s.Root); err != nil {
+		return errors.Join(err, schutz)
+	}
+	return nil
 }
 
 // Slot reservation and the claimed marker form one durable transaction.
