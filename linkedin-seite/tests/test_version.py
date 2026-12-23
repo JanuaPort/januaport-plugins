@@ -73,9 +73,9 @@ class Version(unittest.TestCase):
             self.assertIn(phrase, section.group(0))
 
     def test_the_audit_fixes_ship_consistently_as_0_4_2(self):
-        self.assertEqual(self.versions(), ('0.4.2',)*3)
-        self.assertIn('org.opencontainers.image.version="0.4.2"', self.read('Dockerfile'))
-        self.assertIn("'version': '0.4.2'", self.read('linkedin_seite/gateway.py'))
+        self.assertEqual(self.versions(), ('0.4.3',)*3)
+        self.assertIn('org.opencontainers.image.version="0.4.3"', self.read('Dockerfile'))
+        self.assertIn("'version': '0.4.3'", self.read('linkedin_seite/gateway.py'))
         section = re.search(r'^## 0\.4\.2 — .*?(?=^## |\Z)', self.read('CHANGELOG.md'), re.M | re.S)
         self.assertIsNotNone(section)
         for phrase in ('JanuaPort/januaport#1435', 'JanuaPort/januaport#1438'):

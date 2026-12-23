@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3 — unveröffentlicht
+
+- Sicherheits-Update des Basis-Abbilds (JanuaPort/januaport#2125): `python:3.12-slim` von Debian 13.7 auf 13.8.
+  Schließt die behebbaren hohen Meldungen in openssl, libc6, zlib1g, libzstd1, apt und passwd. Programm,
+  Python-Abhängigkeiten und Konfiguration bleiben gleich.
+
 ## 0.4.2 — 2026-11-21
 
 - JanuaPort/januaport#1435: **Refresh-Fehlschlag.** Scheitert der Token-Refresh im Fünf-Minuten-Fenster vor
