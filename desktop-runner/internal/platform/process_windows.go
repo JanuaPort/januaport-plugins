@@ -74,6 +74,12 @@ func spawn(ctx context.Context, l client.Launch, beforeAssign func(windows.Proce
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
+	// Fail-closed (#1780): Ohne das gefilterte Token startet kein Kind.
+	token, e := newChildToken()
+	if e != nil {
+		return nil, e
+	}
+	defer token.Close()
 	job, e := windows.CreateJobObject(nil, nil)
 	if e != nil {
 		return nil, e
@@ -157,8 +163,9 @@ func spawn(ctx context.Context, l client.Launch, beforeAssign func(windows.Proce
 	env := utf16.Encode([]rune(strings.Join(l.Env, "\x00") + "\x00\x00"))
 	var pi windows.ProcessInformation
 	flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT | windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_NO_WINDOW)
-	if e = windows.CreateProcess(exe, cmd, nil, nil, true, flags, &env[0], dir, &si.StartupInfo, &pi); e != nil {
-		return nil, e
+	// lpDesktop bleibt leer: Window-Station und Desktop wie beim Läufer.
+	if e = windows.CreateProcessAsUser(token, exe, cmd, nil, nil, true, flags, &env[0], dir, &si.StartupInfo, &pi); e != nil {
+		return nil, winError("CreateProcessAsUser", e)
 	}
 	defer windows.CloseHandle(pi.Thread)
 	abort := func() {

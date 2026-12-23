@@ -414,12 +414,9 @@ func (s *State) Revoke() error {
 		return errors.New("state_root")
 	}
 	// Die fertigen Umgebungen sind nur lesbar (#1780). Ein Fehler hier zeigt sich beim Löschen.
-	schutz := SchutzAufheben(s.Root, s.Envs)
+	_ = SchutzAufheben(s.Root, s.Envs)
 	// Kein os.RemoveAll: Das Kind kann im tmp-Ordner Junctions/Symlinks anlegen (#1245 L5).
-	if err := removeTree(s.Root); err != nil {
-		return errors.Join(err, schutz)
-	}
-	return nil
+	return removeTree(s.Root)
 }
 
 // Slot reservation and the claimed marker form one durable transaction.
