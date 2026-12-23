@@ -32,7 +32,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/sofortstart.go` | Sofortstart am Gerät (#1726, Invariante 32): Schalter `sofortstart` aus der Config, Modus im Claim (`sofortModus`, `claimSofortRound`), Sperre nach 400 `sofort_ungueltig`, Rückfrage bei `bestaetigen` (`sofortBestaetigen`, `sofortFrist`), Hinweis bei `fern` (`sofortFernHinweis`), Merkmal `sofortRunKey` |
 | `probe/sofort_mutations.py` | Mutanten des Sofortstarts (lokal mit Go, ohne Docker; Windows-Kompilierung für Mutanten am Bedienfeld) |
 | `internal/client/lastrun.go`, `internal/panel/lastrun.go` | Zuletzt gelaufen je Setup (#1398): Speicherstand des Läufers (seit Start) und Menüzeile, nur Zeitpunkt und Status |
-| `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess/Job Object, COM/HKCU |
+| `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess mit gefiltertem Token (Invariante 34)/Job Object, COM/HKCU |
 | `internal/platform/install.go`, `internal/platform/other.go` | Windows-Nähte und Fail-closed-Stubs für andere Systeme |
 | `internal/platform/startmenu.go`, `internal/platform/startmenu_windows.go` | Startmenü-Eintrag „JanuaPort Bedienfeld“ (#1653, Invariante 17): Naht `StartMenu`, Dateiteil `startMenuEntry` (Anlegen, Überschreiben, Aufräumen, Rücknahme; Linux-testbar), nativ nur `IShellLink`/`IPersistFile` (`writeShellLink`) und der Ordner `FOLDERID_Programs` |
 | `internal/panel/instance.go`, `cmd/bedienfeld/instance_windows.go` | Einzelinstanz des Bedienfelds (#1653, Invariante 16): reines Urteil `InstanceName`/`Duplicate`, nativ das benannte Mutex (`CreateMutexW`) und die SID aus dem Token |
@@ -48,6 +48,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | internal/client/apphotkeys.go, internal/panel/hotkey.go, cmd/bedienfeld/hotkey_windows.go | Tastenkürzel für Setups (#1240 F-T, Invariante 22): strenges Parsen von `tasten`, Modell (Taste gleich Klick, Warten, Abweisung), Windows-Anmeldung als einzige Stelle für `RegisterHotKey` |
 | `internal/client/apptoken.go`, `internal/client/applogin.go`, `internal/client/appstore.go`, `internal/client/appload.go`, `internal/client/copied_apphost.go`, `internal/client/appbilder.go` | Vertrag 5 im Client: App-Token, privates Ablegen mit Siegel, Ladeprüfung, markierte apphost-Kopie, Bilder PNG/JPEG mit Inhaltsprüfung (#1726) |
 | `internal/client/envprune.go` | Abräumen (#1537): räumt am Ende jedes erfolgreichen `Sync` `envs\<key>`, `packages\<key>` und `env-<key>` ab, deren Schlüssel nicht im geprüften Manifest steht; der Schlüssel des laufenden Jobs bleibt (Invariante 28) |
+| `internal/client/envschutz.go`, `internal/platform/envschutz_windows.go`, `internal/platform/envschutz_other.go`, `internal/platform/token_windows.go` | #1780 Teil 1 (Invariante 34): Naht `EnvSchutz` und ihre Aufrufstellen; Rechte an `envs\<key>` (Stub außerhalb Windows); gefiltertes Token der Skript-Kinder |
 | `internal/client/appprune.go` | Entzug (#1342): räumt nach jedem Sync und im Heartbeat-Takt Ablage, WebView-Profil und Siegel nicht mehr zugewiesener Apps gegen das gespeicherte, geprüfte Manifest ab (Invariante 20); liest es von der Platte unter der Zustandssperre (Sperr-Reihenfolge, Invariante 24) |
 | `contract/golden-v5/SHA256SUMS` | Prüfsummen des bytegleichen Kernspiegels von Vertrag 5 (Manifest und Routen). |
 | `contract/golden-v5/antworten/` | Decoder-Goldens Vertrag 5 (#1735): bytegleicher Spiegel der Kern-Goldens für Config, Manifest (auch Bild-App und PC-App mit/ohne App-Bilder-Header), Heartbeat, Claim (normal, Folgelauf, Sofort, 204, 400) und Start, mit und ohne Opt-in-Header; der Läufer liest sie strikt über seinen API-Weg (`vertrag5_antworten_test.go`). Herkunft und Normalisierung im README dort. |
@@ -1198,6 +1199,33 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     **Alte Umgebungen:** Eine vor diesem Läufer versiegelte Umgebung behält ihr altes `bootstrap.py` ohne
     `jnpt.element` (`prepare` schreibt es nur beim Bauen); erst ein neuer Commit des Pins bringt den Helfer.
 
+34. Kind-Token und nicht beschreibbare Umgebung (JanuaPort/januaport#1780 Teil 1, nur Windows-Läufer). **Token:** `spawn` leitet
+    je Start mit `CreateRestrictedToken` (LazyProc, fehlt in x/sys/windows) aus dem eigenen Token ab: `LOCAL` (S-1-2-0)
+    nur verweigern, `DISABLE_MAX_PRIVILEGE`, **keine einschränkenden SIDs**, keine Integritätsänderung; Start mit
+    `CreateProcessAsUser`, `lpDesktop` leer. Ein fehlendes `LOCAL` ist kein Fehler; scheitert das Filtern, startet
+    kein Kind (fail-closed). `newChildToken` ist nur die Testnaht. Job Object, Handle-Liste, Umgebung und
+    Suspend/Resume bleiben. **Umgebung:** `State.Envs` (`EnvSchutz`, nur `main.openState`; nil auf Linux-Server und in
+    Tests) setzt auf `envs\<key>` eine geschützte, vererbte Eintragung der Person mit `FRFXWDSD` (Maske `0x1700a9`: Lesen,
+    Ausführen, `DELETE`, `WRITE_DAC`; kein Schreiben, Anhängen, Anlegen, kein `FILE_DELETE_CHILD`) und löst sie mit `FA`.
+    **`DELETE` ist der Rückweg:** Eine ältere Fassung kennt den Schutz nicht und räumt, widerruft und koppelt neu mit
+    `removeTree`; ohne `DELETE` auf jedem Objekt bräuchte das eine Neukopplung. Kein `uninstall` vorher nötig. Löschen
+    ohne Anlegen tauscht nichts aus; das Siegel (Pfad, Größe, SHA-256 je Datei) lässt eine Umgebung mit fehlenden Dateien
+    als `ErrHash` scheitern, repariert wird sie nie (Invariante 25).
+    `WRITE_DAC` steht bewusst dabei: Aus erhöhter Konsole angelegte Dateien gehören der Administratorgruppe, ohne das
+    Recht ließen sie sich später nicht mehr lösen. Reihenfolge in `pinEnvironment`: bei fehlendem Siegel lösen, `prepare`,
+    setzen (erst am fertigen Ordner, Verschieben nimmt die alten Rechte mit), Paket, Siegel; scheitert das Setzen, gibt es
+    kein Siegel. `Setzen` weist jeden Verweis im Baum ab, `envOrdner` zählt Verweise nie. `Run` holt beim Start nach
+    (nur gültige Schlüssel, Fehler `10 2`, eigenes Flag `envSchutzFault`). Gelöst wird vor `pruneEnvStore` (nur
+    abzuräumende Ordner), in `State.Revoke` (alle Ordner) und bei `uninstall` (`client.SchutzAufheben`, ohne
+    DPAPI-Zustand). **Wer eine neue Stelle baut, die unter `envs\` schreibt, löst zuerst.** Zum Löschen reichen die
+    gesetzten Rechte; das Lösen davor fängt nur ab, was ein Skript an ihnen verschärft hat. `tmp\<RunID>` bleibt unberührt.
+    **Nicht hier:** bedingte Eintragungen mit `LOCAL`, Zustandsordner, `CheckPrivateACL` mit Bedingung,
+    Prozessobjekte, Pipe und Status-Anzeige (Teil 2, nach Messung von `LOCAL` auf einem echten Rechner).
+    Tests: `internal/client/envschutz_test.go` (`TestEnvSchutz*`), nativ `internal/platform/kind_windows_test.go`
+    (`TestWindowsKindLocalBedingung` wird rot, wenn `LOCAL` im Token des Läufers fehlt oder `childToken` es nicht mehr
+    übergibt) und `envschutz_windows_test.go` (`TestWindowsEnvSchutz*`, `TestWindowsPythonInGeschuetzterUmgebung`),
+    dazu `TestOpenStateVerdrahtetEnvSchutz`.
+
 ## Benannte Grenzen
 
 Widerruf wird offline erst beim Kontakt sichtbar, bis zur Gnadenfrist kann
@@ -1225,6 +1253,13 @@ belegt oder blockiert werden. L4 zeigt dauerhaft eigene Farbe und exakt
 „Störung. Anhalten: abmelden oder über den Admin halten lassen.“
 UIA-Skripte desselben Benutzers können das Bedienfeld bedienen; eine Pause kann
 das laufende Skript selbst aufheben, endgültig für den Baum ist nur Anhalten.
+
+#1780 Teil 1 ist eine Hürde, keine Grenze: Kein Objekt des Läufers verlangt bisher `LOCAL`. Ein Skript derselben Person
+kann Dateien unter `envs\<key>` löschen oder hinausschieben (der Pin scheitert dann bis zu neuem Commit oder neuer
+Kopplung), die DACL dort zurücksetzen (keine OWNER-RIGHTS-Bedingung vor Teil 2; ohne die `LOCAL`-Bedingung wäre sie
+wirkungslos oder auch für den Läufer nicht umkehrbar), den Ordner über das beschreibbare `envs\` umbenennen und
+ersetzen und sich mit dem Explorer als Elternprozess das volle Token holen (SEC B4). Ein erhöht laufender Läufer gibt
+ein erhöhtes Kind.
 
 Anhalten beendet den Job-Baum. Prozesse, die ein Skript außerhalb über WMI,
 Aufgabenplanung oder COM gestartet hat, überleben. Bei gesperrter Sitzung zeigt
@@ -1271,6 +1306,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | E4: Ciphertext-Deckel, Bestätigung, Neustart | TestJournalDeckelBestaetigungNeustart, TestJournalMisstVerschluesselteBytes, TestWindowsNeustartInterrupted, TestErgebnisrueckstauUndAtomarerSlot |
 | Widerruf an allen Wegen, keine Wiederbelebung | TestWiderrufAnAllenHTTPWegen, TestWiderrufAllesWeg, TestRevokeFolgtKeinemVerweisInTmp, TestRevokeFolgtKeinerJunctionInTmp (Windows) |
 | Native DPAPI/ACL/Entropie/Prozessbaum | TestWindowsFehlerBehaltenUrsache, TestPrivateACLAliasUndVerbote, TestPrivateACLAmDateisystem, TestSecureRootVerweigertJunction, TestDPAPIUndACL, TestWindowsDPAPIBrauchtEntropie, TestWindowsSuspendBisJobZuordnung, TestWindowsJobCloseBeendetEnkel |
+| Kind-Token ohne `LOCAL` und nicht beschreibbare Umgebung, Invariante 34 (#1780) | client: TestEnvSchutz*; Windows nativ: TestWindowsKindLocalBedingung, TestWindowsKindToken, TestWindowsKindTokenOhneGruppeKeinFehler, TestWindowsKindStartetNichtOhneToken, TestWindowsEnvSchutz*, TestWindowsPythonInGeschuetzterUmgebung; Hauptmodul: TestOpenStateVerdrahtetEnvSchutz |
 | Task ohne Admin und begrenzter Rückfall | TestWindowsAufgabeOhneAdmin, TestAutostartRueckfallNurBeiRichtlinie |
 | Vertrag 4 / Testweg / K8 (#1240 L1) | TestVertragJeGeraeteart, TestGoldenV3AusKern, TestManifestV4StriktAmAdapter, TestTestgeraeteSynchronisieren1298, TestScreenshotNurTestgeraet, TestErgebnisNurTestauftrag, TestTestadapterVerweigernFalscheBindung, TestSetupUndHaltAmHTTPAdapter, TestSetupSchemaAmAdapter, TestSetupStartVerweigertFremdeFreigaben, TestL1WiderrufAmHTTPAdapter, TestOfflineFristJePinUndUhrMarke, TestOfflineNachmeldungAmAdapter, TestK8ArchivLaengsteWirksameFrist, TestErgebnisNachNeustartMitSignierterFreigabe, TestVertrag4ClaimUndErgebnisOhneServerfelder; Windows-CI: TestWindowsK8UhrmarkeDPAPINeustart |
 | Lokaler Halt B3/B6, L2-1/L2-2 (#1240 L2) | TestHaltUeberstehtNeustart, TestHaltDateiFehltOderDefekt, TestHaltZwischenClaimUndSpawn, TestHaltBeiWriteFrameFehler, TestAnhaltenBeendetLaufOhneNetz, TestPauseLaesstLaufendenZuEnde, TestFortsetzenHoltNichtsNach, TestHaltBefehleStartenNie, TestPauseEndetAutomatisch, TestHaltMeldungKoalesziert, TestHaltRunSperrtClaimsUndHaeltHeartbeat, TestHaltSpeicherfehlerSperrt, TestHaltMeldungNeustartUndBestaetigung, TestHaltMeldungOhneDauerhafteBremseGesperrt, TestHaltBrichtOffenenClaimAb, TestHaltDirekteStartwegeGesperrt, TestPauseNeustartUndAblaufOhneNachholen, TestHaltMeldungWiederholtFehler, TestHaltLaesstServerUnveraendert, TestHaltSperrtSlotreservierung; Windows-CI: TestWindowsAnhaltenBeendetEnkel |
@@ -1350,7 +1386,7 @@ verwenden und den SHA256SUMS-Pin überprüfen.
 Native Taskprobe ausdrücklich per -run TestWindowsAufgabeOhneAdmin aktivieren,
 ohne erhöhte Rechte. Python-Probe braucht die kuratierte ZIP in .probe/;
 fehlende ZIP ergibt einen sichtbaren Skip. Windows-CI beschafft sie und
-führt die Taskprobe in einem temporären Standardkonto aus.
+führt die Taskprobe in einem temporären Standardkonto aus, dazu `TestWindowsKind*` und `TestWindowsEnvSchutz*` (#1780).
 Reale Kernintegration braucht externe Abnahme. Der Installationstest prüft das
 signierte Release, ohne die Windows-CLI zu erweitern: Code nicht ausgeben,
 argv-Sichtbarkeit ausdrücklich benennen. Status zeigt nur zwei Bools;

@@ -785,7 +785,8 @@ Registrierung durch Zugriffsschutz/Richtlinie meldet die Installation deutlich
 den Rückfall auf HKCU Run. Dort fehlt die automatische Wiederaufnahme nach
 Absturz. Die HKCU-Run-Werte heißen `JanuaPortDesktopLaeufer` und
 `JanuaPortBedienfeld`. Deinstallation entfernt COM und HKCU Run für beide Exe und den Startmenü-Eintrag,
-beendet ein laufendes Bedienfeld aus diesem Ordner für den eigenen Benutzer und
+beendet ein laufendes Bedienfeld aus diesem Ordner für den eigenen Benutzer,
+hebt den Schreibschutz der Umgebungen unter `envs\` auf (JanuaPort/januaport#1780) und
 lässt die DPAPI-Dateien einschließlich Halt, Kopplung und unbestätigten Ergebnissen
 liegen. Einen laufenden Läufer nötigenfalls über die Aufgabenplanung beenden.
 Status zeigt nur Kopplungs-/Installations-Bools; installiert verlangt beide Exe;
@@ -856,6 +857,20 @@ Bricht der Läufer ab, nachdem eine Umgebung nach `envs\` umbenannt, ihr Siegel 
 ihn vollständig (ohne Verweisen zu folgen). Ist dagegen ein Siegel gespeichert, bleibt ein abweichendes Verzeichnis
 Manipulation (`refused/hash`) und wird nie still repariert.
 
+**Fertige Umgebungen sind für die Person nicht beschreibbar (JanuaPort/januaport#1780).** Nach dem Verschieben
+nach `envs\` und vor dem Speichern des Siegels setzt der Läufer auf den Ordner eine geschützte, vererbte Eintragung:
+Lesen, Ausführen und Löschen, dazu das Recht, die Rechte zu ändern. Schreiben, Anhängen und Anlegen fehlen. Löschen
+bleibt erlaubt, damit auch eine ältere Fassung die Umgebung räumen kann; eine Umgebung mit fehlenden Dateien gilt nicht
+als fertig (`refused/hash`). Der Läufer löst die Rechte vor dem Aufräumen und Neubau, bei Widerruf und Neukopplung und bei `uninstall`. Beim Start von `run` holt er die Rechte an
+vorhandenen Umgebungen nach (Abbruch dazwischen, Bestand älterer Fassungen). Scheitert das Setzen beim Bauen, entsteht
+kein Siegel und der Pin ist nicht bereit; scheitert das Nachholen beim Start, steht `10 2` im Log und der Start geht
+weiter. `__pycache__` entsteht ohnehin nicht (`-B`). Ein Skript oder eine Bibliothek, die neben sich Zwischendateien
+ablegen will, bekommt einen Zugriffsfehler und muss nach `TEMP` ausweichen.
+
+**Rückweg auf eine ältere Fassung:** Der Schreibschutz braucht dafür keinen eigenen Schritt. Eine ältere Fassung kennt
+ihn nicht, darf die Dateien aber löschen und kann deshalb aufräumen, widerrufen und neu koppeln. Andere Grenzen des
+Rückwegs bleiben (gespeicherter Abgleich, siehe „`jnpt.element` und `oberflaeche.json`“).
+
 **Skripte bekommen ein privates TEMP.** Jeder Lauf erhält ein frisches, leeres
 Verzeichnis <code>%LOCALAPPDATA%\JanuaPort\desktop-runner\tmp\&lt;Lauf-ID&gt;\</code>
 (Lauf-ID: SHA-256 des Lauf-Schlüssels). Es ist <code>TEMP</code>, <code>TMP</code>
@@ -866,7 +881,8 @@ Lauf, es gibt keine Größenbremse (Wandzeit, eigene Platte). Wer Daten behalten
 will, übergibt sie als Ergebnis an Werkzeuge der Anlage. Aufräumen und Start-Besen
 steigen nie in Junctions oder Symlinks ein, auch nicht in solche, die das Skript
 selbst angelegt hat. Schreiben ins Pin-Verzeichnis oder die Umgebung bleibt
-verboten: die Prüfung vor jedem Start verweigert danach mit `refused/hash`.
+verboten: Die Rechte lassen den Versuch mit einem Zugriffsfehler scheitern. Löscht ein Skript Dateien oder hebt es die
+Rechte auf und ändert etwas, verweigert die Prüfung vor dem nächsten Start mit `refused/hash`.
 `LOCALAPPDATA`, `USERPROFILE` und `APPDATA` fehlen in der Kind-Umgebung; wer sie
 braucht, nimmt TEMP.
 
@@ -926,6 +942,21 @@ Geräte-Token öffnen und über einen eigenen Prozess `runs/start` für einen
 fälligen Slot eines anderen Pins auf demselben Gerät aufrufen. Alle Pins eines
 Geräts teilen damit ihr Vertrauen und ihre Werkzeugrechte. Wer getrennte
 Werkzeugrechte braucht, nimmt getrennte Geräte bzw. getrennte Konten.
+
+**Gefiltertes Token für Skripte (JanuaPort/januaport#1780, Teil 1).** Ein Skript startet mit einem eingeschränkten
+Token: Die Gruppe `LOCAL` (S-1-2-0) kann nur noch verweigern, und alle Privilegien außer dem zum Durchqueren von Ordnern
+fehlen. Die übrigen Gruppen, Integrität, Fenster-Station und Desktop bleiben; Kindprozesse des Skripts erben das Token.
+Scheitert das Filtern, startet das Skript nicht. **Das ist noch keine Grenze:** Kein Objekt des Läufers verlangt bisher
+`LOCAL`, der Absatz oben gilt unverändert. Restwege auch mit dem Schreibschutz der Umgebung:
+
+- Ein Skript derselben Person kann die Rechte an `envs\<key>` selbst wieder ändern.
+- Es kann Dateien der Umgebung löschen oder hinausschieben. Austauschen kann es sie so nicht, aber der Pin startet dann
+  nicht mehr, bis ein neuer Commit des Pins oder eine neue Kopplung die Umgebung neu aufbaut.
+- Der Ordner `envs\` darüber bleibt beschreibbar, ein Skript kann `envs\<key>` umbenennen und einen eigenen an die Stelle
+  setzen. Vor jedem Start rechnet der Läufer weiter gegen das Siegel.
+- Ein Skript kann einen Prozess mit dem Explorer als Elternprozess starten; dieser bekommt das volle Token. Dasselbe
+  gilt für Prozesse, die über COM, Aufgabenplanung oder WMI entstehen.
+- Läuft der Läufer erhöht, bleibt auch das Skript erhöht.
 
 ## Prüfung und Release
 
