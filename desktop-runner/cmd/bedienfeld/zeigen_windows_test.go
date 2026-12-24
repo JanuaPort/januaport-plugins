@@ -13,6 +13,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/panelio"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/pipe"
 )
 
@@ -128,6 +129,27 @@ func TestZeitplanPruefenImInfobereich(t *testing.T) {
 	a.render()
 	if zeile() {
 		t.Fatal("bleibt stehen")
+	}
+}
+
+// Der Klick auf die Zeile zeigt nur das Fenster: Er schickt dem Läufer nichts, und keine andere Zeile öffnet es.
+func TestZeitplanPruefenZeigtNurDasFenster(t *testing.T) {
+	a := newOpening(t).a
+	h := &fakeHaupt{persoenlich: true, bereit: true, pruefen: true}
+	mitHaupt(t, a, h)
+	a.requests = make(chan panelio.Request, 4)
+	for _, id := range []string{"status", "pause15", "weiter", "anhalten", "fortsetzen", "gibt_es_nicht"} {
+		a.gewaehlt(id)
+	}
+	if len(h.gezeigt) != 0 {
+		t.Fatal("andere Zeile öffnet das Fenster", h.gezeigt)
+	}
+	for len(a.requests) > 0 {
+		<-a.requests
+	}
+	a.gewaehlt("zeitplan_pruefen")
+	if !slices.Equal(h.gezeigt, []bool{true}) || len(a.requests) != 0 || len(h.antworten) != 0 {
+		t.Fatal(h.gezeigt, len(a.requests), h.antworten)
 	}
 }
 

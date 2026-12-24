@@ -102,6 +102,9 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
     schließen die Ansicht und stehen an der Zeile. Der Titel stammt aus dem Skript und kann täuschen: In Rückfrage,
     Einwilligung und Hinweis zum Zeitplan steht der technische Name dabei, Befehle, Zustimmung und Prüfwert hängen nur an
     ihm; in Anführungszeichen wird er entschärft (`ohneAnfuehrung`).
+    Eine Auswahl kommt als Position: Haben sich die Felder gegenüber der zuletzt gesendeten Ansicht geändert, wirkt
+    „Starten“ erst nach `KlickSperre` (`veraltet`). Auswahlwerte stehen bis 200 Zeichen da, gleiche Feldtitel bekommen den
+    technischen Namen dazu.
 16. **Wartezeiten:** „Einschalten“ wirkt nach einem Wechsel des Stands unter der offenen Einwilligung erst nach
     `KlickSperre`, gezählt ab der Ansicht, die ihn an die Seite brachte. Ein Termin, den die Anlage mit `belegt` oder
     `zu_viele` abweist, bleibt offen und wird frühestens nach 15 s (`annahmeWartezeit`) wieder von allein angenommen; bei

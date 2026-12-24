@@ -7,9 +7,10 @@ import (
 	"testing"
 )
 
-// #2136, Ilkas Auflagen F1 bis F4: Das Hauptfenster kommt nur durch den Start über das Startmenü und den Klick auf das
-// Symbol nach vorn. Der Weg dorthin ist eng: nachVorn ruft als einzige Stelle Zeigen(true) und wird nur vom
-// Symbolklick und vom Nachholen eines verlangten „zeigen“ gerufen. Verlangt wird „zeigen“ nur beim Start mit dem
+// #2136, Ilkas Auflagen F1 bis F4: Das Hauptfenster kommt nur durch den Start über das Startmenü, den Klick auf das
+// Symbol und die Menüzeile „Zeitplan prüfen …“ (JanuaPort/januaport#2202) nach vorn. Der Weg dorthin ist eng: nachVorn
+// ruft als einzige Stelle Zeigen(true) und wird nur vom Symbolklick, von genau dieser gewählten Menüzeile und vom
+// Nachholen eines verlangten „zeigen“ gerufen. Verlangt wird „zeigen“ nur beim Start mit dem
 // Argument und vom Signal des zweiten Starts, das nichts mitbringt. AllowSetForegroundWindow gibt es genau einmal, im
 // zweiten Prozess und nur für die Prozesskennung des laufenden Bedienfelds.
 
@@ -87,6 +88,16 @@ func istSymbolklickPersoenlich(e ast.Expr) bool {
 	return ok && sel.Sel.Name == "persoenlich" && isIdent(sel.X, "a")
 }
 
+// istMenuewahl erkennt choice > 0 && int(choice) <= len(items).
+func istMenuewahl(e ast.Expr) bool {
+	and, ok := e.(*ast.BinaryExpr)
+	if !ok || and.Op != token.LAND {
+		return false
+	}
+	b, ok := and.X.(*ast.BinaryExpr)
+	return ok && b.Op == token.GTR && isIdent(b.X, "choice") && isZero(b.Y)
+}
+
 func istSignalOhneDaten(e ast.Expr) bool {
 	and, ok := e.(*ast.BinaryExpr)
 	return ok && and.Op == token.LAND && gleichung(and.X, "wp", "0") && gleichung(and.Y, "lp", "0")
@@ -120,19 +131,25 @@ func setztZeigen(files []bedienfeldFile) (wahr, falsch []umgebung, andere int) {
 
 func zeigenVerstoesse(files []bedienfeldFile) []string {
 	var out []string
-	// 1. nachVorn: genau das Nachholen und der Symbolklick am persönlichen Rechner.
+	// 1. nachVorn: genau das Nachholen, der Symbolklick am persönlichen Rechner und die Menüzeile zum Zeitplan.
 	vorn := methodenAufrufe(files, "nachVorn")
-	klick, nachholen := 0, 0
+	klick, nachholen, zeile := 0, 0, 0
 	for _, u := range vorn {
 		switch {
 		case u.funktion == "windowProc" && u.zweig == "wmTray" && istSymbolklickPersoenlich(u.bedingung):
 			klick++
 		case u.funktion == "zeigenNachholen":
 			nachholen++
+		case u.funktion == "gewaehlt" && gleichung(u.bedingung, "id", `"zeitplan_pruefen"`):
+			zeile++
 		}
 	}
-	if len(vorn) != 2 || klick != 1 || nachholen != 1 {
-		out = append(out, "nachVorn hat "+strconv.Itoa(len(vorn))+" Aufrufer, erlaubt sind Symbolklick und zeigenNachholen")
+	if len(vorn) != 3 || klick != 1 || nachholen != 1 || zeile != 1 {
+		out = append(out, "nachVorn hat "+strconv.Itoa(len(vorn))+" Aufrufer, erlaubt sind Symbolklick, Menüzeile zum Zeitplan und zeigenNachholen")
+	}
+	// gewaehlt läuft nur nach einer Wahl im nativen Menü.
+	if g := methodenAufrufe(files, "gewaehlt"); len(g) != 1 || g[0].funktion != "menu" || !istMenuewahl(g[0].bedingung) {
+		out = append(out, "gewaehlt ruft nur menu nach einer Wahl")
 	}
 	// 2. Zeigen(true) nur in nachVorn.
 	zeigen := methodenAufrufe(files, "Zeigen")
@@ -249,6 +266,9 @@ func TestZeigenWaechterMutanten(t *testing.T) {
 	for name, mut := range map[string][]ersetzung{
 		"aus Statusereignis":  {{menuFile, "a.eventsReady()", "a.nachVorn()\n\t\t\ta.eventsReady()"}},
 		"aus Hotkey":          {{menuFile, "a.model.PressHotkey(int(wp), time.Now())", "a.nachVorn()\n\t\t\ta.model.PressHotkey(int(wp), time.Now())"}},
+		"jede Menüzeile":      {{menuFile, `if id == "zeitplan_pruefen" {`, "if true {"}},
+		"Wahl ohne Klick":     {{menuFile, "a.eventsReady()", "a.gewaehlt(\"zeitplan_pruefen\")\n\t\t\ta.eventsReady()"}},
+		"Menü ohne Wahl":      {{menuFile, "if choice > 0 && int(choice) <= len(items) {", "if len(items) > 0 {"}},
 		"Signal mit Daten":    {{menuFile, "if wp == 0 && lp == 0 {", "if true {"}},
 		"zeigen aus Liste":    {{"apps_windows.go", "func (a *application) drainApps() {\n", "func (a *application) drainApps() {\n\ta.zeigenOffen = true\n"}},
 		"Zeigen direkt":       {{"apps_windows.go", "func (a *application) drainApps() {\n", "func (a *application) drainApps() {\n\ta.haupt.Zeigen(true)\n"}},

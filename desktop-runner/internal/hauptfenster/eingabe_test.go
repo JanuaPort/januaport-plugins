@@ -132,6 +132,16 @@ func TestZeileSagtWasDerKlickTut(t *testing.T) {
 	}
 }
 
+// Zwei Felder mit demselben Titel bleiben unterscheidbar.
+func TestEingabeGleicheTitel(t *testing.T) {
+	sk := preisliste()
+	sk.Felder = []Feld{{Name: "von", Titel: "Datum", Art: "text", Pflicht: true}, {Name: "bis", Titel: "Datum", Art: "text", Pflicht: true}, {Name: "ort", Titel: "Ort", Art: "text", Pflicht: true}}
+	f := bereit(t, mitSkript(sk)).oeffneEingabe("preisliste").Felder
+	if f[0].Titel != "Datum · von" || f[1].Titel != "Datum · bis" || f[2].Titel != "Ort" {
+		t.Fatalf("%+v", f)
+	}
+}
+
 // Ohne Felder startet der Klick direkt und schickt ein leeres Objekt, auch mit Beschreibung.
 func TestEingabeOhneFelderStartetDirekt(t *testing.T) {
 	w := bereit(t, mitSkript(Skript{Name: "abgleich", Titel: "Abgleich", Beschreibung: "x", Hoechstdauer: time.Minute}))

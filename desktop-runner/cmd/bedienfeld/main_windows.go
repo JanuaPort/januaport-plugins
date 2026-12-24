@@ -419,8 +419,18 @@ func (a *application) menu() {
 	// IDs bind setups to pin/name, so a nested native menu loop cannot
 	// retarget a click when a status event replaces or reorders the list.
 	if choice > 0 && int(choice) <= len(items) {
-		a.apply(a.model.Choose(items[choice-1].ID, time.Now()))
+		a.gewaehlt(items[choice-1].ID)
 	}
+}
+
+// gewaehlt setzt die Wahl eines Menschen im Menü um. „Zeitplan prüfen …“ zeigt nur das Hauptfenster, auf demselben
+// Weg wie der Klick auf das Symbol.
+func (a *application) gewaehlt(id string) {
+	if id == "zeitplan_pruefen" {
+		a.nachVorn()
+		return
+	}
+	a.apply(a.model.Choose(id, time.Now()))
 }
 
 func createWindow(exStyle uintptr, class, title string, style uintptr, x, y, w, h int, owner, id uintptr) uintptr {

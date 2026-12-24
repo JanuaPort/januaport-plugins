@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -20,6 +21,7 @@ const (
 	maxTitel        = 80
 	maxBeschreibung = 300
 	maxHilfe        = 200
+	maxAuswahl      = 200 // wie der Kern: Verschiedene Werte sehen nie gleich aus
 
 	nichtStartbarSatz = "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht. Bitte wenden Sie sich an Ihre IT."
 	geaendertSatz     = "Das Skript hat sich geändert. Bitte prüfen Sie die Angaben noch einmal."
@@ -40,6 +42,31 @@ type formular struct {
 	fehlerFeld  string
 	fehlerGrund string
 	hinweis     string
+	// Die Felder, die die Seite zuletzt bekam, und seit wann, wenn sie sich unter der offenen Ansicht geändert haben.
+	gezeigt    []Feld
+	gewechselt time.Time
+}
+
+// zeigtEingabe merkt sich, was die Seite jetzt zeigt. Läuft unter der Sperre.
+func (s *Steuerung) zeigtEingabe() {
+	if s.sitz == nil || s.sitz.form == nil {
+		return
+	}
+	f := s.sitz.form
+	sk, ok := s.sitz.skript(f.skript)
+	if !ok || reflect.DeepEqual(f.gezeigt, sk.Felder) {
+		return
+	}
+	if f.gezeigt != nil {
+		f.gewechselt = s.cfg.jetzt()
+	}
+	f.gezeigt = sk.Felder
+}
+
+// veraltet: Der Klick galt womöglich noch den alten Feldern. Eine Auswahl kommt als Position; sie träfe sonst einen
+// anderen Wert als den gesehenen.
+func (s *Steuerung) veraltet(f *formular, sk Skript) bool {
+	return f.gezeigt != nil && (!reflect.DeepEqual(f.gezeigt, sk.Felder) || s.cfg.jetzt().Sub(f.gewechselt) < s.cfg.klickSperre())
 }
 
 // FeldAnsicht ist ein Eingabefeld, wie die Seite es zeigt. Art ist text, zahl oder auswahl.
@@ -119,6 +146,10 @@ func (s *Steuerung) sendeEingabe(sitz *sitzung, name, werte string) []func() {
 		return nil
 	}
 	f.fehlerFeld, f.fehlerGrund, f.hinweis = "", "", ""
+	if s.veraltet(f, sk) {
+		f.hinweis = geaendertSatz
+		return nil
+	}
 	eingabe, fehler := baueEingabe(sk.Felder, texte)
 	if fehler != nil {
 		f.zeige(sk, fehler)
@@ -263,6 +294,7 @@ func (s *Steuerung) eingabeBild(a *Ansicht, sitz *sitzung, sk Skript) {
 		}
 		a.Felder = append(a.Felder, v)
 	}
+	unterscheide(a.Felder)
 	a.Hinweis = f.hinweis
 	if a.Hinweis == "" {
 		a.Hinweis = s.sperrHinweis(sitz)
@@ -307,13 +339,26 @@ func feldAnsicht(f Feld) FeldAnsicht {
 			if json.Unmarshal(w, &text) != nil {
 				text = zahlText(string(w))
 			}
-			v.Optionen = append(v.Optionen, Option{strconv.Itoa(i), kurz(sauber(text), maxTitel)})
+			v.Optionen = append(v.Optionen, Option{strconv.Itoa(i), kurz(sauber(text), maxAuswahl)})
 			if len(f.Vorgabe) > 0 && bytes.Equal(w, f.Vorgabe) {
 				v.Wert = strconv.Itoa(i)
 			}
 		}
 	}
 	return v
+}
+
+// unterscheide setzt den technischen Namen nur an Felder mit demselben Titel.
+func unterscheide(felder []FeldAnsicht) {
+	zahl := map[string]int{}
+	for _, f := range felder {
+		zahl[f.Titel]++
+	}
+	for i, f := range felder {
+		if zahl[f.Titel] > 1 {
+			felder[i].Titel += " · " + f.Name
+		}
+	}
 }
 
 func leereOption(pflicht bool) Option {

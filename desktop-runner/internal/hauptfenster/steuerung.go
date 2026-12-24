@@ -1085,6 +1085,7 @@ func (s *Steuerung) Ausgang() (out [][]byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a := s.ansicht()
+	s.zeigtEingabe()
 	if b, err := json.Marshal(a); err == nil && !bytes.Equal(b, s.gesendet) {
 		s.gesendet = b
 		out = append(out, b)

@@ -26,8 +26,8 @@ type hauptFenster interface {
 
 func (a *application) persoenlich() bool { return a.haupt != nil && a.haupt.Persoenlich() }
 
-// nachVorn öffnet das Hauptfenster oder holt es nach vorn. Nur nach einem Klick auf das Symbol oder dem Start über
-// das Startmenü (Ilka F1); der Wächter kennt genau diese Aufrufer.
+// nachVorn öffnet das Hauptfenster oder holt es nach vorn. Nur nach einem Klick auf das Symbol oder die Menüzeile
+// „Zeitplan prüfen …“ oder dem Start über das Startmenü (Ilka F1); der Wächter kennt genau diese Aufrufer.
 func (a *application) nachVorn() {
 	if a.haupt == nil || a.embedding {
 		return
