@@ -35,6 +35,7 @@ func TestAnmeldungNachrichtenGeschlossen(t *testing.T) {
 	server := []Message{
 		{Type: "anmeldung_bereit", Pruefwert: strings.Repeat("A", 43), Adresse: "https://anlage.example"},
 		{Type: "zustand", Zustand: "arbeitet", Modus: ModusWartet},
+		{Type: "zustand", Zustand: "arbeitet", Modus: ModusWartet, Adresse: "https://anlage.example", Frueher: true},
 		{Type: "zustand", Zustand: "arbeitet", Modus: ModusPersoenlich, Adresse: "https://anlage.example", AdresseFest: true},
 		{Type: "fehler", Code: "gekoppelt"},
 		{Type: "fehler", Code: "adresse"},
@@ -45,7 +46,7 @@ func TestAnmeldungNachrichtenGeschlossen(t *testing.T) {
 			t.Fatal(m.Type, m.Code, err)
 		}
 		back, err := DecodeServer(raw)
-		if err != nil || back.Modus != m.Modus || back.Adresse != m.Adresse || back.AdresseFest != m.AdresseFest || back.Pruefwert != m.Pruefwert || back.Code != m.Code {
+		if err != nil || back.Modus != m.Modus || back.Adresse != m.Adresse || back.AdresseFest != m.AdresseFest || back.Frueher != m.Frueher || back.Pruefwert != m.Pruefwert || back.Code != m.Code {
 			t.Fatal(string(raw), err)
 		}
 	}
@@ -68,6 +69,9 @@ func TestAnmeldungNachrichtenGeschlossen(t *testing.T) {
 		`{"type":"zustand","zustand":"arbeitet","test":false,"netz":false,"beschaeftigt":false,"setups":[],"modus":"anders"}`,
 		`{"type":"zustand","zustand":"arbeitet","test":false,"netz":false,"beschaeftigt":false,"setups":[],"modus":""}`,
 		`{"type":"zustand","zustand":"arbeitet","test":false,"netz":false,"beschaeftigt":false,"setups":[],"adresse_fest":false}`,
+		`{"type":"zustand","zustand":"arbeitet","test":false,"netz":false,"beschaeftigt":false,"setups":[],"modus":"wartet","frueher":false}`,
+		`{"type":"zustand","zustand":"arbeitet","test":false,"netz":false,"beschaeftigt":false,"setups":[],"modus":"persoenlich","frueher":true}`,
+		`{"type":"zustand","zustand":"arbeitet","test":false,"netz":false,"beschaeftigt":false,"setups":[],"frueher":true}`,
 	} {
 		if _, err := DecodeServer([]byte(raw)); err == nil {
 			t.Fatal("angenommen", raw)

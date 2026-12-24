@@ -218,7 +218,7 @@ func (b *persBed) dateien() []string {
 func TestPersoenlichWartetOhneKopplung(t *testing.T) {
 	b := neuesPersBed(t)
 	m := b.status()
-	if m.Type != "zustand" || m.Modus != panel.ModusWartet || m.Zustand != "arbeitet" || m.Beschaeftigt || m.Netz || len(m.Setups) != 0 || m.Adresse != "" || m.AdresseFest {
+	if m.Type != "zustand" || m.Modus != panel.ModusWartet || m.Zustand != "arbeitet" || m.Beschaeftigt || m.Netz || len(m.Setups) != 0 || m.Adresse != "" || m.AdresseFest || m.Frueher {
 		t.Fatalf("%+v", m)
 	}
 	time.Sleep(1200 * time.Millisecond)
@@ -245,7 +245,7 @@ func TestPersoenlichAdresse(t *testing.T) {
 		t.Fatal(m.Type, m.Code, m.Adresse)
 	}
 	b.vorgabe = "https://it.example"
-	if s := b.status(); s.Adresse != "https://it.example" || !s.AdresseFest {
+	if s := b.status(); s.Adresse != "https://it.example" || !s.AdresseFest || s.Frueher {
 		t.Fatalf("Vorgabe nicht gemeldet: %+v", s)
 	}
 	if m, _ = b.sage(panel.Message{Type: "anmeldung_vorbereiten", Adresse: "https://boese.example"}); m.Type != "fehler" || m.Code != "adresse" {
@@ -409,7 +409,7 @@ func TestPersoenlichAbmelden(t *testing.T) {
 		t.Fatal(m.Zustand)
 	}
 	m, _ := b.sage(panel.Message{Type: "abmelden"})
-	if m.Type != "zustand" || m.Modus != panel.ModusWartet || m.Zustand != "angehalten" || m.Adresse != b.kern.s.URL || m.AdresseFest {
+	if m.Type != "zustand" || m.Modus != panel.ModusWartet || m.Zustand != "angehalten" || m.Adresse != b.kern.s.URL || m.AdresseFest || !m.Frueher {
 		t.Fatalf("%+v", m)
 	}
 	for _, name := range b.dateien() {
