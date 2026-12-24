@@ -53,6 +53,15 @@ func (a *application) menueApps() {
 	a.render()
 }
 
+// moduswechsel setzt das Menü nur neu, wenn sich der Modus geändert hat: Der Läufer meldet ihn jede Sekunde, und
+// jedes Neusetzen meldet alle Tastenkürzel neu an.
+func (a *application) moduswechsel() {
+	if p := a.persoenlich(); p != a.ohneMenue {
+		a.ohneMenue = p
+		a.menueApps()
+	}
+}
+
 // openMit öffnet eine App mit der Sitzung aus der Anmeldung.
 func (a *application) openMit(name string, oeffne func() (*fensterio.Opened, error)) {
 	if s := a.surfaces[name]; s != nil {

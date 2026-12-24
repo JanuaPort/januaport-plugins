@@ -159,3 +159,21 @@ func TestWindowsZweiterStartNurMitZeigen(t *testing.T) {
 		t.Fatal("kein Signal")
 	}
 }
+
+// Der Läufer meldet seinen Zustand jede Sekunde; das Menü wird nur beim Wechsel des Modus neu gesetzt.
+func TestMenueNurBeimModuswechselNeu(t *testing.T) {
+	a := newOpening(t).a
+	h := &fakeHaupt{persoenlich: true}
+	mitHaupt(t, a, h)
+	a.apps = fensterio.AppList{Names: []string{"kasse"}}
+	a.model.SetApps(a.apps.Names)
+	a.moduswechsel()
+	if len(a.model.View().Menu) == 0 || slices.ContainsFunc(a.model.View().Menu, func(i panel.Item) bool { return strings.Contains(i.ID, "kasse") }) {
+		t.Fatal(a.model.View().Menu)
+	}
+	a.model.SetApps(a.apps.Names)
+	a.moduswechsel()
+	if !slices.ContainsFunc(a.model.View().Menu, func(i panel.Item) bool { return strings.Contains(i.ID, "kasse") }) {
+		t.Fatal("ohne Wechsel neu gesetzt")
+	}
+}

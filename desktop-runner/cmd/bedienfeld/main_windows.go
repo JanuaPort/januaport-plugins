@@ -148,6 +148,7 @@ type application struct {
 	haupt       hauptFenster
 	zeigenOffen bool   // „zeigen“ verlangt, aber noch kein Zustand vom Läufer
 	sitzungNr   uint64 // zählt die beendeten Sitzungen; späte App-Fenster verfallen
+	ohneMenue   bool   // zuletzt persönlicher Rechner: Apps und Kürzel stehen nicht im Menü
 	auxErneut   func()
 }
 
@@ -330,7 +331,7 @@ func (a *application) eventsReady() {
 				a.apply(a.model.Receive(e.Raw, time.Now()))
 				if a.haupt != nil {
 					a.haupt.Nachricht(e.Raw)
-					a.menueApps()
+					a.moduswechsel()
 				}
 			}
 		default:
