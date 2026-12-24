@@ -125,6 +125,7 @@ type Steuerung struct {
 	rest     bool   // der Läufer konnte noch nicht alles löschen
 	warten   uint64 // zählt die Wartezeiten auf den Läufer
 	gesendet []byte
+	vorn     bool // das Fenster kam nach vorn: kein Knopf behält den Fokus (F3)
 }
 
 func Neu(cfg Config) *Steuerung {
@@ -903,16 +904,27 @@ func (s *Steuerung) breche(name string) []func() {
 	}}
 }
 
-// Ausgang liefert die Ansicht für die Seite, aber nur, wenn sie sich geändert hat.
-func (s *Steuerung) Ausgang() [][]byte {
+// Vorn sagt der Seite, dass jemand das Fenster nach vorn geholt hat.
+func (s *Steuerung) Vorn() {
+	s.mu.Lock()
+	s.vorn = true
+	s.mu.Unlock()
+	s.wake()
+}
+
+// Ausgang liefert die Nachrichten an die Seite: die Ansicht, wenn sie sich geändert hat, danach das Signal „vorn“.
+func (s *Steuerung) Ausgang() (out [][]byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	b, err := json.Marshal(s.ansicht())
-	if err != nil || bytes.Equal(b, s.gesendet) {
-		return nil
+	if b, err := json.Marshal(s.ansicht()); err == nil && !bytes.Equal(b, s.gesendet) {
+		s.gesendet = b
+		out = append(out, b)
 	}
-	s.gesendet = b
-	return [][]byte{b}
+	if s.vorn {
+		s.vorn = false
+		out = append(out, []byte(`{"typ":"vorn"}`))
+	}
+	return out
 }
 
 // Ansicht ist der aktuelle Stand in Worten.

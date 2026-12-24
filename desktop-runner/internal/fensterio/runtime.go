@@ -108,11 +108,13 @@ type Opened struct {
 	api         *client.API
 	gateway     *Gateway
 	login       *Login
+	sitzung     bool // mit der Sitzung aus der Anmeldung am PC geöffnet (OpenMit)
 }
 
-// ShowLoginBar blendet nur in Modus a Leiste, Knöpfe und Meldungen aus.
-// Fehlendes/leeres mode behält das Verhalten älterer Kerne. Löschen beim Öffnen bleibt Pflicht.
-func (o *Opened) ShowLoginBar() bool { return o.Mode != "a" }
+// ShowLoginBar blendet in Modus a Leiste, Knöpfe und Meldungen aus, ebenso bei einer App, die mit der Sitzung aus
+// der Anmeldung am PC geöffnet wurde. Fehlendes/leeres mode behält das Verhalten älterer Kerne. Löschen beim
+// Öffnen bleibt Pflicht.
+func (o *Opened) ShowLoginBar() bool { return o.Mode != "a" && !o.sitzung }
 
 // Close beendet den Host und gibt die Verbindungen frei. Mehrfaches Aufrufen ist harmlos.
 func (o *Opened) Close() {
@@ -129,6 +131,46 @@ func (o *Opened) Close() {
 // Zugangsdaten und baut Gateway und Host. Bei „revoked“ antwortet das Gateway mit einem festen Fehler;
 // gelöscht wird nichts (SEC K6b-2 B3). Das blockiert (Datei- und Entschlüsselungsarbeit): nie auf dem UI-Thread.
 func (r *Runtime) Open(name string) (*Opened, error) {
+	o, err := r.geprueft(name)
+	if err != nil {
+		return nil, err
+	}
+	cred, err := r.reader.Credential()
+	if err != nil {
+		return nil, ErrOpen
+	}
+	// onRevoke löscht nichts: Der Widerruf gehört dem Läufer.
+	api, err := client.NewAPI(cred.Trust, cred.Token, func() error { return nil })
+	if err != nil {
+		return nil, ErrOpen
+	}
+	if err := r.verbinde(o, api); err != nil {
+		api.Close()
+		return nil, err
+	}
+	o.api = api
+	return o, nil
+}
+
+// OpenMit öffnet eine App am persönlichen Rechner (#2136) über denselben geprüften Weg, aber mit der Sitzung aus
+// der Anmeldung: kein Gerätetoken, keine eigene Anmeldung in der App.
+func (r *Runtime) OpenMit(name string, api AppAPI) (*Opened, error) {
+	if api == nil {
+		return nil, ErrOpen
+	}
+	o, err := r.geprueft(name)
+	if err != nil {
+		return nil, err
+	}
+	o.sitzung = true
+	if err := r.verbinde(o, api); err != nil {
+		return nil, err
+	}
+	return o, nil
+}
+
+// geprueft prüft Manifest, Siegel und Ordner einer App; Gateway und Host kommen mit verbinde dazu.
+func (r *Runtime) geprueft(name string) (*Opened, error) {
 	if !fenster.ValidAppName(name) {
 		return nil, ErrOpen
 	}
@@ -148,22 +190,17 @@ func (r *Runtime) Open(name string) (*Opened, error) {
 	if err != nil {
 		return nil, err
 	}
-	cred, err := r.reader.Credential()
+	return &Opened{Name: name, Mode: view.Apps[i].Mode, ManifestSeq: view.ManifestSeq, Dir: dir, UserDataDir: userData, TestDevice: view.TestDevice}, nil
+}
+
+func (r *Runtime) verbinde(o *Opened, api AppAPI) error {
+	gateway := NewGateway(api, o.Name)
+	host, err := NewHost(HostConfig{App: o.Name, Gateway: gateway, Lokal: NewLokal(r.cfg.Exchange), Wake: r.cfg.Wake, Frist: r.cfg.Frist, EingabeAlter: r.cfg.EingabeAlter})
 	if err != nil {
-		return nil, ErrOpen
+		return ErrOpen
 	}
-	// onRevoke löscht nichts: Der Widerruf gehört dem Läufer.
-	api, err := client.NewAPI(cred.Trust, cred.Token, func() error { return nil })
-	if err != nil {
-		return nil, ErrOpen
-	}
-	gateway := NewGateway(api, name)
-	host, err := NewHost(HostConfig{App: name, Gateway: gateway, Lokal: NewLokal(r.cfg.Exchange), Wake: r.cfg.Wake, Frist: r.cfg.Frist, EingabeAlter: r.cfg.EingabeAlter})
-	if err != nil {
-		api.Close()
-		return nil, ErrOpen
-	}
-	return &Opened{Name: name, Mode: view.Apps[i].Mode, ManifestSeq: view.ManifestSeq, Dir: dir, UserDataDir: userData, TestDevice: view.TestDevice, Host: host, api: api, gateway: gateway}, nil
+	o.Host, o.gateway = host, gateway
+	return nil
 }
 
 // OpenAsync öffnet in einer eigenen Goroutine und ruft done von dort auf. Der UI-Thread kehrt sofort zurück.

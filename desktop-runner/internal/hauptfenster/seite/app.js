@@ -1,0 +1,226 @@
+"use strict";
+// Die Seite baut nur das Bild, das das Programm schickt. Alle Texte kommen von dort; Namen aus der Anlage werden
+// ausschließlich als Text eingesetzt. Kein Element holt sich von selbst den Fokus auf etwas, das startet (F3).
+(function () {
+  var seite = document.getElementById("seite");
+  var frage = document.getElementById("frage");
+  var logo = document.getElementById("logo");
+  var ansicht = null;
+  var eingabe = { gesendet: "", wert: null };
+  var offen = { roboter: false, kopiert: "" };
+
+  function schicke(befehl, weiter) {
+    var m = { befehl: befehl };
+    for (var k in weiter || {}) { m[k] = weiter[k]; }
+    window.chrome.webview.postMessage(JSON.stringify(m));
+  }
+
+  function el(tag, klasse, text) {
+    var e = document.createElement(tag);
+    if (klasse) { e.className = klasse; }
+    if (text) { e.textContent = text; }
+    return e;
+  }
+
+  function dazu(eltern, tag, klasse, text) {
+    return eltern.appendChild(el(tag, klasse, text));
+  }
+
+  function klartext(eltern, tag, klasse, text) {
+    if (text) { dazu(eltern, tag, klasse, text); }
+  }
+
+  function knopf(k, klasse) {
+    var b = el("button", klasse || (k.haupt ? "haupt" : ""), k.text);
+    b.type = "button";
+    b.disabled = !!k.aus;
+    b.dataset.schluessel = k.befehl + ":" + (k.name || "");
+    b.dataset.befehl = k.befehl;
+    b.addEventListener("click", function () {
+      if (k.befehl === "anmelden") {
+        var feld = document.getElementById("adresse");
+        schicke(k.befehl, feld ? { adresse: feld.value } : null);
+        return;
+      }
+      schicke(k.befehl, k.name ? { name: k.name } : null);
+    });
+    return b;
+  }
+
+  function reihe(eltern, knoepfe, klasse) {
+    if (!knoepfe.length) { return; }
+    var r = dazu(eltern, "div", "knoepfe");
+    knoepfe.forEach(function (k) { r.appendChild(knopf(k, klasse)); });
+  }
+
+  function itText(eltern, it) {
+    if (!it) { return; }
+    var k = dazu(eltern, "div", "kasten");
+    dazu(k, "span", "klein", it.titel);
+    dazu(k, "p", "", it.text);
+    var b = dazu(dazu(k, "div"), "button", "link leise", offen.kopiert === it.text ? it.kopiert : it.knopf);
+    b.type = "button";
+    b.dataset.schluessel = "kopieren:";
+    b.addEventListener("click", function () {
+      var fertig = function () { offen.kopiert = it.text; b.textContent = it.kopiert; };
+      navigator.clipboard.writeText(it.text).then(fertig, function () {});
+    });
+  }
+
+  function adresse(eltern, a) {
+    var w = dazu(eltern, "div");
+    if (a.bild !== "erststart") {
+      var z = dazu(w, "div", "anlage");
+      dazu(z, "span", "klein", a.adresse_titel);
+      dazu(z, "strong", "", a.adresse);
+      return z;
+    }
+    if (a.adresse_fest) {
+      dazu(w, "span", "klein", a.adresse_titel);
+      dazu(w, "p", "", a.adresse);
+    } else {
+      var label = dazu(w, "label", "", a.adresse_titel);
+      label.htmlFor = "adresse";
+      var feld = dazu(w, "input");
+      feld.id = "adresse";
+      feld.dataset.schluessel = "adresse:";
+      feld.type = "text";
+      feld.maxLength = 253;
+      feld.spellcheck = false;
+      feld.autocomplete = "off";
+      feld.placeholder = a.adresse_beispiel || "";
+      feld.value = eingabe.wert !== null && eingabe.gesendet === (a.adresse || "") ? eingabe.wert : a.adresse || "";
+      eingabe.gesendet = a.adresse || "";
+      if (a.adresse_fehler) { feld.setAttribute("aria-invalid", "true"); }
+      feld.addEventListener("input", function () { eingabe.wert = feld.value; });
+      feld.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); schicke("anmelden", { adresse: feld.value }); }
+      });
+    }
+    klartext(w, "div", a.adresse_fehler ? "fehler" : "klein", a.adresse_hinweis);
+    return w;
+  }
+
+  function mitte(a) {
+    var m = dazu(seite, "div", "mitte");
+    if (a.bild !== "laden") { m.appendChild(logo.content.cloneNode(true)); }
+    klartext(m, "h1", "", a.titel);
+    klartext(m, "p", "", a.text);
+    klartext(m, "div", "zahl", a.zahl);
+    klartext(m, "div", "hinweis", a.hinweis);
+    var andern = null;
+    var knoepfe = (a.knoepfe || []).filter(function (k) {
+      if (a.adresse_titel && a.bild === "meldung" && k.befehl === "adresse_aendern") { andern = k; return false; }
+      return true;
+    });
+    if (a.adresse_titel) {
+      var z = adresse(m, a);
+      if (andern) { z.appendChild(knopf(andern, "link")); }
+    }
+    itText(m, a.it_text);
+    reihe(m, knoepfe);
+    klartext(m, "p", "klein", a.fusszeile);
+    if (a.roboter_link) {
+      var f = dazu(m, "div", "fuss");
+      var r = dazu(f, "button", "link leise", a.roboter_link);
+      r.type = "button";
+      r.dataset.schluessel = "roboter:";
+      var hinweis = dazu(f, "p", "klein", a.roboter_text);
+      hinweis.hidden = !offen.roboter;
+      r.addEventListener("click", function () { offen.roboter = !offen.roboter; hinweis.hidden = !offen.roboter; });
+    }
+  }
+
+  function liste(eltern, titel, text, zeilen) {
+    if (!zeilen) { return; }
+    var s = dazu(eltern, "section");
+    dazu(s, "h2", "", titel);
+    klartext(s, "p", "klein", text);
+    var ul = dazu(s, "ul");
+    zeilen.forEach(function (z) {
+      var li = dazu(ul, "li");
+      var was = dazu(li, "div", "was");
+      dazu(was, "span", "", z.name);
+      klartext(was, "span", "klein", z.info);
+      li.appendChild(knopf(z.knopf));
+    });
+  }
+
+  function startseite(a) {
+    var kopf = dazu(seite, "header");
+    var wer = dazu(kopf, "div", "wer");
+    dazu(wer, "strong", "", a.person);
+    dazu(wer, "span", "klein", a.seit);
+    var oben = ["person_wechseln", "abmelden"];
+    (a.knoepfe || []).forEach(function (k) {
+      if (oben.indexOf(k.befehl) >= 0) { kopf.appendChild(knopf(k, "link")); }
+    });
+    var i = dazu(seite, "div", "inhalt");
+    if (a.hinweis) {
+      var h = dazu(i, "div", "hinweis");
+      dazu(h, "span", "", a.hinweis);
+      if (a.hinweis_knopf) { h.appendChild(knopf(a.hinweis_knopf, "link")); }
+    }
+    liste(i, a.apps_titel, "", a.apps);
+    liste(i, a.skripte_titel, a.skripte_text, a.skripte);
+    var unten = (a.knoepfe || []).filter(function (k) { return oben.indexOf(k.befehl) < 0; });
+    if (a.titel) {
+      var m = dazu(seite, "div", "mitte");
+      dazu(m, "h1", "", a.titel);
+      klartext(m, "p", "", a.text);
+      itText(m, a.it_text);
+      reihe(m, unten);
+    }
+  }
+
+  function dialog(f, neu) {
+    frage.textContent = "";
+    seite.inert = !!f;
+    if (!f) { return; }
+    var d = dazu(dazu(frage, "div", "dunkel"), "div", "dialog");
+    d.setAttribute("role", "alertdialog");
+    d.setAttribute("aria-modal", "true");
+    d.setAttribute("aria-labelledby", "frage-titel");
+    d.setAttribute("aria-describedby", "frage-text");
+    dazu(d, "h2", "", f.titel).id = "frage-titel";
+    dazu(d, "p", "", f.text).id = "frage-text";
+    var r = dazu(d, "div", "knoepfe");
+    var nein = r.appendChild(knopf(f.nein));
+    r.appendChild(knopf(f.ja));
+    // Die sichere Antwort ist vorgewählt, und nur, wenn die Rückfrage eben erst erschienen ist.
+    if (neu) { nein.focus(); }
+  }
+
+  function zeichne(a) {
+    var aktiv = document.activeElement;
+    var schluessel = aktiv && aktiv.dataset ? aktiv.dataset.schluessel : "";
+    var alt = ansicht;
+    ansicht = a;
+    if (!alt || alt.stand !== a.stand) {
+      offen.roboter = false;
+      if (a.bild !== "erststart") { eingabe.wert = null; }
+    }
+    seite.textContent = "";
+    if (a.bild === "startseite") { startseite(a); } else { mitte(a); }
+    dialog(a.frage, !(alt && alt.frage));
+    // Der Fokus bleibt nur auf genau demselben Element; was neu ist, bekommt ihn nicht.
+    if (schluessel && alt && alt.stand === a.stand) {
+      var gleich = document.querySelector('[data-schluessel="' + CSS.escape(schluessel) + '"]');
+      if (gleich) { gleich.focus(); }
+    }
+  }
+
+  function entschaerfe() {
+    var aktiv = document.activeElement;
+    if (aktiv && aktiv !== document.body) { aktiv.blur(); }
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && ansicht && ansicht.frage) { schicke("nein"); }
+  });
+  window.chrome.webview.addEventListener("message", function (e) {
+    var m = JSON.parse(e.data);
+    if (m.typ === "ansicht") { zeichne(m); } else if (m.typ === "vorn") { entschaerfe(); }
+  });
+  schicke("bereit");
+})();
