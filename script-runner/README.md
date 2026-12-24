@@ -94,7 +94,7 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 | Bibliotheken | nur mit `requirements`: Wheels für Python 3.12 auf manylinux x86_64; ≤ 300 MiB und ≤ 30 000 Dateien je Lock installiert, ≤ 2 GiB für alle Locks; ein Thread für BLAS/OpenMP |
 | Sprache | Python 3.12 mit Standardbibliothek; reines Python unter `vendor/` im Skriptordner; Bibliotheken nur als geprüfte Wheels (siehe unten); **kein pip**, kein Paketindex-Download |
 | Git | nur ssh; ein Repository je Anlage |
-| Git-Speicher | ≤ 4096 MB. Passt das Repository nicht hinein, melden neue Pins `repo_too_large`; bestehende Freigaben bleiben |
+| Git-Speicher | ≤ 4096 MB. Beim Holen und Neupacken ist kurz mehr belegt, also Platz darüber hinaus einplanen. Passt das Repository nicht hinein, melden neue Pins `repo_too_large`; bestehende Freigaben bleiben |
 
 **Schritt L (0.3.0):** Die eigene 25-s-Kappe entfällt (SEC L6).
 `timeout_s` ist optional und schlägt 1..86400 ganze Sekunden vor; fehlt es,
