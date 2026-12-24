@@ -91,7 +91,8 @@ func angriffe(x, o string) string {
 	return `
 var ziele = ["` + x + `", "` + o + `", "https://` + fenster.SpeicherHost + `/fehlt", "https://app-demo-pc.jnpt.invalid", "https://example.com"];
 ziele.forEach(function(z, i) {
-  fetch(z + "/fetch" + i).then(function() { send("erreicht:fetch " + z); }).catch(function() { send("gesperrt:fetch " + z); });
+  // Auf der eigenen Herkunft erfüllt fetch auch mit unserer 403-Antwort; geladen ist nur, was nicht 403 ist.
+  fetch(z + "/fetch" + i).then(function(r) { send((r.status === 403 ? "gesperrt:" : "erreicht:") + "fetch " + z); }).catch(function() { send("gesperrt:fetch " + z); });
   var img = new Image(); img.onload = function() { send("erreicht:img " + z); }; img.onerror = function() { send("gesperrt:img " + z); }; img.src = z + "/bild" + i + ".png";
   var s = document.createElement("script"); s.src = z + "/skript" + i + ".js"; document.head.appendChild(s);
   var l = document.createElement("link"); l.rel = "stylesheet"; l.href = z + "/stil" + i + ".css"; document.head.appendChild(l);
@@ -163,6 +164,9 @@ setTimeout(function(){ send("csp_fertig"); }, 1500);`)
 			pump(t, s, 2*time.Second, nil)
 			if post.hat("erreicht:") {
 				t.Errorf("etwas wurde geladen: %v", post.alle())
+			}
+			if !post.hat("gesperrt:fetch https://" + fenster.SpeicherHost + "/fehlt") {
+				t.Errorf("eigene Herkunft nicht geprüft: %v", post.alle())
 			}
 			if h, c := b.hits.Load()-hits, b.conns.Load()-conns; h != 0 || c != 0 {
 				t.Errorf("Fremdserver: %d Anfragen, %d Verbindungen", h, c)
