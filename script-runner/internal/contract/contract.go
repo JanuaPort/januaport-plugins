@@ -297,6 +297,20 @@ type DesktopPinStatus struct {
 	Description   string         `json:"description"`
 }
 
+// MaxDesktopEingabeBytes begrenzt je Desktop-Pin, was Beschreibung und Eingabeschema zusammen auf dem Draht belegen
+// (JanuaPort/januaport#2202). Darüber meldet der Läufer beide nicht; der Kern behandelt den Pin wie ohne Angaben.
+const MaxDesktopEingabeBytes = 16 << 10
+
+// DesktopEingabe liefert die beiden Angaben nur, wenn sie in die Grenze passen.
+func DesktopEingabe(description string, schema map[string]any) (string, map[string]any) {
+	a, errText := json.Marshal(description)
+	b, errSchema := json.Marshal(schema)
+	if errText != nil || errSchema != nil || len(a)+len(b) > MaxDesktopEingabeBytes {
+		return "", nil
+	}
+	return description, schema
+}
+
 // ListedPin ist ein Pin, wie ihn tools/list braucht. Script, Description
 // und InputSchema sind nur bei `ready` gesetzt.
 type ListedPin struct {

@@ -30,8 +30,7 @@ func (p desktopState) listed() contract.DesktopPinStatus {
 	if p.state == contract.StateReady && p.manifest != nil {
 		s.DeclaredTools = p.manifest.Tools
 		s.TimeoutS = p.manifest.TimeoutS
-		s.InputSchema = p.manifest.InputSchema
-		s.Description = p.manifest.Description
+		s.Description, s.InputSchema = contract.DesktopEingabe(p.manifest.Description, p.manifest.InputSchema)
 	}
 	return s
 }
