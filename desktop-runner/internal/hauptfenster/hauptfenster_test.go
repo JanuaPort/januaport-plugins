@@ -167,6 +167,7 @@ type welt struct {
 	regler      []string
 	reglerStand Fernstart
 	reglerErr   error
+	reglerHalt  chan struct{} // solange offen, antwortet ein Setzen nicht
 	rueckfragen []*Rueckfrage
 	speicher    map[string]pipe.Zustimmung
 	speicherWer string

@@ -63,6 +63,11 @@ func (s *fakeSitzung) Regler(_ context.Context, setzen string) (Fernstart, error
 	if setzen != "" {
 		s.w.log.add("regler " + setzen)
 		s.w.regler = append(s.w.regler, setzen)
+		if halt := s.w.reglerHalt; halt != nil {
+			s.w.mu.Unlock()
+			<-halt
+			s.w.mu.Lock()
+		}
 		if s.w.reglerErr != nil {
 			return Fernstart{}, s.w.reglerErr
 		}
@@ -786,6 +791,34 @@ func TestFernstartRegler(t *testing.T) {
 	a = w.c.Ansicht()
 	if a.Stand != "angemeldet" || a.Fern.Text != "Fernstart: aus" || !slices.Equal(w.regler, []string{"aus"}) {
 		t.Fatalf("%+v %v", a.Fern, w.regler)
+	}
+}
+
+// Zwei Stellungen kurz nacheinander: nie zwei Aufrufe zugleich, und am Ende gilt die letzte.
+func TestFernstartReglerNacheinander(t *testing.T) {
+	l := mitPlan()
+	l.Fernstart = &Fernstart{Regler: "bestaetigen", OhneRueckfrageErlaubt: true}
+	w := bereit(t, l)
+	halt := make(chan struct{})
+	w.mu.Lock()
+	w.reglerHalt = halt
+	w.mu.Unlock()
+	w.befehl(map[string]any{"befehl": "fern_auf"})
+	gesetzt := func() []string { w.mu.Lock(); defer w.mu.Unlock(); return slices.Clone(w.regler) }
+	w.befehl(map[string]any{"befehl": "fern", "name": "fern"})
+	w.warte("erster", func() bool { return len(gesetzt()) == 1 })
+	w.befehl(map[string]any{"befehl": "fern", "name": "aus"})
+	time.Sleep(30 * time.Millisecond)
+	if !slices.Equal(gesetzt(), []string{"fern"}) {
+		t.Fatal("zwei Aufrufe zugleich", gesetzt())
+	}
+	w.mu.Lock()
+	w.reglerHalt = nil
+	w.mu.Unlock()
+	close(halt)
+	w.warte("die letzte Stellung", func() bool { return w.c.Ansicht().Wahl[0].An })
+	if !slices.Equal(gesetzt(), []string{"fern", "aus"}) {
+		t.Fatal(gesetzt())
 	}
 }
 
