@@ -1,0 +1,161 @@
+//go:build windows
+
+package main
+
+import (
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
+)
+
+type fakeHaupt struct {
+	persoenlich, bereit bool
+	gezeigt             []bool
+}
+
+func (f *fakeHaupt) Nachricht([]byte)  {}
+func (f *fakeHaupt) Persoenlich() bool { return f.persoenlich }
+func (f *fakeHaupt) Bereit() bool      { return f.bereit }
+func (f *fakeHaupt) Zeigen(v bool)     { f.gezeigt = append(f.gezeigt, v) }
+func (f *fakeHaupt) Pumpen()           {}
+func (f *fakeHaupt) Ende()             {}
+
+func mitHaupt(t *testing.T, a *application, h *fakeHaupt) {
+	t.Helper()
+	a.haupt = h
+	alt := app
+	app = a
+	t.Cleanup(func() { app = alt })
+}
+
+// F1/F2: „zeigen“ wartet auf den ersten Zustand; ein Signal mit Daten wird verworfen.
+func TestZeigenWartetAufDenZustandUndVerwirftDaten(t *testing.T) {
+	a := newOpening(t).a
+	h := &fakeHaupt{}
+	mitHaupt(t, a, h)
+	windowProc(0, wmZeigen, 1, 0)
+	windowProc(0, wmZeigen, 0, 1)
+	h.bereit = true
+	a.zeigenNachholen()
+	if len(h.gezeigt) != 0 {
+		t.Fatal("Signal mit Daten zeigt", h.gezeigt)
+	}
+	h.bereit = false
+	windowProc(0, wmZeigen, 0, 0)
+	if len(h.gezeigt) != 0 {
+		t.Fatal("vor dem ersten Zustand gezeigt")
+	}
+	h.bereit = true
+	a.zeigenNachholen()
+	a.zeigenNachholen()
+	if !slices.Equal(h.gezeigt, []bool{true}) {
+		t.Fatal(h.gezeigt)
+	}
+	windowProc(0, wmZeigen, 0, 0)
+	if len(h.gezeigt) != 2 {
+		t.Fatal("zweites Signal zeigt nicht", h.gezeigt)
+	}
+}
+
+func TestSymbolklickAmPersoenlichenRechnerOeffnetDasFenster(t *testing.T) {
+	a := newOpening(t).a
+	h := &fakeHaupt{persoenlich: true, bereit: true}
+	mitHaupt(t, a, h)
+	windowProc(0, wmTray, 0, 0x202)
+	if !slices.Equal(h.gezeigt, []bool{true}) {
+		t.Fatal(h.gezeigt)
+	}
+}
+
+func TestKeineAppsImMenueAmPersoenlichenRechner(t *testing.T) {
+	a := newOpening(t).a
+	h := &fakeHaupt{}
+	mitHaupt(t, a, h)
+	enthaelt := func() bool {
+		return slices.ContainsFunc(a.model.View().Menu, func(i panel.Item) bool { return strings.Contains(i.ID, "kasse") })
+	}
+	a.appLists <- fensterio.AppList{Names: []string{"kasse"}, ManifestSeq: 1}
+	a.drainApps()
+	if !enthaelt() {
+		t.Fatal("gekoppelter Rechner ohne App im Menü")
+	}
+	h.persoenlich = true
+	a.menueApps()
+	if enthaelt() {
+		t.Fatal("am persönlichen Rechner öffnen Apps nur aus dem Fenster")
+	}
+}
+
+// Die App öffnet mit der Sitzung; nach dem Abmelden bekommt ein spätes Ergebnis kein Fenster und keinen Hinweis.
+func TestOeffnenMitSitzungNachAbmeldenVerworfen(t *testing.T) {
+	rig := newOpening(t)
+	a := rig.a
+	o := newOpened(t, "kasse")
+	los := make(chan struct{})
+	a.openMit("kasse", func() (*fensterio.Opened, error) { <-los; return o, nil })
+	a.appsSchliessen()
+	close(los)
+	ergebnis := warteErgebnis(t, a)
+	a.opened <- ergebnis
+	a.drainApps()
+	if len(a.surfaces) != 0 || !o.Host.Closed() || a.aux != 0 {
+		t.Fatal("Fenster nach dem Abmelden")
+	}
+}
+
+// Der Läufer hat die Liste der Apps nach der Anmeldung eventuell noch nicht: Ist sie älter als die geöffnete App,
+// bleibt das Fenster.
+func TestOeffnenMitSitzungBeiAlterListe(t *testing.T) {
+	rig := newOpening(t)
+	a := rig.a
+	o := newOpened(t, "kasse")
+	o.ManifestSeq = 5
+	a.apps = fensterio.AppList{ManifestSeq: 3}
+	a.openMit("kasse", func() (*fensterio.Opened, error) { return o, nil })
+	a.opened <- warteErgebnis(t, a)
+	a.drainApps()
+	if len(a.surfaces) != 1 || o.Host.Closed() {
+		t.Fatal("Fenster fehlt")
+	}
+}
+
+func warteErgebnis(t *testing.T, a *application) openResult {
+	t.Helper()
+	select {
+	case r := <-a.opened:
+		return r
+	case <-time.After(5 * time.Second):
+		t.Fatal("kein Ergebnis")
+		return openResult{}
+	}
+}
+
+// F1: Ein zweiter Start ohne Argument (Autostart) bleibt still; nur „zeigen“ setzt das Signal.
+func TestWindowsZweiterStartNurMitZeigen(t *testing.T) {
+	name := panel.ZeigenName(currentSID())
+	h := erzeugeEreignis(name)
+	if h == 0 {
+		t.Fatal("kein Ereignis")
+	}
+	defer syscall.CloseHandle(syscall.Handle(h))
+	warte := func() uint32 {
+		r, err := syscall.WaitForSingleObject(syscall.Handle(h), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	zweiterStart(false)
+	if warte() != syscall.WAIT_TIMEOUT {
+		t.Fatal("Autostart hat das Signal gesendet")
+	}
+	zweiterStart(true)
+	if warte() != syscall.WAIT_OBJECT_0 {
+		t.Fatal("kein Signal")
+	}
+}

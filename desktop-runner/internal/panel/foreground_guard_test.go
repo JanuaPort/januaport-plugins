@@ -112,8 +112,9 @@ func deklariertProc(files []bedienfeldFile) bool {
 	return found
 }
 
-// erzwungeneFokusAPIs bleiben in cmd/bedienfeld ohne Ausnahme verboten (SEC Ilka #1653): Die einzige Vordergrund-Ausnahme
-// ist der eine SetForegroundWindow-Aufruf in menu.
+// erzwungeneFokusAPIs bleiben in cmd/bedienfeld verboten (SEC Ilka #1653): Die einzige Vordergrund-Ausnahme ist der
+// eine SetForegroundWindow-Aufruf in menu. Seit #2136 (Ilka F4) kommt AllowSetForegroundWindow in zeigen_windows.go
+// dazu; wie oft und wofür, prüft zeigenVerstoesse.
 var erzwungeneFokusAPIs = []string{"AllowSetForegroundWindow", "AttachThreadInput", "BringWindowToTop", "SwitchToThisWindow", "keybd_event", "SendInput"}
 
 func erzwungenerFokusVerstoesse(files []bedienfeldFile) []string {
@@ -130,7 +131,7 @@ func erzwungenerFokusVerstoesse(files []bedienfeldFile) []string {
 				}
 			}
 			for _, bad := range erzwungeneFokusAPIs {
-				if strings.EqualFold(name, bad) {
+				if strings.EqualFold(name, bad) && !(f.name == zeigenFile && strings.EqualFold(bad, "AllowSetForegroundWindow")) {
 					out = append(out, "verbotene Fokus-API "+bad+" in "+f.name)
 				}
 			}
