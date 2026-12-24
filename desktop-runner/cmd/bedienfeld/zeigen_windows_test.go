@@ -41,7 +41,7 @@ func TestZeigenWartetAufDenZustandUndVerwirftDaten(t *testing.T) {
 	windowProc(0, wmZeigen, 1, 0)
 	windowProc(0, wmZeigen, 0, 1)
 	h.bereit = true
-	a.zeigenNachholen()
+	a.zeigenNachholen(time.Now())
 	if len(h.gezeigt) != 0 {
 		t.Fatal("Signal mit Daten zeigt", h.gezeigt)
 	}
@@ -51,14 +51,39 @@ func TestZeigenWartetAufDenZustandUndVerwirftDaten(t *testing.T) {
 		t.Fatal("vor dem ersten Zustand gezeigt")
 	}
 	h.bereit = true
-	a.zeigenNachholen()
-	a.zeigenNachholen()
+	a.zeigenNachholen(time.Now())
+	a.zeigenNachholen(time.Now())
 	if !slices.Equal(h.gezeigt, []bool{true}) {
 		t.Fatal(h.gezeigt)
 	}
 	windowProc(0, wmZeigen, 0, 0)
 	if len(h.gezeigt) != 2 {
 		t.Fatal("zweites Signal zeigt nicht", h.gezeigt)
+	}
+}
+
+// F1 (SEC-R4 P2): Ein verlangtes „zeigen“ verfällt nach 10 Sekunden. Sonst spränge das Fenster nach vorn, wenn der
+// Läufer erst Minuten später hochkommt und der Mensch längst woanders tippt.
+func TestZeigenVerfaelltNachZehnSekunden(t *testing.T) {
+	for _, c := range []struct {
+		nach    time.Duration
+		gezeigt int
+	}{{9 * time.Second, 1}, {11 * time.Second, 0}} {
+		a := newOpening(t).a
+		h := &fakeHaupt{}
+		mitHaupt(t, a, h)
+		windowProc(0, wmZeigen, 0, 0)
+		h.bereit = true
+		a.zeigenNachholen(time.Now().Add(c.nach))
+		a.zeigenNachholen(time.Now())
+		if len(h.gezeigt) != c.gezeigt {
+			t.Errorf("nach %v: %v", c.nach, h.gezeigt)
+		}
+		// Ein neuer Klick öffnet das Fenster wieder.
+		windowProc(0, wmZeigen, 0, 0)
+		if len(h.gezeigt) != c.gezeigt+1 {
+			t.Errorf("nach %v: neuer Klick ohne Wirkung: %v", c.nach, h.gezeigt)
+		}
 	}
 }
 
