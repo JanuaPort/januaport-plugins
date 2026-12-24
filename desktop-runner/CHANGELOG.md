@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- **Anmeldung mit dem Firmenkonto und Hauptfenster** (JanuaPort/januaport#2136, Windows): Ohne Kopplung wartet der Läufer
+  auf eine Anmeldung im neuen Hauptfenster (Browser, Vergleichszahl, Apps und Skripte, Abmelden, Person wechseln). Braucht
+  einen Kern mit der Anmeldung am PC (JanuaPort/januaport#2134); gekoppelte Geräte und der Linux-Server bleiben unverändert.
+  Der Startmenü-Eintrag ruft das Bedienfeld jetzt mit `zeigen` auf (nach dem Update `install` erneut aufrufen). Neu:
+  `desktop-runner beenden` für Updates. Noch nicht am Gerät belegt.
 - **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
   blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
 - **Skripte unter Windows** (JanuaPort/januaport#1780, Teil 1): Skripte starten mit gefiltertem Token (LOCAL nur

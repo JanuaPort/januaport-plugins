@@ -16,6 +16,8 @@ Es gelten zusätzlich die Regeln in `../../CLAUDE.md`, insbesondere Invarianten 
 | `login_windows.go`, `loopback_windows.go` | Verbinden Geräte-Anmeldung, PKCE, Systembrowser und lokalen HTTP-Rückruf. |
 | `login_surface_windows.go` | Baut und aktualisiert die native Anmeldeleiste samt Layout und Dokumentübergang; die Maße skalieren mit der DPI des Fensters (#1628). |
 | `webview_windows.go` | Erstellt die WebView-Oberfläche und bindet COM-Ereignisse, Ressourcenfilter und Browserdatenbereinigung ein; führt DPI, Schrift und Rasterung der WebView (`dpiChanged`, `syncRasterization`, Invariante 30 im Modulvertrag). |
+| `haupt.go`, `haupt_windows.go` | Hauptfenster der Anmeldung mit dem Firmenkonto (#2136): verbindet `internal/hauptfenster` mit Anlage, Loopback, Systembrowser, Pipe und App-Fenstern; Profilordner `JanuaPort\fenster`; Hinweisdialog, wenn WebView2 fehlt. |
+| `inhalt_windows.go` | Was ein Fenster zeigt: App-Ordner als virtueller Host oder die Seite aus dem Arbeitsspeicher; gleiche Sperren, getrennte Nachrichtenprüfung. |
 | `env.go`, `procargs_windows.go` | Prüfen Umgebungsnamen und lesen die Parameter der Browserprozesse für die Startprüfung. |
 | `thread_windows.go`, `wait.go` | Verwalten UI-Thread-Zuordnung und begrenztes Warten mit Nachrichtenverarbeitung. |
 
@@ -44,7 +46,7 @@ Die Brücke kennt `folgelauf {pin}`; die Entscheidung, ob ein Mensch es eben aus
   `NewLogin` und Control-Anlage nutzen `anmeldung.Message("start")`; nach Abmelden bleibt „Abgemeldet.“.
 - `Login.Start` startet nur Hintergrundarbeit. `login_windows.go` ruft den Gerätekanal
   und den Systembrowser auf. `Surface`/`Login.Pump` führen nur native UI-Arbeit aus.
-  App-JavaScript kennt keinen Anmelde- oder Abmeldebefehl. Die Pipe bleibt tokenfrei.
+  App-JavaScript kennt keinen Anmelde- oder Abmeldebefehl. Über die Pipe gehen keine Zugangstoken (einzige Ausnahme: der Einmalschlüssel eines Klicks, Invariante 35).
 - `loopback_windows.go` ist die einzige Listener-Ausnahme: genau einmal
   `net.Listen("tcp4", "127.0.0.1:0")`, nur vom Knopfdruck bis zum ersten passenden
   Rückruf oder höchstens fünf Minuten. `net/http` ist dort ausschließlich Server,
@@ -113,3 +115,11 @@ Schicht 1; dort trägt ausschließlich die unveränderte Netzsperre im Browserpr
 `k6cp3-test` (überschreibbar mit `JNPT_MUTATION_CONTAINER`, #1321: `j1321p-mode`):
 kompilierende rote Mutanten und bytegenaue Wiederherstellung.
 Kein nativer WebView-Start im Mutationslauf.
+
+## Seite aus dem Arbeitsspeicher und Apps mit Sitzung (#2136)
+
+`fenster.Speicher` beantwortet Anfragen an den Host `fenster.SpeicherHost` aus dem Arbeitsspeicher, mit CSP im Antwortkopf; jede andere Anfrage bleibt an
+Schicht 1 gesperrt, Navigation nur auf diese eine Seite, Nachrichten nur von ihr. Kein Ordner auf der Platte, keine Brücke der Apps. Nativ
+`TestWindowsWebViewSpeicher`. `Runtime.OpenMit` öffnet eine App mit der App-Sitzung aus der Anmeldung: ohne Anmeldeleiste und ohne eigene Anmeldung (die Person ist
+schon angemeldet); B3-Liste um die `PC*`-Typen erweitert. `loopback_windows.go` bleibt die einzige Listener-Ausnahme; die Anmeldung am PC nutzt denselben Rückruf,
+nur mit Text in Sie-Form.

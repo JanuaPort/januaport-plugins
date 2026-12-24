@@ -446,7 +446,8 @@ abgewiesenen Tastenkürzel (#1240).
 Menü: Zustand, Pause 15 min / 1 h / bis Weiter, Weiter, Anhalten/Fortsetzen,
 bei gültiger Freigabe „Folgelauf <pin> freigegeben bis HH:MM“ und „Freigabe zurücknehmen“ (#1649 A),
 Manifest-Setups, auf Testgeräten „Test“ als Anzeige, „Bedienfeld schließen (Läufer arbeitet weiter)“ (beendet nur das Bedienfeld).
-Pro Benutzer läuft ein Bedienfeld: Ein zweiter Start (Autostart, Startmenü-Eintrag, Doppelklick) beendet sich sofort und still (#1653).
+Pro Benutzer läuft ein Bedienfeld: Ein zweiter Start beendet sich sofort und still (#1653). Nur der Startmenü-Eintrag
+(Argument `zeigen`) bittet das laufende Bedienfeld, das Fenster zu zeigen (JanuaPort/januaport#2136).
 Gesperrte Setups sind grau; nur `braucht_eingabe:true` ergänzt „braucht Eingabe“. Ein Setup im Bedienfeld
 braucht keinen Leerlauf (#1354, Invariante 11); Konto, Sitzung, Halt und Pause sperren weiter.
 Unter jedem Setup steht eine graue Zeile „zuletzt gelaufen (seit Start): 17.11.2026 14:05 · ok“, mit dem Ergebnis `ok`,
@@ -700,6 +701,38 @@ G-L3 vor dem ersten Geräte-Rollout: Auf dem Testgerät laufen die nativen
 Opt-in-Proben mit `JNPT_NATIVE_TOKEN_PROBES=1` und die Bedienfeld-Prozesssonde
 mit PASS ohne SKIP. Ein Windows-Build oder ein Hosted-CI-Skip ersetzt das nicht.
 
+## Anmeldung mit dem Firmenkonto (persönlicher Rechner)
+
+Ohne Kopplung arbeitet der Läufer für die Person, die am Rechner sitzt (JanuaPort/januaport#2136). Er braucht eine Anlage,
+die die Anmeldung am PC eingeschaltet hat. Am Gerät noch nicht belegt.
+
+### Anleitung für Anwender
+
+1. Öffnen Sie „JanuaPort Bedienfeld“ im Startmenü (oder klicken Sie das Symbol im Infobereich an).
+2. Geben Sie beim ersten Mal die Adresse Ihrer Anlage ein, sofern Ihre IT sie nicht vorgegeben hat, und klicken Sie auf
+   „Anmelden“. Ihr Browser öffnet sich. Bestätigen Sie dort nur, wenn dieselbe Zahl wie im Fenster erscheint.
+3. Danach sehen Sie Ihre Apps und Skripte. Die Anmeldung gilt höchstens 12 Stunden. Skripte laufen nur, solange Sie
+   angemeldet sind und JanuaPort läuft.
+4. „Abmelden“ und „Person wechseln“ brechen laufende Skripte ab, schließen die Apps und löschen die Daten der Anmeldung auf
+   dem Rechner. Bei Microsoft bleiben Sie im Browser angemeldet.
+5. **Nutzen mehrere Personen einen PC, braucht jede ein eigenes Windows-Konto.** Abmelden allein genügt nicht.
+
+### Anleitung für die IT
+
+- **Einschalten:** Die Anmeldung am PC muss in der Anlage erlaubt sein. Sonst sagt das Fenster, dass sie ausgeschaltet ist,
+  mit einem Text zum Weitergeben.
+- **Adresse vorgeben (optional):** `HKLM\SOFTWARE\Policies\JanuaPort\Desktop` (ersatzweise `HKCU`), Zeichenfolge
+  `Anlage`, zum Beispiel `https://januaport.ihre-firma.de`. Nur HTTPS ohne Pfad. Ist der Wert leer oder unbrauchbar,
+  lässt sich nichts anmelden.
+- **Austritt einer Person:** Sperren Sie das Firmenkonto und beenden Sie ihre Sitzungen in der Anlage („Sitzungen der
+  Person beenden“). Der Rechner bekommt dann `401` und löscht beim nächsten Aufruf die Daten der Anmeldung. Eine Sperre nur
+  im Firmenkonto wirkt sonst erst mit dem Ende der Sitzung (höchstens 12 Stunden).
+- **Gemeinsame PCs** brauchen eigene Windows-Konten. **Terminalserver** sind nicht unterstützt: Ein anderes Konto
+  desselben Rechners könnte den Rücksprung-Port der Anmeldung belegen; die Vergleichszahl mindert das, beseitigt es nicht.
+- **Roboter-Rechner** (gekoppelt) bleiben, wie sie sind; dort ist eine Anmeldung nicht möglich.
+- **Voraussetzung:** Microsoft-Komponente WebView2 (bei Windows 11 dabei). Fehlt sie, sagt ein Hinweis das.
+- Schadprogramme im selben Windows-Konto kann die Anmeldung nicht aufhalten.
+
 ## Einrichten unter Windows
 
 `desktop-runner.exe` und `jnpt-bedienfeld.exe` aus demselben Release an einen
@@ -719,11 +752,11 @@ Eine administrative Konsole ist nicht erforderlich.
 
 **Startmenü (#1653):** `install` legt für den Benutzer den Eintrag „JanuaPort Bedienfeld“ an
 (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\JanuaPort\JanuaPort Bedienfeld.lnk`, kein Admin nötig). Er startet
-`jnpt-bedienfeld.exe` aus dem Installationsordner ohne Argumente. Wer im Tray-Menü „Bedienfeld schließen“ gewählt hat, holt es
-damit zurück; `uninstall` entfernt den Eintrag (und den Ordner `JanuaPort` im Startmenü, wenn er leer ist), auch wenn ein
-Autostartweg beim Entfernen scheitert. **Läuft das Bedienfeld schon, tut ein zweiter Start nichts Sichtbares:** Das zweite
-Bedienfeld desselben Benutzers beendet sich sofort und still, es holt kein Fenster nach vorn und zeigt keine Sprechblase.
-Das erste Symbol sitzt im Infobereich der Taskleiste, unter Umständen hinter dem Pfeil „Ausgeblendete Symbole“.
+`jnpt-bedienfeld.exe` aus dem Installationsordner mit dem Argument `zeigen`; der Autostart ruft ohne Argument und öffnet kein
+Fenster. Wer im Tray-Menü „Bedienfeld schließen“ gewählt hat, holt es damit zurück; `uninstall` entfernt den Eintrag (und den Ordner `JanuaPort` im Startmenü, wenn er leer ist), auch wenn ein
+Autostartweg beim Entfernen scheitert. **Läuft das Bedienfeld schon,** beendet sich ein zweiter Start sofort; mit `zeigen` bittet er das erste, sein Fenster nach vorn zu
+holen (nur am persönlichen Rechner das Hauptfenster, auf einem gekoppelten Gerät der Hinweis „Roboter-Rechner“). Er zeigt keine
+Sprechblase. Das Symbol sitzt im Infobereich der Taskleiste, unter Umständen hinter dem Pfeil „Ausgeblendete Symbole“.
 
 **Symbol (#1654):** Beide Exe tragen das JanuaPort-Zeichen als Windows-Symbol (16 bis 256 px) für Explorer, Taskleiste und
 Startmenü-Eintrag. Das Infobereich-Symbol des Bedienfelds behält seine Zustandsfarben (grün, gelb, rot, violett, orange): Die
@@ -739,8 +772,12 @@ und zeigt den Prompt vor dessen Ausgabe; `| Out-Host` lässt es warten.
 .\desktop-runner.exe install | Out-Host
 .\desktop-runner.exe status | Out-Host
 .\desktop-runner.exe run        # Dauerbetrieb ohne Konsole; Ende: Abmelden oder Stop-Process -Name desktop-runner
+.\desktop-runner.exe beenden | Out-Host    # schließt Läufer und Bedienfeld; Exit 3, solange ein Skript läuft
 .\desktop-runner.exe uninstall | Out-Host  # entfernt Autostart beider Exe und den Startmenü-Eintrag, beendet das Bedienfeld
 ~~~
+
+`beenden` (JanuaPort/januaport#2136) ist für Updates gedacht: Läuft ein Skript, wird nichts beendet (Exit-Code 3, später
+erneut versuchen); sonst enden Läufer und Bedienfeld (Exit 0). Eine Anmeldung mit Firmenkonto endet dabei mit.
 
 Den einmaligen, 15 Minuten gültigen Kopplungscode erzeugt die Anlage.
 Format: <code>&lt;device_id&gt;.XXXX-XXXX-XXXX</code>: 16 kleine Hex-Zeichen,
@@ -792,7 +829,8 @@ beendet ein laufendes Bedienfeld aus diesem Ordner für den eigenen Benutzer,
 hebt den Schreibschutz der Umgebungen unter `envs\` auf (JanuaPort/januaport#1780) und
 lässt die DPAPI-Dateien einschließlich Halt, Kopplung und unbestätigten Ergebnissen
 liegen. Einen laufenden Läufer nötigenfalls über die Aufgabenplanung beenden.
-Status zeigt nur Kopplungs-/Installations-Bools; installiert verlangt beide Exe;
+Status zeigt nur Kopplungs-/Installations-Bools (während einer Anmeldung mit Firmenkonto steht dort ebenfalls `gekoppelt=true`,
+weil er keine Zustandsdateien öffnet); installiert verlangt beide Exe;
 Fehlerausgaben enthalten feste Codes.
 
 ## Betrieb und Python-Pakete unter Windows
