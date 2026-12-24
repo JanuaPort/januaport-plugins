@@ -178,6 +178,8 @@ func (p *Persoenlich) panelStatus() panel.Message {
 			return m
 		}
 		m.Modus, m.Adresse = panel.ModusPersoenlich, s.adresse
+		// Skripte starten hier nur aus dem Hauptfenster; „setup_start“ weist der Läufer ab, also nennt er keine.
+		m.Setups = []panel.Setup{}
 	} else {
 		state, until, fault := ruhe.HaltStatus()
 		m = panel.Message{Type: "zustand", Zustand: state, Setups: []panel.Setup{}, Modus: panel.ModusWartet}
