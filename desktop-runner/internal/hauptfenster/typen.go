@@ -6,6 +6,7 @@ package hauptfenster
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -54,11 +55,39 @@ type App struct {
 type Skript struct {
 	Name         string
 	Hoechstdauer time.Duration
+	Plaene       []Plan
+}
+
+// Plan ist ein Zeitplan mit den Merkmalen der Einwilligung; Pruefwert bildet der Kern.
+type Plan struct {
+	Name, Cron, Zeitzone string
+	Eingabe              json.RawMessage
+	Quelle               string
+	Werkzeuge            []string
+	Naechster            time.Time
+	Pruefwert            string
+}
+
+// Fernstart ist der Regler, wie ihn der Kern führt: aus, bestaetigen oder fern.
+type Fernstart struct {
+	Regler                string
+	OhneRueckfrageErlaubt bool
+}
+
+// Angebot ist ein offener Start aus Fernstart oder Zeitplan.
+type Angebot struct {
+	ID, Skript, Herkunft string
+	Eingabe              json.RawMessage
+	OhneRueckfrage       bool
+	GueltigBis           time.Time
+	Zeitplan, Pruefwert  string
 }
 
 type Liste struct {
 	Apps    []App
 	Skripte []Skript
+	// Fernstart ist nil, wenn die Anlage Zeitpläne und Fernstart nicht kennt.
+	Fernstart *Fernstart
 }
 
 type Lauf struct{ Run, Einmalschluessel string }
@@ -78,6 +107,10 @@ type Sitzung interface {
 	Starten(context.Context, string) (Lauf, error)
 	Stand(context.Context, string) (Stand, error)
 	Abbrechen(context.Context, string) error
+	Angebot(context.Context) (*Angebot, error)
+	Annehmen(ctx context.Context, angebot string, ohneRueckfrage bool) (Lauf, error)
+	Ablehnen(ctx context.Context, angebot string) error
+	Regler(ctx context.Context, setzen string) (Fernstart, error)
 	Ende(context.Context) error
 	Close()
 }
@@ -105,8 +138,10 @@ type Config struct {
 	Wake        func() // die Ansicht hat sich geändert
 	Schliessen  func() // das Hauptfenster soll zugehen
 	Jetzt       func() time.Time
+	// Rueckfrage zeigt die Frage zu einem Angebot; nil schließt sie. Die Antwort kommt über Steuerung.Antwort.
+	Rueckfrage func(*Rueckfrage)
 
-	AnmeldeFrist, LaeuferFrist, StandTakt, ListenTakt time.Duration
+	AnmeldeFrist, LaeuferFrist, StandTakt, ListenTakt, AngebotTakt time.Duration
 }
 
 const (
@@ -115,6 +150,7 @@ const (
 	aufrufFrist  = 30 * time.Second
 	standTakt    = 2 * time.Second
 	listenTakt   = time.Minute
+	angebotTakt  = 3 * time.Second
 )
 
 func oder(d, vorgabe time.Duration) time.Duration {
@@ -128,6 +164,7 @@ func (c Config) anmeldeFrist() time.Duration { return oder(c.AnmeldeFrist, anmel
 func (c Config) laeuferFrist() time.Duration { return oder(c.LaeuferFrist, laeuferFrist) }
 func (c Config) standTakt() time.Duration    { return oder(c.StandTakt, standTakt) }
 func (c Config) listenTakt() time.Duration   { return oder(c.ListenTakt, listenTakt) }
+func (c Config) angebotTakt() time.Duration  { return oder(c.AngebotTakt, angebotTakt) }
 
 func (c Config) jetzt() time.Time {
 	if c.Jetzt != nil {

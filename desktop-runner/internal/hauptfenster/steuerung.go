@@ -67,6 +67,8 @@ type lauf struct {
 	aktiv bool
 	ende  string // fertig gelaufen: ok, cancelled, …
 	code  string // nicht gestartet: belegt, restzeit, …
+	// herkunft: leer beim Klick, sonst ki, verwaltung oder zeitplan.
+	herkunft string
 }
 
 type sitzung struct {
@@ -78,6 +80,20 @@ type sitzung struct {
 	da      bool
 	offline bool
 	lauf    map[string]*lauf
+
+	// Zeitpläne und Fernstart (angebot.go).
+	person      string // Marke für den Läufer, nie ein Name
+	keinAngebot bool   // die Anlage kennt die Route nicht
+	gezeigt     *Angebot
+	erledigt    map[string]bool // angenommene und abgelehnte Angebote
+	fragen      map[string]bool // der Kern verlangt die Rückfrage
+	zust        map[string]pipe.Zustimmung
+	angefragt   map[string]bool
+	gespeichert bool   // der Läufer hält irgendeine Auswahl
+	blick       string // "", "fernstart" oder "einwilligung"
+	wahl        *einwilligung
+	meldung     string
+	meldungNr   int
 }
 
 func (s *sitzung) aktiv() *lauf {
@@ -126,6 +142,9 @@ type Steuerung struct {
 	warten   uint64 // zählt die Wartezeiten auf den Läufer
 	gesendet []byte
 	vorn     bool // das Fenster kam nach vorn: kein Knopf behält den Fokus (F3)
+
+	zeigeMu  sync.Mutex // ordnet die Aufrufe der nativen Rückfrage
+	gemeldet string     // Angebot, das sie gerade zeigt
 }
 
 func Neu(cfg Config) *Steuerung {
@@ -233,6 +252,16 @@ func (s *Steuerung) Nachricht(m pipe.Message) {
 		})
 	case "fehler":
 		s.tu(func() []func() { return s.abgewiesen(m.Code) })
+	case "zustimmung":
+		s.tu(func() []func() {
+			if sitz := s.sitz; sitz != nil {
+				sitz.gespeichert = m.Gespeichert
+				if z := m.Zustimmung; z != nil {
+					sitz.zust[planKey(z.Skript, z.Zeitplan)] = *z
+				}
+			}
+			return nil
+		})
 	}
 }
 
@@ -262,6 +291,8 @@ func (s *Steuerung) zustand(m pipe.Message) []func() {
 		return s.abschiedFertig()
 	case s.sitz != nil && m.Modus == pipe.ModusWartet:
 		return s.endeVonAussen(s.sitz)
+	case s.sitz != nil && m.Zustand != "arbeitet":
+		return s.ohneFrage(s.sitz)
 	}
 	return nil
 }
@@ -288,7 +319,7 @@ func (s *Steuerung) gekoppelt() []func() {
 	if sitz := s.sitz; sitz != nil {
 		s.sitz = nil
 		sitz.abbruch()
-		fx = append(fx, func() { s.cfg.Apps.Schliessen(sitz.schliessen) })
+		fx = append(fx, func() { s.cfg.Apps.Schliessen(sitz.schliessen) }, s.abgleichFrage())
 	}
 	s.st, s.frage, s.abschied = stGekoppelt, "", ""
 	return fx
@@ -350,12 +381,19 @@ func (s *Steuerung) beginne(adresse string, wechseln bool) []func() {
 		v.zurueck = stErststart
 	}
 	s.versuch, s.st, s.hinweis, s.adresse = v, stVerbinde, "", adresse
+	var fx []func()
+	if wechseln {
+		fx = append(fx, s.sende(vergiss))
+	}
 	if s.laeufer.Modus == pipe.ModusPersoenlich {
 		v.phase = phAufraeumen
-		return []func(){s.sende(pipe.Message{Type: "abmelden"}), s.frist()}
+		return append(fx, s.sende(pipe.Message{Type: "abmelden"}), s.frist())
 	}
-	return s.vorbereiten(v)
+	return append(fx, s.vorbereiten(v)...)
 }
+
+// vergiss löscht beim Läufer jede Auswahl „Automatisch ausführen“ („Person wechseln“).
+var vergiss = pipe.Message{Type: "zustimmung_setzen"}
 
 func (s *Steuerung) vorbereiten(v *versuch) []func() {
 	v.phase = phVorbereiten
@@ -436,7 +474,8 @@ func (s *Steuerung) anmelden(v *versuch, pruefwert string) {
 	if !weiter {
 		return
 	}
-	sitz := &sitzung{anlage: anlage, lauf: map[string]*lauf{}}
+	sitz := &sitzung{anlage: anlage, lauf: map[string]*lauf{}, erledigt: map[string]bool{}, fragen: map[string]bool{},
+		zust: map[string]pipe.Zustimmung{}, angefragt: map[string]bool{}}
 	sitz.ctx, sitz.abbruch = context.WithCancel(s.ctx)
 	actx, acancel := context.WithTimeout(s.ctx, aufrufFrist)
 	defer acancel()
@@ -498,8 +537,11 @@ func (s *Steuerung) angemeldet(v *versuch) []func() {
 	s.warten++
 	v.abbruch()
 	bis := sitz.zugang.Ablauf.Sub(s.cfg.jetzt())
-	return []func(){func() {
+	sitz.person = personMarke(s.adresse, sitz.zugang.Anzeigename)
+	fx := s.frageZustimmung(sitz, "", "") // eine andere Person löscht die Auswahl der vorigen
+	return append(fx, func() {
 		go s.listen(sitz)
+		go s.angebote(sitz)
 		go func() {
 			select {
 			case <-sitz.ctx.Done():
@@ -507,7 +549,7 @@ func (s *Steuerung) angemeldet(v *versuch) []func() {
 				s.tu(func() []func() { return s.endeVonAussen(sitz) })
 			}
 		}()
-	}}
+	})
 }
 
 // endeVonAussen: 401, Ablauf oder der Läufer haben die Sitzung beendet. Mit dem alten Geheimnis geht nichts mehr
@@ -523,7 +565,7 @@ func (s *Steuerung) endeVonAussen(sitz *sitzung) []func() {
 	}
 	s.sitz, s.st, s.frage = nil, stAbgelaufen, ""
 	sitz.abbruch()
-	return []func(){func() {
+	return []func(){s.abgleichFrage(), func() {
 		s.cfg.Apps.Schliessen(func() {
 			sitz.schliessen()
 			s.cfg.Laeufer(pipe.Message{Type: "abmelden"})
@@ -544,7 +586,7 @@ func (s *Steuerung) abschieden(ziel string) []func() {
 	if l := sitz.aktiv(); l != nil {
 		laeuft = l.run
 	}
-	return []func(){func() {
+	return []func(){s.abgleichFrage(), func() {
 		go func() {
 			ctx, cancel := context.WithTimeout(s.ctx, aufrufFrist)
 			defer cancel()
@@ -580,6 +622,9 @@ func (s *Steuerung) abschiedFertig() []func() {
 	}
 	if ziel == "abgemeldet" || s.rest {
 		s.st = stAbgemeldet
+		if ziel == "wechseln" {
+			return []func(){s.sende(vergiss)}
+		}
 		return nil
 	}
 	return s.beginne(s.adresse, ziel == "wechseln")
@@ -631,11 +676,16 @@ func (s *Steuerung) Befehl(roh string) {
 	adresse, mitAdresse := m["adresse"]
 	name, mitName := m["name"]
 	b := m["befehl"]
-	brauchtName := b == "app_oeffnen" || b == "starten" || b == "lauf_abbrechen"
+	brauchtName := b == "app_oeffnen" || b == "starten" || b == "lauf_abbrechen" ||
+		b == "automatik" || b == "weiter_auto" || b == "nicht_mehr" || b == "fern"
 	if mitName != brauchtName || mitAdresse && b != "anmelden" {
 		return
 	}
 	s.tu(func() []func() {
+		// In der Einwilligung und beim Fernstart wirken nur deren eigene Knöpfe.
+		if sitz := s.sitz; sitz != nil && sitz.blick != "" {
+			return s.imBlick(sitz, b, name)
+		}
 		switch b {
 		case "bereit":
 			s.gesendet = nil
@@ -680,6 +730,18 @@ func (s *Steuerung) Befehl(roh string) {
 			return s.starte(name)
 		case "lauf_abbrechen":
 			return s.breche(name)
+		case "automatik":
+			if s.sitz != nil {
+				return s.automatik(s.sitz, name)
+			}
+		case "weiter_auto", "nicht_mehr":
+			if s.sitz != nil {
+				return s.entscheide(s.sitz, name, b == "weiter_auto")
+			}
+		case "fern_auf":
+			if sitz := s.sitz; sitz != nil && sitz.liste.Fernstart != nil {
+				sitz.blick, sitz.meldung, s.frage = "fernstart", "", ""
+			}
 		case "schliessen":
 			if (s.st == stGekoppelt || s.st == stNichtUnterst) && s.cfg.Schliessen != nil {
 				return []func(){s.cfg.Schliessen}
@@ -687,6 +749,27 @@ func (s *Steuerung) Befehl(roh string) {
 		}
 		return nil
 	})
+}
+
+// imBlick verarbeitet die Befehle der Einwilligung und der Fernstart-Ansicht.
+func (s *Steuerung) imBlick(sitz *sitzung, b, name string) []func() {
+	switch {
+	case b == "bereit":
+		s.gesendet = nil
+	case sitz.blick == "einwilligung" && b == "ja":
+		return s.bestaetige(sitz)
+	case sitz.blick == "einwilligung" && b == "nein":
+		sitz.blick, sitz.wahl = "", nil
+	case sitz.blick == "fernstart" && b == "fern_zu":
+		sitz.blick = ""
+	case sitz.blick == "fernstart" && b == "fern":
+		f := sitz.liste.Fernstart
+		if f == nil || sitz.offline || name == f.Regler || name != "aus" && name != "bestaetigen" && (name != "fern" || !f.OhneRueckfrageErlaubt) {
+			return nil
+		}
+		return []func(){func() { go s.setzeRegler(sitz, name) }}
+	}
+	return nil
 }
 
 func darfAdresseAendern(st string) bool {
@@ -782,13 +865,15 @@ func (s *Steuerung) lade(sitz *sitzung) {
 		}
 		switch Klasse(err) {
 		case "":
+			alt := sitz.liste.Fernstart
 			sitz.liste, sitz.da, sitz.offline = liste, true, false
+			return s.nachListe(sitz, alt)
 		case "abgemeldet":
 			return s.endeVonAussen(sitz)
 		default:
 			sitz.offline = true
+			return s.ohneFrage(sitz)
 		}
-		return nil
 	})
 }
 
@@ -817,14 +902,26 @@ func (s *Steuerung) starte(name string) []func() {
 		}
 		l := &lauf{name: name, aktiv: true, seit: s.cfg.jetzt()}
 		sitz.lauf[name] = l
-		return []func(){func() { go s.laufe(sitz, l) }}
+		starten := func(ctx context.Context) (Lauf, error) { return sitz.zugang.Sitzung.Starten(ctx, name) }
+		abgelehnt := func(klasse string) []func() {
+			if klasse == "unerreichbar" {
+				sitz.offline = true
+				delete(sitz.lauf, name)
+			} else {
+				l.aktiv, l.code = false, klasse
+			}
+			return nil
+		}
+		return []func(){func() { go s.laufe(sitz, l, starten, abgelehnt) }}
 	}
 	return nil
 }
 
-func (s *Steuerung) laufe(sitz *sitzung, l *lauf) {
+// laufe startet (Klick oder angenommenes Angebot), reicht den Schlüssel an den Läufer und verfolgt den Lauf.
+// abgelehnt läuft unter der Sperre.
+func (s *Steuerung) laufe(sitz *sitzung, l *lauf, starten func(context.Context) (Lauf, error), abgelehnt func(string) []func()) {
 	ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
-	gestartet, err := sitz.zugang.Sitzung.Starten(ctx, l.name)
+	gestartet, err := starten(ctx)
 	cancel()
 	weiter := false
 	s.tu(func() []func() {
@@ -834,16 +931,16 @@ func (s *Steuerung) laufe(sitz *sitzung, l *lauf) {
 		switch klasse := Klasse(err); klasse {
 		case "":
 			l.run, weiter = gestartet.Run, true
-			return []func(){s.sende(pipe.Message{Type: "lauf_abholen", Einmalschluessel: gestartet.Einmalschluessel})}
+			fx := []func(){s.sende(pipe.Message{Type: "lauf_abholen", Einmalschluessel: gestartet.Einmalschluessel})}
+			if l.herkunft != "" {
+				fx = append(fx, func() { go s.lade(sitz) }) // der nächste Termin steht in der Liste
+			}
+			return fx
 		case "abgemeldet":
 			return s.endeVonAussen(sitz)
-		case "unerreichbar":
-			sitz.offline = true
-			delete(sitz.lauf, l.name)
 		default:
-			l.aktiv, l.code = false, klasse
+			return abgelehnt(klasse)
 		}
-		return nil
 	})
 	if !weiter {
 		return

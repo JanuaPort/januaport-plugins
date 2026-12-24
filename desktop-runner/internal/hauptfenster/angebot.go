@@ -1,0 +1,440 @@
+package hauptfenster
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/pipe"
+)
+
+// Zeitpläne und Fernstart (#2136 A2, Kern #2191). Der Kern taktet und bietet an; hier wird entschieden:
+//   - nur bei bekannter Funktion, Verbindung, arbeitendem Läufer und gültiger Sitzung gefragt,
+//   - ein Termin läuft nur, wenn die Person zugestimmt hat und der Prüfwert des Angebots gleich dem gespeicherten ist;
+//     sonst bleibt er liegen (Ablehnen gälte für alle PCs der Person),
+//   - freier Rechner: sofort, sonst eine Rückfrage; ein Fernstart nach dem Regler des Kerns,
+//   - Ja gilt genau einmal und nur für die gezeigte Frage.
+
+const (
+	meldungsFrist = 8 * time.Second
+)
+
+// Rueckfrage ist ein offenes Angebot in Worten. Das Fenster dafür ist nativ und aktiviert nichts (cmd/bedienfeld).
+type Rueckfrage struct {
+	ID, Titel, Text, Ja, Nein string
+}
+
+// personMarke erkennt die Person am Zustand des Läufers wieder, ohne ihren Namen abzulegen. Der Prüfwert des Kerns
+// enthält die Person; die Marke dient nur dazu, fremde Zustimmungen zu löschen.
+func personMarke(adresse, anzeigename string) string {
+	sum := sha256.Sum256([]byte("jnpt-zustimmung\x00" + adresse + "\x00" + anzeigename))
+	return hex.EncodeToString(sum[:])
+}
+
+func planKey(skript, plan string) string { return skript + "/" + plan }
+
+func (s *sitzung) plan(skript, name string) (Plan, bool) {
+	for _, sk := range s.liste.Skripte {
+		if sk.Name == skript {
+			for _, p := range sk.Plaene {
+				if p.Name == name {
+					return p, true
+				}
+			}
+		}
+	}
+	return Plan{}, false
+}
+
+func (s *sitzung) zugestimmt(key, pruefwert string) bool {
+	z := s.zust[key]
+	return z.Pruefwert != "" && z.Pruefwert == pruefwert
+}
+
+// abfragbar: Die Anlage kennt Angebote, ist erreichbar und der Läufer arbeitet. Läuft unter der Sperre.
+func (s *Steuerung) abfragbar(sitz *sitzung) bool {
+	return s.sitz == sitz && sitz.da && !sitz.offline && !sitz.keinAngebot && sitz.liste.Fernstart != nil && s.laeufer.Zustand == "arbeitet"
+}
+
+// angebote fragt im festen Takt, auch wenn das Hauptfenster zu ist.
+func (s *Steuerung) angebote(sitz *sitzung) {
+	takt := time.NewTicker(s.cfg.angebotTakt())
+	defer takt.Stop()
+	for {
+		select {
+		case <-sitz.ctx.Done():
+			return
+		case <-takt.C:
+		}
+		s.mu.Lock()
+		fragen := s.abfragbar(sitz)
+		s.mu.Unlock()
+		if !fragen || s.abgelaufen(sitz) {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
+		a, err := sitz.zugang.Sitzung.Angebot(ctx)
+		cancel()
+		s.tu(func() []func() { return s.angebotDa(sitz, a, err) })
+	}
+}
+
+// angebotDa entscheidet über die Antwort eines Takts. Läuft unter der Sperre.
+func (s *Steuerung) angebotDa(sitz *sitzung, a *Angebot, err error) []func() {
+	if s.sitz != sitz {
+		return nil
+	}
+	switch Klasse(err) {
+	case "":
+	case "abgemeldet":
+		return s.endeVonAussen(sitz)
+	case "nicht_unterstuetzt":
+		sitz.keinAngebot = true
+		return s.ohneFrage(sitz)
+	case "unerreichbar":
+		return append(s.ohneFrage(sitz), func() { go s.lade(sitz) })
+	default:
+		return nil
+	}
+	// Ohne Angebot, nach seiner Frist oder schon beantwortet: Die Frage schließt ohne Meldung.
+	if !s.abfragbar(sitz) || a == nil || sitz.erledigt[a.ID] || !s.cfg.jetzt().Before(a.GueltigBis) || sitz.aktiv() != nil {
+		return s.ohneFrage(sitz)
+	}
+	key := planKey(a.Skript, a.Zeitplan)
+	zeitplan := a.Herkunft == "zeitplan"
+	if sitz.gezeigt != nil && sitz.gezeigt.ID == a.ID {
+		if zeitplan && !sitz.zugestimmt(key, a.Pruefwert) {
+			return s.ohneFrage(sitz)
+		}
+		return nil // Die Frage steht; nur eine Antwort zählt.
+	}
+	if s.laeufer.Beschaeftigt {
+		return s.ohneFrage(sitz) // Läuft ein Skript, wartet der Termin beim Kern.
+	}
+	ohne := a.OhneRueckfrage
+	if zeitplan {
+		if !sitz.zugestimmt(key, a.Pruefwert) {
+			return append(s.ohneFrage(sitz), s.frageZustimmung(sitz, a.Skript, a.Zeitplan)...)
+		}
+		ohne = s.laeufer.Frei
+	}
+	if ohne && !sitz.fragen[a.ID] {
+		return s.nimmAn(sitz, a, true)
+	}
+	sitz.gezeigt = a
+	return []func(){s.abgleichFrage(), func() {
+		time.AfterFunc(a.GueltigBis.Sub(s.cfg.jetzt()), func() {
+			s.tu(func() []func() {
+				if s.sitz != sitz || sitz.gezeigt != a {
+					return nil
+				}
+				return s.ohneFrage(sitz)
+			})
+		})
+	}}
+}
+
+// ohneFrage schließt eine offene Rückfrage ohne Antwort. Läuft unter der Sperre.
+func (s *Steuerung) ohneFrage(sitz *sitzung) []func() {
+	if sitz.gezeigt == nil {
+		return nil
+	}
+	sitz.gezeigt = nil
+	return []func(){s.abgleichFrage()}
+}
+
+// abgleichFrage bringt die native Rückfrage auf den jetzigen Stand; nacheinander, damit ein spätes Öffnen kein
+// Schließen überholt.
+func (s *Steuerung) abgleichFrage() func() {
+	return func() {
+		s.zeigeMu.Lock()
+		defer s.zeigeMu.Unlock()
+		s.mu.Lock()
+		var r *Rueckfrage
+		id := ""
+		if s.sitz != nil && s.sitz.gezeigt != nil {
+			id = s.sitz.gezeigt.ID
+			if id != s.gemeldet {
+				r = s.rueckfrage(s.sitz, s.sitz.gezeigt)
+			}
+		}
+		neu := id != s.gemeldet
+		s.gemeldet = id
+		s.mu.Unlock()
+		if neu && s.cfg.Rueckfrage != nil {
+			s.cfg.Rueckfrage(r)
+		}
+	}
+}
+
+// rueckfrage sind die Worte der Rückfrage (Nele, Blätter 7d und 8b).
+func (s *Steuerung) rueckfrage(sitz *sitzung, a *Angebot) *Rueckfrage {
+	minuten := max(int((a.GueltigBis.Sub(s.cfg.jetzt())+time.Minute-time.Second)/time.Minute), 1)
+	frist := spanne(time.Duration(minuten) * time.Minute)
+	var dauer string
+	for _, sk := range sitz.liste.Skripte {
+		if sk.Name == a.Skript && sk.Hoechstdauer > 0 {
+			dauer = " Es dauert bis zu " + spanne(sk.Hoechstdauer+time.Minute-time.Second) + "."
+		}
+	}
+	herkunft, ende := "", "Ohne Antwort verfällt die Anfrage nach "+frist+"."
+	switch a.Herkunft {
+	case "verwaltung":
+		herkunft = "Sie selbst haben dieses Skript über die Verwaltungsoberfläche gestartet."
+	case "zeitplan":
+		herkunft = "Ihr Zeitplan sieht dieses Skript jetzt vor"
+		if p, ok := sitz.plan(a.Skript, a.Zeitplan); ok {
+			herkunft += ", " + terminWort(p.Cron, p.Zeitzone, false)
+		}
+		herkunft += "."
+		ende = "Ohne Antwort entfällt dieser Termin nach " + frist + ". „Ablehnen“ gilt für diesen Termin auf allen Ihren PCs."
+	default:
+		herkunft = "Ihre KI möchte dieses Skript auf diesem PC starten."
+	}
+	teile := []string{herkunft + dauer}
+	if z := angaben(a.Eingabe); len(z) > 0 {
+		teile = append(teile, strings.Join(z, "\n"))
+	}
+	teile = append(teile, ende)
+	return &Rueckfrage{ID: a.ID, Titel: "„" + a.Skript + "“ jetzt starten?", Text: strings.Join(teile, "\n\n"), Ja: "Starten", Nein: "Ablehnen"}
+}
+
+// Antwort ist die Antwort des Menschen auf die gezeigte Rückfrage; alles andere bleibt ohne Wirkung.
+func (s *Steuerung) Antwort(id string, starten bool) {
+	s.tu(func() []func() {
+		sitz := s.sitz
+		if sitz == nil || sitz.gezeigt == nil || sitz.gezeigt.ID != id {
+			return nil
+		}
+		a := sitz.gezeigt
+		if !s.cfg.jetzt().Before(sitz.zugang.Ablauf) {
+			return s.endeVonAussen(sitz)
+		}
+		if !s.cfg.jetzt().Before(a.GueltigBis) || !s.abfragbar(sitz) {
+			return s.ohneFrage(sitz)
+		}
+		if !starten {
+			sitz.erledigt[a.ID] = true
+			return append(s.ohneFrage(sitz), func() { go s.lehneAb(sitz, a) })
+		}
+		if sitz.aktiv() != nil || a.Herkunft == "zeitplan" && !sitz.zugestimmt(planKey(a.Skript, a.Zeitplan), a.Pruefwert) {
+			return s.ohneFrage(sitz)
+		}
+		return s.nimmAn(sitz, a, false)
+	})
+}
+
+// nimmAn nimmt genau einmal an und startet über denselben Weg wie ein Klick. Läuft unter der Sperre.
+func (s *Steuerung) nimmAn(sitz *sitzung, a *Angebot, ohne bool) []func() {
+	sitz.erledigt[a.ID] = true
+	vorher := sitz.lauf[a.Skript]
+	l := &lauf{name: a.Skript, aktiv: true, seit: s.cfg.jetzt(), herkunft: a.Herkunft}
+	sitz.lauf[a.Skript] = l
+	annehmen := func(ctx context.Context) (Lauf, error) { return sitz.zugang.Sitzung.Annehmen(ctx, a.ID, ohne) }
+	// abgelehnt läuft unter der Sperre: Was der Kern zurückweist, verschwindet oder steht an der Zeile.
+	abgelehnt := func(klasse string) []func() {
+		zurueck := func() {
+			if vorher == nil {
+				delete(sitz.lauf, a.Skript)
+			} else {
+				sitz.lauf[a.Skript] = vorher
+			}
+		}
+		switch {
+		case klasse == "angebot_weg":
+			zurueck()
+		case klasse == "rueckfrage_noetig":
+			zurueck()
+			delete(sitz.erledigt, a.ID)
+			sitz.fragen[a.ID] = true
+		case klasse == "belegt" && a.Herkunft == "zeitplan" || klasse == "unerreichbar":
+			zurueck() // Der Kern hält den Termin; der nächste Takt versucht es wieder.
+			delete(sitz.erledigt, a.ID)
+		default:
+			l.aktiv, l.code = false, klasse
+		}
+		return []func(){func() { go s.lade(sitz) }}
+	}
+	return []func(){s.abgleichFrage(), func() { go s.laufe(sitz, l, annehmen, abgelehnt) }}
+}
+
+func (s *Steuerung) lehneAb(sitz *sitzung, a *Angebot) {
+	ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
+	defer cancel()
+	err := sitz.zugang.Sitzung.Ablehnen(ctx, a.ID)
+	s.tu(func() []func() {
+		if s.sitz != sitz {
+			return nil
+		}
+		var fx []func()
+		switch Klasse(err) {
+		case "":
+			was := "Start von „"
+			if a.Herkunft == "zeitplan" {
+				was = "Termin von „"
+			}
+			fx = s.melde(sitz, was+a.Skript+"“ abgelehnt.", meldungsFrist)
+		case "abgemeldet":
+			return s.endeVonAussen(sitz)
+		}
+		return append(fx, func() { go s.lade(sitz) })
+	})
+}
+
+// melde setzt den Hinweis der Fußzeile; dauer 0 lässt ihn stehen, bis der Fernstart geöffnet wird.
+func (s *Steuerung) melde(sitz *sitzung, text string, dauer time.Duration) []func() {
+	sitz.meldungNr++
+	nr := sitz.meldungNr
+	sitz.meldung = text
+	if dauer == 0 {
+		return nil
+	}
+	return []func(){func() {
+		time.AfterFunc(dauer, func() {
+			s.tu(func() []func() {
+				if sitz.meldungNr == nr {
+					sitz.meldung = ""
+				}
+				return nil
+			})
+		})
+	}}
+}
+
+// neuerRegler übernimmt den Stand des Kerns und sagt einmal, wenn der Betrieb „ohne Rückfrage“ zurückgenommen hat.
+func (s *Steuerung) neuerRegler(sitz *sitzung, alt, neu *Fernstart) []func() {
+	if alt != nil && neu != nil && alt.Regler == "fern" && neu.Regler != "fern" && !neu.OhneRueckfrageErlaubt {
+		return s.melde(sitz, "Ihre IT hat den Start ohne Rückfrage ausgeschaltet.", 0)
+	}
+	return nil
+}
+
+// setzeRegler setzt den Fernstart im Kern; der Kern führt den Stand.
+func (s *Steuerung) setzeRegler(sitz *sitzung, regler string) {
+	ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
+	defer cancel()
+	f, err := sitz.zugang.Sitzung.Regler(ctx, regler)
+	s.tu(func() []func() {
+		if s.sitz != sitz {
+			return nil
+		}
+		switch Klasse(err) {
+		case "":
+			fx := s.neuerRegler(sitz, sitz.liste.Fernstart, &f)
+			sitz.liste.Fernstart = &f
+			return fx
+		case "abgemeldet":
+			return s.endeVonAussen(sitz)
+		}
+		return []func(){func() { go s.lade(sitz) }}
+	})
+}
+
+// frageZustimmung fragt den Läufer einmal je Zeitplan; ohne Zeitplan prüft er nur die Person. Läuft unter der Sperre.
+func (s *Steuerung) frageZustimmung(sitz *sitzung, skript, plan string) []func() {
+	key := ""
+	m := pipe.Message{Type: "zustimmung_lesen", Person: sitz.person}
+	if plan != "" {
+		key = planKey(skript, plan)
+		m.Zustimmung = &pipe.Zustimmung{Skript: skript, Zeitplan: plan}
+	}
+	if sitz.angefragt[key] {
+		return nil
+	}
+	sitz.angefragt[key] = true
+	return []func(){func() {
+		if !s.cfg.Laeufer(m) {
+			s.tu(func() []func() {
+				delete(sitz.angefragt, key)
+				return nil
+			})
+		}
+	}}
+}
+
+// nachListe zieht Zustimmungen, Einwilligungsansicht und Regler nach einer neuen Liste nach. Läuft unter der Sperre.
+func (s *Steuerung) nachListe(sitz *sitzung, alt *Fernstart) []func() {
+	fx := s.neuerRegler(sitz, alt, sitz.liste.Fernstart)
+	if sitz.liste.Fernstart == nil {
+		sitz.blick = ""
+		return append(fx, s.ohneFrage(sitz)...)
+	}
+	for _, sk := range sitz.liste.Skripte {
+		for _, p := range sk.Plaene {
+			fx = append(fx, s.frageZustimmung(sitz, sk.Name, p.Name)...)
+		}
+	}
+	if w := sitz.wahl; sitz.blick == "einwilligung" && w != nil {
+		p, ok := sitz.plan(w.skript, w.plan.Name)
+		if !ok {
+			sitz.blick, sitz.wahl = "", nil
+		} else if p.Pruefwert != w.plan.Pruefwert {
+			sitz.wahl = &einwilligung{w.skript, p}
+		}
+	}
+	return fx
+}
+
+// einwilligung ist der Stand, den die Ansicht zeigt; gespeichert wird genau er.
+type einwilligung struct {
+	skript string
+	plan   Plan
+}
+
+// automatik schaltet „Automatisch ausführen“: aus sofort, an erst nach der Ansicht. Läuft unter der Sperre.
+func (s *Steuerung) automatik(sitz *sitzung, name string) []func() {
+	skript, plan, ok := strings.Cut(name, "/")
+	p, da := sitz.plan(skript, plan)
+	stand, geladen := sitz.zust[name]
+	switch {
+	case !ok || !da || !geladen:
+	case sitz.zugestimmt(name, p.Pruefwert):
+		return []func(){s.sende(pipe.Message{Type: "zustimmung_setzen", Person: sitz.person, Zustimmung: &pipe.Zustimmung{Skript: skript, Zeitplan: plan}})}
+	case stand.Pruefwert == "":
+		sitz.blick, sitz.wahl = "einwilligung", &einwilligung{skript, p}
+	}
+	return nil
+}
+
+// bestaetige ist „Einschalten“ in der Ansicht: nur für den gezeigten Stand.
+func (s *Steuerung) bestaetige(sitz *sitzung) []func() {
+	w := sitz.wahl
+	sitz.blick, sitz.wahl = "", nil
+	if w == nil {
+		return nil
+	}
+	if p, ok := sitz.plan(w.skript, w.plan.Name); !ok || p.Pruefwert != w.plan.Pruefwert {
+		return nil
+	}
+	m := merkmale(w.skript, w.plan)
+	return []func(){s.sende(pipe.Message{Type: "zustimmung_setzen", Person: sitz.person, Zustimmung: &m})}
+}
+
+// entscheide beantwortet „Weiter automatisch“ und „Nicht mehr“ bei einem geänderten Zeitplan.
+func (s *Steuerung) entscheide(sitz *sitzung, name string, weiter bool) []func() {
+	teile := strings.Split(name, "/")
+	if len(teile) != 3 {
+		return nil
+	}
+	p, ok := sitz.plan(teile[0], teile[1])
+	key := planKey(teile[0], teile[1])
+	if !ok || p.Pruefwert != teile[2] || sitz.zust[key].Pruefwert == "" || sitz.zugestimmt(key, p.Pruefwert) {
+		return nil
+	}
+	m := pipe.Zustimmung{Skript: teile[0], Zeitplan: teile[1]}
+	if weiter {
+		m = merkmale(teile[0], p)
+	}
+	return []func(){s.sende(pipe.Message{Type: "zustimmung_setzen", Person: sitz.person, Zustimmung: &m})}
+}
+
+// geaendert sind die Zeitpläne eines Skripts, deren Angaben von der Zustimmung abweichen.
+func (s *sitzung) geaendert(sk Skript) []Plan {
+	return slices.DeleteFunc(slices.Clone(sk.Plaene), func(p Plan) bool {
+		key := planKey(sk.Name, p.Name)
+		return s.zust[key].Pruefwert == "" || s.zugestimmt(key, p.Pruefwert)
+	})
+}

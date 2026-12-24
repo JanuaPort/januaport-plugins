@@ -14,7 +14,7 @@ import (
 type Ansicht struct {
 	Typ   string `json:"typ"`
 	Stand string `json:"stand"`
-	Bild  string `json:"bild"` // laden, erststart, browser, meldung, startseite
+	Bild  string `json:"bild"` // laden, erststart, browser, meldung, startseite, einwilligung, fernstart
 
 	Titel     string  `json:"titel,omitempty"`
 	Text      string  `json:"text,omitempty"`
@@ -44,6 +44,31 @@ type Ansicht struct {
 	Skripte      []Zeile `json:"skripte,omitempty"`
 	Frage        *Frage  `json:"frage,omitempty"`
 	ITText       *ITText `json:"it_text,omitempty"`
+
+	// Zeitpläne und Fernstart (#2136 A2).
+	Fern     *Fern     `json:"fern,omitempty"`
+	Wahl     []Wahl    `json:"wahl,omitempty"`
+	Merkmale []Merkmal `json:"merkmale,omitempty"`
+}
+
+// Fern ist die Fußzeile zum Fernstart.
+type Fern struct {
+	Text    string `json:"text"`
+	Warn    bool   `json:"warn,omitempty"` // ohne Rückfrage
+	Knopf   Knopf  `json:"knopf"`
+	Meldung string `json:"meldung,omitempty"`
+}
+
+// Wahl ist eine Stellung des Reglers.
+type Wahl struct {
+	Knopf Knopf  `json:"knopf"`
+	Info  string `json:"info"`
+	An    bool   `json:"an,omitempty"`
+}
+
+type Merkmal struct {
+	Titel string `json:"titel"`
+	Wert  string `json:"wert"`
 }
 
 type Knopf struct {
@@ -62,7 +87,26 @@ type Zeile struct {
 	// Ergebnis: Info nennt den Ausgang eines Laufs; die Seite sagt ihn einmal an.
 	Ergebnis bool `json:"ergebnis,omitempty"`
 	// Warnung hebt Info hervor: Sie erklärt, warum hier ein anderer Knopf steht.
-	Warnung bool `json:"warnung,omitempty"`
+	Warnung bool        `json:"warnung,omitempty"`
+	Plaene  []PlanZeile `json:"plaene,omitempty"`
+	Notiz   string      `json:"notiz,omitempty"`
+}
+
+// PlanZeile ist „Automatisch ausführen“ eines Zeitplans oder, nach einer Änderung, die Frage dazu.
+type PlanZeile struct {
+	Name     string  `json:"name"`
+	Text     string  `json:"text"`
+	Info     string  `json:"info,omitempty"`
+	Schalter *Knopf  `json:"schalter,omitempty"`
+	An       bool    `json:"an,omitempty"`
+	Banner   *Banner `json:"banner,omitempty"`
+}
+
+type Banner struct {
+	Titel string `json:"titel"`
+	Text  string `json:"text"`
+	Ja    Knopf  `json:"ja"`
+	Nein  Knopf  `json:"nein"`
 }
 
 type Frage struct {
@@ -173,8 +217,14 @@ func (s *Steuerung) ansicht() Ansicht {
 		}
 		s.neuAnmeldung(&a)
 	case stAngemeldet:
-		if s.sitz != nil {
-			s.startseite(&a, s.sitz)
+		switch sitz := s.sitz; {
+		case sitz == nil:
+		case sitz.blick == "einwilligung" && sitz.wahl != nil:
+			einwilligungsBild(&a, sitz.wahl)
+		case sitz.blick == "fernstart" && sitz.liste.Fernstart != nil:
+			fernstartBild(&a, sitz)
+		default:
+			s.startseite(&a, sitz)
 		}
 	default:
 		m := meldungen[s.st]
@@ -258,12 +308,23 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 			a.SkripteText = "Es läuft immer nur eines. Die anderen sind danach wieder frei."
 		}
 		for _, sk := range sitz.liste.Skripte {
-			a.Skripte = append(a.Skripte, s.skript(sitz, sk, aktiv))
+			z := s.skript(sitz, sk, aktiv)
+			if sitz.liste.Fernstart != nil {
+				s.plaene(&z, sitz, sk)
+			}
+			a.Skripte = append(a.Skripte, z)
 		}
+	}
+	if f := sitz.liste.Fernstart; f != nil {
+		a.Fern = &Fern{Text: "Fernstart: " + reglerWort[f.Regler], Warn: f.Regler == "fern", Meldung: sitz.meldung,
+			Knopf: Knopf{Befehl: "fern_auf", Text: "Ändern", Aus: sitz.offline}}
 	}
 	switch s.frage {
 	case "abmelden":
 		a.Frage = frage("Abmelden?", "Abmelden", a.Person, aktiv)
+		if sitz.gespeichert {
+			a.Frage.Text += " Ihre Auswahl „Automatisch ausführen“ bleibt für Ihre nächste Anmeldung gespeichert."
+		}
 	case "wechseln":
 		a.Frage = frage("Person wechseln?", "Person wechseln", a.Person, aktiv)
 	}
@@ -287,7 +348,7 @@ func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 	z.Info = dauer
 	l := sitz.lauf[sk.Name]
 	if l != nil && l.aktiv {
-		z.Info = "Läuft seit " + verstrichen(s.cfg.jetzt().Sub(l.seit))
+		z.Info = "Läuft seit " + verstrichen(s.cfg.jetzt().Sub(l.seit)) + herkunftWort[l.herkunft]
 		z.Knopf = Knopf{Befehl: "lauf_abbrechen", Name: sk.Name, Text: "Abbrechen", Aus: l.run == ""}
 		return z
 	}
@@ -319,6 +380,70 @@ func (s *Steuerung) restzeit(sitz *sitzung) bool {
 	return slices.ContainsFunc(sitz.liste.Skripte, func(sk Skript) bool { return s.zuKurz(sitz, sk) })
 }
 
+var (
+	reglerWort    = map[string]string{"aus": "aus", "bestaetigen": "mit Rückfrage", "fern": "ohne Rückfrage"}
+	herkunftWort  = map[string]string{"ki": ", gestartet von Ihrer KI", "verwaltung": ", gestartet über die Verwaltungsoberfläche", "zeitplan": ", nach Zeitplan"}
+	automatikWort = "Automatisch ausführen"
+)
+
+// plaene hängt je Zeitplan „Automatisch ausführen“ an die Zeile; nach einer Änderung statt dessen die Frage.
+func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
+	for _, p := range sk.Plaene {
+		key := planKey(sk.Name, p.Name)
+		stand, geladen := sitz.zust[key]
+		pz := PlanZeile{Name: key, Text: automatikWort, Info: terminWort(p.Cron, p.Zeitzone, false)}
+		if geladen && stand.Pruefwert != "" && stand.Pruefwert != p.Pruefwert {
+			name := key + "/" + p.Pruefwert
+			pz.Banner = &Banner{Titel: "Geändert: „" + sk.Name + "“",
+				Text: unterschied(stand, merkmale(sk.Name, p)) + " Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.",
+				Ja:   Knopf{Befehl: "weiter_auto", Name: name, Text: "Weiter automatisch"},
+				Nein: Knopf{Befehl: "nicht_mehr", Name: name, Text: "Nicht mehr"}}
+		} else {
+			pz.An = sitz.zugestimmt(key, p.Pruefwert)
+			pz.Schalter = &Knopf{Befehl: "automatik", Name: key, Text: automatikWort, Aus: !geladen}
+			if pz.An {
+				z.Notiz = "Nur solange JanuaPort offen ist. Arbeiten Sie gerade am PC, fragen wir Sie vorher."
+				if n := naechster(p.Naechster, s.cfg.jetzt()); n != "" {
+					pz.Info = "· " + n
+				}
+			}
+		}
+		z.Plaene = append(z.Plaene, pz)
+	}
+}
+
+// einwilligungsBild zeigt, worauf sich „Einschalten“ bezieht (D7).
+func einwilligungsBild(a *Ansicht, w *einwilligung) {
+	m := merkmale(w.skript, w.plan)
+	a.Stand, a.Bild = "einwilligung", "einwilligung"
+	a.Titel = "„" + w.skript + "“ automatisch ausführen?"
+	a.Merkmale = []Merkmal{{"Termin", terminWort(w.plan.Cron, w.plan.Zeitzone, true)}, {"Eingabe", m.Eingabe},
+		{"Zugriff", m.Werkzeuge}, {"Quelle", quelle(w.plan.Quelle)}}
+	a.Text = "Das Skript läuft nur, solange JanuaPort offen ist. Arbeiten Sie zum Termin gerade am PC, fragen wir Sie vorher. Ohne Antwort in 5 Minuten entfällt der Termin."
+	a.Fusszeile = "Ändert sich etwas an diesen Angaben, fragen wir Sie neu."
+	a.Knoepfe = []Knopf{{Befehl: "ja", Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}
+}
+
+func fernstartBild(a *Ansicht, sitz *sitzung) {
+	f := sitz.liste.Fernstart
+	a.Stand, a.Bild, a.Titel = "fernstart", "fernstart", "Fernstart"
+	a.Text = "Ihre eigene KI kann Skripte auf diesem PC starten. Sie selbst können es auch über die Verwaltungsoberfläche. Andere Personen können das nicht."
+	wahl := func(wert, text, info string, aus bool) Wahl {
+		return Wahl{Knopf: Knopf{Befehl: "fern", Name: wert, Text: text, Aus: aus || sitz.offline}, Info: info, An: f.Regler == wert}
+	}
+	ohne := "Ihre KI startet Skripte sofort, auch während Sie arbeiten."
+	if !f.OhneRueckfrageErlaubt {
+		ohne = "Ihre IT hat das nicht erlaubt."
+	}
+	a.Wahl = []Wahl{
+		wahl("aus", "Aus", "Nur Sie starten Skripte, hier in diesem Fenster. Eingeschaltete Zeitpläne laufen weiter.", false),
+		wahl("bestaetigen", "Mit Rückfrage", "Sie entscheiden bei jedem Start.", false),
+		wahl("fern", "Ohne Rückfrage", ohne, !f.OhneRueckfrageErlaubt),
+	}
+	a.Fusszeile = "Gilt, bis Ihre Anmeldung endet. Danach steht der Fernstart wieder auf „Mit Rückfrage“."
+	a.Knoepfe = []Knopf{{Befehl: "fern_zu", Text: "Fertig", Haupt: true}}
+}
+
 func ergebnis(ende string) string {
 	switch ende {
 	case "ok":
@@ -347,6 +472,8 @@ func ablehnung(code string) string {
 		return "Ihre IT hat das angehalten."
 	case "zu_viele":
 		return "Zu viele Versuche. Bitte warten Sie kurz."
+	case "geaendert":
+		return "Nicht gestartet: Das Skript wurde inzwischen geändert."
 	}
 	return "Nicht geklappt. Bitte versuchen Sie es noch einmal."
 }
