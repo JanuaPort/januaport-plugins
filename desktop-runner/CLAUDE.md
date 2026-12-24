@@ -1271,7 +1271,14 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     belegt Zulassung und Lauf nicht), geschieht nichts und der Exit-Code ist 3; sonst endet er, danach das Bedienfeld auf dem Weg seines Menüs (notfalls hart).
     Exit 0 beendet oder nichts lief, 1 Fehler (auch: ein Läufer ohne das Signal hält die Sperre). Ein gleiches Konto kann die Ereignisse selbst setzen; das gibt ihm nicht
     mehr als ein Beenden per Task-Manager.
+    **Zeitpläne und Fernstart (#2136 A2, Kern #2191):** Das Fensterprogramm fragt im Takt (3 s) `angebote`, auch bei geschlossenem Fenster, und startet nach
+    Annahme wie beim Klick (`lauf_abholen`). Der Kern führt Termine, Regler und Prüfwert; ein Kern ohne Route oder Felder blendet die Funktion still aus. Die
+    Zustimmung „Automatisch ausführen“ liegt je Zeitplan beim Läufer (Zustandsdatei `zustimmung`, DPAPI wie die übrigen; Person nur als Prüfwert), geht über die
+    geschlossenen Nachrichten `zustimmung_lesen`/`zustimmung_setzen`/`zustimmung`, überlebt Ablauf, 401, Neustart und Abmelden und fällt bei „Person wechseln“
+    und anderer Person weg. Skripte bekommen sie nicht; setzen kann nur das Bedienfeld (Pipe-Prüfung wie oben). `zustand` nennt zusätzlich `frei` (Leerlaufregel
+    der Konfiguration). Einzelheiten und Regeln: [hauptfenster/CLAUDE.md](internal/hauptfenster/CLAUDE.md).
     Tests: `persoenlich_test.go`, `pcsitzung_test.go`, `anlage_test.go`, `stilllegen_test.go`, `internal/hauptfenster`, `internal/pipe/anmeldung_test.go`,
+    `pipe/zustimmung_test.go`, `client/zustimmung_test.go`, `client/pcsitzung_angebot_test.go`, nativ `cmd/bedienfeld/frage_windows_test.go`,
     nativ `beenden_windows_test.go`, `webview_speicher_windows_test.go`, `zeigen_windows_test.go`.
 
 ## Benannte Grenzen

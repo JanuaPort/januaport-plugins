@@ -716,8 +716,23 @@ die die Anmeldung am PC eingeschaltet hat. Am Gerät noch nicht belegt.
 3. Danach sehen Sie Ihre Apps und Skripte. Die Anmeldung gilt höchstens 12 Stunden. Skripte laufen nur, solange Sie
    angemeldet sind und JanuaPort läuft.
 4. „Abmelden“ und „Person wechseln“ brechen laufende Skripte ab, schließen die Apps und löschen die Daten der Anmeldung auf
-   dem Rechner. Bei Microsoft bleiben Sie im Browser angemeldet.
+   dem Rechner. Bei Microsoft bleiben Sie im Browser angemeldet. Ihre Auswahl „Automatisch ausführen“ bleibt nach
+   „Abmelden“ für Ihre nächste Anmeldung gespeichert; „Person wechseln“ löscht sie.
 5. **Nutzen mehrere Personen einen PC, braucht jede ein eigenes Windows-Konto.** Abmelden allein genügt nicht.
+
+### Zeitpläne und Start aus der Ferne
+
+Braucht eine Anlage mit Zeitplänen und Fernstart für die Anmeldung am PC (JanuaPort/januaport#2191); sonst fehlen die
+Bedienelemente. Beides geht nur, solange Sie angemeldet sind und JanuaPort läuft; das Fenster darf zu sein.
+
+- **Automatisch ausführen:** Das Häkchen steht bei Skripten mit Zeitplan. Vor dem Einschalten sehen Sie Termin, Eingabe,
+  Zugriff und Quelle. Ändert sich eine dieser Angaben oder das Skript, läuft es nicht mehr von allein, bis Sie neu
+  entschieden haben. Zum Termin startet es sofort, wenn an diesem PC gerade niemand arbeitet; sonst fragt ein kleines
+  Fenster. Ohne Antwort entfällt der Termin; „Ablehnen“ gilt für diesen Termin auf allen Ihren PCs.
+- **Fernstart** (unten im Fenster): „Aus“, „Mit Rückfrage“ (Standard) oder „Ohne Rückfrage“. Er lässt Ihre eigene KI
+  und Sie selbst über die Verwaltungsoberfläche Skripte auf diesem PC starten. „Ohne Rückfrage“ geht nur, wenn Ihre IT
+  es erlaubt. Die Stellung gilt bis zum Ende der Anmeldung.
+- Die Rückfrage nimmt nie die Tastatur: Enter oder Leertaste starten nichts, nur ein Klick.
 
 ### Anleitung für die IT
 

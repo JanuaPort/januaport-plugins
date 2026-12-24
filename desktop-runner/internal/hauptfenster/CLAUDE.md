@@ -5,13 +5,16 @@ Es gelten zusätzlich die Regeln in `../../CLAUDE.md`, vor allem Invarianten 16,
 ## Verantwortung
 
 Steuerung und Oberfläche des Hauptfensters für die Anmeldung mit dem Firmenkonto (JanuaPort/januaport#2136): Erststart,
-Weiter im Browser, Startseite mit Apps und Skripten, Abmelden, Personenwechsel und alle Fehlerbilder. Reines Go ohne Netz,
+Weiter im Browser, Startseite mit Apps und Skripten, Abmelden, Personenwechsel, Zeitpläne und Fernstart (Kern
+JanuaPort/januaport#2191) und alle Fehlerbilder. Reines Go ohne Netz,
 Datei und Windows; alles Äußere kommt über die Nähte in `Config`. Die Tests laufen deshalb unter Linux.
 
 | Datei | Verantwortung |
 |---|---|
 | `typen.go` | Nähte (`Anlage`, `Sitzung`, `Ruecksprung`, `Apps`, `Config`), feste Fehlerklasse `Fehler`, Fristen |
 | `steuerung.go` | Zustandsmaschine: Zustand des Läufers, Anmeldeversuch, Sitzung, Läufe, geschlossene Befehlsliste |
+| `angebot.go` | Angebote aus Fernstart und Zeitplan: Takt, Entscheidung, Rückfrage, Annehmen/Ablehnen, Regler, Zustimmung |
+| `zeitplan.go` | Zeitpläne in Worten: cron, Zeitzone, Eingabe als Text, Merkmale der Zustimmung, „bisher, jetzt“ |
 | `ansicht.go` | Das Bild zum Stand in Worten: jeder Text für den Anwender steht hier (Sie-Form) |
 | `seite.go`, `seite/` | HTML, CSS und Skript der Oberfläche, als `embed` Teil der signierten Exe |
 
@@ -21,7 +24,7 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
 ## Schnittstelle
 
 `Neu(Config)`, `Nachricht` (Pipe), `Befehl` (Seite), `Ausgang` (Seite: Ansicht bei Änderung, danach `{"typ":"vorn"}`),
-`Vorn`, `Ansicht`, `Bereit`, `Persoenlich`, `Beschaeftigt`, `Close`, `Seite()`. Alles ist nebenläufig sicher;
+`Vorn`, `Antwort` (auf die native Rückfrage), `Ansicht`, `Bereit`, `Persoenlich`, `Beschaeftigt`, `Close`, `Seite()`. Alles ist nebenläufig sicher;
 `Befehl` und `Nachricht` blockieren nie, Wirkungen laufen außerhalb der Sperre.
 
 ## Invarianten
@@ -30,8 +33,10 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
    Einmalschlüssel geht sofort an den Läufer (`lauf_abholen`) und wird nicht gehalten. Die Vergleichszahl ist das einzige
    Kennzeichen der Anmeldung auf der Seite.
 2. **Geschlossene Befehlsliste** (`befehl`, `Befehl`): flaches JSON aus Zeichenketten ohne Doppelte; `name` nur bei
-   `app_oeffnen`, `starten`, `lauf_abbrechen`, `adresse` nur bei `anmelden`; Unbekanntes und gerade nicht Angebotenes
-   bleibt ohne Wirkung. Keine Brücke der Apps.
+   `app_oeffnen`, `starten`, `lauf_abbrechen`, `automatik`, `weiter_auto`, `nicht_mehr`, `fern`, `adresse` nur bei
+   `anmelden`; Unbekanntes und gerade nicht Angebotenes bleibt ohne Wirkung. In den Ansichten „Einwilligung“ und
+   „Fernstart“ wirken nur deren eigene Befehle. **Die Seite kann die native Rückfrage nicht beantworten.** Keine Brücke
+   der Apps.
 3. **Nach dem Ablauf kein Aufruf** (`abgelaufen`) und nach 401 oder Abmelden keiner mit dem alten Geheimnis; 429 wartet im
    Client `Retry-After`.
 4. **Abmelden und Personenwechsel (E8):** Läufe abbrechen, `anmeldung/ende`, App-Fenster schließen, dann erst löscht der
@@ -56,10 +61,26 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
 10. Die Oberfläche kommt nur aus dem Arbeitsspeicher (CSP ohne `inline`, ohne `connect`); es gibt keinen Ordner auf der
    Platte und keinen Ersatzweg, wenn WebView2 fehlt (dann nativer Dialog).
 
-**Auslöser austauschbar:** Ein Lauf entsteht in `starte` aus einem Klick. Zeitpläne und Fernstart (JanuaPort/januaport#2191)
-sind nicht gebaut; der Kern dafür fehlt.
+11. **Zeitpläne und Fernstart** (`angebot.go`): Gefragt wird alle 3 s (`AngebotTakt`), auch bei geschlossenem Fenster,
+    nur mit bekannter Funktion, Verbindung, Läufer `arbeitet` und gültiger Sitzung. Fehlen Route oder Felder (älterer
+    Kern), fehlt die Funktion still. Den Regler führt der Kern; zwei Stellungen gehen nacheinander, die letzte gilt.
+12. **Ein Termin startet von allein nur mit Zustimmung:** gespeicherter Prüfwert gleich dem des Angebots. Sonst bleibt
+    das Angebot liegen (Ablehnen gälte für alle PCs der Person). Freier Rechner (`frei` des Läufers): sofort; sonst
+    Rückfrage. Läuft ein Skript: nichts, der Kern hält den Termin. Ein Angebot wird höchstens einmal angenommen;
+    `rueckfrage_noetig` führt zur Rückfrage, `angebot_weg` verwirft still.
+13. **Die Rückfrage ist ein natives Fenster** (`Config.Rueckfrage`, `cmd/bedienfeld/frage_windows.go`), nie Teil der
+    Seite. Nur `Antwort` mit der gezeigten Nummer zählt; endet das Angebot (Frist, anderer PC, Halt, Verbindung), geht
+    es ohne Meldung. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen.
+14. **Zustimmung** liegt beim Läufer (Pipe `zustimmung_lesen`/`zustimmung_setzen`), nie beim Fenster auf der Platte. Die
+    Person geht nur als Prüfwert aus Adresse und Anzeigename mit; der Prüfwert des Kerns enthält die Person. Die
+    Merkmale enthalten keinen Namen. Gespeichert wird nur der gezeigte Stand.
+
+**Auslöser:** Ein Lauf entsteht aus einem Klick (`starte`) oder aus der Annahme eines Angebots (`nimmAn`); beide laufen
+über `laufe` und `lauf_abholen`.
 
 ## Tests
 
-`hauptfenster_test.go` (Zustände, Texte, Fristen, E8-Reihenfolge, Befehlsliste), `seite_test.go` (CSP, kein Inline, keine
-Fremdadressen). Die Seite im echten Browser belegen die nativen Sonden in `fensterio/webview_speicher_windows_test.go`.
+`hauptfenster_test.go` (Zustände, Texte, Fristen, E8-Reihenfolge, Befehlsliste), `angebot_test.go` (Zeitpläne,
+Fernstart, Rückfrage, Zustimmung), `seite_test.go` (CSP, kein Inline, keine Fremdadressen). Die Seite im echten Browser
+belegen die nativen Sonden in `fensterio/webview_speicher_windows_test.go`, die Rückfrage
+`cmd/bedienfeld/frage_windows_test.go`.

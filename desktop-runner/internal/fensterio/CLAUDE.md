@@ -123,3 +123,6 @@ Schicht 1 gesperrt, Navigation nur auf diese eine Seite, Nachrichten nur von ihr
 `TestWindowsWebViewSpeicher`. `Runtime.OpenMit` öffnet eine App mit der App-Sitzung aus der Anmeldung: ohne Anmeldeleiste und ohne eigene Anmeldung (die Person ist
 schon angemeldet); B3-Liste um die `PC*`-Typen erweitert. `loopback_windows.go` bleibt die einzige Listener-Ausnahme; die Anmeldung am PC nutzt denselben Rückruf,
 nur mit Text in Sie-Form.
+`haupt.go` reicht auch Zeitpläne, Angebote, Annahme, Ablehnung und Regler durch (#2136 A2); `HauptConfig.Rueckfrage`
+gibt die native Rückfrage auf dem UI-Thread an das Bedienfeld, `Haupt.Antwort` die Antwort zurück. `Rueckfrage` ist ein
+Alias, damit das Bedienfeld `internal/hauptfenster` nicht importiert.
