@@ -141,6 +141,10 @@ Text ohne geschlossene Liste; die Vertragsfassung ändert sich dadurch nicht.
 
 `tools/list` ergänzt `_meta["januaport.ai/runner"].desktop_pins` je Pin um
 `{name,commit,path,algo,state,reason,declared_tools,timeout_s,input_schema,description}`.
+`description` und `input_schema` stehen zusammen höchstens mit 16 KiB je Pin im Draht
+(`MaxDesktopEingabeBytes`, JanuaPort/januaport#2202), sonst als `""` und `null` wie bei einem nicht bereiten Pin.
+Der Kern liest sie ab #2202 für die Eingabefelder des Fensters; ältere Kerne übergehen sie.
+Golden: `golden/desktop_pins_eingabe.json` (im Kern unverändert unter `cmd/jnpt/testdata/script-runner-contract/`).
 Ein `invalid` Desktop-Pin nennt in `reason` seinen Grund. Weicht `name` in
 `jnpt-desktop.yaml` vom Pin-Namen ab und ist er selbst ein gültiger Pin-Name, lautet er
 `manifest_name` (JanuaPort/januaport#1555); fehlt der Name oder verletzt er das Muster,

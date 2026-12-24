@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2202** — `description` und `input_schema` eines Desktop-Pins stehen in `desktop_pins`
+  nur noch bis zusammen 16 KiB. Größere Angaben fehlen (`""` und `null`); der Pin bleibt bereit. Der Kern zeigt
+  daraus im Fenster Anzeigename, Beschreibung und Eingabefelder. Wirkung beim Betreiber: keine; ein Manifest mit
+  sehr großem Schema startet im Fenster ohne Eingabefelder wie bisher.
+
 - **JanuaPort/januaport#2166** — Der Git-Speicher des Abholers wächst nicht mehr
   mit jedem neuen Zweigkopf: Er packt selbst neu und hält eine Grenze ein
   (`JNPT_SCRIPT_RUNNER_STORE_MAX_MB`, 64..1048576, Standard 4096, in der

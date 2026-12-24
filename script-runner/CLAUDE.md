@@ -684,6 +684,9 @@ gebunden an die geprüfte Zweigfreigabe. Jeder Eintrag trägt in jedem Zustand
 die Pflichtfelder `name`, `commit`, `path`, `algo` aus `desktop-pins.json`,
 nicht aus dem Repository-Manifest. Der Kern ordnet Deklarationen nur bei
 Übereinstimmung von Name, Commit **und** Pfad mit seinem eigenen Pin zu.
+`description` und `input_schema` gehen je Pin nur bis zusammen 16 KiB in den Draht (`contract.DesktopEingabe`,
+JanuaPort/januaport#2202), sonst fehlen beide; der Kern leitet daraus die Eingabefelder seines Fensters ab und prüft
+die Eingabe damit. Die Werkzeugdeklaration hängt nicht daran.
 Eine Neuanlage unter demselben Namen veröffentlicht die neue Identität und
 deren Deklaration. Pinentzug beendet im Kern alle offenen Aufträge des Pins
 mit `denied` und bricht einen laufenden Lauf ab; der script-runner bleibt
