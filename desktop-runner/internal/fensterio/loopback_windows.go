@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/anmeldung"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/hauptfenster"
 )
 
 const loginLifetime = 5 * time.Minute
@@ -27,8 +28,29 @@ type loopback struct {
 func (l *loopback) Port() int { return l.port }
 func (l *loopback) Close()    { l.cancel() }
 
-// Einzige TCP-Listener-Ausnahme im Modul. Lebensdauer ab Knopfdruck, nie im Ruhezustand.
+// Die Sätze auf der Seite, auf der der Browser nach der Anmeldung landet.
+const (
+	rueckkehrApp       = "Du kannst zum App-Fenster zurückkehren."
+	rueckkehrAnmeldung = "Sie können dieses Fenster schließen und zu JanuaPort zurückkehren."
+)
+
 func newLoopback(parent context.Context, f anmeldung.Flow) (*loopback, error) {
+	return listenLoopback(parent, f, rueckkehrApp)
+}
+
+// ruecksprung ist der Rücksprung der Anmeldung am PC (#2136): derselbe Empfänger, in der Sie-Form.
+func ruecksprung(parent context.Context, f anmeldung.Flow) (hauptfenster.Ruecksprung, error) {
+	l, err := listenLoopback(parent, f, rueckkehrAnmeldung)
+	if err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
+func (l *loopback) Ergebnis() <-chan anmeldung.Result { return l.result }
+
+// Einzige TCP-Listener-Ausnahme im Modul. Lebensdauer ab Knopfdruck, nie im Ruhezustand.
+func listenLoopback(parent context.Context, f anmeldung.Flow, rueckkehr string) (*loopback, error) {
 	ctx, cancel := context.WithTimeout(parent, loginLifetime)
 	listener, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
@@ -63,7 +85,7 @@ func newLoopback(parent context.Context, f anmeldung.Flow) (*loopback, error) {
 		consumed = true
 		// Serve beendet sich sofort; Shutdown lässt nur diese feste Antwort fertig schreiben.
 		_ = listener.Close()
-		_, _ = io.WriteString(w, "<!doctype html><html lang=de><meta charset=utf-8><title>JanuaPort</title><p>Du kannst zum App-Fenster zurückkehren.</p></html>")
+		_, _ = io.WriteString(w, "<!doctype html><html lang=de><meta charset=utf-8><title>JanuaPort</title><p>"+rueckkehr+"</p></html>")
 		l.result <- result
 	})
 	go func() {
