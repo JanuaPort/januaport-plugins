@@ -19,6 +19,7 @@ type hauptFenster interface {
 	Persoenlich() bool
 	Zeigen(bool)
 	Antwort(id string, starten bool)
+	ZeitplanPruefen() bool
 	Pumpen()
 	Ende()
 }

@@ -352,6 +352,9 @@ func (a *application) eventsReady() {
 }
 
 func (a *application) render() {
+	if a.haupt != nil {
+		a.model.SetZeitplanPruefen(a.haupt.ZeitplanPruefen())
+	}
 	v := a.model.View()
 	n := notifyData{Window: a.window, ID: 1, Flags: trayFlags, Callback: wmTray, Icon: a.icons[v.Color]}
 	n.Size = uint32(unsafe.Sizeof(n))

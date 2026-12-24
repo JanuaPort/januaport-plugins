@@ -60,8 +60,10 @@ type Model struct {
 	noticeFor *Dialog
 	// fernNotice steht an, bis das Bedienfeld die Blase für einen Fernstart gezeigt hat (#1726 S3).
 	fernNotice bool
-	apps       []string
-	hk         hotkeys // Tastenkürzel für Setups (#1240 F-T), siehe hotkey.go
+	// zeitplan: Ein eingeschalteter Zeitplan hat sich geändert (#2202); gemeldet vom Hauptfenster.
+	zeitplan bool
+	apps     []string
+	hk       hotkeys // Tastenkürzel für Setups (#1240 F-T), siehe hotkey.go
 }
 
 func New() *Model { return &Model{fault: true} }
@@ -164,6 +166,9 @@ func (m *Model) Tick(now time.Time) Effects {
 	return Effects{}
 }
 
+// SetZeitplanPruefen meldet, ob die Person über einen geänderten Zeitplan entscheiden muss.
+func (m *Model) SetZeitplanPruefen(an bool) { m.zeitplan = an }
+
 func (m *Model) View() Display {
 	v := Display{Color: "purple", Tooltip: FaultText}
 	available := m.connected && m.ready && !m.fault
@@ -197,6 +202,9 @@ func (m *Model) View() Display {
 		}
 		if m.dialog != nil {
 			v.Tooltip += " · Rückfrage wartet"
+		}
+		if m.zeitplan {
+			v.Tooltip += " · Zeitplan prüfen"
 		}
 	}
 	paused := m.status.Zustand == "pausiert"
@@ -242,6 +250,10 @@ func (m *Model) View() Display {
 	v.Menu = append(v.Menu, m.belegtItems()...)
 	for _, n := range m.apps {
 		v.Menu = append(v.Menu, Item{"app:" + n, "App öffnen: " + n, true})
+	}
+	if m.zeitplan && !m.fault {
+		// Nur ein Hinweis: Das Hauptfenster kommt allein über Symbol und Startmenü nach vorn.
+		v.Menu = append(v.Menu, Item{"zeitplan_pruefen", "Zeitplan prüfen … (Symbol anklicken)", false})
 	}
 	v.Menu = append(v.Menu, Item{"exit", "Bedienfeld schließen (Läufer arbeitet weiter)", true})
 	// Eine Störung bleibt violett mit ihrem festen Text; die Abweisung eines Kürzels überdeckt sie nicht.
