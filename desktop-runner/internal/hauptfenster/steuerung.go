@@ -679,7 +679,7 @@ func (s *Steuerung) Befehl(roh string) {
 	name, mitName := m["name"]
 	b := m["befehl"]
 	brauchtName := b == "app_oeffnen" || b == "starten" || b == "lauf_abbrechen" ||
-		b == "automatik" || b == "weiter_auto" || b == "nicht_mehr" || b == "fern"
+		b == "automatik" || b == "einschalten" || b == "weiter_auto" || b == "nicht_mehr" || b == "fern"
 	if mitName != brauchtName || mitAdresse && b != "anmelden" {
 		return
 	}
@@ -758,8 +758,8 @@ func (s *Steuerung) imBlick(sitz *sitzung, b, name string) []func() {
 	switch {
 	case b == "bereit":
 		s.gesendet = nil
-	case sitz.blick == "einwilligung" && b == "ja":
-		return s.bestaetige(sitz)
+	case sitz.blick == "einwilligung" && b == "einschalten":
+		return s.bestaetige(sitz, name)
 	case sitz.blick == "einwilligung" && b == "nein":
 		sitz.blick, sitz.wahl = "", nil
 	case sitz.blick == "fernstart" && b == "fern_zu":

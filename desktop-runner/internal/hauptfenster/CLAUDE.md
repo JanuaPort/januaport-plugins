@@ -33,7 +33,7 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
    Einmalschlüssel geht sofort an den Läufer (`lauf_abholen`) und wird nicht gehalten. Die Vergleichszahl ist das einzige
    Kennzeichen der Anmeldung auf der Seite.
 2. **Geschlossene Befehlsliste** (`befehl`, `Befehl`): flaches JSON aus Zeichenketten ohne Doppelte; `name` nur bei
-   `app_oeffnen`, `starten`, `lauf_abbrechen`, `automatik`, `weiter_auto`, `nicht_mehr`, `fern`, `adresse` nur bei
+   `app_oeffnen`, `starten`, `lauf_abbrechen`, `automatik`, `einschalten`, `weiter_auto`, `nicht_mehr`, `fern`, `adresse` nur bei
    `anmelden`; Unbekanntes und gerade nicht Angebotenes bleibt ohne Wirkung. In den Ansichten „Einwilligung“ und
    „Fernstart“ wirken nur deren eigene Befehle. **Die Seite kann die native Rückfrage nicht beantworten.** Keine Brücke
    der Apps.
@@ -54,7 +54,7 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
 8. **Vorlesen und Tastatur:** Nur beim Wechsel des `stand` setzt `app.js` den Fokus, und zwar auf Überschrift, Name der
    Person oder Text (`data-ziel`), nie auf einen Knopf; einzig ein eben erschienener Fehler zur Adresse führt ins Feld.
    Es ist nur der Fokus in der Seite, das Programm ruft dafür kein `MoveFocus` und holt nichts nach vorn (F1). Zeilenknöpfe
-   heißen „Name: Text“; `Zeile.Ergebnis` wird genau einmal angesagt (`#ansage`), der Sekundenzähler nie. Nativ:
+   und Häkchen heißen „Name: Text“; `Zeile.Ergebnis` wird genau einmal angesagt (`#ansage`), der Sekundenzähler nie. Nativ:
    `TestWindowsWebViewSpeicher/vorlesen_und_tastatur`.
 9. **Ohne Verbindung** sind „Öffnen“ und „Starten“ gesperrt, im Bild und in `oeffne`/`starte`. Aus `kein_zugriff` und
    `platz_gesperrt` führt „Person wechseln“ heraus: „Erneut anmelden“ nähme wieder dasselbe Browser-Konto.
@@ -70,12 +70,17 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
     `rueckfrage_noetig` führt zur Rückfrage, `angebot_weg` verwirft still.
 13. **Die Rückfrage ist ein natives Fenster** (`Config.Rueckfrage`, `cmd/bedienfeld/frage_windows.go`), nie Teil der
     Seite. Nur `Antwort` mit der gezeigten Nummer zählt; endet das Angebot (Frist, anderer PC, Halt, Verbindung), geht
-    es ohne Meldung. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen. Die Knöpfe wirken erst nach
+    es ohne Meldung. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen. Die Eingabe steht eingerückt
+    und in Anführungszeichen unter „Mit diesen Angaben:“, ihr eigene Anführungszeichen werden ersetzt
+    (`RueckfrageTexte`): Die KI bestimmt Namen und Werte. Das Fenster misst den Text und nimmt die erste Fassung aus
+    `Rueckfrage.Kuerzer`, die hineinpasst. Die Knöpfe wirken erst nach
     `fenster.OeffnenWartezeit`. Das Fenster schließt sich beim Klick selbst, darum leert `nimmAn` die gezeigte Frage:
     Scheitert die Annahme und kommt das Angebot wieder, wird neu gefragt.
 14. **Zustimmung** liegt beim Läufer (Pipe `zustimmung_lesen`/`zustimmung_setzen`), nie beim Fenster auf der Platte. Die
     Person geht nur als Prüfwert aus Adresse und Anzeigename mit; der Prüfwert des Kerns enthält die Person. Die
-    Merkmale enthalten keinen Namen. Gespeichert wird nur der gezeigte Stand.
+    Merkmale enthalten keinen Namen. Gespeichert wird nur der gezeigte Stand: „Einschalten“ und „Weiter automatisch“
+    tragen den Prüfwert, ein Knopf von vor einer Änderung speichert nichts und die Ansicht sagt es. Gekürzt wird nur das
+    Gespeicherte (`pipe.MaxMerkmal`); Einwilligung und Hinweis zeigen die Worte aus `inWorten` ganz.
 
 **Auslöser:** Ein Lauf entsteht aus einem Klick (`starte`) oder aus der Annahme eines Angebots (`nimmAn`); beide laufen
 über `laufe` und `lauf_abholen`.

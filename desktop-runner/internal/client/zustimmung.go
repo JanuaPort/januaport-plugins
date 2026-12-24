@@ -5,7 +5,8 @@ import (
 )
 
 // „Automatisch ausführen“ je Zeitplan (#2136 A2) liegt nur auf diesem PC, geschützt wie der übrige Zustand. Das
-// Fenster liest und setzt über die Pipe; Skripte haben keinen Weg dorthin. Die Auswahl überlebt Abmelden, 401, Ablauf
+// Fenster liest und setzt über die Pipe; für Skripte ist kein Weg dorthin vorgesehen. Die Pipe prüft das Programm am
+// anderen Ende; gegen Schadcode im selben Windows-Konto ist das keine Grenze. Die Auswahl überlebt Abmelden, 401, Ablauf
 // und Neustart. „Person wechseln“ löscht sie, ebenso eine andere Person, die sich anmeldet.
 
 const (

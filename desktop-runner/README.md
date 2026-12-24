@@ -726,8 +726,8 @@ Braucht eine Anlage mit Zeitplänen und Fernstart für die Anmeldung am PC (Janu
 Bedienelemente. Beides geht nur, solange Sie angemeldet sind und JanuaPort läuft; das Fenster darf zu sein.
 
 - **Automatisch ausführen:** Das Häkchen steht bei Skripten mit Zeitplan. Vor dem Einschalten sehen Sie Termin, Eingabe,
-  Zugriff und Quelle. Ändert sich eine dieser Angaben oder das Skript, läuft es nicht mehr von allein, bis Sie neu
-  entschieden haben. Zum Termin startet es sofort, wenn an diesem PC gerade niemand arbeitet; sonst fragt ein kleines
+  Zugriff und Quelle. Ändert sich eine dieser Angaben, läuft es nicht mehr von allein, bis Sie neu entschieden haben.
+  Ein neuer Stand desselben Skripts mit gleicher Quelle und gleichem Zugriff läuft weiter. Zum Termin startet es sofort, wenn an diesem PC gerade niemand arbeitet; sonst fragt ein kleines
   Fenster. Ohne Antwort entfällt der Termin; „Ablehnen“ gilt für diesen Termin auf allen Ihren PCs.
 - **Fernstart** (unten im Fenster): „Aus“, „Mit Rückfrage“ (Standard) oder „Ohne Rückfrage“. Er lässt Ihre eigene KI
   und Sie selbst über die Verwaltungsoberfläche Skripte auf diesem PC starten. „Ohne Rückfrage“ geht nur, wenn Ihre IT

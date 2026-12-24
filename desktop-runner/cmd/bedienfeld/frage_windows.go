@@ -3,9 +3,8 @@
 package main
 
 import (
-	"strings"
 	"time"
-	"unicode/utf8"
+	"unsafe"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
@@ -20,16 +19,50 @@ import (
 const (
 	frageKnopfStarten  = 300
 	frageKnopfAblehnen = 301
+
+	// Maße bei 96 DPI: Breite und Grenzen des Textfelds, darunter Platz für die Knöpfe.
+	frageBreite  = 590
+	frageTextMin = 80
+	frageTextMax = 470
+	frageRand    = 130
+
+	ssEditControl = 0x2000 // bricht auch ein langes Wort um und zeigt keine halbe Zeile
 )
 
-// frageHoehe ist die Fensterhöhe bei 96 DPI: nach den Zeilen des Textes, begrenzt, damit die Knöpfe auch bei langer
-// Eingabe auf dem Bildschirm bleiben.
-func frageHoehe(text string) int {
-	zeilen := 0
-	for _, z := range strings.Split(text, "\n") {
-		zeilen += 1 + utf8.RuneCountInString(z)/70
+var (
+	frageGetDC        = user.proc("GetDC")
+	frageReleaseDC    = user.proc("ReleaseDC")
+	frageDrawText     = user.proc("DrawTextW")
+	frageSelectObject = systemDLL("gdi32.dll").proc("SelectObject")
+)
+
+// frageMass wählt die erste Fassung, die in die Höhe passt, und nennt die Fensterhöhe bei 96 DPI. Passt keine, bleibt
+// die letzte; die Höhe ist begrenzt, damit die Knöpfe auf dem Bildschirm bleiben.
+func (a *application) frageMass(texte []string, ppi int) (string, int) {
+	text, hoehe := "", 0
+	for _, t := range texte {
+		text, hoehe = t, a.textHoehe(t, ppi)
+		if hoehe <= frageTextMax {
+			break
+		}
 	}
-	return min(max(zeilen*20+10, 80), 470) + 130
+	return text, min(max(hoehe, frageTextMin), frageTextMax) + frageRand
+}
+
+// textHoehe misst, wie hoch der Text im Feld wird (in Maßen bei 96 DPI).
+func (a *application) textHoehe(text string, ppi int) int {
+	dc, _, _ := frageGetDC.Call(a.window)
+	if dc == 0 {
+		return frageTextMax
+	}
+	defer frageReleaseDC.Call(a.window, dc)
+	alt, _, _ := frageSelectObject.Call(dc, dpi.Font(ppi))
+	defer frageSelectObject.Call(dc, alt)
+	r := winRect{Right: int32(dpi.Scale(frageBreite, ppi))}
+	// DT_CALCRECT, DT_WORDBREAK, DT_NOPREFIX, DT_EDITCONTROL wie das Feld
+	frageDrawText.Call(dc, uintptr(unsafe.Pointer(wide(text))), ^uintptr(0), uintptr(unsafe.Pointer(&r)), 0x400|0x10|0x800|0x2000)
+	ppi = dpi.Normalize(ppi)
+	return (int(r.Bottom-r.Top)*dpi.Base+ppi-1)/ppi + 4
 }
 
 // frageZeigen öffnet die Rückfrage anstelle einer früheren; nil schließt sie nur.
@@ -41,7 +74,7 @@ func (a *application) frageZeigen(r *fensterio.Rueckfrage) {
 	sw, _, _ := getSystemMetrics.Call(0)
 	sh, _, _ := getSystemMetrics.Call(1)
 	a.frageGeo.start(a.window)
-	hoehe := frageHoehe(r.Text)
+	text, hoehe := a.frageMass(append([]string{r.Text}, r.Kuerzer...), a.frageGeo.dpi)
 	win := dpi.Box{W: 640, H: hoehe}.Scaled(a.frageGeo.dpi)
 	x, y := max(0, (int(sw)-win.W)/2), max(0, (int(sh)-win.H)/2)
 	h := createWindow(dialogExStyle, "JanuaPortBedienfeld", r.Titel, 0x80000000|0x00c00000|0x00080000, x, y, win.W, win.H, a.window, 0)
@@ -49,7 +82,8 @@ func (a *application) frageZeigen(r *fensterio.Rueckfrage) {
 		return
 	}
 	a.frage, a.frageID = h, r.ID
-	a.frageGeo.create("STATIC", r.Text, 0x40000000|0x10000000|0x80, dpi.Box{X: 20, Y: 20, W: 590, H: hoehe - 130}, h, 0) // SS_NOPREFIX
+	// SS_NOPREFIX: „&“ bleibt Text.
+	a.frageGeo.create("STATIC", text, 0x40000000|0x10000000|ssEditControl|0x80, dpi.Box{X: 20, Y: 20, W: frageBreite, H: hoehe - frageRand}, h, 0)
 	for i, text := range []string{r.Ja, r.Nein} {
 		b := a.frageGeo.create("BUTTON", text, buttonStyle, dpi.Box{X: 20 + i*300, Y: hoehe - 100, W: 285, H: 40}, h, uintptr(frageKnopfStarten+i))
 		if b == 0 {

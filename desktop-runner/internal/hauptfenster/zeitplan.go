@@ -18,10 +18,11 @@ import (
 // sieht. Eingaben sind fremder Text: Sie bleiben Text ohne Steuer- und Richtungszeichen, gekürzt ist erkennbar.
 
 const (
-	maxWert    = 80
-	maxAngaben = 6
-	gekuerzt   = "… (gekürzt)"
-	zoneHier   = "Europe/Berlin"
+	maxWert        = 80
+	maxAngaben     = 6
+	gekuerzt       = "… (gekürzt)"
+	weitereAngaben = "weitere Angaben " + gekuerzt
+	zoneHier       = "Europe/Berlin"
 )
 
 var tage = [7]string{"sonntags", "montags", "dienstags", "mittwochs", "donnerstags", "freitags", "samstags"}
@@ -162,35 +163,43 @@ func kurz(s string, n int) string {
 
 // angaben macht aus der Eingabe (JSON-Objekt) Zeilen „Name: Wert“ in ihrer Reihenfolge, höchstens sechs.
 func angaben(roh json.RawMessage) []string {
+	zeilen, mehr := angabenBis(roh, maxWert, maxAngaben)
+	if mehr {
+		zeilen = append(zeilen, weitereAngaben)
+	}
+	return zeilen
+}
+
+// angabenBis kürzt Namen und Werte auf wert Zeichen und zählt höchstens n Zeilen; mehr sagt, dass etwas fehlt.
+func angabenBis(roh json.RawMessage, wert, n int) (out []string, mehr bool) {
 	d := json.NewDecoder(bytes.NewReader(roh))
 	d.UseNumber()
 	if t, err := d.Token(); err != nil || t != json.Delim('{') {
-		return nil
+		return nil, false
 	}
-	var out []string
 	for d.More() {
 		k, err := d.Token()
-		var wert json.RawMessage
-		if err != nil || d.Decode(&wert) != nil {
-			return out
+		var roher json.RawMessage
+		if err != nil || d.Decode(&roher) != nil {
+			return out, false
 		}
-		if len(out) == maxAngaben {
-			return append(out, "weitere Angaben "+gekuerzt)
+		if len(out) == n {
+			return out, true
 		}
 		name, _ := k.(string)
-		text := string(wert)
+		text := string(roher)
 		var zeichen string
-		if json.Unmarshal(wert, &zeichen) == nil {
+		if json.Unmarshal(roher, &zeichen) == nil {
 			text = zeichen
 		} else {
 			var kompakt bytes.Buffer
-			if json.Compact(&kompakt, wert) == nil {
+			if json.Compact(&kompakt, roher) == nil {
 				text = kompakt.String()
 			}
 		}
-		out = append(out, kurz(gross(sauber(name)), maxWert)+": "+kurz(sauber(text), maxWert))
+		out = append(out, kurz(gross(sauber(name)), wert)+": "+kurz(sauber(text), wert))
 	}
-	return out
+	return out, false
 }
 
 func gross(s string) string {
@@ -201,18 +210,24 @@ func gross(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-// merkmale sind die Angaben eines Zeitplans, wie sie die Person sieht und wie der Läufer sie ablegt.
-func merkmale(skript string, p Plan) pipe.Zustimmung {
-	eingabe := strings.Join(angaben(p.Eingabe), "; ")
+// inWorten sind Eingabe und Werkzeuge, wie die Person sie sieht: ohne die Grenze für das Gespeicherte.
+func inWorten(p Plan) (eingabe, werkzeuge string) {
+	eingabe = strings.Join(angaben(p.Eingabe), "; ")
 	if eingabe == "" {
 		eingabe = "keine"
 	}
 	w := slices.Clone(p.Werkzeuge)
 	slices.Sort(w)
-	werkzeuge := sauber(strings.Join(w, ", "))
+	werkzeuge = sauber(strings.Join(w, ", "))
 	if werkzeuge == "" {
 		werkzeuge = "keine"
 	}
+	return eingabe, werkzeuge
+}
+
+// merkmale sind die Angaben eines Zeitplans, wie der Läufer sie ablegt.
+func merkmale(skript string, p Plan) pipe.Zustimmung {
+	eingabe, werkzeuge := inWorten(p)
 	return pipe.Zustimmung{Skript: skript, Zeitplan: p.Name, Pruefwert: p.Pruefwert, Cron: abschneiden(p.Cron, 64),
 		Zeitzone: abschneiden(p.Zeitzone, 64), Eingabe: abschneiden(eingabe, pipe.MaxMerkmal), Quelle: p.Quelle,
 		Werkzeuge: abschneiden(werkzeuge, pipe.MaxMerkmal)}
@@ -237,20 +252,25 @@ func quelle(art string) string {
 	return "Skripte der Firma"
 }
 
-// unterschied nennt „bisher, jetzt“ je Merkmal; der Prüfwert kann auch für Unsichtbares abweichen.
-func unterschied(alt, neu pipe.Zustimmung) string {
+// unterschied nennt „bisher, jetzt“ je Merkmal; der Prüfwert kann auch für Unsichtbares abweichen. Das Neue steht
+// ganz da: eingabe und werkzeuge sind die ungekürzten Worte.
+func unterschied(alt, neu pipe.Zustimmung, eingabe, werkzeuge string) string {
 	var s []string
 	if alt.Cron != neu.Cron || alt.Zeitzone != neu.Zeitzone {
 		lang := alt.Zeitzone != neu.Zeitzone
 		s = append(s, "Bisher "+terminWort(alt.Cron, alt.Zeitzone, lang)+", jetzt "+terminWort(neu.Cron, neu.Zeitzone, lang)+".")
 	}
 	if alt.Eingabe != neu.Eingabe {
-		s = append(s, "Eingabe bisher „"+alt.Eingabe+"“, jetzt „"+neu.Eingabe+"“.")
+		s = append(s, "Eingabe bisher „"+alt.Eingabe+"“, jetzt „"+eingabe+"“.")
 	}
 	if alt.Quelle != neu.Quelle {
 		s = append(s, "Quelle bisher „"+quelle(alt.Quelle)+"“, jetzt „"+quelle(neu.Quelle)+"“.")
 	}
-	if alt.Werkzeuge != neu.Werkzeuge {
+	// Ist eine der Listen gekürzt, sagt der Vergleich nichts: Dann steht die neue ganz da.
+	switch {
+	case strings.HasSuffix(alt.Werkzeuge, "…") || strings.HasSuffix(neu.Werkzeuge, "…"):
+		s = append(s, "Zugriff jetzt: "+werkzeuge+".")
+	case alt.Werkzeuge != neu.Werkzeuge:
 		s = append(s, zugriff(alt.Werkzeuge, neu.Werkzeuge)...)
 	}
 	if len(s) == 0 {
@@ -260,9 +280,6 @@ func unterschied(alt, neu pipe.Zustimmung) string {
 }
 
 func zugriff(alt, neu string) []string {
-	if strings.HasSuffix(alt, "…") || strings.HasSuffix(neu, "…") {
-		return []string{"Die Liste der Zugriffe hat sich geändert."}
-	}
 	liste := func(s string) []string {
 		if s == "keine" || s == "" {
 			return nil

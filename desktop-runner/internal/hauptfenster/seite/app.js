@@ -144,12 +144,14 @@
     return i;
   }
 
-  function haken(eltern, p) {
+  function haken(eltern, p, zeile) {
     var l = dazu(eltern, "label", "auto");
     l.dataset.schluessel = "plan:" + p.name;
     var i = schalter(l, "checkbox", !!p.an, !!p.schalter.aus);
     i.dataset.befehl = p.schalter.befehl;
     i.dataset.name = p.schalter.name;
+    // Alle Häkchen heißen gleich; vorgelesen wird die Zeile mit, wie bei den Knöpfen.
+    i.setAttribute("aria-label", zeile + ": " + p.text + (p.info ? " " + p.info : ""));
     var t = dazu(l, "span", "", p.text + " ");
     klartext(t, "span", "grau", p.info);
   }
@@ -194,6 +196,7 @@
     });
     dazu(m, "p", "", a.text);
     klartext(m, "p", "klein", a.fusszeile);
+    klartext(m, "div", "hinweis", a.hinweis);
     reihe(m, a.knoepfe || []);
   }
 
@@ -228,9 +231,10 @@
       var li = dazu(ul, "li");
       li.dataset.schluessel = "zeile:" + z.name;
       var was = dazu(li, "div", "was");
-      dazu(was, "span", "", z.name);
-      klartext(was, "span", z.warnung ? "klein warn" : "klein", z.info);
-      (z.plaene || []).forEach(function (p) { if (p.schalter) { haken(was, p); } });
+      var kopf = dazu(was, "div", "kopf");
+      dazu(kopf, "span", "", z.name);
+      klartext(kopf, "span", z.warnung ? "klein warn" : "klein", z.info);
+      (z.plaene || []).forEach(function (p) { if (p.schalter) { haken(was, p, z.name); } });
       klartext(was, "span", "klein notiz", z.notiz);
       var b = li.appendChild(knopf(z.knopf));
       // Alle Zeilenknöpfe heißen gleich; vorgelesen wird die Zeile mit.
@@ -331,8 +335,10 @@
     if (f && frage.firstChild !== vorher) { frage.querySelector('[data-befehl="nein"]').focus(); }
   }
 
-  // Das Ergebnis eines Laufs wird genau einmal angesagt, der Sekundenzähler nie.
+  // Das Ergebnis eines Laufs wird genau einmal angesagt, der Sekundenzähler nie; ebenso, dass sich ein Zeitplan unter
+  // der offenen Einwilligung geändert hat.
   function sage(alt, a) {
+    if (a.bild === "einwilligung" && a.hinweis && a.hinweis !== alt.hinweis) { ansage.textContent = a.hinweis; }
     var vorher = Object.create(null);
     (alt.skripte || []).forEach(function (z) { vorher[z.name] = z; });
     (a.skripte || []).forEach(function (z) {

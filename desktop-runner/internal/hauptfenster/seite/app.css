@@ -1,9 +1,10 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+html { scroll-padding-bottom: 64px; }
 body { background: #ffffff; color: #17242a; font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
 main { min-height: 100%; display: flex; flex-direction: column; }
 main:focus, [tabindex="-1"]:focus { outline: none; }
-.nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.nur-vorlesen { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mitte { width: min(460px, 100% - 48px); margin: auto; padding: 32px 0; display: flex; flex-direction: column; gap: 20px; }
 .logo { flex: none; }
 h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
@@ -34,8 +35,9 @@ header .wer strong { font-size: 17px; font-weight: 600; }
 .hinweis { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: #fbf4e9; border-radius: 8px; font-size: 14px; }
 .inhalt { display: flex; flex-direction: column; gap: 20px; padding: 16px 24px 32px; }
 ul { list-style: none; margin: 8px 0 0; padding: 0; }
-li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e3e9e9; }
+li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e3e9e9; }
 li .was { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+li .kopf { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
 .dunkel { position: fixed; inset: 0; display: flex; background: rgba(23, 36, 42, 0.45); }
 .dialog { width: min(420px, 100% - 48px); margin: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; background: #ffffff; border-radius: 12px; }
 .dialog h2 { font-size: 20px; }

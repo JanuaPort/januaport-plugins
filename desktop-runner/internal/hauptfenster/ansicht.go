@@ -327,6 +327,9 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 		}
 	case "wechseln":
 		a.Frage = frage("Person wechseln?", "Person wechseln", a.Person, aktiv)
+		if sitz.gespeichert {
+			a.Frage.Text += " Auch Ihre Auswahl „Automatisch ausführen“ wird gelöscht."
+		}
 	}
 }
 
@@ -394,8 +397,9 @@ func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
 		pz := PlanZeile{Name: key, Text: automatikWort, Info: terminWort(p.Cron, p.Zeitzone, false)}
 		if geladen && stand.Pruefwert != "" && stand.Pruefwert != p.Pruefwert {
 			name := key + "/" + p.Pruefwert
+			eingabe, werkzeuge := inWorten(p)
 			pz.Banner = &Banner{Titel: "Zeitplan geändert: „" + sk.Name + "“",
-				Text: unterschied(stand, merkmale(sk.Name, p)) + " Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.",
+				Text: unterschied(stand, merkmale(sk.Name, p), eingabe, werkzeuge) + " Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.",
 				Ja:   Knopf{Befehl: "weiter_auto", Name: name, Text: "Weiter automatisch"},
 				Nein: Knopf{Befehl: "nicht_mehr", Name: name, Text: "Nicht mehr"}}
 		} else {
@@ -403,8 +407,9 @@ func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
 			pz.Schalter = &Knopf{Befehl: "automatik", Name: key, Text: automatikWort, Aus: !geladen}
 			if pz.An {
 				z.Notiz = "Nur solange JanuaPort offen ist. Arbeiten Sie gerade am PC, fragen wir Sie vorher."
+				pz.Info = "· " + pz.Info
 				if n := naechster(p.Naechster, s.cfg.jetzt()); n != "" {
-					pz.Info = "· " + n
+					pz.Info += ", " + n
 				}
 			}
 		}
@@ -414,14 +419,17 @@ func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
 
 // einwilligungsBild zeigt, worauf sich „Einschalten“ bezieht (D7).
 func einwilligungsBild(a *Ansicht, w *einwilligung) {
-	m := merkmale(w.skript, w.plan)
+	eingabe, werkzeuge := inWorten(w.plan)
 	a.Stand, a.Bild = "einwilligung", "einwilligung"
 	a.Titel = "„" + w.skript + "“ automatisch ausführen?"
-	a.Merkmale = []Merkmal{{"Termin", terminWort(w.plan.Cron, w.plan.Zeitzone, true)}, {"Eingabe", m.Eingabe},
-		{"Zugriff", m.Werkzeuge}, {"Quelle", quelle(w.plan.Quelle)}}
+	a.Merkmale = []Merkmal{{"Termin", terminWort(w.plan.Cron, w.plan.Zeitzone, true)}, {"Eingabe", eingabe},
+		{"Zugriff", werkzeuge}, {"Quelle", quelle(w.plan.Quelle)}}
 	a.Text = "Das Skript läuft nur, solange JanuaPort offen ist. Arbeiten Sie zum Termin gerade am PC, fragen wir Sie vorher. Ohne Antwort in 5 Minuten entfällt der Termin."
-	a.Fusszeile = "Ändert sich etwas an diesen Angaben, fragen wir Sie neu."
-	a.Knoepfe = []Knopf{{Befehl: "ja", Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}
+	a.Fusszeile = "Ändert sich etwas an diesen Angaben, fragen wir Sie neu. Ein neuer Stand desselben Skripts mit gleicher Quelle und gleichem Zugriff läuft weiter."
+	if w.neu {
+		a.Hinweis = "Der Zeitplan hat sich inzwischen geändert. Prüfen Sie die Angaben noch einmal."
+	}
+	a.Knoepfe = []Knopf{{Befehl: "einschalten", Name: w.stand(), Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}
 }
 
 func fernstartBild(a *Ansicht, sitz *sitzung) {

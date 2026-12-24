@@ -6,8 +6,9 @@ import (
 )
 
 // „Automatisch ausführen“ je Zeitplan (#2136 A2) liegt beim Läufer im geschützten Zustand. Das Fenster liest mit
-// zustimmung_lesen und setzt mit zustimmung_setzen, der Läufer antwortet mit zustimmung. Skripte erreichen die Pipe
-// nicht; die Nachrichten tragen kein Token und keinen Namen einer Person.
+// zustimmung_lesen und setzt mit zustimmung_setzen, der Läufer antwortet mit zustimmung. Für Skripte ist der Weg über
+// die Pipe nicht vorgesehen: Sie prüft das Programm am anderen Ende, gegen Schadcode im selben Windows-Konto ist das
+// keine Grenze. Die Nachrichten tragen kein Token und keinen Namen einer Person.
 
 // MaxMerkmal begrenzt Eingabe und Werkzeuge in Bytes; so passt die Nachricht auch dann in einen Rahmen, wenn JSON
 // jedes Zeichen als \uXXXX schreibt.

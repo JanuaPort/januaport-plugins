@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ const (
 // Rueckfrage ist ein offenes Angebot in Worten. Das Fenster dafür ist nativ und aktiviert nichts (cmd/bedienfeld).
 type Rueckfrage struct {
 	ID, Titel, Text, Ja, Nein string
+	// Kuerzer sind dieselben Worte mit sichtbar gekürzten Angaben, für ein Fenster, in das Text nicht passt.
+	Kuerzer []string
 }
 
 // personMarke erkennt die Person am Zustand des Läufers wieder, ohne ihren Namen abzulegen. Der Prüfwert des Kerns
@@ -194,12 +197,43 @@ func (s *Steuerung) rueckfrage(sitz *sitzung, a *Angebot) *Rueckfrage {
 	default:
 		herkunft = "Ihre KI möchte dieses Skript auf diesem PC starten."
 	}
-	teile := []string{herkunft + dauer}
-	if z := angaben(a.Eingabe); len(z) > 0 {
-		teile = append(teile, strings.Join(z, "\n"))
+	titel := "„" + a.Skript + "“ jetzt starten?"
+	texte := RueckfrageTexte(titel, herkunft+dauer, a.Eingabe, ende)
+	return &Rueckfrage{ID: a.ID, Titel: titel, Text: texte[0], Kuerzer: texte[1:], Ja: "Starten", Nein: "Ablehnen"}
+}
+
+// stufen sind die Fassungen der Angaben, von der vollen bis zu keiner: Zeichen je Name und Wert, Zeilen.
+var stufen = [...][2]int{{maxWert, maxAngaben}, {48, maxAngaben}, {24, maxAngaben}, {12, maxAngaben}, {12, 3}, {0, 0}}
+
+// ohneAnfuehrung nimmt der Eingabe die Zeichen, mit denen sie ihre Anführung beenden könnte.
+var ohneAnfuehrung = strings.NewReplacer("„", "'", "“", "'", "”", "'", "‟", "'", "\"", "'", "＂", "'", "«", "'", "»", "'")
+
+// RueckfrageTexte setzt die Worte einer Rückfrage zusammen, die längste Fassung zuerst. Namen und Werte der Eingabe
+// bestimmt beim Fernstart die KI: Sie stehen eingerückt und in Anführungszeichen unter „Mit diesen Angaben:“.
+func RueckfrageTexte(titel, kopf string, eingabe json.RawMessage, ende string) []string {
+	var texte []string
+	for _, st := range stufen {
+		zeilen, mehr := angabenBis(eingabe, st[0], st[1])
+		var block []string
+		for _, z := range zeilen {
+			block = append(block, "    „"+ohneAnfuehrung.Replace(strings.Join(strings.Fields(z), " "))+"“")
+		}
+		switch {
+		case st[1] == 0 && mehr:
+			block = []string{"    " + gekuerzt}
+		case mehr:
+			block = append(block, "    "+weitereAngaben)
+		}
+		teile := []string{titel, kopf}
+		if len(block) > 0 {
+			teile = append(teile, "Mit diesen Angaben:\n"+strings.Join(block, "\n"))
+		}
+		text := strings.Join(append(teile, ende), "\n\n")
+		if len(texte) == 0 || len(text) < len(texte[len(texte)-1]) {
+			texte = append(texte, text)
+		}
 	}
-	teile = append(teile, ende)
-	return &Rueckfrage{ID: a.ID, Titel: "„" + a.Skript + "“ jetzt starten?", Text: strings.Join(teile, "\n\n"), Ja: "Starten", Nein: "Ablehnen"}
+	return texte
 }
 
 // Antwort ist die Antwort des Menschen auf die gezeigte Rückfrage; alles andere bleibt ohne Wirkung.
@@ -398,7 +432,7 @@ func (s *Steuerung) nachListe(sitz *sitzung, alt *Fernstart) []func() {
 		if !ok {
 			sitz.blick, sitz.wahl = "", nil
 		} else if p.Pruefwert != w.plan.Pruefwert {
-			sitz.wahl = &einwilligung{w.skript, p}
+			sitz.wahl = &einwilligung{w.skript, p, true}
 		}
 	}
 	return fx
@@ -408,7 +442,11 @@ func (s *Steuerung) nachListe(sitz *sitzung, alt *Fernstart) []func() {
 type einwilligung struct {
 	skript string
 	plan   Plan
+	neu    bool // der Zeitplan hat sich geändert, während die Ansicht offen war
 }
+
+// stand ist der Name, den „Einschalten“ trägt: Zeitplan samt Prüfwert.
+func (w *einwilligung) stand() string { return planKey(w.skript, w.plan.Name) + "/" + w.plan.Pruefwert }
 
 // automatik schaltet „Automatisch ausführen“: aus sofort, an erst nach der Ansicht. Läuft unter der Sperre.
 func (s *Steuerung) automatik(sitz *sitzung, name string) []func() {
@@ -420,18 +458,24 @@ func (s *Steuerung) automatik(sitz *sitzung, name string) []func() {
 	case sitz.zugestimmt(name, p.Pruefwert):
 		return []func(){s.sende(pipe.Message{Type: "zustimmung_setzen", Person: sitz.person, Zustimmung: &pipe.Zustimmung{Skript: skript, Zeitplan: plan}})}
 	case stand.Pruefwert == "":
-		sitz.blick, sitz.wahl = "einwilligung", &einwilligung{skript, p}
+		sitz.blick, sitz.wahl = "einwilligung", &einwilligung{skript: skript, plan: p}
 	}
 	return nil
 }
 
-// bestaetige ist „Einschalten“ in der Ansicht: nur für den gezeigten Stand.
-func (s *Steuerung) bestaetige(sitz *sitzung) []func() {
+// bestaetige ist „Einschalten“ in der Ansicht: nur für den Stand, den der Knopf trug. Hat sich der Zeitplan seither
+// geändert, bleibt die Ansicht offen und sagt es.
+func (s *Steuerung) bestaetige(sitz *sitzung, stand string) []func() {
 	w := sitz.wahl
-	sitz.blick, sitz.wahl = "", nil
 	if w == nil {
+		sitz.blick = ""
 		return nil
 	}
+	if stand != w.stand() {
+		w.neu = true
+		return nil
+	}
+	sitz.blick, sitz.wahl = "", nil
 	if p, ok := sitz.plan(w.skript, w.plan.Name); !ok || p.Pruefwert != w.plan.Pruefwert {
 		return nil
 	}
