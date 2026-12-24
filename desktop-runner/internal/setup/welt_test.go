@@ -61,6 +61,8 @@ type welt struct {
 
 	prozesse []*prozess
 	gesperrt bool // das Setup hält die Instanzsperre
+	zweites  bool // ein anderes Setup läuft
+	belegt   bool
 
 	signiert map[string]bool
 	netz     bool
@@ -565,6 +567,16 @@ func (f fDialoge) Fortschritt(d Dialog) func() {
 	return func() {}
 }
 
+type fEinzeln struct{ w *welt }
+
+func (f fEinzeln) Belegen() (func(), bool) {
+	if f.w.zweites {
+		return nil, false
+	}
+	f.w.belegt = true
+	return func() { f.w.belegt = false }, true
+}
+
 type fUhr struct{ w *welt }
 
 var epoche = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -584,7 +596,7 @@ func (w *welt) setup() *Setup {
 
 		Dateien: fDateien{w: w}, Baum: fBaum{w}, Prozesse: fProzesse{w}, Laeufer: fLaeufer{w},
 		Autostart: fAutostart{w}, Eintrag: fEintrag{w}, Zustand: fZustand{w}, Herkunft: fHerkunft{w},
-		Dialoge: fDialoge{w}, Uhr: fUhr{w},
+		Dialoge: fDialoge{w}, Uhr: fUhr{w}, Einzeln: fEinzeln{w},
 	}
 }
 

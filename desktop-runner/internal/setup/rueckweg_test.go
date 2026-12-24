@@ -2,8 +2,12 @@ package setup
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// dauerhaft: Der Schritt gelingt nie. Umbenennen wird einige Sekunden lang wiederholt.
+const dauerhaft = 1 << 20
 
 // Jeder Schritt des Tauschs und des Starts scheitert einmal. Danach steht alles wie vorher: Ordnerinhalt, Autostart,
 // Startmenü, Eintrag, die Sperre ist frei und der alte Läufer läuft.
@@ -56,6 +60,9 @@ func TestJederSchrittScheitertEinmal(t *testing.T) {
 					w.scheitern["sperren"] = 1
 				default:
 					w.scheitern[schritt] = 1
+					if strings.HasPrefix(schritt, "umbenennen:") {
+						w.scheitern[schritt] = dauerhaft
+					}
 				}
 				vorher := w.stand()
 				soll(t, w.lauf(Sichtbar, 0, 0), CodeZurueck, code)
@@ -77,6 +84,9 @@ func TestFehlerBeiNeuinstallation(t *testing.T) {
 	for _, schritt := range []string{"anlegen:Laeufer.neu", "umbenennen:Laeufer.neu>Laeufer", "autostart", "eintrag", "start:desktop-runner.exe", "start:jnpt-bedienfeld.exe"} {
 		w := leereWelt(t)
 		w.scheitern[schritt] = 1
+		if strings.HasPrefix(schritt, "umbenennen:") {
+			w.scheitern[schritt] = dauerhaft
+		}
 		vorher := w.stand()
 		e := w.lauf(Sichtbar, 0)
 		if e.Code != CodeZurueck || e.Fehler == "" {
@@ -99,6 +109,9 @@ func TestRueckwegUnvollstaendig(t *testing.T) {
 		w := installierteWelt(t)
 		for _, s := range scheitern {
 			w.scheitern[s] = 1
+			if strings.HasPrefix(s, "umbenennen:") {
+				w.scheitern[s] = dauerhaft
+			}
 		}
 		e := w.lauf(Sichtbar, 0)
 		if e.Code != CodeSteht {
@@ -217,5 +230,57 @@ func TestAbbruchNachJedemSchritt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Virenscanner halten frisch geschriebene Programme kurz offen: Umbenennen wird wiederholt, hin und zurück.
+func TestUmbenennenWartetAufKurzGesperrteDateien(t *testing.T) {
+	w := installierteWelt(t)
+	w.scheitern["umbenennen:Laeufer>Laeufer.alt"] = 3
+	w.scheitern["umbenennen:Laeufer.neu>Laeufer"] = 3
+	soll(t, w.lauf(Still), CodeFertig, "")
+	w.installiert()
+
+	w = installierteWelt(t)
+	w.scheitern["eintrag"] = 1
+	w.scheitern["umbenennen:Laeufer>Laeufer.neu"] = 3
+	w.scheitern["umbenennen:Laeufer.alt>Laeufer"] = 3
+	vorher := w.stand()
+	soll(t, w.lauf(Still), CodeZurueck, FehlerEintrag)
+	w.unveraendert(vorher)
+}
+
+// Liegen die zwei Programme schon richtig im Zielordner, aber ohne die Kopie des Setups, wird neu getauscht: Sonst
+// zeigte „Installierte Apps“ auf eine fehlende Datei.
+func TestOhneSetupKopieWirdNeuGetauscht(t *testing.T) {
+	w := installierteWelt(t)
+	w.schreibe(filepath.Join(w.ziel, LaeuferExe), "laeufer 1.2.0")
+	w.schreibe(filepath.Join(w.ziel, BedienfeldExe), "bedienfeld 1.2.0")
+	w.schreibe(filepath.Join(w.ziel+".alt", "rest"), "x")
+	soll(t, w.lauf(Still), CodeFertig, "")
+	w.installiert()
+}
+
+// Ein zweites Setup endet still und ändert nichts, sonst räumte es dem ersten den neuen Ordner weg.
+func TestZweitesSetupEndetStill(t *testing.T) {
+	for _, m := range []Modus{Sichtbar, Still, Entfernen, EntfernenStill, EntfernenStillKopplung} {
+		w := installierteWelt(t)
+		w.schreibe(filepath.Join(w.ziel+".neu", "halb"), "x")
+		w.zweites = true
+		vorher := w.stand()
+		soll(t, w.lauf(m, 0, 0), CodeSetupLaeuft, "")
+		w.unveraendert(vorher)
+		w.sollKoepfe()
+
+		w = installierteWelt(t)
+		w.nachSchritt["beenden"] = func() {
+			if !w.belegt {
+				t.Error("ohne Belegung gearbeitet")
+			}
+		}
+		w.lauf(m, 0, 0)
+		if w.belegt {
+			t.Error("Belegung nicht frei")
+		}
 	}
 }
