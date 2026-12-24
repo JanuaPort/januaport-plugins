@@ -2,6 +2,7 @@ package hauptfenster
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -289,11 +290,25 @@ func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 	case l != nil && l.code != "" && l.code != "restzeit":
 		z.Info = ablehnung(l.code)
 	}
-	if rest < sk.Hoechstdauer || l != nil && l.code == "restzeit" {
+	if s.zuKurz(sitz, sk) {
 		z.Info = dauer + ", Ihre Anmeldung endet aber in " + spanne(rest) + "."
-		z.Knopf = Knopf{Befehl: "neu_anmelden", Name: "", Text: "Neu anmelden", Aus: aktiv != nil}
+		z.Knopf = Knopf{Befehl: "neu_anmelden", Text: "Neu anmelden", Aus: aktiv != nil}
 	}
 	return z
+}
+
+// zuKurz: Die Anmeldung endet vor der Höchstlaufzeit, nach der Uhr hier oder nach dem Urteil der Anlage.
+func (s *Steuerung) zuKurz(sitz *sitzung, sk Skript) bool {
+	l := sitz.lauf[sk.Name]
+	return sitz.zugang.Ablauf.Sub(s.cfg.jetzt()) < sk.Hoechstdauer || l != nil && !l.aktiv && l.code == "restzeit"
+}
+
+// restzeit sagt, ob „Neu anmelden“ gerade angeboten ist.
+func (s *Steuerung) restzeit(sitz *sitzung) bool {
+	if sitz.aktiv() != nil {
+		return false
+	}
+	return slices.ContainsFunc(sitz.liste.Skripte, func(sk Skript) bool { return s.zuKurz(sitz, sk) })
 }
 
 func ergebnis(ende string) string {

@@ -89,6 +89,16 @@ func (s *sitzung) aktiv() *lauf {
 	return nil
 }
 
+// abgelaufen prüft die Uhr vor jedem Aufruf: Nach dem Ablauf wird mit dem Geheimnis nicht mehr gefragt, auch wenn
+// ein Zeitgeber im Ruhezustand nicht lief.
+func (s *Steuerung) abgelaufen(sitz *sitzung) bool {
+	if s.cfg.jetzt().Before(sitz.zugang.Ablauf) {
+		return false
+	}
+	s.tu(func() []func() { return s.endeVonAussen(sitz) })
+	return true
+}
+
 func (s *sitzung) schliessen() {
 	s.abbruch()
 	s.zugang.Sitzung.Close()
@@ -642,7 +652,7 @@ func (s *Steuerung) Befehl(roh string) {
 		case "abmelden", "neu_anmelden":
 			switch {
 			case s.sitz == nil:
-			case b == "neu_anmelden" && s.sitz.aktiv() == nil:
+			case b == "neu_anmelden" && s.restzeit(s.sitz):
 				return s.abschieden("neu")
 			case b == "abmelden":
 				s.frage = "abmelden"
@@ -748,7 +758,7 @@ func (s *Steuerung) listen(sitz *sitzung) {
 }
 
 func (s *Steuerung) lade(sitz *sitzung) {
-	if sitz.ctx.Err() != nil {
+	if sitz.ctx.Err() != nil || s.abgelaufen(sitz) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
@@ -836,6 +846,9 @@ func (s *Steuerung) laufe(sitz *sitzung, l *lauf) {
 		case <-sekunde.C:
 			s.wake()
 		case <-abfrage.C:
+			if s.abgelaufen(sitz) {
+				return
+			}
 			ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
 			stand, err := sitz.zugang.Sitzung.Stand(ctx, l.run)
 			cancel()
