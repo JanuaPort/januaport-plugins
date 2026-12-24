@@ -895,3 +895,27 @@ func TestNeuAnmeldenNurWennAngeboten(t *testing.T) {
 	w.c.Nachricht(wartend(testAdresse, false, true))
 	w.warte("neu vorbereitet", func() bool { return w.log.zaehle("pipe anmeldung_vorbereiten") == 2 })
 }
+
+// F3: Holt jemand das Fenster nach vorn, sagt die Steuerung der Seite, dass kein Knopf den Fokus behalten darf.
+func TestVornNimmtDenFokusWeg(t *testing.T) {
+	w := neueWelt(t)
+	w.c.Ausgang()
+	w.c.Vorn()
+	out := w.c.Ausgang()
+	if len(out) != 1 || string(out[0]) != `{"typ":"vorn"}` {
+		t.Fatalf("%q", out)
+	}
+	if len(w.c.Ausgang()) != 0 {
+		t.Fatal("zweimal")
+	}
+	// Mit neuer Ansicht kommt erst sie, dann das Signal, damit es für die neu gebauten Knöpfe gilt.
+	w.c.Nachricht(wartend("", false, false))
+	w.c.Vorn()
+	out = w.c.Ausgang()
+	if len(out) != 2 || !strings.Contains(string(out[0]), `"stand":"erststart"`) || string(out[1]) != `{"typ":"vorn"}` {
+		t.Fatalf("%q", out)
+	}
+	if len(w.log.alle()) != 0 {
+		t.Fatal("Vorn löst etwas aus", w.log.alle())
+	}
+}
