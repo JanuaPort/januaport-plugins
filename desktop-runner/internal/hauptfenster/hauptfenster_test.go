@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -850,4 +851,47 @@ func alleAnsichten(t *testing.T) map[string]Ansicht {
 	w.c.Nachricht(pipe.Message{Type: "zustand", Zustand: "arbeitet"})
 	merke("gekoppelt", w)
 	return got
+}
+
+// Nach dem Ruhezustand läuft kein Zeitgeber; vor jedem Aufruf zählt die Uhr, nicht erst die Ablehnung der Anlage.
+func TestNachAblaufKeinAufrufMehr(t *testing.T) {
+	var spaeter atomic.Int64
+	w := neueWelt(t, func(c *Config) {
+		c.Jetzt = func() time.Time { return time.Now().Add(time.Duration(spaeter.Load())) }
+	})
+	w.anmelden()
+	w.warte("Liste", func() bool { return w.log.zaehle("liste") > 0 })
+	w.log.leeren()
+	spaeter.Store(int64(13 * time.Hour))
+	w.befehl(map[string]any{"befehl": "erneut"})
+	w.stand_("abgelaufen")
+	if n := w.log.zaehle("liste"); n != 0 {
+		t.Fatal("nach Ablauf gefragt", n)
+	}
+}
+
+// „Neu anmelden“ meldet ohne Rückfrage ab. Deshalb wirkt es nur, wo es angeboten ist.
+func TestNeuAnmeldenNurWennAngeboten(t *testing.T) {
+	w := neueWelt(t)
+	w.liste = Liste{Skripte: []Skript{{Name: "kurz", Hoechstdauer: time.Minute}}}
+	w.anmelden()
+	w.warte("Liste", func() bool { return len(w.c.Ansicht().Skripte) == 1 })
+	w.log.leeren()
+	w.befehl(map[string]any{"befehl": "neu_anmelden"})
+	time.Sleep(20 * time.Millisecond)
+	if w.c.Ansicht().Stand != "angemeldet" || w.log.zaehle("ende") != 0 {
+		t.Fatal("ohne Angebot abgemeldet", w.log.alle())
+	}
+	w = neueWelt(t)
+	w.liste = Liste{Skripte: []Skript{{Name: "lang", Hoechstdauer: 13 * time.Hour}}}
+	w.anmelden()
+	w.warte("Liste", func() bool { return len(w.c.Ansicht().Skripte) == 1 })
+	z := w.c.Ansicht().Skripte[0]
+	if z.Knopf.Befehl != "neu_anmelden" || !strings.Contains(z.Info, "Ihre Anmeldung endet aber in 11 Stunden") {
+		t.Fatalf("%+v", z)
+	}
+	w.befehl(map[string]any{"befehl": "neu_anmelden"})
+	w.pipeAn("abmelden")
+	w.c.Nachricht(wartend(testAdresse, false, true))
+	w.warte("neu vorbereitet", func() bool { return w.log.zaehle("pipe anmeldung_vorbereiten") == 2 })
 }
