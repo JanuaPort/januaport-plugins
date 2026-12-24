@@ -260,8 +260,11 @@ func unterschied(alt, neu pipe.Zustimmung, eingabe, werkzeuge string) string {
 		lang := alt.Zeitzone != neu.Zeitzone
 		s = append(s, "Bisher "+terminWort(alt.Cron, alt.Zeitzone, lang)+", jetzt "+terminWort(neu.Cron, neu.Zeitzone, lang)+".")
 	}
-	if alt.Eingabe != neu.Eingabe {
+	switch {
+	case alt.Eingabe != neu.Eingabe:
 		s = append(s, "Eingabe bisher „"+alt.Eingabe+"“, jetzt „"+eingabe+"“.")
+	case strings.Contains(neu.Eingabe, "…"): // gekürzt: Der Unterschied kann dahinter liegen.
+		s = append(s, "Eingabe jetzt „"+eingabe+"“.")
 	}
 	if alt.Quelle != neu.Quelle {
 		s = append(s, "Quelle bisher „"+quelle(alt.Quelle)+"“, jetzt „"+quelle(neu.Quelle)+"“.")

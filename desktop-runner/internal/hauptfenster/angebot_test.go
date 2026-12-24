@@ -1126,3 +1126,23 @@ func TestRueckfrageNachGescheitertemStartenKommtWieder(t *testing.T) {
 		})
 	}
 }
+
+// Ist die gespeicherte Eingabe gekürzt, kann der Vergleich den Unterschied übersehen: Die neue steht dann da.
+func TestGeaenderterZeitplanNenntGekuerzteEingabe(t *testing.T) {
+	lang := func(ende string) string {
+		return `{"a":"` + strings.Repeat("x", 78) + `","b":"` + strings.Repeat("y", 78) + `","c":"` + strings.Repeat("z", 70) + ende + `"}`
+	}
+	p := plan()
+	p.Eingabe = json.RawMessage(lang("eins"))
+	w := bereit(t, mitPlan(p))
+	w.einschalten()
+	p.Eingabe, p.Pruefwert = json.RawMessage(lang("zwei")), wertB
+	w.mu.Lock()
+	w.liste = mitPlan(p)
+	w.mu.Unlock()
+	w.befehl(map[string]any{"befehl": "erneut"})
+	w.warte("Banner", func() bool { return w.zeile().Plaene[0].Banner != nil })
+	if text := w.zeile().Plaene[0].Banner.Text; !strings.Contains(text, "Eingabe jetzt „") || !strings.Contains(text, "zwei") {
+		t.Fatal(text)
+	}
+}
