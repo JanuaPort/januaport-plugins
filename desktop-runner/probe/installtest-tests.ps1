@@ -227,7 +227,7 @@ try {
             $link = Join-Path $testRoot 'fehlt.lnk'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_missing'
             $good = Join-Path $testRoot 'gut.lnk'
-            New-FixtureShortcut $good $panelExe $testRoot
+            New-FixtureShortcut $good $panelExe $testRoot 'zeigen'
             Assert-InstalltestStartMenu $panelExe $good
         }
         startmenu_target_invalid = {
@@ -242,6 +242,8 @@ try {
             [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
             $link = Join-Path $testRoot 'mit-argument.lnk'
             New-FixtureShortcut $link $panelExe $testRoot 'run'
+            Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_arguments'
+            New-FixtureShortcut $link $panelExe $testRoot
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_arguments'
         }
         startmenu_workdir_invalid = {

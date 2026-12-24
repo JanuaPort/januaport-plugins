@@ -15,6 +15,8 @@ import (
 	"github.com/go-ole/go-ole"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	panelmodell "github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
 )
 
 func l6WorkDirTemp(t *testing.T) string {
@@ -238,8 +240,9 @@ func TestWindowsUninstallBeendetNurEigenesBedienfeld(t *testing.T) {
 	children[1].Wait()
 }
 
-// Echte IShellLink-Anlage ohne Aufgaben und Registry: Ziel, Arbeitsordner, keine Argumente, Überschreiben.
-func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
+// Echte IShellLink-Anlage ohne Aufgaben und Registry: Ziel, Arbeitsordner, das eine Argument „zeigen“ (#2136),
+// Überschreiben.
+func TestWindowsStartmenuVerknuepfungZielMitZeigen(t *testing.T) {
 	dir := l6WorkDirTemp(t)
 	panel := filepath.Join(dir, "jnpt-bedienfeld.exe")
 	// Wie nach install liegt das Ziel wirklich da: Ohne Datei liefert GetPath auf dem
@@ -253,7 +256,7 @@ func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
 			t.Fatal(err)
 		}
 		target, workdir, arguments, err := readShellLink(menu.file())
-		if err != nil || !strings.EqualFold(workdir, dir) || arguments != "" {
+		if err != nil || !strings.EqualFold(workdir, dir) || arguments != panelmodell.ZeigenArgument {
 			t.Fatal("Verknüpfung", target, workdir, arguments, err)
 		}
 		// Das Ziel steht in der Datei (MS-SHLLINK LinkInfo). GetPath löst über den Shell-Namensraum auf und
