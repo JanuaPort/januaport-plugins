@@ -51,7 +51,7 @@ func (a *application) sendCommand(m pipe.Message) bool {
 func (a *application) startHaupt(rt *fensterio.Runtime) {
 	h, err := fensterio.NewHaupt(fensterio.HauptConfig{
 		Runtime: rt, Senden: a.sendCommand, Wake: a.wake,
-		AppOeffnen: a.openMit, AppsSchliessen: a.appsSchliessen, Dialog: a.hauptDialog,
+		AppOeffnen: a.openMit, AppsSchliessen: a.appsSchliessen, Dialog: a.hauptDialog, Rueckfrage: a.frageZeigen,
 	})
 	if err == nil {
 		a.haupt = h

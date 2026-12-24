@@ -18,6 +18,7 @@ type hauptFenster interface {
 	Bereit() bool
 	Persoenlich() bool
 	Zeigen(bool)
+	Antwort(id string, starten bool)
 	Pumpen()
 	Ende()
 }

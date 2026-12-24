@@ -152,6 +152,10 @@ type application struct {
 	sitzungNr   uint64    // zählt die beendeten Sitzungen; späte App-Fenster verfallen
 	ohneMenue   bool      // zuletzt persönlicher Rechner: Apps und Kürzel stehen nicht im Menü
 	auxErneut   func()
+
+	frage    uintptr // Rückfrage zu Fernstart oder Termin (frage_windows.go)
+	frageID  string
+	frageGeo dialogLayout
 }
 
 var app *application
@@ -499,6 +503,8 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				a.dialogGeo.follow(hwnd, int(wp&0xffff))
 			case a.aux:
 				a.auxGeo.follow(hwnd, int(wp&0xffff))
+			case a.frage:
+				a.frageGeo.follow(hwnd, int(wp&0xffff))
 			}
 			return 0
 		case 0x21:
@@ -508,11 +514,19 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				a.auxCommand(int(wp&0xffff) - 200)
 				return 0
 			}
+			if a.frage != 0 && hwnd == a.frage && wp>>16 == 0 && lp != 0 && (wp&0xffff == frageKnopfStarten || wp&0xffff == frageKnopfAblehnen) {
+				a.frageCommand(int(wp & 0xffff))
+				return 0
+			}
 			if hwnd == a.dialog && wp>>16 == 0 && lp != 0 && wp&0xffff >= 100 && wp&0xffff < 104 {
 				a.apply(a.model.Answer(int(wp&0xffff)-100, time.Now()))
 			}
 			return 0
 		case 0x10: // WM_CLOSE
+			if a.frage != 0 && hwnd == a.frage {
+				a.frageZu()
+				return 0
+			}
 			if hwnd == a.aux {
 				a.closeAux()
 				return 0

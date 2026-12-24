@@ -17,6 +17,9 @@ func fest(err error) error {
 	return hauptfenster.Fehler(client.PCKlasse(err))
 }
 
+// Rueckfrage ist ein offenes Angebot in Worten; das Bedienfeld zeigt es, ohne die Steuerung zu kennen.
+type Rueckfrage = hauptfenster.Rueckfrage
+
 type pcAnlage struct{ a *client.PCAnlage }
 
 // NewAnlage prüft Adresse und Vertrauen und liefert die Aufrufe ohne Sitzung.

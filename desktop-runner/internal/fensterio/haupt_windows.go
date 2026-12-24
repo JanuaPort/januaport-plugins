@@ -36,6 +36,8 @@ type HauptConfig struct {
 	AppsSchliessen func()
 	// Dialog zeigt einen nativen Dialog mit „Erneut versuchen“ und „Schließen“.
 	Dialog func(titel, text string, erneut func())
+	// Rueckfrage zeigt das native Fenster zu einem Angebot aus Fernstart oder Zeitplan; nil schließt es.
+	Rueckfrage func(*Rueckfrage)
 }
 
 // Haupt ist das Hauptfenster samt seiner Steuerung.
@@ -66,6 +68,7 @@ func NewHaupt(cfg HauptConfig) (*Haupt, error) {
 		Apps:        hauptApps{h},
 		Wake:        cfg.Wake,
 		Schliessen:  func() { h.spaeter(h.zumachen) },
+		Rueckfrage:  h.rueckfrage,
 	})
 	return h, nil
 }
@@ -123,6 +126,15 @@ func (h *Haupt) Bereit() bool { return h.steuerung.Bereit() }
 
 // Persoenlich sagt, ob dieser Rechner ohne Kopplung läuft.
 func (h *Haupt) Persoenlich() bool { return h.steuerung.Persoenlich() }
+
+func (h *Haupt) rueckfrage(r *Rueckfrage) {
+	if h.cfg.Rueckfrage != nil {
+		h.spaeter(func() { h.cfg.Rueckfrage(r) })
+	}
+}
+
+// Antwort gibt die Antwort des Menschen auf die gezeigte Rückfrage an die Steuerung.
+func (h *Haupt) Antwort(id string, starten bool) { h.steuerung.Antwort(id, starten) }
 
 // Zeigen öffnet das Fenster oder holt es nach vorn. nachVorn gilt nur, wenn ein Mensch es eben verlangt hat (F1);
 // vorher verliert jeder Knopf den Fokus (F3).
