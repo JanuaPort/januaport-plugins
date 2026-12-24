@@ -8,6 +8,7 @@ package fensterio
 // einem eigenen Schritt aus und verlangt dort einen PASS ohne SKIP.
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/hauptfenster"
 )
 
 // speicherPost sammelt, was die Seite dem Programm schickt.
@@ -54,7 +56,7 @@ func speicherSeite(head, body string) fenster.Speicher {
 }
 
 // oeffneSpeicher öffnet ein echtes Fenster ohne jeden Ordner für die Seite und liefert Fenster, Post und Spur.
-func (b *probeBed) oeffneSpeicher(dateien fenster.Speicher, mutate func(*SurfaceConfig)) (*Surface, *speicherPost, func() string) {
+func (b *probeBed) oeffneSpeicher(dateien fenster.Speicher, mutate func(*SurfaceConfig), ausgang ...func() [][]byte) (*Surface, *speicherPost, func() string) {
 	t := b.t
 	dataRoot, err := os.MkdirTemp("", "speicher-")
 	if err != nil {
@@ -78,7 +80,11 @@ func (b *probeBed) oeffneSpeicher(dateien fenster.Speicher, mutate func(*Surface
 		return append(strings.Split(spur(), "\n"), post.alle()...)
 	})
 	b.mu.Unlock()
-	s, err := NewSpeicherSurface(Speicherfenster{Titel: "JanuaPort", Datenordner: dataRoot + `\fenster`, Dateien: dateien, Empfang: post.empfang}, cfg)
+	f := Speicherfenster{Titel: "JanuaPort", Datenordner: dataRoot + `\fenster`, Dateien: dateien, Empfang: post.empfang, Nachvorn: len(ausgang) > 0}
+	if len(ausgang) > 0 {
+		f.Ausgang = ausgang[0]
+	}
+	s, err := NewSpeicherSurface(f, cfg)
 	if err != nil {
 		t.Fatalf("NewSpeicherSurface: %v\n%s", err, spur())
 	}
@@ -230,4 +236,107 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 			}
 		})
 	})
+
+	// Ilka F3 an der echten Oberfläche: Nach „vorn“ hält kein Knopf den Fokus, echte Enter- und Leertasten starten
+	// nichts. Die sehende Kontrolle davor belegt, dass dieselben Tasten den fokussierten Knopf sonst auslösen.
+	t.Run("nach_vorn_kein_versehentliches_ja", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeKeinVersehentlichesJa(b))
+	})
+}
+
+// fokusSonde meldet nach jeder Nachricht des Programms, wo der Fokus liegt; „probe_fokus“ setzt ihn vorher.
+const fokusSonde = `
+window.chrome.webview.addEventListener("message", function (e) {
+  var m = JSON.parse(e.data);
+  if (m.typ === "probe_fokus") { var k = document.querySelector('[data-befehl="' + m.befehl + '"]'); if (k) { k.focus(); } }
+  var a = document.activeElement;
+  window.chrome.webview.postMessage("aktiv:" + m.typ + ":" + a.tagName + ":" + (a.dataset.befehl || ""));
+});
+`
+
+func pruefeKeinVersehentlichesJa(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		dateien := fenster.Speicher(hauptfenster.Seite())
+		index := string(dateien["index.html"])
+		mitSonde := strings.Replace(index, `<script src="app.js" defer></script>`, `<script src="app.js" defer></script><script src="fokus.js" defer></script>`, 1)
+		if mitSonde == index {
+			t.Fatal("Einhängepunkt der Sonde fehlt in index.html")
+		}
+		dateien["index.html"], dateien["fokus.js"] = []byte(mitSonde), []byte(fokusSonde)
+		var wartend [][]byte
+		s, post, spur := b.oeffneSpeicher(dateien, nil, func() [][]byte { out := wartend; wartend = nil; return out })
+		warte := func(sub string) {
+			t.Helper()
+			if !pump(t, s, 20*time.Second, func() bool { return post.hat(sub) }) {
+				t.Fatalf("fehlt %q:\n%s\n%v", sub, spur(), post.alle())
+			}
+		}
+		schicke := func(v any) {
+			t.Helper()
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wartend = append(wartend, raw)
+		}
+		anzahl := func(befehl string) (n int) {
+			for _, m := range post.alle() {
+				if strings.Contains(m, `"befehl":"`+befehl+`"`) {
+					n++
+				}
+			}
+			return n
+		}
+		tasten := func() {
+			t.Helper()
+			forceForeground(t, s.hwnd)
+			s.chromium.Focus()
+			pump(t, s, 300*time.Millisecond, nil)
+			for _, vk := range []uintptr{0x0D, 0x20} { // Enter, Leertaste
+				pKeybd.Call(vk, 0, 0, 0)
+				pump(t, s, 50*time.Millisecond, nil)
+				pKeybd.Call(vk, 0, 2, 0)
+				pump(t, s, 300*time.Millisecond, nil)
+			}
+			pump(t, s, time.Second, nil)
+		}
+		warte(`"befehl":"bereit"`)
+		ansicht := hauptfenster.Ansicht{Typ: "ansicht", Stand: "probe", Bild: "startseite", Person: "Testperson", SkripteTitel: "Skripte",
+			Skripte: []hauptfenster.Zeile{{Name: "bericht", Knopf: hauptfenster.Knopf{Befehl: "starten", Name: "bericht", Text: "Starten"}}}}
+		schicke(ansicht)
+		warte("aktiv:ansicht:")
+
+		schicke(map[string]string{"typ": "probe_fokus", "befehl": "starten"})
+		warte("aktiv:probe_fokus:BUTTON:starten")
+		tasten()
+		if anzahl("starten") == 0 {
+			t.Fatalf("Kontrolle blind: Tasten erreichen den Knopf nicht: %v", post.alle())
+		}
+
+		schicke(map[string]string{"typ": "probe_fokus", "befehl": "starten"})
+		schicke(map[string]string{"typ": "vorn"})
+		warte("aktiv:vorn:BODY:")
+		vorher := anzahl("starten")
+		tasten()
+		if n := anzahl("starten"); n != vorher {
+			t.Errorf("Enter oder Leertaste starten nach „vorn“: %d statt %d in %v", n, vorher, post.alle())
+		}
+
+		// Offene Rückfrage: Auch ein auf „Ja“ verschobener Fokus geht beim Nachvornholen verloren.
+		ansicht.Stand = "probe-frage"
+		ansicht.Frage = &hauptfenster.Frage{Titel: "Abmelden?", Text: "Ein Skript läuft.",
+			Ja: hauptfenster.Knopf{Befehl: "ja", Text: "Abmelden"}, Nein: hauptfenster.Knopf{Befehl: "nein", Text: "Angemeldet bleiben", Haupt: true}}
+		schicke(ansicht)
+		schicke(map[string]string{"typ": "probe_fokus", "befehl": "ja"})
+		warte("aktiv:probe_fokus:BUTTON:ja")
+		schicke(map[string]string{"typ": "vorn"})
+		if !pump(t, s, 20*time.Second, func() bool { return strings.Count(strings.Join(post.alle(), "\n"), "aktiv:vorn:BODY:") >= 2 }) {
+			t.Fatalf("Fokus bleibt nach „vorn“: %v", post.alle())
+		}
+		tasten()
+		if anzahl("ja") != 0 {
+			t.Errorf("Enter oder Leertaste bestätigen nach „vorn“: %v", post.alle())
+		}
+	}
 }
