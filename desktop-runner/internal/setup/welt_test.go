@@ -33,6 +33,8 @@ type prozess struct {
 	haengt        bool // endet trotz „beenden“ nicht
 	kinder        func() bool
 	tot           bool
+	blindAb       int // ab diesem Blick ist der Prozess nicht mehr prüfbar; 0 nie
+	blicke        int
 }
 
 type welt struct {
@@ -310,6 +312,9 @@ func (f fProzesse) Offen(name string) ([]Prozess, error) {
 }
 
 func (p *prozess) Pruefen() (Befund, error) {
+	if p.blicke++; p.blindAb > 0 && p.blicke >= p.blindAb {
+		return Befund{}, errProbe
+	}
 	k := false
 	if p.kinder != nil && !p.tot {
 		k = p.kinder()

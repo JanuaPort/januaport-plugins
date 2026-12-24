@@ -17,6 +17,10 @@ func TestW1NichtsWirdBeendet(t *testing.T) {
 		alsIT bool
 	}{
 		{"neuer Läufer endet nicht", func(w *welt) { w.prozesse[0].haengt = true }, FehlerBeenden, false},
+		{"Läufer nicht mehr prüfbar", func(w *welt) {
+			// Wer sich nicht prüfen lässt, gilt nicht als beendet.
+			w.prozesse[0].haengt, w.prozesse[0].dateisperre, w.prozesse[0].blindAb = true, false, 3
+		}, FehlerBeenden, false},
 		{"andere Sitzung", func(w *welt) { w.prozesse[0].fremdeSitzung = true }, FehlerFremd, false},
 		{"anderes Konto", func(w *welt) { w.prozesse[0].fremdesKonto = true }, FehlerFremd, false},
 		{"eine von zwei in anderer Sitzung", func(w *welt) {
@@ -35,7 +39,11 @@ func TestW1NichtsWirdBeendet(t *testing.T) {
 			f.vor(w)
 			vorher := w.stand()
 			e := w.lauf(Still)
-			soll(t, e, CodeZurueck, f.fehl)
+			code := CodeZurueck
+			if f.name == "Läufer nicht mehr prüfbar" {
+				code = CodeSteht // dass der alte Stand läuft, ist nicht belegbar
+			}
+			soll(t, e, code, f.fehl)
 			if len(w.toeten) != 0 {
 				t.Error("hart beendet", w.schritte)
 			}
