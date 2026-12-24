@@ -165,9 +165,6 @@ func checkPrivateDescriptor(sd *windows.SECURITY_DESCRIPTOR, sid *windows.SID) e
 	return nil
 }
 
-// lockFileName ist die Sperrdatei der Instanz im Wurzelordner des Läufers.
-const lockFileName = "instance.lock"
-
 // Lock sperrt den Läufer je Benutzer gegen eine zweite Instanz (#1537): eine exklusive LockFileEx-Sperre auf eine Datei
 // im privat abgesicherten Wurzelordner. Das ersetzt das benannte Mutex `Global\JanuaPort-Desktop-<SID>`; diesen Namen
 // konnte ein anderes lokales Konto vorab belegen und den Läufer so aussperren, in den privaten Ordner (eine Zugriffs-
@@ -188,7 +185,7 @@ func lockIn(root string) (func(), error) {
 	if e := SecureRoot(root); e != nil {
 		return nil, e
 	}
-	name, e := windows.UTF16PtrFromString(filepath.Join(root, lockFileName))
+	name, e := windows.UTF16PtrFromString(filepath.Join(root, LockDatei))
 	if e != nil {
 		return nil, winError("LockPathUTF16", e)
 	}

@@ -95,7 +95,7 @@ func TestInstanzsperreDateiImPrivatenWurzelordner(t *testing.T) {
 	if err = CheckPrivateACL(root); err != nil {
 		t.Fatal("Wurzelordner nicht privat:", err)
 	}
-	file := filepath.Join(root, lockFileName)
+	file := filepath.Join(root, LockDatei)
 	sd, err := windows.GetNamedSecurityInfo(file, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		t.Fatal("Sperrdatei fehlt:", err)
@@ -123,7 +123,7 @@ func TestInstanzsperreBehindertDenWiderrufNicht(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if err = os.Remove(filepath.Join(root, lockFileName)); err != nil {
+	if err = os.Remove(filepath.Join(root, LockDatei)); err != nil {
 		t.Fatal("Sperrdatei nicht löschbar:", err)
 	}
 	if err = os.Remove(root); err != nil {
@@ -146,7 +146,7 @@ func TestInstanzsperreVerweigertJunctionAlsWurzel(t *testing.T) {
 		unlock()
 		t.Fatal("Junction als Wurzel akzeptiert")
 	}
-	if _, err := os.Stat(filepath.Join(target, lockFileName)); err == nil {
+	if _, err := os.Stat(filepath.Join(target, LockDatei)); err == nil {
 		t.Fatal("Sperrdatei hinter der Junction angelegt")
 	}
 }
