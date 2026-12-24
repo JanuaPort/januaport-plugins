@@ -412,6 +412,39 @@ func TestPersonWechselnSetztMerkmal(t *testing.T) {
 	}
 }
 
+// Nele A1: Wer mit dem falschen Konto im Browser angemeldet ist, kommt bei „nicht freigegeben“ und „gesperrt“ nur mit
+// „Person wechseln“ weiter. Überall sonst bleibt der Befehl dort wirkungslos.
+func TestPersonWechselnBeiFalschemKonto(t *testing.T) {
+	for _, stand := range []string{"kein_zugriff", "platz_gesperrt"} {
+		t.Run(stand, func(t *testing.T) {
+			w := neueWelt(t)
+			w.c.Nachricht(wartend(testAdresse, false, false))
+			w.bisBrowser(map[string]any{"befehl": "anmelden", "adresse": testAdresse})
+			w.rueckruf(anmeldung.Result{Fehler: stand})
+			w.stand_(stand)
+			k := w.c.Ansicht().Knoepfe
+			if len(k) != 2 || k[0].Befehl != "erneut" || k[1] != (Knopf{Befehl: "person_wechseln", Text: "Person wechseln"}) {
+				t.Fatalf("%+v", k)
+			}
+			w.bisBrowser(map[string]any{"befehl": "person_wechseln"})
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if len(w.anfragen) != 2 || !w.anfragen[1].PersonWechseln {
+				t.Fatalf("Merkmal kommt nicht bei der Anlage an: %+v", w.anfragen)
+			}
+		})
+	}
+	w := neueWelt(t)
+	w.c.Nachricht(wartend(testAdresse, false, false))
+	w.bisBrowser(map[string]any{"befehl": "anmelden", "adresse": testAdresse})
+	w.rueckruf(anmeldung.Result{Fehler: "abgebrochen"})
+	w.stand_("abgebrochen")
+	w.befehl(map[string]any{"befehl": "person_wechseln"})
+	if st := w.c.Ansicht().Stand; st != "abgebrochen" {
+		t.Fatal("nicht angeboten und doch gewirkt", st)
+	}
+}
+
 func TestAdresseWirdVorherGeprueft(t *testing.T) {
 	w := neueWelt(t)
 	w.c.Nachricht(wartend("", false, false))
