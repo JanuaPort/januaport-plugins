@@ -1008,6 +1008,29 @@ func alleAnsichten(t *testing.T) map[string]Ansicht {
 	w.warte("Liste", func() bool { return len(w.c.Ansicht().Skripte) == 2 })
 	merke("startseite", w)
 
+	// Zeitpläne und Fernstart: Zeile, Einwilligung, Banner, Regler, Rückfrage.
+	w = bereit(t, mitPlan(plan()))
+	w.einschalten()
+	merke("zeile eingeschaltet", w)
+	neu := plan()
+	neu.Cron, neu.Pruefwert = "0 14 * * 1-5", wertB
+	w.mu.Lock()
+	w.liste = mitPlan(neu)
+	w.mu.Unlock()
+	w.befehl(map[string]any{"befehl": "erneut"})
+	w.warte("Banner", func() bool { return w.zeile().Plaene[0].Banner != nil })
+	merke("banner", w)
+	w.befehl(map[string]any{"befehl": "fern_auf"})
+	merke("fernstart", w)
+	w.befehl(map[string]any{"befehl": "fern_zu"})
+	w.setzeAngebot(kiAngebot("R1"))
+	f := w.frageAn("R1")
+	got["rueckfrage"] = Ansicht{Titel: f.Titel, Text: f.Text, Frage: &Frage{Ja: Knopf{Text: f.Ja}, Nein: Knopf{Text: f.Nein}}}
+	w = bereit(t, mitPlan(plan()))
+	w.warte("Schalter", func() bool { z := w.zeile(); return len(z.Plaene) == 1 && z.Plaene[0].Schalter != nil && !z.Plaene[0].Schalter.Aus })
+	w.befehl(map[string]any{"befehl": "automatik", "name": "abgleich/morgens"})
+	merke("einwilligung", w)
+
 	w = neueWelt(t)
 	w.c.Nachricht(wartend(testAdresse, false, true))
 	merke("abgelaufen", w)
