@@ -46,7 +46,14 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
    gleichem Befehl, Namen, Text und gleicher Sperre; Zeilen und Abschnitte tragen `data-schluessel`. Deshalb keine
    Zuhörer an einzelnen Elementen, sondern am Dokument. Nativ:
    `TestWindowsWebViewSpeicher/aktualisieren_ohne_neuaufbau`.
-8. Die Oberfläche kommt nur aus dem Arbeitsspeicher (CSP ohne `inline`, ohne `connect`); es gibt keinen Ordner auf der
+8. **Vorlesen und Tastatur:** Nur beim Wechsel des `stand` setzt `app.js` den Fokus, und zwar auf Überschrift, Name der
+   Person oder Text (`data-ziel`), nie auf einen Knopf; einzig ein eben erschienener Fehler zur Adresse führt ins Feld.
+   Es ist nur der Fokus in der Seite, das Programm ruft dafür kein `MoveFocus` und holt nichts nach vorn (F1). Zeilenknöpfe
+   heißen „Name: Text“; `Zeile.Ergebnis` wird genau einmal angesagt (`#ansage`), der Sekundenzähler nie. Nativ:
+   `TestWindowsWebViewSpeicher/vorlesen_und_tastatur`.
+9. **Ohne Verbindung** sind „Öffnen“ und „Starten“ gesperrt, im Bild und in `oeffne`/`starte`. Aus `kein_zugriff` und
+   `platz_gesperrt` führt „Person wechseln“ heraus: „Erneut anmelden“ nähme wieder dasselbe Browser-Konto.
+10. Die Oberfläche kommt nur aus dem Arbeitsspeicher (CSP ohne `inline`, ohne `connect`); es gibt keinen Ordner auf der
    Platte und keinen Ersatzweg, wenn WebView2 fehlt (dann nativer Dialog).
 
 **Auslöser austauschbar:** Ein Lauf entsteht in `starte` aus einem Klick. Zeitpläne und Fernstart (JanuaPort/januaport#2191)

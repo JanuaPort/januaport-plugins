@@ -710,7 +710,9 @@ die die Anmeldung am PC eingeschaltet hat. Am Gerät noch nicht belegt.
 
 1. Öffnen Sie „JanuaPort Bedienfeld“ im Startmenü (oder klicken Sie das Symbol im Infobereich an).
 2. Geben Sie beim ersten Mal die Adresse Ihrer Anlage ein, sofern Ihre IT sie nicht vorgegeben hat, und klicken Sie auf
-   „Anmelden“. Ihr Browser öffnet sich. Bestätigen Sie dort nur, wenn dieselbe Zahl wie im Fenster erscheint.
+   „Anmelden“. Ihr Browser öffnet sich. Bestätigen Sie dort nur, wenn dieselbe Zahl wie im Fenster erscheint. Meldet das
+   Fenster, dass Sie nicht freigegeben oder gesperrt sind, und im Browser war das falsche Konto, klicken Sie auf
+   „Person wechseln“.
 3. Danach sehen Sie Ihre Apps und Skripte. Die Anmeldung gilt höchstens 12 Stunden. Skripte laufen nur, solange Sie
    angemeldet sind und JanuaPort läuft.
 4. „Abmelden“ und „Person wechseln“ brechen laufende Skripte ab, schließen die Apps und löschen die Daten der Anmeldung auf

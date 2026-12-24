@@ -7,6 +7,8 @@
   einen Kern mit der Anmeldung am PC (JanuaPort/januaport#2134); gekoppelte Geräte und der Linux-Server bleiben unverändert.
   Der Startmenü-Eintrag ruft das Bedienfeld jetzt mit `zeigen` auf (nach dem Update `install` erneut aufrufen). Neu:
   `desktop-runner beenden` für Updates. Noch nicht am Gerät belegt.
+  Auch auf gekoppelten Geräten ändern sich zwei Dinge: App-Fenster werden höchstens so groß wie der Arbeitsbereich des
+  Bildschirms, und die Seite nach der App-Anmeldung sowie der Dialog „App ist nicht verfügbar“ sind neu formuliert.
 - **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
   blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
 - **Skripte unter Windows** (JanuaPort/januaport#1780, Teil 1): Skripte starten mit gefiltertem Token (LOCAL nur

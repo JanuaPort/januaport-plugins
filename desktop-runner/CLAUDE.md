@@ -1260,6 +1260,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Startgeheimnis und App-Sitzung nur im Arbeitsspeicher; Apps öffnen über den vorhandenen Weg mit der App-Sitzung (`Runtime.OpenMit`, ohne Anmeldeleiste), Skripte
     starten ohne Eingaben. Die Oberfläche kommt nur aus dem Arbeitsspeicher (eigener Host `fenster.SpeicherHost`, CSP, Filter und Netzsperre wie bei Apps, eigene
     Befehlsliste, eigener Profilordner `%LOCALAPPDATA%\JanuaPort\fenster`). Fehlt WebView2, sagt ein nativer Dialog das; es gibt keinen Ersatzweg.
+    Entwurfsgröße 760×640; `createWindow` rechnet mit der DPI des Bildschirms, auf dem ein Fenster (Haupt- und App-Fenster) entsteht, und hält es in dessen
+    Arbeitsbereich (`dpi.Box.Fit`).
     **Pipe** (Invariante 15): `zustand` nennt `modus` (`persoenlich`, `wartet`), `adresse`, `adresse_fest`, `frueher` und am persönlichen Rechner keine Setups;
     neue Befehle `anmeldung_vorbereiten`, `anmeldung_fertig`, `lauf_abholen`, `neu_laden`, `abmelden`. B4 (Wortlaut SEC): „Über die Pipe gehen keine Zugangstoken.
     Einzige Ausnahme ist der Einmalschlüssel eines Klicks: an Gerät und Auftrag gebunden, einmal gültig, höchstens 60 Sekunden, nur vom Bedienfeld zum Läufer, nur im
