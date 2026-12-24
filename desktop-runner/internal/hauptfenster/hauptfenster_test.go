@@ -309,6 +309,9 @@ func TestErsterStand(t *testing.T) {
 			}
 			w.c.Nachricht(c.m)
 			w.stand_(c.want)
+			if !w.c.Bereit() {
+				t.Fatal("mit dem ersten Zustand bereit")
+			}
 			if p := w.c.Persoenlich(); p != (c.want != "gekoppelt") {
 				t.Fatal("persönlich", p)
 			}
