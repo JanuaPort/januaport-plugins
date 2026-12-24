@@ -75,7 +75,7 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
     `rueckfrage_noetig` führt zur Rückfrage, `angebot_weg` verwirft still.
 13. **Die Rückfrage ist immer ein natives Fenster** (`Config.Rueckfrage`, `cmd/bedienfeld/frage_windows.go`), auch bei
     offenem Hauptfenster. Dessen Startseite zeigt dieselbe Frage zusätzlich oben als Kasten (Tastaturweg; nicht in
-    „Einwilligung“ und „Fernstart“). **Eine Antwort, eine Nummer, eine Funktion** (`antworte`): Die erste schließt beide
+    „Einwilligung“, „Fernstart“ und „Eingabe“). **Eine Antwort, eine Nummer, eine Funktion** (`antworte`): Die erste schließt beide
     Anzeigen; endet das Angebot (Frist, anderer PC, Halt, Verbindung), geht es ohne Meldung. Beide tragen dieselben Worte
     (`sitz.worte`, einmal beim Erscheinen gesetzt). **Die Sperre des Kastens liegt in Go** (`fenster.OeffnenWartezeit`):
     Sie zählt ab der Ansicht, die ihn wirklich an die Seite bringt (`Ausgang`), und neu nach `Vorn` und `bereit`;
