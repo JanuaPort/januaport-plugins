@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +16,17 @@ import (
 // Skripte mit Anzeigename, Beschreibung und Eingabefeldern (JanuaPort/januaport#2202).
 
 func roh(s string) json.RawMessage { return json.RawMessage(s) }
+
+func alsJSON(s string) json.RawMessage {
+	b, _ := json.Marshal(s)
+	return b
+}
+
+// atomicDauer verstellt die Uhr der Steuerung aus dem Test.
+type atomicDauer struct{ d atomic.Int64 }
+
+func (a *atomicDauer) setze(d time.Duration) { a.d.Store(int64(d)) }
+func (a *atomicDauer) lies() time.Duration   { return time.Duration(a.d.Load()) }
 
 func preisliste() Skript {
 	zehn := 10
@@ -366,7 +377,7 @@ func TestEingabeFremderText(t *testing.T) {
 	boese := "<img src=x onerror=alert(1)>\u202e\u0007\nweiter"
 	lang := strings.Repeat("ü", 500)
 	sk := Skript{Name: "preisliste", Titel: boese, Beschreibung: lang, Hoechstdauer: time.Minute,
-		Felder: []Feld{{Name: "n", Titel: boese, Hilfe: lang, Art: "auswahl", Werte: []json.RawMessage{roh(strconv.Quote(boese))}}}}
+		Felder: []Feld{{Name: "n", Titel: boese, Hilfe: lang, Art: "auswahl", Werte: []json.RawMessage{alsJSON(boese)}}}}
 	w := bereit(t, mitSkript(sk))
 	a := w.oeffneEingabe("preisliste")
 	b, _ := json.Marshal(a)
