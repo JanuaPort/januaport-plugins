@@ -277,6 +277,13 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 		b.run(t, probeFrist, pruefeLage(b))
 	})
 
+	// Ilka T3, Nele: Die Rückfrage oben im Fenster nimmt keinen Fokus, wird einmal angesagt, und Enter oder Leertaste
+	// ohne Tab lösen nichts aus.
+	t.Run("rueckfrage_im_fenster", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeKasten(b))
+	})
+
 	// Nele A5 mit Ilka F1: Vorlesen und Tastatur, ohne dass der Fokus in der Seite das Fenster nach vorn holt.
 	t.Run("vorlesen_und_tastatur", func(t *testing.T) {
 		b.t = t
@@ -514,19 +521,7 @@ func pruefeKeinVersehentlichesJa(b *probeBed) func(t *testing.T) {
 			}
 			return n
 		}
-		tasten := func() {
-			t.Helper()
-			forceForeground(t, s.hwnd)
-			s.chromium.Focus()
-			pump(t, s, 300*time.Millisecond, nil)
-			for _, vk := range []uintptr{0x0D, 0x20} { // Enter, Leertaste
-				pKeybd.Call(vk, 0, 0, 0)
-				pump(t, s, 50*time.Millisecond, nil)
-				pKeybd.Call(vk, 0, 2, 0)
-				pump(t, s, 300*time.Millisecond, nil)
-			}
-			pump(t, s, time.Second, nil)
-		}
+		tasten := func() { enterUndLeertaste(t, s) }
 		warte(`"befehl":"bereit"`)
 		ansicht := hauptfenster.Ansicht{Typ: "ansicht", Stand: "probe", Bild: "startseite", Person: "Testperson", SkripteTitel: "Skripte",
 			Skripte: []hauptfenster.Zeile{{Name: "bericht", Knopf: hauptfenster.Knopf{Befehl: "starten", Name: "bericht", Text: "Starten"}}}}
@@ -766,19 +761,7 @@ func pruefeZeitplaene(b *probeBed) func(t *testing.T) {
 		gesendet := func(sub string) bool {
 			return slices.ContainsFunc(befehle(), func(m string) bool { return strings.Contains(m, sub) })
 		}
-		tasten := func() {
-			t.Helper()
-			forceForeground(t, s.hwnd)
-			s.chromium.Focus()
-			pump(t, s, 300*time.Millisecond, nil)
-			for _, vk := range []uintptr{0x0D, 0x20} { // Enter, Leertaste
-				pKeybd.Call(vk, 0, 0, 0)
-				pump(t, s, 50*time.Millisecond, nil)
-				pKeybd.Call(vk, 0, 2, 0)
-				pump(t, s, 300*time.Millisecond, nil)
-			}
-			pump(t, s, time.Second, nil)
-		}
+		tasten := func() { enterUndLeertaste(t, s) }
 		warte(`"befehl":"bereit"`)
 
 		schalter := &hauptfenster.Knopf{Befehl: "automatik", Name: "bericht/morgens", Text: "Automatisch ausführen"}
@@ -972,6 +955,138 @@ func pruefeLage(b *probeBed) func(t *testing.T) {
 			if got := frage("mass"); got != "0" {
 				t.Errorf("%s ist %s Pixel höher als nötig", name, got)
 			}
+		}
+	}
+}
+
+// enterUndLeertaste drückt beide Tasten wirklich, mit dem Fokus des Systems in der Oberfläche.
+func enterUndLeertaste(t *testing.T, s *Surface) {
+	t.Helper()
+	forceForeground(t, s.hwnd)
+	s.chromium.Focus()
+	pump(t, s, 300*time.Millisecond, nil)
+	for _, vk := range []uintptr{0x0D, 0x20} { // Enter, Leertaste
+		pKeybd.Call(vk, 0, 0, 0)
+		pump(t, s, 50*time.Millisecond, nil)
+		pKeybd.Call(vk, 0, 2, 0)
+		pump(t, s, 300*time.Millisecond, nil)
+	}
+	pump(t, s, time.Second, nil)
+}
+
+// kastenSonde liefert „Fokus;Namen der Knöpfe im Kasten;Kasten ganz oben;Ansage“.
+const kastenSonde = `
+window.chrome.webview.addEventListener("message", function (e) {
+  var m = JSON.parse(e.data);
+  if (m.typ !== "probe") { return; }
+  var seite = document.getElementById("seite"), ansage = document.getElementById("ansage");
+  if (m.tun === "fokus") { seite.querySelector('[data-befehl="angebot_starten"]').focus(); }
+  if (m.tun === "klick") { seite.querySelector('[data-befehl="angebot_starten"]').click(); }
+  if (m.tun === "still") { ansage.textContent = ""; }
+  setTimeout(function () {
+    var a = document.activeElement, oben = seite.querySelector(".inhalt > :first-child");
+    var namen = Array.from(seite.querySelectorAll(".rueckfrage button")).map(function (k) { return k.getAttribute("aria-label"); });
+    window.chrome.webview.postMessage("rf:" + m.nr + ";" + a.tagName + ":" + (a.dataset.befehl || "") + ";" + namen.join("|") + ";" +
+      !!(oben && oben.classList.contains("rueckfrage")) + ";" + ansage.textContent.replace(/\s+/g, " "));
+  }, 0);
+});
+`
+
+func pruefeKasten(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		dateien := fenster.Speicher(hauptfenster.Seite())
+		index := string(dateien["index.html"])
+		mitSonde := strings.Replace(index, `<script src="app.js" defer></script>`, `<script src="app.js" defer></script><script src="rf.js" defer></script>`, 1)
+		if mitSonde == index {
+			t.Fatal("Einhängepunkt der Sonde fehlt in index.html")
+		}
+		dateien["index.html"], dateien["rf.js"] = []byte(mitSonde), []byte(kastenSonde)
+		var wartend [][]byte
+		s, post, spur := b.oeffneSpeicher(dateien, nil, func() [][]byte { out := wartend; wartend = nil; return out })
+		warte := func(sub string) {
+			t.Helper()
+			if !pump(t, s, 20*time.Second, func() bool { return post.hat(sub) }) {
+				t.Fatalf("fehlt %q:\n%s\n%v", sub, spur(), post.alle())
+			}
+		}
+		schicke := func(v any) {
+			t.Helper()
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wartend = append(wartend, raw)
+		}
+		nr := 0
+		lies := func(tun string) string {
+			t.Helper()
+			nr++
+			schicke(map[string]any{"typ": "probe", "nr": nr, "tun": tun})
+			kopf := "rf:" + strconv.Itoa(nr) + ";"
+			warte(kopf)
+			for _, m := range post.alle() {
+				if _, rest, ok := strings.Cut(m, kopf); ok {
+					return rest
+				}
+			}
+			return ""
+		}
+		befehle := func() (out []string) {
+			for _, m := range post.alle() {
+				if strings.Contains(m, `"befehl":`) && !strings.Contains(m, `"bereit"`) {
+					out = append(out, m)
+				}
+			}
+			return out
+		}
+		warte(`"befehl":"bereit"`)
+
+		ansicht := func(seit, frage string) hauptfenster.Ansicht {
+			a := hauptfenster.Ansicht{Typ: "ansicht", Stand: "angemeldet", Bild: "startseite", Person: "Testperson", Seit: seit, SkripteTitel: "Skripte",
+				Skripte: []hauptfenster.Zeile{{Name: "abgleich", Knopf: hauptfenster.Knopf{Befehl: "starten", Name: "abgleich", Text: "Starten"}}}}
+			if frage != "" {
+				a.Rueckfrage = &hauptfenster.FensterFrage{Nummer: frage, Skript: "abgleich", Titel: "„abgleich“ jetzt starten?",
+					Text: "Ihre KI möchte.\n\nOhne Antwort verfällt sie.",
+					Ja:   hauptfenster.Knopf{Befehl: "angebot_starten", Name: frage, Text: "Starten", Haupt: true},
+					Nein: hauptfenster.Knopf{Befehl: "angebot_ablehnen", Name: frage, Text: "Ablehnen"}}
+			}
+			return a
+		}
+		const namen = "abgleich: Starten|abgleich: Ablehnen"
+		const ansage = "„abgleich“ jetzt starten? Ihre KI möchte. Ohne Antwort verfällt sie."
+		schicke(ansicht("eins", "A1"))
+		if got := lies(""); got != "STRONG:;"+namen+";true;"+ansage {
+			t.Errorf("erschienen: %q", got)
+		}
+		enterUndLeertaste(t, s)
+		lies("still")
+		schicke(ansicht("zwei", "A1"))
+		if got := lies(""); got != "STRONG:;"+namen+";true;" {
+			t.Errorf("noch einmal angesagt: %q", got)
+		}
+		if got := lies("fokus"); !strings.HasPrefix(got, "BUTTON:angebot_starten;") {
+			t.Fatalf("Knopf nicht erreichbar: %q", got)
+		}
+		schicke(ansicht("drei", ""))
+		if got := lies(""); !strings.HasPrefix(got, "STRONG:;;false;") {
+			t.Errorf("verschwunden mit Fokus darin: %q", got)
+		}
+		enterUndLeertaste(t, s)
+		if n := befehle(); len(n) != 0 {
+			t.Errorf("ohne Tab ausgelöst: %v", n)
+		}
+		schicke(ansicht("vier", "A2"))
+		if got := lies(""); got != "STRONG:;"+namen+";true;"+ansage {
+			t.Errorf("neues Angebot: %q", got)
+		}
+		lies("klick")
+		if got := befehle(); len(got) != 1 || !strings.Contains(got[0], `"befehl":"angebot_starten"`) || !strings.Contains(got[0], `"name":"A2"`) {
+			t.Errorf("Klick: %v", got)
+		}
+		lies("fokus")
+		schicke(map[string]any{"typ": "vorn"})
+		if got := lies(""); !strings.HasPrefix(got, "BODY:;") {
+			t.Errorf("nach vorn mit Fokus: %q", got)
 		}
 	}
 }
