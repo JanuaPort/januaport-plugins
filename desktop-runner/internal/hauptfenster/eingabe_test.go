@@ -366,7 +366,7 @@ func TestEingabeFremderText(t *testing.T) {
 	boese := "<img src=x onerror=alert(1)>\u202e\u0007\nweiter"
 	lang := strings.Repeat("ü", 500)
 	sk := Skript{Name: "preisliste", Titel: boese, Beschreibung: lang, Hoechstdauer: time.Minute,
-		Felder: []Feld{{Name: "n\u202e", Titel: boese, Hilfe: lang, Art: "auswahl", Werte: []json.RawMessage{roh(strconv.Quote(boese))}}}}
+		Felder: []Feld{{Name: "n", Titel: boese, Hilfe: lang, Art: "auswahl", Werte: []json.RawMessage{roh(strconv.Quote(boese))}}}}
 	w := bereit(t, mitSkript(sk))
 	a := w.oeffneEingabe("preisliste")
 	b, _ := json.Marshal(a)
@@ -379,11 +379,12 @@ func TestEingabeFremderText(t *testing.T) {
 	if a.Titel != "<img src=x onerror=alert(1)> weiter" || len([]rune(a.Text)) > 320 || len([]rune(f.Hilfe)) > 220 || f.Optionen[1].Text != "<img src=x onerror=alert(1)> weiter" {
 		t.Fatalf("%+v", a)
 	}
-	// Der technische Name, mit dem gesendet wird, bleibt unverändert.
-	w.sende(map[string]string{"n\u202e": "0"})
+	// Gesendet wird der Wert der Anlage, nicht der bereinigte Anzeigetext. Feldnamen mit solchen Zeichen weist schon
+	// die Verbindung zur Anlage ab (internal/client).
+	w.sende(map[string]string{"n": "0"})
 	w.warte("gestartet", func() bool { return len(w.gesendeteEingaben()) == 1 })
 	var got map[string]string
-	if json.Unmarshal([]byte(w.gesendeteEingaben()[0]), &got) != nil || !reflect.DeepEqual(got, map[string]string{"n\u202e": boese}) {
+	if json.Unmarshal([]byte(w.gesendeteEingaben()[0]), &got) != nil || !reflect.DeepEqual(got, map[string]string{"n": boese}) {
 		t.Fatalf("%q", w.gesendeteEingaben())
 	}
 }

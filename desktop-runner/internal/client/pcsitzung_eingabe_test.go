@@ -87,6 +87,8 @@ func TestPCListeUnverstandeneFelder(t *testing.T) {
 		"unbekannte Art Pflicht":      {`{"name":"a","art":"datei","pflicht":true}`, true, 0},
 		"unbekannte Art freiwillig":   {`{"name":"a","art":"datei"},{"name":"b","art":"text"}`, false, 1},
 		"ohne Namen":                  {`{"art":"text","pflicht":true}`, true, 0},
+		"Name mit Richtungszeichen":   {`{"name":"a\u202e","art":"text","pflicht":true}`, true, 0},
+		"Name mit Steuerzeichen":      {`{"name":"a\n","art":"text"}`, false, 0},
 		"doppelt":                     {feld("") + "," + feld(`,"pflicht":true`), true, 0},
 		"Vorgabe als Objekt":          {feld(`,"vorgabe":{"x":1}`), false, 0},
 		"Vorgabe zu groß":             {feld(`,"vorgabe":` + gross + `,"pflicht":true`), true, 0},
