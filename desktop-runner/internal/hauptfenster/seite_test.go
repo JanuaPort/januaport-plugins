@@ -61,3 +61,10 @@ func TestFenstergroesse(t *testing.T) {
 		t.Fatal(Breite, Hoehe)
 	}
 }
+
+// Nele A5: Der Bereich für Ansagen steht schon beim Laden in der Seite, sonst sagt ein Vorleseprogramm nichts an.
+func TestSeiteHatAnsagebereich(t *testing.T) {
+	if !strings.Contains(string(Seite()["index.html"]), `<div id="ansage" class="nur-vorlesen" aria-live="polite"></div>`) {
+		t.Fatal("kein Bereich für Ansagen")
+	}
+}

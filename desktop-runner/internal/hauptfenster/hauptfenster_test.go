@@ -491,6 +491,30 @@ func TestOhneVerbindungKeinOeffnen(t *testing.T) {
 	}
 }
 
+// Nele A5: Nur ein Ergebnis ist als solches gekennzeichnet; die Seite sagt es einmal an, nie den Sekundenzähler.
+func TestErgebnisIstGekennzeichnet(t *testing.T) {
+	w := neueWelt(t)
+	w.liste = Liste{Skripte: []Skript{{Name: "bericht", Hoechstdauer: time.Minute}}}
+	w.anmelden()
+	w.warte("Liste", func() bool { return len(w.c.Ansicht().Skripte) == 1 })
+	zeile := func() Zeile { return w.c.Ansicht().Skripte[0] }
+	if zeile().Ergebnis {
+		t.Fatalf("%+v", zeile())
+	}
+	w.befehl(map[string]any{"befehl": "starten", "name": "bericht"})
+	w.warte("läuft", func() bool { return zeile().Knopf.Befehl == "lauf_abbrechen" && !zeile().Knopf.Aus })
+	if zeile().Ergebnis {
+		t.Fatalf("der Zähler ist kein Ergebnis: %+v", zeile())
+	}
+	w.mu.Lock()
+	w.stand = Stand{Status: "ended", Ende: "ok"}
+	w.mu.Unlock()
+	w.warte("Ergebnis", func() bool { return zeile().Ergebnis })
+	if !strings.HasPrefix(zeile().Info, "Fertig um ") {
+		t.Fatalf("%+v", zeile())
+	}
+}
+
 func TestAdresseWirdVorherGeprueft(t *testing.T) {
 	w := neueWelt(t)
 	w.c.Nachricht(wartend("", false, false))
