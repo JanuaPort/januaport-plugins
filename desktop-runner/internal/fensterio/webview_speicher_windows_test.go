@@ -378,6 +378,12 @@ func pruefeVorlesen(b *probeBed) func(t *testing.T) {
 		erwarte("Ergebnis genau einmal", nach("", lauf("6", fertig)),
 			"BODY;;kasse: Öffnen|bericht: Starten;;bericht: Fertig um 10:00 Uhr;1")
 
+		// Ilka F3: Nach „vorn“ bleibt der Fokus leer, auch im Adressfeld, denn Enter startet dort die Anmeldung.
+		fehler := ansicht("erststart", "erststart", erststart)
+		erwarte("Kontrolle: Fehler führt ins Feld", nach("", fehler), "INPUT;adresse;;Bitte prüfen Sie die Adresse.;bericht: Fertig um 10:00 Uhr;1")
+		wartend = append(wartend, []byte(`{"typ":"vorn"}`))
+		erwarte("nach „vorn“ leer, auch nach der nächsten Ansicht", nach("", fehler), "BODY;;;Bitte prüfen Sie die Adresse.;bericht: Fertig um 10:00 Uhr;1")
+
 		// Ein anderes Programm hat die Eingabe: Ein Bildwechsel setzt den Fokus nur in der Seite.
 		user := windows.NewLazySystemDLL("user32.dll")
 		vordergrund, fokus, setzeFokus := user.NewProc("GetForegroundWindow"), user.NewProc("GetFocus"), user.NewProc("SetFocus")
