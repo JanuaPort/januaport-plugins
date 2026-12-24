@@ -774,3 +774,28 @@ func TestDesktopRevocationDuringRealTreeWalkAtHTTP(t *testing.T) {
 		})
 	}
 }
+
+// JanuaPort/januaport#2202: Ein Schema über 16 KiB wird nicht mitgemeldet; der Pin bleibt bereit und behält Werkzeuge und
+// Frist. Knapp darunter steht es wie bisher in desktop_pins.
+func TestDesktopEingabeGrenzeAtMCP(t *testing.T) {
+	for name, c := range map[string]struct {
+		titel int
+		will  bool
+	}{"darunter": {15000, true}, "darueber": {17000, false}} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnvFx(t, desktopFixture(t, func(f *fixture) {
+				f.write("desk/jnpt-desktop.yaml", strings.Replace(desktopManifest, "input_schema: {type: object}",
+					"input_schema: {type: object, title: "+strings.Repeat("a", c.titel)+"}", 1))
+			}), nil)
+			e.writeDesktop(e.fx.commit, "desk")
+			e.waitDesktop("ready", "")
+			p := e.desktopMeta()[0]
+			if (p["input_schema"] != nil) != c.will || (p["description"] == "Desktop-Test.") != c.will || len(p) != 10 {
+				t.Fatalf("Eingabe: %v/%v (Felder %d)", p["input_schema"] != nil, p["description"], len(p))
+			}
+			if p["timeout_s"] != float64(86400) || mustJSON(p["declared_tools"]) != `["kartei_find"]` {
+				t.Fatalf("Deklaration verloren: %v", p)
+			}
+		})
+	}
+}
