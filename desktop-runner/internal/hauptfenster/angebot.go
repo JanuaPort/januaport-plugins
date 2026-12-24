@@ -230,6 +230,8 @@ func (s *Steuerung) Antwort(id string, starten bool) {
 // nimmAn nimmt genau einmal an und startet über denselben Weg wie ein Klick. Läuft unter der Sperre.
 func (s *Steuerung) nimmAn(sitz *sitzung, a *Angebot, ohne bool) []func() {
 	sitz.erledigt[a.ID] = true
+	// Keine Rückfrage steht mehr: Ihr Fenster schließt sich beim Klick selbst. Kommt das Angebot zurück, wird neu gefragt.
+	sitz.gezeigt = nil
 	vorher := sitz.lauf[a.Skript]
 	l := &lauf{name: a.Skript, aktiv: true, seit: s.cfg.jetzt(), herkunft: a.Herkunft}
 	sitz.lauf[a.Skript] = l

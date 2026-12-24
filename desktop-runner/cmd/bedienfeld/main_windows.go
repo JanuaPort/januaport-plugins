@@ -153,9 +153,10 @@ type application struct {
 	ohneMenue   bool      // zuletzt persönlicher Rechner: Apps und Kürzel stehen nicht im Menü
 	auxErneut   func()
 
-	frage    uintptr // Rückfrage zu Fernstart oder Termin (frage_windows.go)
-	frageID  string
-	frageGeo dialogLayout
+	frage     uintptr // Rückfrage zu Fernstart oder Termin (frage_windows.go)
+	frageID   string
+	frageSeit time.Time // seit wann sie zu sehen ist
+	frageGeo  dialogLayout
 }
 
 var app *application

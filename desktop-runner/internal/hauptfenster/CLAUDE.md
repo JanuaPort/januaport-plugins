@@ -70,7 +70,9 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
     `rueckfrage_noetig` führt zur Rückfrage, `angebot_weg` verwirft still.
 13. **Die Rückfrage ist ein natives Fenster** (`Config.Rueckfrage`, `cmd/bedienfeld/frage_windows.go`), nie Teil der
     Seite. Nur `Antwort` mit der gezeigten Nummer zählt; endet das Angebot (Frist, anderer PC, Halt, Verbindung), geht
-    es ohne Meldung. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen.
+    es ohne Meldung. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen. Die Knöpfe wirken erst nach
+    `fenster.OeffnenWartezeit`. Das Fenster schließt sich beim Klick selbst, darum leert `nimmAn` die gezeigte Frage:
+    Scheitert die Annahme und kommt das Angebot wieder, wird neu gefragt.
 14. **Zustimmung** liegt beim Läufer (Pipe `zustimmung_lesen`/`zustimmung_setzen`), nie beim Fenster auf der Platte. Die
     Person geht nur als Prüfwert aus Adresse und Anzeigename mit; der Prüfwert des Kerns enthält die Person. Die
     Merkmale enthalten keinen Namen. Gespeichert wird nur der gezeigte Stand.

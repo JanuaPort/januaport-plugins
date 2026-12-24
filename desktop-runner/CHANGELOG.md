@@ -4,7 +4,8 @@
 
 - **Zeitpläne und Fernstart im Fenster** (JanuaPort/januaport#2136, Windows, nur mit Firmenkonto): Häkchen „Automatisch
   ausführen“ je Zeitplan mit Anzeige von Termin, Eingabe, Zugriff und Quelle, Regler „Fernstart“ (aus, mit Rückfrage,
-  ohne Rückfrage) und eine native Rückfrage, die die Tastatur nicht nimmt. Braucht einen Kern mit
+  ohne Rückfrage) und eine native Rückfrage, die die Tastatur nicht nimmt und deren Knöpfe erst kurz nach dem Erscheinen
+  wirken. Braucht einen Kern mit
   JanuaPort/januaport#2191; ein älterer Kern bleibt ohne diese Bedienelemente. Gekoppelte Geräte und der Linux-Server
   bleiben unverändert. Noch nicht am Gerät belegt.
 - **Anmeldung mit dem Firmenkonto und Hauptfenster** (JanuaPort/januaport#2136, Windows): Ohne Kopplung wartet der Läufer

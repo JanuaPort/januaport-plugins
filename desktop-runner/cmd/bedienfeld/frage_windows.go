@@ -4,15 +4,18 @@ package main
 
 import (
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 )
 
 // Die Rückfrage zum Fernstart und zum Termin (#2136 A2) ist ein Fenster wie die Rückfrage eines Skripts: Es
 // aktiviert nichts, holt nichts nach vorn, hat keinen Standardknopf und keinen Anfangsfokus. Wer es nur schließt,
-// antwortet nicht; endet das Angebot von außen, geht es ohne Meldung.
+// antwortet nicht; endet das Angebot von außen, geht es ohne Meldung. Wie bei der Linkfrage wirken die Knöpfe erst
+// nach fenster.OeffnenWartezeit: Das Fenster kommt zu einem von außen bestimmten Zeitpunkt.
 
 const (
 	frageKnopfStarten  = 300
@@ -55,6 +58,7 @@ func (a *application) frageZeigen(r *fensterio.Rueckfrage) {
 		}
 	}
 	showWindow.Call(h, showNoActivate)
+	a.frageSeit = time.Now()
 }
 
 func (a *application) frageZu() {
@@ -67,6 +71,9 @@ func (a *application) frageZu() {
 
 // frageCommand: ein Klick auf „Starten“ oder „Ablehnen“.
 func (a *application) frageCommand(knopf int) {
+	if time.Since(a.frageSeit) < fenster.OeffnenWartezeit {
+		return
+	}
 	id := a.frageID
 	a.frageZu()
 	if a.haupt != nil && id != "" {
