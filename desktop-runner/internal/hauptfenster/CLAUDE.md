@@ -41,7 +41,12 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
    nach `vorn` verliert jedes Element den Fokus (`entschaerfe` in `app.js`). Nativ:
    `TestWindowsWebViewSpeicher/nach_vorn_kein_versehentliches_ja`.
 6. Feste Fehlerklassen (`client.PCKlasse`), nie Text der Anlage. Namen aus der Anlage setzt `app.js` nur als Text ein.
-7. Die Oberfläche kommt nur aus dem Arbeitsspeicher (CSP ohne `inline`, ohne `connect`); es gibt keinen Ordner auf der
+7. **Aktualisieren ohne Neuaufbau:** Bei gleichem `stand` gleicht `app.js` die gezeigten Elemente an (`merkmal`,
+   `kinder`), damit Klick, Tastendruck, Fokus und Bildlauf die sekündliche Ansicht überstehen. Ein Knopf bleibt nur bei
+   gleichem Befehl, Namen, Text und gleicher Sperre; Zeilen und Abschnitte tragen `data-schluessel`. Deshalb keine
+   Zuhörer an einzelnen Elementen, sondern am Dokument. Nativ:
+   `TestWindowsWebViewSpeicher/aktualisieren_ohne_neuaufbau`.
+8. Die Oberfläche kommt nur aus dem Arbeitsspeicher (CSP ohne `inline`, ohne `connect`); es gibt keinen Ordner auf der
    Platte und keinen Ersatzweg, wenn WebView2 fehlt (dann nativer Dialog).
 
 **Auslöser austauschbar:** Ein Lauf entsteht in `starte` aus einem Klick. Zeitpläne und Fernstart (JanuaPort/januaport#2191)
