@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+- **Skripte mit Eingabefeldern** (JanuaPort/januaport#2202, Windows, nur mit Firmenkonto): Hat ein Skript Eingabefelder,
+  öffnet „Starten“ eine Ansicht mit Titel, Beschreibung und Feldern; Fehler stehen am Feld, Eingaben werden nicht
+  gespeichert. Der Titel aus dem Skript steht in Liste, Laufzeile, Rückfrage und Einwilligung, der technische Name klein
+  daneben. Ein Skript mit einer nicht darstellbaren Pflichteingabe hat keinen Startknopf. Ein geänderter Zeitplan steht
+  zusätzlich im Tooltip und Menü des Infobereichs. „Einschalten“ wirkt nach einem Wechsel des Stands erst nach 700 ms.
+  Ein abgewiesener Termin („belegt“, „zu viele Versuche“) wird frühestens nach 15 Sekunden erneut angenommen; „zu viele
+  Versuche“ verwirft ihn nicht mehr. Braucht einen Kern mit JanuaPort/januaport#2202; ein älterer Kern startet wie
+  bisher ohne Eingabe. Noch nicht am Gerät belegt.
 - **Zeitpläne und Fernstart im Fenster** (JanuaPort/januaport#2136, Windows, nur mit Firmenkonto): Häkchen „Automatisch
   ausführen“ je Zeitplan mit Anzeige von Termin, Eingabe, Zugriff und Quelle, Regler „Fernstart“ (aus, mit Rückfrage,
   ohne Rückfrage) und eine native Rückfrage, die die Tastatur nicht nimmt und deren Knöpfe erst kurz nach dem Erscheinen

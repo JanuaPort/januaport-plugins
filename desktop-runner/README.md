@@ -720,6 +720,22 @@ die die Anmeldung am PC eingeschaltet hat. Am Gerät noch nicht belegt.
    „Abmelden“ für Ihre nächste Anmeldung gespeichert; „Person wechseln“ löscht sie.
 5. **Nutzen mehrere Personen einen PC, braucht jede ein eigenes Windows-Konto.** Abmelden allein genügt nicht.
 
+### Skripte mit Eingabefeldern
+
+Braucht eine Anlage, die die Eingabefelder nennt (JanuaPort/januaport#2202); sonst starten alle Skripte wie bisher ohne
+Eingabe. Hat ein Skript Eingabefelder, öffnet „Starten“ zuerst eine Ansicht mit Titel, Beschreibung, den Feldern,
+„Starten“ und „Abbrechen“. Enter in einem Textfeld startet nicht. Ihre Eingaben werden nicht gespeichert: Nach Start,
+Abbrechen und Abmelden sind sie weg. Passt eine Angabe nicht, steht der Grund am Feld. Braucht ein Skript eine Eingabe,
+die das Fenster nicht zeigen kann, hat seine Zeile keinen Startknopf. Zahlen geben Sie mit Komma und ohne
+Tausenderpunkt ein.
+
+Der Name in der Liste ist der Titel, den das Skript in seinem `jnpt-desktop.yaml` angibt (`title` im `input_schema`);
+der technische Name steht klein daneben, auch in Rückfrage und Einwilligung. Die Befehle und Ihre Zustimmung
+„Automatisch ausführen“ hängen weiter am technischen Namen.
+
+Hat sich ein automatischer Zeitplan geändert, steht das auch im Tooltip und als Zeile im Menü des Symbols. Öffnen Sie
+JanuaPort mit einem Klick auf das Symbol, um neu zu entscheiden.
+
 ### Zeitpläne und Start aus der Ferne
 
 Braucht eine Anlage mit Zeitplänen und Fernstart für die Anmeldung am PC (JanuaPort/januaport#2191); sonst fehlen die

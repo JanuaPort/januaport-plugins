@@ -442,7 +442,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `TestFokusWaechter` (`AllowSetForegroundWindow` nur in `zeigen_windows.go`); `AttachThreadInput`, `keybd_event`, `SendInput`, `BringWindowToTop` und
     `SwitchToThisWindow` bleiben verboten, Dialoge und Rückfragen öffnen ohne Aktivierung. **Hauptfenster (nur am persönlichen Rechner und nach `zeigen`):** nach vorn
     geholt wird es allein vom Startmenü (`zeigen`) oder vom Linksklick auf das Infobereich-Symbol (`wmTray` 0x202; dort am persönlichen Rechner statt des Menüs, Rechtsklick
-    bleibt Menü), nie von Lauf, Rückfrage, Zeitplan, Statusereignis oder Hotkey. Vorher verliert jeder Knopf den Fokus (`vorn`, F3).
+    bleibt Menü), nie von Lauf, Rückfrage, Zeitplan, Statusereignis oder Hotkey. Ein geänderter Zeitplan (#2202) steht deshalb nur im Tooltip
+    (`· Zeitplan prüfen`) und als graue Menüzeile „Zeitplan prüfen … (Symbol anklicken)“ (`Model.SetZeitplanPruefen`, gesetzt in `render` aus
+    `ZeitplanPruefen`); die Zeile löst nichts aus. Vorher verliert jeder Knopf den Fokus (`vorn`, F3).
     Ein `zeigen`, auf das der Läufer noch nicht antworten konnte, verfällt nach 10 Sekunden (`zeigenFrist`); dann öffnet erst ein neuer Klick. Auf einem gekoppelten Gerät zeigt
     `zeigen` nur den Hinweis „Dieser Rechner ist als Roboter-Rechner eingerichtet“; Autostart und Menü bleiben dort unverändert. Ob Windows das Fenster wirklich in den
     Vordergrund lässt, ist nur auf dem Testgerät belegbar. **Fail-open:** Nur ein eindeutiges „gibt es schon“
@@ -1259,7 +1261,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Anmeldung, bis es gelungen ist (E8). Die Anmeldung endet mit dem Prozess.
     **Fensterprozess** (`hauptfenster`, `fensterio`): Loopback-Fluss wie bisher (Abbruch nach 5 Minuten), Vergleichszahl (A4), „Person wechseln“ mit Merkmal (A13),
     Startgeheimnis und App-Sitzung nur im Arbeitsspeicher; Apps öffnen über den vorhandenen Weg mit der App-Sitzung (`Runtime.OpenMit`, ohne Anmeldeleiste), Skripte
-    starten ohne Eingaben. Die Oberfläche kommt nur aus dem Arbeitsspeicher (eigener Host `fenster.SpeicherHost`, CSP, Filter und Netzsperre wie bei Apps, eigene
+    starten mit den Eingaben aus der Eingabeansicht (#2202, sonst `{}`; die Anlage prüft, der Client bekommt Felder, nie das Schema). Die Oberfläche kommt nur aus dem Arbeitsspeicher (eigener Host `fenster.SpeicherHost`, CSP, Filter und Netzsperre wie bei Apps, eigene
     Befehlsliste, eigener Profilordner `%LOCALAPPDATA%\JanuaPort\fenster`). Fehlt WebView2, sagt ein nativer Dialog das; es gibt keinen Ersatzweg.
     Entwurfsgröße 760×640; `createWindow` rechnet mit der DPI des Bildschirms, auf dem ein Fenster (Haupt- und App-Fenster) entsteht, und hält es in dessen
     Arbeitsbereich (`dpi.Box.Fit`).
