@@ -120,6 +120,8 @@ type persBed struct {
 	stop    func()
 	// schreibfehler lässt das Schreiben jedes Inhalts scheitern, für den er wahr ist.
 	schreibfehler atomic.Pointer[func([]byte) bool]
+	// idle ist die Zeit seit der letzten Eingabe, die die Sitzung meldet.
+	idle atomic.Int64
 }
 
 // fehlerChiffre ist testCipher mit einem Schreibfehler zur Wahl.
@@ -155,7 +157,9 @@ func (b *persBed) neu() *Persoenlich {
 		Vorgabe:  func() (string, error) { return b.vorgabe, nil },
 		Konto:    func() (string, error) { return "own", nil },
 		Bau: func(st *State, c Credential) *Engine {
-			return &Engine{Session: func() (Session, error) { return Session{Active: true, Account: "own"}, nil }}
+			return &Engine{Session: func() (Session, error) {
+				return Session{Active: true, Account: "own", Idle: time.Duration(b.idle.Load())}, nil
+			}}
 		},
 		Version: "test",
 		CA:      b.kern.ca(),
