@@ -1027,7 +1027,10 @@ func alleAnsichten(t *testing.T) map[string]Ansicht {
 	f := w.frageAn("R1")
 	got["rueckfrage"] = Ansicht{Titel: f.Titel, Text: f.Text, Frage: &Frage{Ja: Knopf{Text: f.Ja}, Nein: Knopf{Text: f.Nein}}}
 	w = bereit(t, mitPlan(plan()))
-	w.warte("Schalter", func() bool { z := w.zeile(); return len(z.Plaene) == 1 && z.Plaene[0].Schalter != nil && !z.Plaene[0].Schalter.Aus })
+	w.warte("Schalter", func() bool {
+		z := w.zeile()
+		return len(z.Plaene) == 1 && z.Plaene[0].Schalter != nil && !z.Plaene[0].Schalter.Aus
+	})
 	w.befehl(map[string]any{"befehl": "automatik", "name": "abgleich/morgens"})
 	merke("einwilligung", w)
 

@@ -701,7 +701,8 @@ func TestEinwilligung(t *testing.T) {
 
 // Ändert sich der Zeitplan, während die Einwilligung offen ist, speichert „Einschalten“ nichts.
 func TestEinwilligungVeraltet(t *testing.T) {
-	w := bereit(t, mitPlan(plan()))
+	// Die Ansicht hat keinen Knopf zum Neuladen; die neue Liste kommt im Takt.
+	w := bereit(t, mitPlan(plan()), func(c *Config) { c.ListenTakt = 20 * time.Millisecond })
 	w.warte("Schalter", func() bool {
 		return len(w.zeile().Plaene) == 1 && w.zeile().Plaene[0].Schalter != nil && !w.zeile().Plaene[0].Schalter.Aus
 	})
@@ -711,7 +712,6 @@ func TestEinwilligungVeraltet(t *testing.T) {
 	w.mu.Lock()
 	w.liste = mitPlan(neu)
 	w.mu.Unlock()
-	w.befehl(map[string]any{"befehl": "erneut"})
 	w.warte("neu gezeigt", func() bool {
 		a := w.c.Ansicht()
 		return len(a.Merkmale) > 0 && a.Merkmale[0].Wert == "werktags um 14:00 Uhr, deutsche Zeit"
@@ -752,11 +752,7 @@ func TestPersonenmarkeUndWechsel(t *testing.T) {
 	if i := slices.Index(log, "pipe zustimmung_setzen"); i < 0 || i > slices.Index(log, "pipe anmeldung_vorbereiten") {
 		t.Fatal("nicht vor der neuen Anmeldung gelöscht", log)
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if len(w.speicher) != 0 {
-		t.Fatal(w.speicher)
-	}
+	w.warte("gelöscht", func() bool { w.mu.Lock(); defer w.mu.Unlock(); return len(w.speicher) == 0 })
 }
 
 func TestAbmeldenOhneZustimmungNenntNichts(t *testing.T) {
