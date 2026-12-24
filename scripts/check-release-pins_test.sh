@@ -205,4 +205,63 @@ jobs:
     steps:
       - uses: actions/setup-go@$sha # v5.6.0"
 
+# Weitere Schreibweisen (JanuaPort/januaport#2188): Was der Wächter nicht zeilenweise liest, gilt als erreichbar.
+case_ permissions_nur_an_einem_job 1 "ci.yml=on: push
+jobs:
+  a:
+    permissions:
+      contents: read
+    steps:
+      - run: true
+  b:
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0"
+case_ permissions_einzeilig 1 "ci.yml=on: push
+permissions: {contents: write}
+$go_mit_cache"
+case_ permissions_einzeilig_am_job 1 "ci.yml=on: push
+$lesend
+jobs:
+  b:
+    permissions: { packages: write }
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0"
+case_ permissions_als_anker 1 "ci.yml=on: push
+permissions: &rechte
+  contents: read
+$go_mit_cache"
+case_ schreibrecht_wert_gequotet 1 "ci.yml=on: push
+permissions:
+  contents: 'write'
+$go_mit_cache"
+case_ schreibrecht_schluessel_gequotet 1 "ci.yml=on: push
+permissions:
+  \"contents\" : write
+$go_mit_cache"
+case_ write_all_schluessel_gequotet 1 "ci.yml=on: push
+\"permissions\": write-all
+$go_mit_cache"
+case_ read_all_gequotet 0 "ci.yml=on: push
+permissions: \"read-all\"
+$go_mit_cache"
+case_ on_einzeilig_mit_tags 1 "ci.yml=$lesend
+on: {push: {tags: ['x/v*']}}
+$go_mit_cache"
+case_ on_push_einzeilig_mit_tags 1 "ci.yml=$lesend
+on:
+  push: {tags: ['x/v*']}
+$go_mit_cache"
+case_ on_tags_gequotet 1 "ci.yml=$lesend
+on:
+  push:
+    'tags' :
+      - 'x/v*'
+$go_mit_cache"
+case_ on_tags_ignore_kein_ausloeser 0 "ci.yml=$lesend
+on:
+  push:
+    tags-ignore:
+      - '**'
+$go_mit_cache"
+
 exit $fails
