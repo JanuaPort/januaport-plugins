@@ -353,6 +353,18 @@ func TestEingabeSperren(t *testing.T) {
 	}
 }
 
+// Läuft inzwischen ein Termin an, sagt die Ansicht, warum „Starten“ ruht.
+func TestEingabeNenntLaufendesSkript(t *testing.T) {
+	w := bereit(t, mitSkript(preisliste(), Skript{Name: "abgleich", Titel: "Abgleich", Hoechstdauer: time.Minute}))
+	w.oeffneEingabe("preisliste")
+	w.c.mu.Lock()
+	w.c.sitz.lauf["abgleich"] = &lauf{name: "abgleich", aktiv: true, seit: w.c.cfg.jetzt()}
+	w.c.mu.Unlock()
+	if a := w.c.Ansicht(); !a.Knoepfe[0].Aus || a.Hinweis != "„Abgleich“ läuft gerade. Danach können Sie starten." {
+		t.Fatalf("%+v", a)
+	}
+}
+
 func TestEingabeNichtStartbar(t *testing.T) {
 	sk := preisliste()
 	sk.Felder, sk.NichtStartbar = nil, true

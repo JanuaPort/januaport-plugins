@@ -269,6 +269,9 @@ func (s *Steuerung) eingabeBild(a *Ansicht, sitz *sitzung, sk Skript) {
 		a.Hinweis = s.sperrHinweis(sitz)
 	}
 	wartet := f.lauf != nil
+	if aktiv := sitz.aktiv(); a.Hinweis == "" && aktiv != nil && !wartet {
+		a.Hinweis = sitz.genannt(aktiv.name) + " läuft gerade. Danach können Sie starten."
+	}
 	rest := sitz.zugang.Ablauf.Sub(s.cfg.jetzt())
 	if a.Hinweis == "" && rest < sk.Hoechstdauer {
 		a.Hinweis = "Ihre Anmeldung endet in " + spanne(rest+time.Minute-time.Second) + ". So lange kann das Skript nicht mehr laufen."
