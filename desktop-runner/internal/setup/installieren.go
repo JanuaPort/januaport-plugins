@@ -117,7 +117,7 @@ func (l *lauf) aufsetzen() error {
 		return err
 	}
 	if z == Fehlt && a == Ordner {
-		return l.s.Dateien.Umbenennen(l.alt(), l.ziel())
+		return l.s.umbenennen(l.alt(), l.ziel())
 	}
 	return nil
 }
@@ -224,12 +224,12 @@ func (l *lauf) einsetzen(z *rueckweg) Fehler {
 	return ""
 }
 
-// traegt: Der Ordner enthält beide Programme dieser Nutzlast.
+// traegt: Der Ordner enthält beide Programme dieser Nutzlast und die Kopie dieses Setups.
 func (l *lauf) traegt(ordner string) bool {
 	if !l.s.ordnerPruefen(ordner) {
 		return false
 	}
-	for _, d := range l.e.Nutzlast.dateien()[:2] {
+	for _, d := range l.e.Nutzlast.dateien() {
 		h, err := l.s.Dateien.Hash(filepath.Join(ordner, d.name))
 		if err != nil || h != d.SHA256 {
 			return false
@@ -248,12 +248,22 @@ func (l *lauf) vollstaendig(ordner string) bool {
 	return true
 }
 
+// umbenennen wiederholt einige Sekunden: Virenscanner halten frisch geschriebene Programme kurz offen.
+func (s *Setup) umbenennen(von, nach string) error {
+	var err error
+	s.bis(tauschFrist, func() bool {
+		err = s.Dateien.Umbenennen(von, nach)
+		return err == nil
+	})
+	return err
+}
+
 // verschieben benennt um und merkt sich den Rückweg.
 func (l *lauf) verschieben(z *rueckweg, von, nach string) error {
-	if err := l.s.Dateien.Umbenennen(von, nach); err != nil {
+	if err := l.s.umbenennen(von, nach); err != nil {
 		return err
 	}
-	z.merke(func() error { return l.s.Dateien.Umbenennen(nach, von) })
+	z.merke(func() error { return l.s.umbenennen(nach, von) })
 	return nil
 }
 
@@ -270,8 +280,8 @@ func (l *lauf) tauschen(z *rueckweg) Fehler {
 	if altArt == Ordner && l.traegt(l.ziel()) {
 		if r, ok := vergleiche(l.installierteVersion(), l.e.Version); l.vollstaendig(l.alt()) && !(ok && r == 0) {
 			z.merke(neuWeg)
-			z.merke(func() error { return l.s.Dateien.Umbenennen(l.alt(), l.ziel()) })
-			z.merke(func() error { return l.s.Dateien.Umbenennen(l.ziel(), l.neu()) })
+			z.merke(func() error { return l.s.umbenennen(l.alt(), l.ziel()) })
+			z.merke(func() error { return l.s.umbenennen(l.ziel(), l.neu()) })
 		}
 		return ""
 	}

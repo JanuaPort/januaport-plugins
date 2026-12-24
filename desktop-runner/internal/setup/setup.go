@@ -29,6 +29,7 @@ const (
 	CodeErhoeht       = 4
 	CodeZurueck       = 5 // fehlgeschlagen, der alte Stand ist wiederhergestellt
 	CodeSteht         = 6 // fehlgeschlagen, der alte Stand läuft nicht
+	CodeSetupLaeuft   = 7 // ein anderes Setup dieses Kontos läuft; nichts geändert
 )
 
 // Fehler ist ein kurzer fester Code für die IT, ohne Pfade und ohne fremden Text.
@@ -117,6 +118,7 @@ type Setup struct {
 	Herkunft  Herkunft
 	Dialoge   Dialoge
 	Uhr       Uhr
+	Einzeln   Einzeln
 }
 
 // Run führt genau einen Lauf aus.
@@ -133,6 +135,12 @@ func (s *Setup) Run(e Eingabe) Ergebnis {
 		}
 		return Ergebnis{Code: CodeErhoeht}
 	}
+	// Das zweite Setup endet ohne Dialog, das erste ist ja zu sehen.
+	frei, ok := s.Einzeln.Belegen()
+	if !ok {
+		return Ergebnis{Code: CodeSetupLaeuft}
+	}
+	defer frei()
 	l := &lauf{s: s, e: e, sichtbar: sichtbar}
 	if e.Modus == Sichtbar || e.Modus == Still {
 		return l.installieren()

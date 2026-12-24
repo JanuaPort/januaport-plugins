@@ -7,11 +7,12 @@ import (
 )
 
 const (
-	takt       = time.Second            // Abstand zwischen zwei „beenden“, solange ein Skript läuft
-	blick      = 500 * time.Millisecond // Abstand der Blicke auf einen Prozess
-	ruhezeit   = 10 * time.Second       // so lange am Stück ohne Kindprozess, bevor ein alter Läufer beendet wird
-	endeFrist  = 5 * time.Second        // Nachlauf eines Läufers, der „beenden“ bestätigt hat
-	startFrist = 10 * time.Second       // so lange darf ein Start dauern
+	takt        = time.Second            // Abstand zwischen zwei „beenden“, solange ein Skript läuft
+	blick       = 500 * time.Millisecond // Abstand der Blicke auf einen Prozess
+	ruhezeit    = 10 * time.Second       // so lange am Stück ohne Kindprozess, bevor ein alter Läufer beendet wird
+	endeFrist   = 5 * time.Second        // Nachlauf eines Läufers, der „beenden“ bestätigt hat
+	tauschFrist = 10 * time.Second       // so lange wird ein Umbenennen wiederholt
+	startFrist  = 10 * time.Second       // so lange darf ein Start dauern
 )
 
 type halt int

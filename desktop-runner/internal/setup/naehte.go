@@ -119,7 +119,8 @@ const (
 	OffenUnbekannt
 )
 
-// Zustand ist die Kopplung beziehungsweise sind die persönlichen Daten.
+// Zustand ist die Kopplung beziehungsweise sind die persönlichen Daten. Ein beschädigter Zustand darf das Entfernen
+// nicht verhindern: Eine unlesbare Zugangsdatei zählt als Roboter, und Widerrufen löscht, ohne etwas zu entschlüsseln.
 type Zustand interface {
 	Rechner() (Rechner, error)
 	Offen() Offen
@@ -166,6 +167,11 @@ type Dialoge interface {
 	Fragen(Dialog) (Antwort, error)
 	Warten(Dialog) Warteanzeige
 	Fortschritt(Dialog) (schliessen func()) // darf erst nach etwa zwei Sekunden erscheinen
+}
+
+// Einzeln lässt je Windows-Konto nur ein Setup zugleich arbeiten; ok ist falsch, wenn schon eines läuft.
+type Einzeln interface {
+	Belegen() (frei func(), ok bool)
 }
 
 // Uhr für Fristen.

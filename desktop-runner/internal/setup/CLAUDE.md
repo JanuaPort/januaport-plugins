@@ -9,7 +9,7 @@ angeschlossen:** Adapter, Dialoge und die EXE kommen in B-2, der Release-Weg in 
 Einstieg: `Setup.Run(Eingabe) Ergebnis`. Eingabe: Modus (`Sichtbar`, `Still`, `Entfernen`, `EntfernenStill`,
 `EntfernenStillKopplung`), Version, Nutzlast (zwei EXE mit SHA-256, Kopie des Setups), erhöht, WebView2 da.
 Ergebnis: Rückgabewert (0 fertig, 2 Skript läuft, 3 neuere Version, 4 erhöht, 5 Fehler und alter Stand
-wiederhergestellt, 6 Fehler und alter Stand läuft nicht bzw. nicht belegbar) und fester Code `S-01` bis `S-16`.
+wiederhergestellt, 6 Fehler und alter Stand läuft nicht bzw. nicht belegbar, 7 ein anderes Setup läuft) und fester Code `S-01` bis `S-16`.
 Texte nur in `texte.go`; `TestWortlaut` hält den abgestimmten Wortlaut fest.
 
 ## Nähte (`naehte.go`) und was B-2 dabei einhalten muss
@@ -22,7 +22,8 @@ Texte nur in `texte.go`; `TestWortlaut` hält den abgestimmten Wortlaut fest.
 | `Laeufer` | `EreignisFehlt` nur, wenn das Ereignis wirklich fehlt (erlaubt den Altweg); es muss auch neben einem Fehler stimmen. `Sperren` ist `instance.lock`. `Starten` mit `Ordner` als Arbeitsverzeichnis. |
 | `Autostart` | Schnappschuss umfasst beide Aufgaben, beide Run-Werte und beide Startmenü-Namen. |
 | `AppEintrag` | „Installierte Apps“ in HKCU. Die Version kann die Person ändern; sie schützt nur vor versehentlichem Zurückstufen. |
-| `Zustand` | `Widerrufen` ist `State.Revoke`. Der Nullwert von `Rechner` ist `Roboter`: Im Zweifel bleibt eine Kopplung. |
+| `Zustand` | `Widerrufen` ist `State.Revoke`. Der Nullwert von `Rechner` ist `Roboter`: Im Zweifel bleibt eine Kopplung, auch bei unlesbarer Zugangsdatei (kein Fehler, sonst ließe sich nichts mehr entfernen). `Widerrufen` darf nicht an `OpenState` scheitern. |
+| `Einzeln` | Ein Setup je Windows-Konto; das zweite endet still mit 7. Die ausgelagerte Kopie beim Entfernen ist kein zweites. |
 | `Herkunft` | Signatur gültig und auf unsere Firma; lokales Laufwerk nach Auflösen von Verweisen. |
 | `Dialoge`, `Uhr` | Esc und Kreuz: Antwort -1 bzw. `Abgebrochen`. Fortschritt darf erst nach etwa zwei Sekunden erscheinen. |
 
@@ -63,7 +64,7 @@ immer die Prozesse aus dem Autostart-Pfad prüfen.
 
 ## Unterbrochenes Update
 
-Trägt das Ziel genau die zwei EXE der Nutzlast und gibt es `.alt`, wird nicht neu getauscht. `.alt` ist der
+Trägt das Ziel die zwei EXE der Nutzlast samt der Kopie dieses Setups und gibt es `.alt`, wird nicht neu getauscht. `.alt` ist der
 Rückweg, wenn beide EXE darin liegen **und** der Eintrag noch nicht die neue Version nennt; sonst bliebe nach
 einem Fehler ein älterer Stand statt des neuen. Jedes andere `.alt` ist ein Rest und fällt erst beim Tausch oder
 nach dem Erfolg.
@@ -77,6 +78,7 @@ nach dem Erfolg.
 - Bricht ein Lauf beim Umzug aus einem fremden Ordner nach dem Ändern des Autostarts ab, bleiben die alten EXE
   dort liegen.
 - Im Zielordner zählt nur unser Inhalt: Er wird als Ganzes ersetzt, auch wenn er früher von Hand gefüllt wurde.
+- Umbenennen wird bis zu 10 s wiederholt (Virenscanner). Hält etwas die Dateien länger, scheitert der Tausch und alles bleibt beim Alten.
 - Kein Selbst-Update, kein Netz, keine Installation für alle Benutzer, kein Nachladen von WebView2.
 
 ## Prüfen
