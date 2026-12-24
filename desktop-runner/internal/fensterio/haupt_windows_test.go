@@ -112,3 +112,34 @@ func TestRueckkehrZurAppSprichtSie(t *testing.T) {
 		t.Fatalf("%s", body)
 	}
 }
+
+// Die Rückfrage zu Fernstart und Termin (#2136 A2) erreicht den UI-Thread erst beim Pumpen; eine Antwort auf eine
+// unbekannte Frage bleibt ohne Wirkung.
+func TestHauptFensterRueckfrage(t *testing.T) {
+	var spur []string
+	h, err := NewHaupt(HauptConfig{
+		Senden: func(pipe.Message) bool { return true },
+		Wake:   func() {},
+		Rueckfrage: func(r *Rueckfrage) {
+			if r == nil {
+				spur = append(spur, "zu")
+				return
+			}
+			spur = append(spur, r.ID)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Ende()
+	h.rueckfrage(&Rueckfrage{ID: "R1"})
+	h.rueckfrage(nil)
+	if len(spur) != 0 {
+		t.Fatal("vor dem Pumpen ausgeführt", spur)
+	}
+	h.Pumpen()
+	h.Antwort("unbekannt", true)
+	if !slices.Equal(spur, []string{"R1", "zu"}) {
+		t.Fatal(spur)
+	}
+}

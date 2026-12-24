@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 type fakeHaupt struct {
 	persoenlich, bereit bool
 	gezeigt             []bool
+	antworten           []string
 }
 
 func (f *fakeHaupt) Nachricht([]byte)  {}
@@ -24,6 +26,9 @@ func (f *fakeHaupt) Bereit() bool      { return f.bereit }
 func (f *fakeHaupt) Zeigen(v bool)     { f.gezeigt = append(f.gezeigt, v) }
 func (f *fakeHaupt) Pumpen()           {}
 func (f *fakeHaupt) Ende()             {}
+func (f *fakeHaupt) Antwort(id string, starten bool) {
+	f.antworten = append(f.antworten, fmt.Sprintf("%s %t", id, starten))
+}
 
 func mitHaupt(t *testing.T, a *application, h *fakeHaupt) {
 	t.Helper()
