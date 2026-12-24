@@ -9,9 +9,9 @@ import (
 
 // Startmenü-Eintrag des Bedienfelds (JanuaPort/januaport#1653): `install` legt für den Benutzer
 // `<Startmenü>\Programme\JanuaPort\JanuaPort Bedienfeld.lnk` an, `uninstall` entfernt ihn. Das Ziel ist
-// `jnpt-bedienfeld.exe` aus dem Ordner der Installation, ohne Argumente. Wer das Bedienfeld über „Beenden“ geschlossen hat,
-// findet es so wieder. Ein laufendes Bedienfeld desselben Benutzers beendet sich bei einem zweiten Start still
-// (cmd/bedienfeld, Invariante 16), der Eintrag holt also nichts nach vorn.
+// `jnpt-bedienfeld.exe` aus dem Ordner der Installation mit dem einen Argument „zeigen“. Wer das Bedienfeld über
+// „Beenden“ geschlossen hat, findet es so wieder; am persönlichen Rechner öffnet der Eintrag das Hauptfenster, auch
+// wenn das Bedienfeld schon läuft (#2136, cmd/bedienfeld, Invariante 16).
 const (
 	StartMenuFolder   = "JanuaPort"
 	StartMenuLinkName = "JanuaPort Bedienfeld.lnk"

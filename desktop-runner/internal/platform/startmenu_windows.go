@@ -9,6 +9,8 @@ import (
 
 	"github.com/go-ole/go-ole"
 	"golang.org/x/sys/windows"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
 )
 
 // Die Verknüpfung entsteht über COM (IShellLink, IPersistFile), ohne CGO, ohne WScript und ohne Shell, im selben Muster
@@ -23,6 +25,7 @@ var (
 const (
 	vtSetDescription      = 7
 	vtSetWorkingDirectory = 9
+	vtSetArguments        = 11
 	vtSetPath             = 20
 	vtPersistFileSave     = 6
 )
@@ -39,7 +42,8 @@ func comCall(obj *ole.IUnknown, index uintptr, op string, args ...uintptr) error
 
 func utf16Arg(s string) (*uint16, error) { return syscall.UTF16PtrFromString(s) }
 
-// writeShellLink schreibt `path` als Verknüpfung auf `target`, Arbeitsordner ist der Ordner des Ziels, keine Argumente.
+// writeShellLink schreibt `path` als Verknüpfung auf `target`, Arbeitsordner ist der Ordner des Ziels, das einzige
+// Argument ist panel.ZeigenArgument (#2136, Ilka F1: Nur dieser Start holt das Hauptfenster nach vorn).
 func writeShellLink(path, target string) error {
 	unlock := pinThread()
 	defer unlock()
@@ -66,6 +70,10 @@ func writeShellLink(path, target string) error {
 	if err != nil {
 		return err
 	}
+	argPtr, err := utf16Arg(panel.ZeigenArgument)
+	if err != nil {
+		return err
+	}
 	pathPtr, err := utf16Arg(path)
 	if err != nil {
 		return err
@@ -74,6 +82,9 @@ func writeShellLink(path, target string) error {
 		return err
 	}
 	if err := comCall(link, vtSetWorkingDirectory, "SetWorkingDirectory", uintptr(unsafe.Pointer(dirPtr))); err != nil {
+		return err
+	}
+	if err := comCall(link, vtSetArguments, "SetArguments", uintptr(unsafe.Pointer(argPtr))); err != nil {
 		return err
 	}
 	if err := comCall(link, vtSetDescription, "SetDescription", uintptr(unsafe.Pointer(descPtr))); err != nil {
@@ -88,6 +99,7 @@ func writeShellLink(path, target string) error {
 	// Die UTF-16-Zeichenketten müssen bis hierher leben: Sie gehen als uintptr in die Aufrufe.
 	runtime.KeepAlive(targetPtr)
 	runtime.KeepAlive(dirPtr)
+	runtime.KeepAlive(argPtr)
 	runtime.KeepAlive(descPtr)
 	runtime.KeepAlive(pathPtr)
 	return saveErr
