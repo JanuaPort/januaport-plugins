@@ -14,7 +14,7 @@ import (
 type Ansicht struct {
 	Typ   string `json:"typ"`
 	Stand string `json:"stand"`
-	Bild  string `json:"bild"` // laden, erststart, browser, meldung, startseite, einwilligung, fernstart
+	Bild  string `json:"bild"` // laden, erststart, browser, meldung, startseite, einwilligung, fernstart, eingabe
 
 	Titel     string  `json:"titel,omitempty"`
 	Text      string  `json:"text,omitempty"`
@@ -47,6 +47,11 @@ type Ansicht struct {
 
 	// Rueckfrage zu Fernstart und Termin, zusätzlich zum nativen Fenster (Tastaturweg).
 	Rueckfrage *FensterFrage `json:"rueckfrage,omitempty"`
+
+	// Eingabeansicht (#2202); Technisch ist der Name an der Anlage, wenn der Titel ein anderer ist.
+	Technisch  string        `json:"technisch,omitempty"`
+	Felder     []FeldAnsicht `json:"felder,omitempty"`
+	Fehlerfeld string        `json:"fehlerfeld,omitempty"`
 
 	// Zeitpläne und Fernstart (#2136 A2).
 	Fern     *Fern     `json:"fern,omitempty"`
@@ -94,9 +99,13 @@ type Knopf struct {
 
 // Zeile ist eine App oder ein Skript.
 type Zeile struct {
-	Name  string `json:"name"`
-	Info  string `json:"info,omitempty"`
-	Knopf Knopf  `json:"knopf"`
+	Name string `json:"name"`
+	// Anzeige ist der Titel aus der Anlage; Befehle tragen weiter Name.
+	Anzeige string `json:"anzeige,omitempty"`
+	Info    string `json:"info,omitempty"`
+	Knopf   Knopf  `json:"knopf"`
+	// OhneKnopf: Hier gibt es nichts zu starten.
+	OhneKnopf bool `json:"ohne_knopf,omitempty"`
 	// Ergebnis: Info nennt den Ausgang eines Laufs; die Seite sagt ihn einmal an.
 	Ergebnis bool `json:"ergebnis,omitempty"`
 	// Warnung hebt Info hervor: Sie erklärt, warum hier ein anderer Knopf steht.
@@ -233,9 +242,12 @@ func (s *Steuerung) ansicht() Ansicht {
 		switch sitz := s.sitz; {
 		case sitz == nil:
 		case sitz.blick == "einwilligung" && sitz.wahl != nil:
-			einwilligungsBild(&a, sitz.wahl)
+			einwilligungsBild(&a, sitz)
 		case sitz.blick == "fernstart" && sitz.liste.Fernstart != nil:
 			fernstartBild(&a, sitz)
+		case sitz.blick == "eingabe":
+			sk, _ := sitz.skript(sitz.form.skript) // nachListe schließt die Ansicht, sobald das Skript fehlt
+			s.eingabeBild(&a, sitz, sk)
 		default:
 			s.startseite(&a, sitz)
 		}
@@ -290,22 +302,16 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 	a.Seit = "Angemeldet bis " + uhr(sitz.zugang.Ablauf) + " Uhr an " + host(s.adresse)
 	a.Knoepfe = []Knopf{{Befehl: "person_wechseln", Text: "Person wechseln"}, {Befehl: "abmelden", Text: "Abmelden"}}
 	if f := sitz.worte; sitz.gezeigt != nil && f != nil {
-		a.Rueckfrage = &FensterFrage{Nummer: f.ID, Skript: sitz.gezeigt.Skript, Titel: f.Titel, Text: strings.TrimPrefix(f.Text, f.Titel+"\n\n"),
+		a.Rueckfrage = &FensterFrage{Nummer: f.ID, Skript: sitz.anzeigeName(sitz.gezeigt.Skript), Titel: f.Titel, Text: strings.TrimPrefix(f.Text, f.Titel+"\n\n"),
 			Ja:   Knopf{Befehl: "angebot_starten", Name: f.ID, Text: f.Ja, Haupt: true},
 			Nein: Knopf{Befehl: "angebot_ablehnen", Name: f.ID, Text: f.Nein}}
 	}
 	aktiv := sitz.aktiv()
+	a.Hinweis = s.sperrHinweis(sitz)
 	switch {
 	case sitz.offline:
-		a.Hinweis = "Keine Verbindung zu Ihrer Anlage. Öffnen und Starten geht erst wieder mit Verbindung."
 		a.HinweisKnopf = &Knopf{Befehl: "erneut", Text: "Erneut versuchen"}
-	case s.laeufer.Zustand == "pausiert":
-		a.Hinweis = "JanuaPort macht Pause. Beenden Sie die Pause über das Symbol im Infobereich."
-	case s.laeufer.Zustand == "angehalten":
-		a.Hinweis = "JanuaPort ist angehalten. Setzen Sie es über das Symbol im Infobereich fort."
-	case s.laeufer.Zustand == "stoerung":
-		a.Hinweis = "JanuaPort meldet eine Störung. Bitte wenden Sie sich an Ihre IT."
-	case !sitz.da:
+	case a.Hinweis == "" && !sitz.da:
 		a.Hinweis, a.HinweisRuhig = "Apps und Skripte werden geladen …", true
 	}
 	if sitz.da && len(sitz.liste.Apps)+len(sitz.liste.Skripte) == 0 {
@@ -317,7 +323,7 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 	if len(sitz.liste.Apps) > 0 {
 		a.AppsTitel = "Apps"
 		for _, app := range sitz.liste.Apps {
-			a.Apps = append(a.Apps, Zeile{Name: app.Name, Knopf: Knopf{Befehl: "app_oeffnen", Name: app.Name, Text: "Öffnen", Aus: sitz.offline}})
+			a.Apps = append(a.Apps, Zeile{Name: app.Name, Anzeige: anzeigeTitel(app.Titel), Knopf: Knopf{Befehl: "app_oeffnen", Name: app.Name, Text: "Öffnen", Aus: sitz.offline}})
 		}
 	}
 	if len(sitz.liste.Skripte) > 0 {
@@ -337,30 +343,49 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 		a.Fern = &Fern{Text: "Fernstart: " + reglerWort[f.Regler], Warn: f.Regler == "fern", Meldung: sitz.meldung,
 			Knopf: Knopf{Befehl: "fern_auf", Text: "Ändern", Aus: sitz.offline}}
 	}
+	laeuft := ""
+	if aktiv != nil {
+		laeuft = sitz.genannt(aktiv.name)
+	}
 	switch s.frage {
 	case "abmelden":
-		a.Frage = frage("Abmelden?", "Abmelden", a.Person, aktiv)
+		a.Frage = frage("Abmelden?", "Abmelden", a.Person, laeuft)
 		if sitz.gespeichert {
 			a.Frage.Text += " Ihre Auswahl „Automatisch ausführen“ bleibt für Ihre nächste Anmeldung gespeichert."
 		}
 	case "wechseln":
-		a.Frage = frage("Person wechseln?", "Person wechseln", a.Person, aktiv)
+		a.Frage = frage("Person wechseln?", "Person wechseln", a.Person, laeuft)
 		if sitz.gespeichert {
 			a.Frage.Text += " Auch Ihre Auswahl „Automatisch ausführen“ wird gelöscht."
 		}
 	}
 }
 
-func frage(titel, ja, person string, aktiv *lauf) *Frage {
+// sperrHinweis nennt, warum gerade nichts gestartet werden kann.
+func (s *Steuerung) sperrHinweis(sitz *sitzung) string {
+	switch {
+	case sitz.offline:
+		return "Keine Verbindung zu Ihrer Anlage. Öffnen und Starten geht erst wieder mit Verbindung."
+	case s.laeufer.Zustand == "pausiert":
+		return "JanuaPort macht Pause. Beenden Sie die Pause über das Symbol im Infobereich."
+	case s.laeufer.Zustand == "angehalten":
+		return "JanuaPort ist angehalten. Setzen Sie es über das Symbol im Infobereich fort."
+	case s.laeufer.Zustand == "stoerung":
+		return "JanuaPort meldet eine Störung. Bitte wenden Sie sich an Ihre IT."
+	}
+	return ""
+}
+
+func frage(titel, ja, person, aktiv string) *Frage {
 	text := "Danach sind die App-Daten und Ergebnisse von " + person + " auf diesem Rechner gelöscht."
-	if aktiv != nil {
-		text = "„" + aktiv.name + "“ läuft noch und wird abgebrochen. " + text
+	if aktiv != "" {
+		text = aktiv + " läuft noch und wird abgebrochen. " + text
 	}
 	return &Frage{Titel: titel, Text: text, Ja: Knopf{Befehl: "ja", Text: ja}, Nein: Knopf{Befehl: "nein", Text: "Angemeldet bleiben", Haupt: true}}
 }
 
 func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
-	z := Zeile{Name: sk.Name, Knopf: Knopf{Befehl: "starten", Name: sk.Name, Text: "Starten"}}
+	z := Zeile{Name: sk.Name, Anzeige: anzeigeTitel(sk.Titel), Knopf: Knopf{Befehl: "starten", Name: sk.Name, Text: "Starten"}}
 	z.Knopf.Aus = aktiv != nil || sitz.offline || s.laeufer.Zustand != "arbeitet"
 	dauer := ""
 	if sk.Hoechstdauer > 0 {
@@ -380,6 +405,13 @@ func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 	case l != nil && l.code != "" && l.code != "restzeit":
 		z.Info, z.Ergebnis = ablehnung(l.code), true
 	}
+	if sk.NichtStartbar {
+		if !z.Ergebnis {
+			z.Info = nichtStartbarSatz
+		}
+		z.OhneKnopf = true
+		return z
+	}
 	if s.zuKurz(sitz, sk) {
 		z.Info, z.Ergebnis, z.Warnung = dauer+", Ihre Anmeldung endet aber in "+spanne(rest)+".", false, true
 		z.Knopf = Knopf{Befehl: "neu_anmelden", Text: "Neu anmelden", Aus: aktiv != nil}
@@ -390,7 +422,7 @@ func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 // zuKurz: Die Anmeldung endet vor der Höchstlaufzeit, nach der Uhr hier oder nach dem Urteil der Anlage.
 func (s *Steuerung) zuKurz(sitz *sitzung, sk Skript) bool {
 	l := sitz.lauf[sk.Name]
-	return sitz.zugang.Ablauf.Sub(s.cfg.jetzt()) < sk.Hoechstdauer || l != nil && !l.aktiv && l.code == "restzeit"
+	return !sk.NichtStartbar && (sitz.zugang.Ablauf.Sub(s.cfg.jetzt()) < sk.Hoechstdauer || l != nil && !l.aktiv && l.code == "restzeit")
 }
 
 // restzeit sagt, ob „Neu anmelden“ gerade angeboten ist.
@@ -416,8 +448,12 @@ func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
 		if geladen && stand.Pruefwert != "" && stand.Pruefwert != p.Pruefwert {
 			name := key + "/" + p.Pruefwert
 			eingabe, werkzeuge := inWorten(p)
-			pz.Banner = &Banner{Titel: "Zeitplan geändert: „" + sk.Name + "“",
-				Text: unterschied(stand, merkmale(sk.Name, p), eingabe, werkzeuge) + " Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.",
+			text := unterschied(stand, merkmale(sk.Name, p), eingabe, werkzeuge)
+			if t := sitz.technisch(sk.Name); t != "" {
+				text += " " + t + "."
+			}
+			pz.Banner = &Banner{Titel: "Zeitplan geändert: " + sitz.genannt(sk.Name),
+				Text: text + " Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.",
 				Ja:   Knopf{Befehl: "weiter_auto", Name: name, Text: "Weiter automatisch"},
 				Nein: Knopf{Befehl: "nicht_mehr", Name: name, Text: "Nicht mehr"}}
 		} else {
@@ -436,12 +472,16 @@ func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
 }
 
 // einwilligungsBild zeigt, worauf sich „Einschalten“ bezieht (D7).
-func einwilligungsBild(a *Ansicht, w *einwilligung) {
+func einwilligungsBild(a *Ansicht, sitz *sitzung) {
+	w := sitz.wahl
 	eingabe, werkzeuge := inWorten(w.plan)
 	a.Stand, a.Bild = "einwilligung", "einwilligung"
-	a.Titel = "„" + w.skript + "“ automatisch ausführen?"
-	a.Merkmale = []Merkmal{{"Termin", terminWort(w.plan.Cron, w.plan.Zeitzone, true)}, {"Eingabe", eingabe},
-		{"Zugriff", werkzeuge}, {"Quelle", quelle(w.plan.Quelle)}}
+	a.Titel = sitz.genannt(w.skript) + " automatisch ausführen?"
+	if sitz.technisch(w.skript) != "" {
+		a.Merkmale = []Merkmal{{"Skript", w.skript}}
+	}
+	a.Merkmale = append(a.Merkmale, []Merkmal{{"Termin", terminWort(w.plan.Cron, w.plan.Zeitzone, true)}, {"Eingabe", eingabe},
+		{"Zugriff", werkzeuge}, {"Quelle", quelle(w.plan.Quelle)}}...)
 	a.Text = "Das Skript läuft nur, solange JanuaPort offen ist. Arbeiten Sie zum Termin gerade am PC, fragen wir Sie vorher. Ohne Antwort in 5 Minuten entfällt der Termin."
 	a.Fusszeile = "Ändert sich etwas an diesen Angaben, fragen wir Sie neu. Ein neuer Stand desselben Skripts mit gleicher Quelle und gleichem Zugriff läuft weiter."
 	if w.neu {
@@ -500,6 +540,8 @@ func ablehnung(code string) string {
 		return "Zu viele Versuche. Bitte warten Sie kurz."
 	case "geaendert":
 		return "Nicht gestartet: Das Skript wurde inzwischen geändert."
+	case "nicht_startbar":
+		return nichtStartbarSatz
 	}
 	return "Nicht geklappt. Bitte versuchen Sie es noch einmal."
 }

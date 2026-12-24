@@ -29,6 +29,10 @@ func Klasse(err error) string {
 	if errors.As(err, &f) {
 		return string(f)
 	}
+	var e *EingabeFehler
+	if errors.As(err, &e) {
+		return e.Error()
+	}
 	return "fehler"
 }
 
@@ -50,14 +54,33 @@ type Zugang struct {
 }
 
 type App struct {
-	Name, Mode, Commit string
+	Name, Mode, Commit, Titel string
 }
 
 type Skript struct {
-	Name         string
-	Hoechstdauer time.Duration
-	Plaene       []Plan
+	Name, Titel, Beschreibung string
+	Hoechstdauer              time.Duration
+	Felder                    []Feld
+	// NichtStartbar: Das Skript braucht eine Eingabe, die dieses Fenster nicht zeigen kann.
+	NichtStartbar bool
+	Plaene        []Plan
 }
+
+// Feld ist ein Eingabefeld, wie die Anlage es aus dem Schema ableitet (#2202). Art: text, zahl, ganzzahl, ja_nein
+// oder auswahl.
+type Feld struct {
+	Name, Titel, Hilfe, Art string
+	Pflicht                 bool
+	Vorgabe                 json.RawMessage
+	Werte                   []json.RawMessage
+	Min, Max                string
+	MaxLaenge               *int
+}
+
+// EingabeFehler ist die Ablehnung einer Eingabe: das Feld und ein fester Grund, nie der Wert.
+type EingabeFehler struct{ Feld, Grund string }
+
+func (f *EingabeFehler) Error() string { return "eingabe_ungueltig" }
 
 // Plan ist ein Zeitplan mit den Merkmalen der Einwilligung; Pruefwert bildet der Kern.
 type Plan struct {
@@ -105,7 +128,7 @@ type Anlage interface {
 // Sitzung sind die Aufrufe mit dem Startgeheimnis.
 type Sitzung interface {
 	Liste(context.Context) (Liste, error)
-	Starten(context.Context, string) (Lauf, error)
+	Starten(ctx context.Context, skript string, eingabe json.RawMessage) (Lauf, error)
 	Stand(context.Context, string) (Stand, error)
 	Abbrechen(context.Context, string) error
 	Angebot(context.Context) (*Angebot, error)

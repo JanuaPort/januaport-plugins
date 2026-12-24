@@ -21,6 +21,8 @@ import (
 
 const (
 	meldungsFrist = 8 * time.Second
+	// annahmeWartezeit: Der Kern bremst Annahmen je Gerät; nach einer Abweisung wartet der nächste Versuch.
+	annahmeWartezeit = 15 * time.Second
 )
 
 // Rueckfrage ist ein offenes Angebot in Worten. Das Fenster dafür ist nativ und aktiviert nichts (cmd/bedienfeld).
@@ -125,6 +127,9 @@ func (s *Steuerung) angebotDa(sitz *sitzung, a *Angebot, err error) []func() {
 		ohne = s.laeufer.Frei
 	}
 	if ohne && !sitz.fragen[a.ID] {
+		if s.cfg.jetzt().Before(sitz.warteBis[a.ID]) {
+			return s.ohneFrage(sitz)
+		}
 		return s.nimmAn(sitz, a, true)
 	}
 	sitz.gezeigt, sitz.worte = a, s.rueckfrage(sitz, a) // ein Text für beide Anzeigen
@@ -197,7 +202,10 @@ func (s *Steuerung) rueckfrage(sitz *sitzung, a *Angebot) *Rueckfrage {
 	default:
 		herkunft = "Ihre KI möchte dieses Skript auf diesem PC starten."
 	}
-	titel := "„" + a.Skript + "“ jetzt starten?"
+	titel := sitz.genannt(a.Skript) + " jetzt starten?"
+	if t := sitz.technisch(a.Skript); t != "" {
+		dauer += "\n" + t
+	}
 	texte := RueckfrageTexte(titel, herkunft+dauer, a.Eingabe, ende)
 	return &Rueckfrage{ID: a.ID, Titel: titel, Text: texte[0], Kuerzer: texte[1:], Ja: "Starten", Nein: "Ablehnen"}
 }
@@ -289,9 +297,12 @@ func (s *Steuerung) nimmAn(sitz *sitzung, a *Angebot, ohne bool) []func() {
 			zurueck()
 			delete(sitz.erledigt, a.ID)
 			sitz.fragen[a.ID] = true
-		case klasse == "belegt" && a.Herkunft == "zeitplan" || klasse == "unerreichbar":
-			zurueck() // Der Kern hält den Termin; der nächste Takt versucht es wieder.
+		case (klasse == "belegt" || klasse == "zu_viele") && a.Herkunft == "zeitplan" || klasse == "unerreichbar":
+			zurueck() // Der Kern hält den Termin; ein späterer Takt versucht es wieder.
 			delete(sitz.erledigt, a.ID)
+			if klasse != "unerreichbar" {
+				sitz.warteBis[a.ID] = s.cfg.jetzt().Add(annahmeWartezeit)
+			}
 		default:
 			l.aktiv, l.code = false, klasse
 		}
@@ -311,11 +322,11 @@ func (s *Steuerung) lehneAb(sitz *sitzung, a *Angebot) {
 		var fx []func()
 		switch Klasse(err) {
 		case "":
-			was := "Start von „"
+			was := "Start von "
 			if a.Herkunft == "zeitplan" {
-				was = "Termin von „"
+				was = "Termin von "
 			}
-			fx = s.melde(sitz, was+a.Skript+"“ abgelehnt.", meldungsFrist)
+			fx = s.melde(sitz, was+sitz.genannt(a.Skript)+" abgelehnt.", meldungsFrist)
 		case "abgemeldet":
 			return s.endeVonAussen(sitz)
 		}
@@ -421,8 +432,15 @@ func (s *Steuerung) frageZustimmung(sitz *sitzung, skript, plan string) []func()
 // nachListe zieht Zustimmungen, Einwilligungsansicht und Regler nach einer neuen Liste nach. Läuft unter der Sperre.
 func (s *Steuerung) nachListe(sitz *sitzung, alt *Fernstart) []func() {
 	fx := s.neuerRegler(sitz, alt, sitz.liste.Fernstart)
+	if f := sitz.form; f != nil {
+		if sk, ok := sitz.skript(f.skript); !ok || f.lauf == nil && (sk.NichtStartbar || len(sk.Felder) == 0) {
+			schliesseFormular(sitz)
+		}
+	}
 	if sitz.liste.Fernstart == nil {
-		sitz.blick = ""
+		if sitz.blick != "eingabe" {
+			sitz.blick = ""
+		}
 		return append(fx, s.ohneFrage(sitz)...)
 	}
 	for _, sk := range sitz.liste.Skripte {
@@ -478,6 +496,10 @@ func (s *Steuerung) bestaetige(sitz *sitzung, stand string) []func() {
 		w.neu = true
 		return nil
 	}
+	// Kam der neue Stand eben erst auf die Seite, galt der Klick womöglich noch dem alten.
+	if w.neu && s.einwStand == stand && s.cfg.jetzt().Sub(s.einwSeit) < s.cfg.klickSperre() {
+		return nil
+	}
 	sitz.blick, sitz.wahl = "", nil
 	if p, ok := sitz.plan(w.skript, w.plan.Name); !ok || p.Pruefwert != w.plan.Pruefwert {
 		return nil
@@ -502,6 +524,15 @@ func (s *Steuerung) entscheide(sitz *sitzung, name string, weiter bool) []func()
 		m = merkmale(teile[0], p)
 	}
 	return []func(){s.sende(pipe.Message{Type: "zustimmung_setzen", Person: sitz.person, Zustimmung: &m})}
+}
+
+// ZeitplanPruefen sagt, ob sich ein eingeschalteter Zeitplan geändert hat und die Person entscheiden muss.
+func (s *Steuerung) ZeitplanPruefen() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sitz := s.sitz
+	return sitz != nil && sitz.liste.Fernstart != nil &&
+		slices.ContainsFunc(sitz.liste.Skripte, func(sk Skript) bool { return len(sitz.geaendert(sk)) > 0 })
 }
 
 // geaendert sind die Zeitpläne eines Skripts, deren Angaben von der Zustimmung abweichen.

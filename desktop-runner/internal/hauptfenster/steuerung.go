@@ -91,12 +91,15 @@ type sitzung struct {
 	zust        map[string]pipe.Zustimmung
 	angefragt   map[string]bool
 	gespeichert bool   // der Läufer hält irgendeine Auswahl
-	blick       string // "", "fernstart" oder "einwilligung"
+	blick       string // "", "fernstart", "einwilligung" oder "eingabe"
 	wahl        *einwilligung
+	form        *formular
 	meldung     string
 	meldungNr   int
 	stellt      bool   // eine Stellung des Reglers ist unterwegs
 	wunsch      string // die zuletzt gewählte Stellung, die noch folgt
+	// warteBis: Vor diesem Augenblick wird ein abgewiesenes Angebot nicht wieder von allein angenommen.
+	warteBis map[string]time.Time
 }
 
 func (s *sitzung) aktiv() *lauf {
@@ -149,6 +152,9 @@ type Steuerung struct {
 	kastenID               string
 	kastenSeit, verschoben time.Time
 	vorn                   bool // das Fenster kam nach vorn: kein Knopf behält den Fokus (F3)
+	// Seit wann die Seite den jetzigen Stand der Einwilligung zeigt.
+	einwStand string
+	einwSeit  time.Time
 
 	zeigeMu  sync.Mutex // ordnet die Aufrufe der nativen Rückfrage
 	gemeldet string     // Angebot, das sie gerade zeigt
@@ -482,7 +488,7 @@ func (s *Steuerung) anmelden(v *versuch, pruefwert string) {
 		return
 	}
 	sitz := &sitzung{anlage: anlage, lauf: map[string]*lauf{}, erledigt: map[string]bool{}, fragen: map[string]bool{},
-		zust: map[string]pipe.Zustimmung{}, angefragt: map[string]bool{}}
+		zust: map[string]pipe.Zustimmung{}, angefragt: map[string]bool{}, warteBis: map[string]time.Time{}}
 	sitz.ctx, sitz.abbruch = context.WithCancel(s.ctx)
 	actx, acancel := context.WithTimeout(s.ctx, aufrufFrist)
 	defer acancel()
@@ -637,13 +643,36 @@ func (s *Steuerung) abschiedFertig() []func() {
 	return s.beginne(s.adresse, ziel == "wechseln")
 }
 
-const maxBefehl = 1024
+const (
+	maxBefehl = 1024
+	// maxEingabeBefehl gilt nur für „Starten“ in der Eingabeansicht: Die Werte dürfen so groß sein, wie die Anlage
+	// eine Eingabe annimmt, und stehen als Text in einem Text.
+	maxEingabeBefehl = 512 << 10
+)
 
 // befehl liest die geschlossene Befehlsliste der Seite: ein flaches Objekt aus Zeichenketten ohne Doppelte.
 func befehl(roh string) map[string]string {
-	if len(roh) > maxBefehl {
+	if len(roh) > maxEingabeBefehl {
 		return nil
 	}
+	got := flachesObjekt(roh)
+	if got == nil {
+		return nil
+	}
+	mitWerten := got["befehl"] == "eingabe_starten"
+	if _, da := got["werte"]; da != mitWerten || !mitWerten && len(roh) > maxBefehl {
+		return nil
+	}
+	for k := range got {
+		if k != "befehl" && k != "adresse" && k != "name" && k != "werte" {
+			return nil
+		}
+	}
+	return got
+}
+
+// flachesObjekt liest ein JSON-Objekt aus Zeichenketten ohne Doppelte; alles andere ist nil.
+func flachesObjekt(roh string) map[string]string {
 	d := json.NewDecoder(strings.NewReader(roh))
 	if t, err := d.Token(); err != nil || t != json.Delim('{') {
 		return nil
@@ -660,7 +689,7 @@ func befehl(roh string) map[string]string {
 		}
 		key, _ := k.(string)
 		wert, ok := v.(string)
-		if _, doppelt := got[key]; doppelt || !ok || key != "befehl" && key != "adresse" && key != "name" {
+		if _, doppelt := got[key]; doppelt || !ok {
 			return nil
 		}
 		got[key] = wert
@@ -685,14 +714,14 @@ func (s *Steuerung) Befehl(roh string) {
 	b := m["befehl"]
 	brauchtName := b == "app_oeffnen" || b == "starten" || b == "lauf_abbrechen" ||
 		b == "automatik" || b == "einschalten" || b == "weiter_auto" || b == "nicht_mehr" || b == "fern" ||
-		b == "angebot_starten" || b == "angebot_ablehnen"
+		b == "angebot_starten" || b == "angebot_ablehnen" || b == "eingabe_starten"
 	if mitName != brauchtName || mitAdresse && b != "anmelden" {
 		return
 	}
 	s.tu(func() []func() {
 		// In der Einwilligung und beim Fernstart wirken nur deren eigene Knöpfe.
 		if sitz := s.sitz; sitz != nil && sitz.blick != "" {
-			return s.imBlick(sitz, b, name)
+			return s.imBlick(sitz, b, name, m["werte"])
 		}
 		if s.st == stAngemeldet && darunter[b] && s.cfg.jetzt().Sub(s.verschoben) < s.cfg.klickSperre() {
 			return nil
@@ -776,8 +805,8 @@ func (s *Steuerung) neuGeladen() {
 	s.gesendet, s.kastenID = nil, ""
 }
 
-// imBlick verarbeitet die Befehle der Einwilligung und der Fernstart-Ansicht.
-func (s *Steuerung) imBlick(sitz *sitzung, b, name string) []func() {
+// imBlick verarbeitet die Befehle der Einwilligung, der Fernstart-Ansicht und der Eingabeansicht.
+func (s *Steuerung) imBlick(sitz *sitzung, b, name, werte string) []func() {
 	switch {
 	case b == "bereit":
 		s.neuGeladen()
@@ -789,6 +818,10 @@ func (s *Steuerung) imBlick(sitz *sitzung, b, name string) []func() {
 		sitz.blick = ""
 	case sitz.blick == "fernstart" && b == "fern":
 		return s.stelle(sitz, name, false)
+	case sitz.blick == "eingabe" && b == "eingabe_starten":
+		return s.sendeEingabe(sitz, name, werte)
+	case sitz.blick == "eingabe" && b == "eingabe_zu" && sitz.form.lauf == nil:
+		schliesseFormular(sitz)
 	}
 	return nil
 }
@@ -911,31 +944,34 @@ func (s *Steuerung) oeffne(name string) []func() {
 	return nil
 }
 
-// starte beginnt genau einen Lauf. Der Einmalschlüssel geht sofort an den Läufer und wird nicht gehalten.
+// starte ist „Starten“ an der Zeile: Ohne Eingabefelder beginnt genau ein Lauf, sonst öffnet die Eingabeansicht.
+// Der Einmalschlüssel geht sofort an den Läufer und wird nicht gehalten.
 func (s *Steuerung) starte(name string) []func() {
 	sitz := s.sitz
-	if sitz == nil || sitz.offline || sitz.aktiv() != nil || s.laeufer.Zustand != "arbeitet" {
+	if sitz == nil {
 		return nil
 	}
-	for _, sk := range sitz.liste.Skripte {
-		if sk.Name != name || sitz.zugang.Ablauf.Sub(s.cfg.jetzt()) < sk.Hoechstdauer {
-			continue
-		}
-		l := &lauf{name: name, aktiv: true, seit: s.cfg.jetzt()}
-		sitz.lauf[name] = l
-		starten := func(ctx context.Context) (Lauf, error) { return sitz.zugang.Sitzung.Starten(ctx, name) }
-		abgelehnt := func(klasse string) []func() {
-			if klasse == "unerreichbar" {
-				sitz.offline = true
-				delete(sitz.lauf, name)
-			} else {
-				l.aktiv, l.code = false, klasse
-			}
-			return nil
-		}
-		return []func(){func() { go s.laufe(sitz, l, starten, abgelehnt) }}
+	sk, ok := sitz.skript(name)
+	if !ok || !s.darfStarten(sitz, sk) {
+		return nil
 	}
-	return nil
+	if len(sk.Felder) > 0 {
+		sitz.blick, sitz.form, s.frage = "eingabe", &formular{skript: name}, ""
+		return nil
+	}
+	l := &lauf{name: name, aktiv: true, seit: s.cfg.jetzt()}
+	sitz.lauf[name] = l
+	starten := func(ctx context.Context) (Lauf, error) { return sitz.zugang.Sitzung.Starten(ctx, name, nil) }
+	abgelehnt := func(klasse string) []func() {
+		if klasse == "unerreichbar" {
+			sitz.offline = true
+			delete(sitz.lauf, name)
+		} else {
+			l.aktiv, l.code = false, klasse
+		}
+		return nil
+	}
+	return []func(){func() { go s.laufe(sitz, l, starten, abgelehnt) }}
 }
 
 // laufe startet (Klick oder angenommenes Angebot), reicht den Schlüssel an den Läufer und verfolgt den Lauf.
@@ -952,6 +988,9 @@ func (s *Steuerung) laufe(sitz *sitzung, l *lauf, starten func(context.Context) 
 		switch klasse := Klasse(err); klasse {
 		case "":
 			l.run, weiter = gestartet.Run, true
+			if sitz.form != nil && sitz.form.lauf == l {
+				schliesseFormular(sitz)
+			}
 			fx := []func(){s.sende(pipe.Message{Type: "lauf_abholen", Einmalschluessel: gestartet.Einmalschluessel})}
 			if l.herkunft != "" {
 				fx = append(fx, func() { go s.lade(sitz) }) // der nächste Termin steht in der Liste
@@ -1049,6 +1088,7 @@ func (s *Steuerung) Ausgang() (out [][]byte) {
 	if b, err := json.Marshal(a); err == nil && !bytes.Equal(b, s.gesendet) {
 		s.gesendet = b
 		out = append(out, b)
+		s.zeigtEinwilligung(a)
 		id := ""
 		if a.Rueckfrage != nil {
 			id = a.Rueckfrage.Nummer
@@ -1062,6 +1102,18 @@ func (s *Steuerung) Ausgang() (out [][]byte) {
 		out = append(out, []byte(`{"typ":"vorn"}`))
 	}
 	return out
+}
+
+// zeigtEinwilligung merkt, seit wann die Seite diesen Stand der Einwilligung zeigt; „Einschalten“ trägt ihn als
+// Namen. Läuft unter der Sperre.
+func (s *Steuerung) zeigtEinwilligung(a Ansicht) {
+	stand := ""
+	if a.Stand == "einwilligung" && len(a.Knoepfe) > 0 {
+		stand = a.Knoepfe[0].Name
+	}
+	if stand != s.einwStand {
+		s.einwStand, s.einwSeit = stand, s.cfg.jetzt()
+	}
 }
 
 // Ansicht ist der aktuelle Stand in Worten.
