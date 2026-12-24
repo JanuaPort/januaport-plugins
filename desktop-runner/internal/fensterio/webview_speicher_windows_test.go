@@ -10,6 +10,8 @@ package fensterio
 import (
 	"encoding/json"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -243,6 +245,13 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 		b.t = t
 		b.run(t, probeFrist, pruefeKeinVersehentlichesJa(b))
 	})
+
+	// Solange ein Skript läuft, kommt jede Sekunde eine neue Ansicht. Sie darf weder Knöpfe ersetzen noch den
+	// Bildlauf verschieben; nur ein Knopf mit neuer Bedeutung ist ein neuer Knopf.
+	t.Run("aktualisieren_ohne_neuaufbau", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeAktualisierung(b))
+	})
 }
 
 // fokusSonde meldet nach jeder Nachricht des Programms, wo der Fokus liegt; „probe_fokus“ setzt ihn vorher.
@@ -337,6 +346,139 @@ func pruefeKeinVersehentlichesJa(b *probeBed) func(t *testing.T) {
 		tasten()
 		if anzahl("ja") != 0 {
 			t.Errorf("Enter oder Leertaste bestätigen nach „vorn“: %v", post.alle())
+		}
+	}
+}
+
+// standSonde führt die Probe-Aufträge aus und meldet danach: laufende Nummer, Fokus, ob es derselbe gemerkte Knopf ist
+// und die Bildlaufposition.
+const standSonde = `
+window.chrome.webview.addEventListener("message", function (e) {
+  var m = JSON.parse(e.data);
+  if (m.typ !== "probe") { return; }
+  if (m.tun === "fokus") { window.gemerkt = document.querySelector('[data-befehl="' + m.befehl + '"]'); window.gemerkt.focus(); }
+  if (m.tun === "oben") { window.scrollTo(0, 0); }
+  var a = document.activeElement;
+  window.chrome.webview.postMessage("stand:" + m.nr + ":" + a.tagName + ":" + (a.dataset.befehl || "") + ":" + (a === window.gemerkt ? "derselbe" : "anderer") + ":" + Math.round(window.scrollY));
+});
+`
+
+func pruefeAktualisierung(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		dateien := fenster.Speicher(hauptfenster.Seite())
+		index := string(dateien["index.html"])
+		mitSonde := strings.Replace(index, `<script src="app.js" defer></script>`, `<script src="app.js" defer></script><script src="stand.js" defer></script>`, 1)
+		if mitSonde == index {
+			t.Fatal("Einhängepunkt der Sonde fehlt in index.html")
+		}
+		dateien["index.html"], dateien["stand.js"] = []byte(mitSonde), []byte(standSonde)
+		var wartend [][]byte
+		s, post, spur := b.oeffneSpeicher(dateien, nil, func() [][]byte { out := wartend; wartend = nil; return out })
+		warte := func(sub string) {
+			t.Helper()
+			if !pump(t, s, 20*time.Second, func() bool { return post.hat(sub) }) {
+				t.Fatalf("fehlt %q:\n%s\n%v", sub, spur(), post.alle())
+			}
+		}
+		schicke := func(v any) {
+			t.Helper()
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wartend = append(wartend, raw)
+		}
+		nr := 0
+		// stand schickt einen Probe-Auftrag hinter die schon wartenden Ansichten und liefert „Tag:Befehl:welcher:Bildlauf“.
+		stand := func(tun, befehl string) string {
+			t.Helper()
+			nr++
+			schicke(map[string]any{"typ": "probe", "nr": nr, "tun": tun, "befehl": befehl})
+			kopf := "stand:" + strconv.Itoa(nr) + ":"
+			warte(kopf)
+			for _, m := range post.alle() {
+				if _, rest, ok := strings.Cut(m, kopf); ok {
+					return strings.TrimSuffix(rest, `"`)
+				}
+			}
+			return ""
+		}
+		gesendet := func() (out []string) {
+			for _, m := range post.alle() {
+				for _, befehl := range []string{"starten", "lauf_abbrechen", "ja", "nein"} {
+					if strings.Contains(m, `"befehl":"`+befehl+`"`) {
+						out = append(out, befehl)
+					}
+				}
+			}
+			return out
+		}
+		taste := func(vk, hoch uintptr) {
+			pKeybd.Call(vk, 0, hoch, 0)
+			pump(t, s, 300*time.Millisecond, nil)
+		}
+
+		skripte := make([]hauptfenster.Zeile, 0, 26)
+		for i := 0; i < 25; i++ {
+			name := "s" + strconv.Itoa(i)
+			skripte = append(skripte, hauptfenster.Zeile{Name: name, Knopf: hauptfenster.Knopf{Befehl: "starten", Name: name, Text: "Starten"}})
+		}
+		skripte = append(skripte, hauptfenster.Zeile{Name: "lang", Knopf: hauptfenster.Knopf{Befehl: "lauf_abbrechen", Name: "lang", Text: "Abbrechen"}})
+		ansicht := hauptfenster.Ansicht{Typ: "ansicht", Stand: "probe", Bild: "startseite", Person: "Testperson", SkripteTitel: "Skripte", Skripte: skripte}
+		laeuft := func(seit string) {
+			ansicht.Skripte[25].Info = "Läuft seit " + seit
+			schicke(ansicht)
+		}
+
+		warte(`"befehl":"bereit"`)
+		laeuft("0:01")
+		if got := stand("fokus", "lauf_abbrechen"); !strings.HasPrefix(got, "BUTTON:lauf_abbrechen:derselbe:") || strings.HasSuffix(got, ":0") {
+			t.Fatalf("Kontrolle blind: Knopf nicht am Ende der langen Liste fokussiert: %q", got)
+		}
+		stand("oben", "")
+		laeuft("0:02")
+		if got := stand("", ""); got != "BUTTON:lauf_abbrechen:derselbe:0" {
+			t.Errorf("Aktualisierung ersetzt den Knopf oder verschiebt den Bildlauf: %q", got)
+		}
+
+		forceForeground(t, s.hwnd)
+		s.chromium.Focus()
+		pump(t, s, 300*time.Millisecond, nil)
+		// Drücken, Aktualisierung, Loslassen: genau ein Abbrechen.
+		stand("fokus", "lauf_abbrechen")
+		taste(0x20, 0)
+		laeuft("0:03")
+		stand("", "")
+		taste(0x20, 2)
+		if got := gesendet(); !slices.Equal(got, []string{"lauf_abbrechen"}) {
+			t.Errorf("Leertaste über eine Aktualisierung: %v", got)
+		}
+
+		// Während des Drückens wird aus „Abbrechen“ „Starten“: Das Loslassen löst nichts aus.
+		stand("fokus", "lauf_abbrechen")
+		vorher := len(gesendet())
+		taste(0x20, 0)
+		ansicht.Skripte[25] = hauptfenster.Zeile{Name: "lang", Info: "Fertig", Knopf: hauptfenster.Knopf{Befehl: "starten", Name: "lang", Text: "Starten"}}
+		schicke(ansicht)
+		if got := stand("", ""); !strings.HasPrefix(got, "BODY::") {
+			t.Errorf("neuer Knopf hat den Fokus: %q", got)
+		}
+		taste(0x20, 2)
+		taste(0x0D, 0)
+		taste(0x0D, 2)
+		if got := gesendet(); len(got) != vorher {
+			t.Errorf("Knopf mit neuer Bedeutung ausgelöst: %v", got)
+		}
+
+		// Offene Rückfrage, deren Text sich ändert: derselbe Knopf behält den Fokus.
+		ansicht.Frage = &hauptfenster.Frage{Titel: "Abmelden?", Text: "Ein Skript läuft seit 0:01.",
+			Ja: hauptfenster.Knopf{Befehl: "ja", Text: "Abmelden"}, Nein: hauptfenster.Knopf{Befehl: "nein", Text: "Angemeldet bleiben", Haupt: true}}
+		schicke(ansicht)
+		stand("fokus", "ja")
+		ansicht.Frage.Text = "Ein Skript läuft seit 0:02."
+		schicke(ansicht)
+		if got := stand("", ""); !strings.HasPrefix(got, "BUTTON:ja:derselbe:") {
+			t.Errorf("Aktualisierung baut die Rückfrage neu: %q", got)
 		}
 	}
 }
