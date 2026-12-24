@@ -58,7 +58,14 @@ func (p pcSitzung) Liste(ctx context.Context) (hauptfenster.Liste, error) {
 		out.Apps = append(out.Apps, hauptfenster.App{Name: a.Name, Mode: a.Mode, Commit: a.Commit})
 	}
 	for _, k := range l.Skripte {
-		out.Skripte = append(out.Skripte, hauptfenster.Skript{Name: k.Name, Hoechstdauer: k.Hoechstdauer})
+		sk := hauptfenster.Skript{Name: k.Name, Hoechstdauer: k.Hoechstdauer}
+		for _, z := range k.Zeitplaene {
+			sk.Plaene = append(sk.Plaene, hauptfenster.Plan(z))
+		}
+		out.Skripte = append(out.Skripte, sk)
+	}
+	if f := l.Fernstart; f != nil {
+		out.Fernstart = &hauptfenster.Fernstart{Regler: f.Regler, OhneRueckfrageErlaubt: f.OhneRueckfrageErlaubt}
 	}
 	return out, nil
 }
@@ -69,6 +76,35 @@ func (p pcSitzung) Starten(ctx context.Context, skript string) (hauptfenster.Lau
 		return hauptfenster.Lauf{}, fest(err)
 	}
 	return hauptfenster.Lauf{Run: l.Run, Einmalschluessel: l.Einmalschluessel}, nil
+}
+
+func (p pcSitzung) Angebot(ctx context.Context) (*hauptfenster.Angebot, error) {
+	a, err := p.s.Angebot(ctx)
+	if err != nil || a == nil {
+		return nil, fest(err)
+	}
+	out := hauptfenster.Angebot(*a)
+	return &out, nil
+}
+
+func (p pcSitzung) Annehmen(ctx context.Context, angebot string, ohneRueckfrage bool) (hauptfenster.Lauf, error) {
+	l, err := p.s.Annehmen(ctx, angebot, ohneRueckfrage)
+	if err != nil {
+		return hauptfenster.Lauf{}, fest(err)
+	}
+	return hauptfenster.Lauf{Run: l.Run, Einmalschluessel: l.Einmalschluessel}, nil
+}
+
+func (p pcSitzung) Ablehnen(ctx context.Context, angebot string) error {
+	return fest(p.s.Ablehnen(ctx, angebot))
+}
+
+func (p pcSitzung) Regler(ctx context.Context, setzen string) (hauptfenster.Fernstart, error) {
+	f, err := p.s.Regler(ctx, setzen)
+	if err != nil {
+		return hauptfenster.Fernstart{}, fest(err)
+	}
+	return hauptfenster.Fernstart{Regler: f.Regler, OhneRueckfrageErlaubt: f.OhneRueckfrageErlaubt}, nil
 }
 
 func (p pcSitzung) Stand(ctx context.Context, run string) (hauptfenster.Stand, error) {

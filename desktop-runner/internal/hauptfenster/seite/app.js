@@ -134,6 +134,89 @@
     }
   }
 
+  // Häkchen und Regler zeigen den Stand des Programms: Ein Klick meldet nur, die Stellung ändert die nächste Ansicht.
+  function schalter(eltern, art, an, gesperrt) {
+    var i = dazu(eltern, "input");
+    i.type = art;
+    i.defaultChecked = an;
+    i.checked = an;
+    i.disabled = gesperrt;
+    return i;
+  }
+
+  function haken(eltern, p) {
+    var l = dazu(eltern, "label", "auto");
+    l.dataset.schluessel = "plan:" + p.name;
+    var i = schalter(l, "checkbox", !!p.an, !!p.schalter.aus);
+    i.dataset.befehl = p.schalter.befehl;
+    i.dataset.name = p.schalter.name;
+    var t = dazu(l, "span", "", p.text + " ");
+    klartext(t, "span", "grau", p.info);
+  }
+
+  // Die Fragen zu geänderten Zeitplänen stehen über den Listen.
+  function geaendert(eltern, zeilen) {
+    (zeilen || []).forEach(function (z) {
+      (z.plaene || []).forEach(function (p) {
+        if (!p.banner) { return; }
+        var s = dazu(eltern, "section", "banner");
+        s.dataset.schluessel = "banner:" + p.name;
+        dazu(s, "h2", "", p.banner.titel);
+        dazu(s, "p", "", p.banner.text);
+        var r = dazu(s, "div", "knoepfe");
+        r.appendChild(knopf(p.banner.ja, "haupt"));
+        r.appendChild(knopf(p.banner.nein));
+      });
+    });
+  }
+
+  function fusszeile(wurzel, f) {
+    if (!f) { return; }
+    var u = dazu(wurzel, "footer", f.warn ? "fernwarn" : "");
+    var t = dazu(u, "span");
+    var i = f.text.indexOf(": ");
+    dazu(t, "span", "", f.text.slice(0, i + 2));
+    dazu(t, "strong", "", f.text.slice(i + 2));
+    var b = u.appendChild(knopf(f.knopf, "link"));
+    b.setAttribute("aria-label", "Fernstart ändern");
+    // Der Ansagebereich steht immer da, sonst sagt ein Vorleseprogramm die erste Meldung nicht an.
+    var m = dazu(u, "span", "meldung", f.meldung);
+    m.setAttribute("aria-live", "polite");
+  }
+
+  function einwilligung(wurzel, a) {
+    var m = dazu(wurzel, "div", "mitte breit");
+    ziel(dazu(m, "h1", "", a.titel));
+    var l = dazu(m, "dl", "kasten");
+    (a.merkmale || []).forEach(function (x) {
+      dazu(l, "dt", "", x.titel);
+      dazu(l, "dd", "", x.wert);
+    });
+    dazu(m, "p", "", a.text);
+    klartext(m, "p", "klein", a.fusszeile);
+    reihe(m, a.knoepfe || []);
+  }
+
+  function fernstart(wurzel, a) {
+    var m = dazu(wurzel, "div", "mitte breit");
+    ziel(dazu(m, "h1", "", a.titel));
+    dazu(m, "p", "", a.text);
+    var feld = dazu(m, "fieldset");
+    dazu(feld, "legend", "nur-vorlesen", "Fernstart auf diesem PC");
+    (a.wahl || []).forEach(function (w) {
+      var l = dazu(feld, "label", "wahl" + (w.an ? " an" : "") + (w.knopf.aus ? " zu" : ""));
+      l.dataset.schluessel = "wahl:" + w.knopf.name;
+      var i = schalter(l, "radio", !!w.an, !!w.knopf.aus);
+      i.name = w.knopf.befehl;
+      i.value = w.knopf.name;
+      var t = dazu(l, "span");
+      dazu(t, "strong", "", w.knopf.text);
+      dazu(t, "span", "klein", w.info);
+    });
+    klartext(m, "p", "klein", a.fusszeile);
+    reihe(m, a.knoepfe || []);
+  }
+
   function liste(eltern, titel, text, zeilen) {
     if (!zeilen) { return; }
     var s = dazu(eltern, "section");
@@ -147,6 +230,8 @@
       var was = dazu(li, "div", "was");
       dazu(was, "span", "", z.name);
       klartext(was, "span", z.warnung ? "klein warn" : "klein", z.info);
+      (z.plaene || []).forEach(function (p) { if (p.schalter) { haken(was, p); } });
+      klartext(was, "span", "klein notiz", z.notiz);
       var b = li.appendChild(knopf(z.knopf));
       // Alle Zeilenknöpfe heißen gleich; vorgelesen wird die Zeile mit.
       b.setAttribute("aria-label", z.name + ": " + z.knopf.text);
@@ -168,6 +253,7 @@
       dazu(h, "span", "", a.hinweis);
       if (a.hinweis_knopf) { h.appendChild(knopf(a.hinweis_knopf, "link")); }
     }
+    geaendert(i, a.skripte);
     liste(i, a.apps_titel, "", a.apps);
     liste(i, a.skripte_titel, a.skripte_text, a.skripte);
     var unten = (a.knoepfe || []).filter(function (k) { return oben.indexOf(k.befehl) < 0; });
@@ -178,6 +264,7 @@
       itText(m, a.it_text);
       reihe(m, unten);
     }
+    fusszeile(wurzel, a.fern);
   }
 
   // Ein Element bleibt nur, wenn es dasselbe bedeutet. Bei Knöpfen gehören Befehl, Name, Beschriftung und Sperre
@@ -199,6 +286,8 @@
     });
     if (alt.nodeName === "INPUT") {
       if (alt.value !== neu.value) { alt.value = neu.value; }
+      // Nach einem Klick folgt die Stellung nicht mehr dem Attribut.
+      alt.checked = neu.checked;
       return;
     }
     kinder(alt, neu);
@@ -276,7 +365,8 @@
       if (a.bild !== "erststart") { eingabe.wert = null; }
     }
     var neu = el("main");
-    if (a.bild === "startseite") { startseite(neu, a); } else { mitte(neu, a); }
+    var bauen = { startseite: startseite, einwilligung: einwilligung, fernstart: fernstart }[a.bild] || mitte;
+    bauen(neu, a);
     if (gleich) { kinder(seite, neu); } else { seite.replaceChildren.apply(seite, Array.from(neu.childNodes)); }
     lenke(alt, a, gleich);
     if (gleich) { sage(alt, a); }
@@ -311,6 +401,14 @@
       offen.roboter = !offen.roboter;
       b.nextElementSibling.hidden = !offen.roboter;
     }
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.type !== "checkbox" && t.type !== "radio") { return; }
+    var befehl = t.type === "radio" ? t.name : t.dataset.befehl;
+    var name = t.type === "radio" ? t.value : t.dataset.name;
+    document.querySelectorAll('input[type="' + t.type + '"]').forEach(function (i) { i.checked = i.defaultChecked; });
+    schicke(befehl, { name: name });
   });
   document.addEventListener("input", function (e) {
     if (e.target.id === "adresse") { eingabe.wert = e.target.value; }

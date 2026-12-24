@@ -394,7 +394,7 @@ func (s *Steuerung) plaene(z *Zeile, sitz *sitzung, sk Skript) {
 		pz := PlanZeile{Name: key, Text: automatikWort, Info: terminWort(p.Cron, p.Zeitzone, false)}
 		if geladen && stand.Pruefwert != "" && stand.Pruefwert != p.Pruefwert {
 			name := key + "/" + p.Pruefwert
-			pz.Banner = &Banner{Titel: "Geändert: „" + sk.Name + "“",
+			pz.Banner = &Banner{Titel: "Zeitplan geändert: „" + sk.Name + "“",
 				Text: unterschied(stand, merkmale(sk.Name, p)) + " Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.",
 				Ja:   Knopf{Befehl: "weiter_auto", Name: name, Text: "Weiter automatisch"},
 				Nein: Knopf{Befehl: "nicht_mehr", Name: name, Text: "Nicht mehr"}}
