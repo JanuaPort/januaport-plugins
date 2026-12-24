@@ -717,6 +717,10 @@ func (s *Steuerung) klickAnmelden(wechseln bool, eingabe string) []func() {
 			return s.beginne(adresse, false)
 		}
 	case stAbgemeldet, stAbgelaufen:
+	case stKeinZugriff, stPlatzGesperrt:
+		if !wechseln {
+			return nil
+		}
 	default:
 		return nil
 	}

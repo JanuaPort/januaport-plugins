@@ -85,6 +85,8 @@ var (
 	erneutAnmelden  = Knopf{Befehl: "erneut", Text: "Erneut anmelden", Haupt: true}
 	schliessen      = Knopf{Befehl: "schliessen", Text: "Schließen", Haupt: true}
 	adresseAendern  = Knopf{Befehl: "adresse_aendern", Text: "Adresse ändern"}
+	// „Erneut anmelden“ nimmt wieder das Konto des Browsers; wer das falsche hat, braucht diesen Weg (A13).
+	personWechseln = Knopf{Befehl: "person_wechseln", Text: "Person wechseln"}
 )
 
 func aendern(text string) Knopf { return Knopf{Befehl: "adresse_aendern", Text: text} }
@@ -113,9 +115,9 @@ var meldungen = map[string]meldung{
 	stAbgebrochen: {"Die Anmeldung wurde abgebrochen", "Sie können es jederzeit noch einmal versuchen.", "",
 		[]Knopf{erneutAnmelden}},
 	stKeinZugriff: {"Für Sie ist die Anmeldung nicht freigegeben", "Bitte wenden Sie sich an Ihre IT.", "",
-		[]Knopf{erneutAnmelden}},
+		[]Knopf{erneutAnmelden, personWechseln}},
 	stPlatzGesperrt: {"Ihr Zugang ist gesperrt", "Bitte wenden Sie sich an Ihre IT.", "",
-		[]Knopf{erneutAnmelden}},
+		[]Knopf{erneutAnmelden, personWechseln}},
 	stGekoppelt: {"Dieser Rechner ist als Roboter-Rechner eingerichtet",
 		"Eine Anmeldung mit Firmenkonto ist unter diesem Windows-Konto nicht möglich. Bitte wenden Sie sich an Ihre IT.", "",
 		[]Knopf{schliessen}},
