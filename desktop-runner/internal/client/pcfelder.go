@@ -3,6 +3,8 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
+	"unicode"
 )
 
 // Die Eingabefelder eines Skripts, wie der Kern sie aus dem Schema ableitet (JanuaPort/januaport#2202). Gelesen wird
@@ -98,7 +100,7 @@ func feldPflicht(roh json.RawMessage) bool {
 
 func pcFeld(roh json.RawMessage) (PCFeld, bool) {
 	var k feldKoerper
-	if json.Unmarshal(roh, &k) != nil || k.Name == "" || len(k.Name) > maxFeldNameBytes || k.MaxLaenge != nil && *k.MaxLaenge < 0 {
+	if json.Unmarshal(roh, &k) != nil || !feldName(k.Name) || k.MaxLaenge != nil && *k.MaxLaenge < 0 {
 		return PCFeld{}, false
 	}
 	f := PCFeld{Name: k.Name, Titel: k.Titel, Hilfe: k.Hilfe, Art: k.Art, Pflicht: k.Pflicht,
@@ -125,6 +127,14 @@ func pcFeld(roh json.RawMessage) (PCFeld, bool) {
 		return f, true
 	}
 	return PCFeld{}, false
+}
+
+// feldName: Der Name ist zugleich Schlüssel und Anzeige. Wie der Kern nimmt das Fenster keinen mit Steuer- oder
+// Richtungszeichen.
+func feldName(n string) bool {
+	return n != "" && len(n) <= maxFeldNameBytes && !strings.ContainsFunc(n, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Bidi_Control, unicode.Zl, unicode.Zp)
+	})
 }
 
 // einfacherWert: Text, Zahl oder Wahrheitswert in der Größengrenze.
