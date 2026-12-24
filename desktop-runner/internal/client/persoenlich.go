@@ -320,16 +320,31 @@ func (p *Persoenlich) fertig(ctx context.Context, kennung string) string {
 		return "abgewiesen"
 	}
 	cred := Credential{Trust: trust, DeviceID: reply.DeviceID, Token: reply.Token, ExpiresAt: reply.ExpiresAt, Pubkey: key, Personal: true}
-	if state.Save("credential", cred) != nil || state.Save(anlageDatei, v.adresse) != nil {
+	if err := p.beginne(state, cred, v.adresse, ablauf, konto); err != nil {
+		// Was schon auf der Platte liegt, geht sofort (E8). Gelingt das nicht, holen es Abmelden und Vorbereiten nach.
+		if p.aufraeumen() != nil {
+			(&Engine{Log: p.cfg.Log}).logCode(LogTempLeft, 1)
+		}
 		return "stoerung"
 	}
-	s := &sitzung{adresse: v.adresse, ablauf: ablauf, stop: make(chan struct{}), fertig: make(chan struct{})}
+	return ""
+}
+
+// beginne legt Zugang und Adresse ab und startet die Sitzung.
+func (p *Persoenlich) beginne(state *State, cred Credential, adresse string, ablauf time.Time, konto string) error {
+	if err := state.Save("credential", cred); err != nil {
+		return err
+	}
+	if err := state.Save(anlageDatei, adresse); err != nil {
+		return err
+	}
+	s := &sitzung{adresse: adresse, ablauf: ablauf, stop: make(chan struct{}), fertig: make(chan struct{})}
 	e := p.cfg.Bau(state, cred)
 	e.State, e.Credential, e.Version, e.Log = state, cred, p.cfg.Version, p.cfg.Log
 	e.Konto, e.klick, e.neu, e.fragenVon = konto, make(chan string, 1), make(chan struct{}, 1), &p.fragen
-	api, err := NewAPI(trust, cred.Token, func() error { s.beende(); return nil })
+	api, err := NewAPI(cred.Trust, cred.Token, func() error { s.beende(); return nil })
 	if err != nil {
-		return "stoerung"
+		return err
 	}
 	api.Persoenlich(ablauf)
 	e.API, s.engine = api, e
@@ -337,7 +352,7 @@ func (p *Persoenlich) fertig(ctx context.Context, kennung string) string {
 	p.sitzung = s
 	p.mu.Unlock()
 	p.start <- s
-	return ""
+	return nil
 }
 
 // abmelden beendet die Sitzung und kehrt erst zurück, wenn die Personendaten gelöscht sind.
