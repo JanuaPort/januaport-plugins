@@ -458,6 +458,39 @@ func TestRoboterRechnerText(t *testing.T) {
 	}
 }
 
+// Nele A3: Ohne Verbindung ist „Öffnen“ gesperrt wie „Starten“, auch im Programm und nicht nur im Bild.
+func TestOhneVerbindungKeinOeffnen(t *testing.T) {
+	w := neueWelt(t)
+	w.liste = Liste{Apps: []App{{Name: "kasse"}}, Skripte: []Skript{{Name: "bericht", Hoechstdauer: time.Minute}}}
+	w.anmelden()
+	w.warte("Liste", func() bool { return len(w.c.Ansicht().Apps) == 1 })
+	if w.c.Ansicht().Apps[0].Knopf.Aus {
+		t.Fatal("mit Verbindung gesperrt")
+	}
+	w.mu.Lock()
+	w.listeErr = Fehler("unerreichbar")
+	w.mu.Unlock()
+	w.befehl(map[string]any{"befehl": "erneut"})
+	w.warte("ohne Verbindung", func() bool { return w.c.Ansicht().Hinweis != "" && w.c.Ansicht().HinweisKnopf != nil })
+	a := w.c.Ansicht()
+	if a.Hinweis != "Keine Verbindung zu Ihrer Anlage. Öffnen und Starten geht erst wieder mit Verbindung." || !a.Apps[0].Knopf.Aus || !a.Skripte[0].Knopf.Aus {
+		t.Fatalf("%q %+v %+v", a.Hinweis, a.Apps, a.Skripte)
+	}
+	w.befehl(map[string]any{"befehl": "app_oeffnen", "name": "kasse"})
+	if n := w.log.zaehle("app kasse"); n != 0 {
+		t.Fatal("ohne Verbindung geöffnet", n)
+	}
+	w.mu.Lock()
+	w.listeErr = nil
+	w.mu.Unlock()
+	w.befehl(map[string]any{"befehl": "erneut"})
+	w.warte("wieder verbunden", func() bool { return !w.c.Ansicht().Apps[0].Knopf.Aus })
+	w.befehl(map[string]any{"befehl": "app_oeffnen", "name": "kasse"})
+	if n := w.log.zaehle("app kasse"); n != 1 {
+		t.Fatal("mit Verbindung nicht geöffnet", n)
+	}
+}
+
 func TestAdresseWirdVorherGeprueft(t *testing.T) {
 	w := neueWelt(t)
 	w.c.Nachricht(wartend("", false, false))
