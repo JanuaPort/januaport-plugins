@@ -235,6 +235,65 @@
     reihe(m, a.knoepfe || []);
   }
 
+  // Eingaben leben nur in den Feldern dieser Seite: Wechselt das Bild, sind sie weg. Das sekündliche Angleichen fasst
+  // ihren Wert nicht an (data-feld).
+  function eingabeFeld(eltern, f, nummer) {
+    var w = dazu(eltern, "div", "feld");
+    w.dataset.schluessel = "feld:" + f.art + ":" + f.name;
+    var id = "feld-" + nummer;
+    var label = dazu(w, "label", "", f.titel);
+    label.htmlFor = id;
+    klartext(w, "span", "klein", f.technisch);
+    var e = dazu(w, f.art === "auswahl" ? "select" : "input");
+    e.id = id;
+    e.dataset.feld = f.name;
+    if (f.art === "auswahl") {
+      (f.optionen || []).forEach(function (o) {
+        var x = dazu(e, "option", "", o.text);
+        x.value = o.wert;
+        // Ändert sich eine Auswahl unter der offenen Ansicht, gilt sie nicht still für einen anderen Wert.
+        x.dataset.schluessel = "option:" + o.wert + ":" + o.text;
+      });
+    } else {
+      e.type = "text";
+      e.autocomplete = "off";
+      e.spellcheck = false;
+      if (f.art === "zahl") { e.inputMode = "decimal"; }
+    }
+    e.value = f.wert || "";
+    if (f.pflicht) { e.setAttribute("aria-required", "true"); }
+    var beschreibt = [];
+    if (f.hilfe) {
+      dazu(w, "span", "klein", f.hilfe).id = id + "-hilfe";
+      beschreibt.push(id + "-hilfe");
+    }
+    if (f.fehler) {
+      dazu(w, "span", "fehler", f.fehler).id = id + "-fehler";
+      beschreibt.push(id + "-fehler");
+      e.setAttribute("aria-invalid", "true");
+    }
+    if (beschreibt.length) { e.setAttribute("aria-describedby", beschreibt.join(" ")); }
+  }
+
+  function eingabeBild(wurzel, a) {
+    var m = dazu(wurzel, "div", "mitte breit");
+    ziel(dazu(m, "h1", "", a.titel));
+    klartext(m, "span", "klein", a.technisch);
+    klartext(m, "p", "", a.text);
+    (a.felder || []).forEach(function (f, i) { eingabeFeld(m, f, i); });
+    klartext(m, "div", "hinweis", a.hinweis);
+    reihe(m, a.knoepfe || []);
+  }
+
+  function werte() {
+    var w = Object.create(null);
+    seite.querySelectorAll("[data-feld]").forEach(function (e) { w[e.dataset.feld] = e.value; });
+    return JSON.stringify(w);
+  }
+
+  // Der Anzeigename kommt aus der Anlage; Befehle und Schlüssel hängen weiter am technischen Namen.
+  function anzeige(z) { return z.anzeige || z.name; }
+
   function liste(eltern, titel, text, zeilen) {
     if (!zeilen) { return; }
     var s = dazu(eltern, "section");
@@ -247,13 +306,15 @@
       li.dataset.schluessel = "zeile:" + z.name;
       var was = dazu(li, "div", "was");
       var kopf = dazu(was, "div", "kopf");
-      dazu(kopf, "span", "", z.name);
+      dazu(kopf, "span", "", anzeige(z));
+      klartext(kopf, "span", "klein technisch", z.anzeige ? z.name : "");
       klartext(kopf, "span", z.warnung ? "klein warn" : "klein", z.info);
-      (z.plaene || []).forEach(function (p) { if (p.schalter) { haken(was, p, z.name); } });
+      (z.plaene || []).forEach(function (p) { if (p.schalter) { haken(was, p, anzeige(z)); } });
       klartext(was, "span", "klein notiz", z.notiz);
+      if (z.ohne_knopf) { return; }
       var b = li.appendChild(knopf(z.knopf));
       // Alle Zeilenknöpfe heißen gleich; vorgelesen wird die Zeile mit.
-      b.setAttribute("aria-label", z.name + ": " + z.knopf.text);
+      b.setAttribute("aria-label", anzeige(z) + ": " + z.knopf.text);
     });
   }
 
@@ -305,6 +366,7 @@
       if (alt.getAttribute(a.name) !== a.value) { alt.setAttribute(a.name, a.value); }
     });
     if (alt.nodeName === "INPUT") {
+      if (alt.dataset.feld !== undefined) { return; }
       if (alt.value !== neu.value) { alt.value = neu.value; }
       // Nach einem Klick folgt die Stellung nicht mehr dem Attribut.
       alt.checked = neu.checked;
@@ -354,13 +416,13 @@
   // Das Ergebnis eines Laufs wird genau einmal angesagt, der Sekundenzähler nie; ebenso, dass sich ein Zeitplan unter
   // der offenen Einwilligung geändert hat.
   function sage(alt, a) {
-    if (a.bild === "einwilligung" && a.hinweis && a.hinweis !== alt.hinweis) { ansage.textContent = a.hinweis; }
+    if ((a.bild === "einwilligung" || a.bild === "eingabe") && a.hinweis && a.hinweis !== alt.hinweis) { ansage.textContent = a.hinweis; }
     var vorher = Object.create(null);
     (alt.skripte || []).forEach(function (z) { vorher[z.name] = z; });
     (a.skripte || []).forEach(function (z) {
       var v = vorher[z.name];
       if (!v) { return; }
-      if (z.ergebnis && (!v.ergebnis || v.info !== z.info)) { ansage.textContent = z.name + ": " + z.info; }
+      if (z.ergebnis && (!v.ergebnis || v.info !== z.info)) { ansage.textContent = anzeige(z) + ": " + z.info; }
       if (z.knopf.befehl === "lauf_abbrechen" && v.knopf.befehl !== "lauf_abbrechen") { ansage.textContent = ""; }
     });
   }
@@ -369,8 +431,12 @@
   // nie bei der Aktualisierung; zurück ins Feld auch, wenn dort eben ein Fehler erschienen ist. Er bleibt in der Seite.
   function lenke(alt, a, gleich) {
     var feld = document.getElementById("adresse");
+    var fehlt = a.fehlerfeld && (!gleich || alt.fehlerfeld !== a.fehlerfeld) &&
+      Array.from(seite.querySelectorAll("[data-feld]")).find(function (e) { return e.dataset.feld === a.fehlerfeld; });
     if (feld && a.adresse_fehler && (!gleich || !alt.adresse_fehler || alt.adresse_hinweis !== a.adresse_hinweis)) {
       feld.focus();
+    } else if (fehlt) {
+      fehlt.focus();
     } else if (!gleich) {
       var t = seite.querySelector("[data-ziel]");
       if (t) { t.focus(); }
@@ -396,7 +462,7 @@
       if (a.bild !== "erststart") { eingabe.wert = null; }
     }
     var neu = el("main");
-    var bauen = { startseite: startseite, einwilligung: einwilligung, fernstart: fernstart }[a.bild] || mitte;
+    var bauen = { startseite: startseite, einwilligung: einwilligung, fernstart: fernstart, eingabe: eingabeBild }[a.bild] || mitte;
     bauen(neu, a);
     if (gleich) { kinder(seite, neu); } else { seite.replaceChildren.apply(seite, Array.from(neu.childNodes)); }
     lenke(alt, a, gleich);
@@ -426,6 +492,8 @@
     if (befehl === "anmelden") {
       var feld = document.getElementById("adresse");
       schicke(befehl, feld ? { adresse: feld.value } : null);
+    } else if (befehl === "eingabe_starten") {
+      schicke(befehl, { name: b.dataset.name, werte: werte() });
     } else if (befehl) {
       schicke(befehl, b.dataset.name ? { name: b.dataset.name } : null);
     } else if (b.dataset.schluessel === "kopieren:") {
@@ -452,6 +520,8 @@
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && ansicht && ansicht.frage) { schicke("nein"); }
+    // In einem Eingabefeld startet Enter nichts; gestartet wird nur über den Knopf.
+    if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.dataset.feld !== undefined) { e.preventDefault(); }
     if (e.key === "Enter" && e.target.id === "adresse") {
       e.preventDefault();
       schicke("anmelden", { adresse: e.target.value });
