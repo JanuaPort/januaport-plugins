@@ -652,6 +652,7 @@ func TestSitzungEndetVonAussen(t *testing.T) {
 				w.ablauf = time.Now().Add(150 * time.Millisecond)
 			}
 			w.anmelden()
+			w.warte("Liste", func() bool { return w.log.zaehle("liste") > 0 })
 			w.log.leeren()
 			switch weg {
 			case "401":
