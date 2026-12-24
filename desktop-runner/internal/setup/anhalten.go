@@ -48,6 +48,32 @@ func (w *warten) schliessen() {
 // gleicherPfad vergleicht wie Windows ohne Groß- und Kleinschreibung.
 func gleicherPfad(a, b string) bool { return strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) }
 
+// aufgeloest liefert den Namen, unter dem Windows einen Prozess von dort meldet. Denselben Ordner gibt es sonst unter
+// mehreren Namen (Kurzname, Verweis darüber). Was fehlt oder im Netz liegt, bleibt, wie es ist.
+func (s *Setup) aufgeloest(pfad string) string {
+	if lokal, err := s.Herkunft.LokalesLaufwerk(pfad); err != nil || !lokal {
+		return pfad
+	}
+	if p, err := s.Dateien.Aufloesen(pfad); err == nil {
+		return p
+	}
+	return pfad
+}
+
+// mitAufgeloestemZiel löst auf, was über dem Programmordner liegt, auch wenn der Ordner noch fehlt. Er selbst bleibt
+// unaufgelöst: Ist er ein Verweis, bricht der Lauf ab.
+func (s *Setup) mitAufgeloestemZiel() *Setup {
+	k := *s
+	rest := filepath.Base(k.Pfade.Ziel)
+	for d := filepath.Dir(k.Pfade.Ziel); ; d = filepath.Dir(d) {
+		if a, err := s.Dateien.Art(d); (err == nil && a != Fehlt) || d == filepath.Dir(d) {
+			k.Pfade.Ziel = filepath.Join(s.aufgeloest(d), rest)
+			return &k
+		}
+		rest = filepath.Join(filepath.Base(d), rest)
+	}
+}
+
 func panelNeben(laeufer string) string { return filepath.Join(filepath.Dir(laeufer), BedienfeldExe) }
 
 // offen öffnet die laufenden Prozesse aus genau diesem Pfad; der Aufrufer schließt sie.

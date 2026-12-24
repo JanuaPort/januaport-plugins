@@ -19,6 +19,7 @@ type Dateien interface {
 	Schreiben(pfad string, inhalt []byte) error // neue Datei; eine vorhandene ist ein Fehler
 	Hash(pfad string) (string, error)           // SHA-256, hex
 	Umbenennen(von, nach string) error          // nie auf etwas Vorhandenes
+	Aufloesen(pfad string) (string, error)      // der Name, den Windows am Prozess meldet: lang, ohne Verweise
 	Loeschen(pfad string) error                 // eine Datei; eine fehlende ist kein Fehler
 }
 
@@ -44,7 +45,8 @@ type Prozess interface {
 	Schliessen()
 }
 
-// Prozesse öffnet alle erreichbaren Prozesse mit diesem Dateinamen.
+// Prozesse öffnet alle Prozesse mit diesem Dateinamen. Einer aus der eigenen Sitzung, der sich nicht öffnen lässt, ist
+// ein Fehler; aus anderen Sitzungen darf er fehlen.
 type Prozesse interface {
 	Offen(name string) ([]Prozess, error)
 }
@@ -120,7 +122,8 @@ const (
 )
 
 // Zustand ist die Kopplung beziehungsweise sind die persönlichen Daten. Ein beschädigter Zustand darf das Entfernen
-// nicht verhindern: Eine unlesbare Zugangsdatei zählt als Roboter, und Widerrufen löscht, ohne etwas zu entschlüsseln.
+// nicht verhindern: Eine unlesbare Zugangsdatei zählt als Roboter, eine fehlende als persönlich, und Widerrufen löscht,
+// ohne etwas zu entschlüsseln.
 type Zustand interface {
 	Rechner() (Rechner, error)
 	Offen() Offen
@@ -131,7 +134,7 @@ type Zustand interface {
 // Herkunft prüft alte Programme, bevor sie gelöscht werden.
 type Herkunft interface {
 	UnsereSignatur(datei string) (bool, error) // gültig und auf unsere Firma ausgestellt
-	LokalesLaufwerk(pfad string) (bool, error) // nach Auflösen von Verweisen
+	LokalesLaufwerk(pfad string) (bool, error) // nach Auflösen von Verweisen, ohne auf einem Netzlaufwerk zu lesen
 }
 
 // Dialog: Kopf ist die Überschrift, Text steht kleiner darunter. In der Titelleiste steht Titel.

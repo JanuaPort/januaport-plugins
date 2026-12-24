@@ -143,6 +143,7 @@ func (s *Setup) Run(e Eingabe) Ergebnis {
 		return Ergebnis{Code: CodeSetupLaeuft}
 	}
 	defer frei()
+	s = s.mitAufgeloestemZiel()
 	l := &lauf{s: s, e: e, sichtbar: sichtbar}
 	if e.Modus == Sichtbar || e.Modus == Still {
 		return l.installieren()

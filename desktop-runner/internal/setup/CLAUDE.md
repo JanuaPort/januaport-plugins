@@ -16,15 +16,15 @@ Texte nur in `texte.go`; `TestWortlaut` hält den abgestimmten Wortlaut fest.
 
 | Naht | Vertrag |
 |---|---|
-| `Dateien` | `OSDateien` erfüllt sie hier schon. |
+| `Dateien` | `OSDateien` erfüllt sie hier schon, bis auf `Aufloesen`: Kurznamen und Junctions muss B-2 nativ auflösen (Name am geöffneten Ordner) und belegen. |
 | `Baum` | Löscht nie durch Verweise (`removeTree`, nie `os.RemoveAll`). Liegt die laufende Setup-Kopie im Baum, vorher auslagern. |
-| `Prozesse`, `Prozess` | Geöffnetes Objekt statt Nummer. Nur erreichbare Prozesse liefern. `Beenden` mit Code 0, wartet auf das Ende, ein beendeter ist kein Fehler. |
+| `Prozesse`, `Prozess` | Geöffnetes Objekt statt Nummer. Lässt sich ein Prozess dieses Namens in der eigenen Sitzung nicht öffnen (etwa erhöht gestartet), ist das ein Fehler; aus anderen Sitzungen darf er fehlen. `Beenden` mit Code 0, wartet auf das Ende, ein beendeter ist kein Fehler. |
 | `Laeufer` | `EreignisFehlt` nur, wenn das Ereignis wirklich fehlt (erlaubt den Altweg); es muss auch neben einem Fehler stimmen. `Sperren` ist `instance.lock`. `Starten` mit `Ordner` als Arbeitsverzeichnis. |
 | `Autostart` | Schnappschuss umfasst beide Aufgaben, beide Run-Werte und beide Startmenü-Namen. |
 | `AppEintrag` | „Installierte Apps“ in HKCU. Die Version kann die Person ändern; sie schützt nur vor versehentlichem Zurückstufen. |
-| `Zustand` | `Widerrufen` ist `State.Revoke`. Der Nullwert von `Rechner` ist `Roboter`: Im Zweifel bleibt eine Kopplung, auch bei unlesbarer Zugangsdatei (kein Fehler, sonst ließe sich nichts mehr entfernen). `Widerrufen` darf nicht an `OpenState` scheitern. |
+| `Zustand` | `Widerrufen` ist `State.Revoke`. Der Nullwert von `Rechner` ist `Roboter`: Keine Zugangsdatei heißt `Persoenlich`. Im Zweifel bleibt eine Kopplung, auch bei unlesbarer Zugangsdatei (kein Fehler, sonst ließe sich nichts mehr entfernen). `Widerrufen` darf nicht an `OpenState` scheitern. |
 | `Einzeln` | Ein Setup je Windows-Konto; das zweite sagt es im sichtbaren Lauf und endet mit 7. Die ausgelagerte Kopie beim Entfernen ist kein zweites. |
-| `Herkunft` | Signatur gültig und auf unsere Firma; lokales Laufwerk nach Auflösen von Verweisen. |
+| `Herkunft` | Signatur gültig und auf unsere Firma; lokales Laufwerk nach Auflösen von Verweisen, ohne im Netz zu lesen. |
 | `Dialoge`, `Uhr` | Esc und Kreuz: Antwort -1 bzw. `Abgebrochen`. Fortschritt darf erst nach etwa zwei Sekunden erscheinen. |
 
 ## Ablauf
@@ -59,6 +59,7 @@ immer die Prozesse aus dem Autostart-Pfad prüfen.
 - **W6:** Ordnerbäume nur über `Baum`; ein Ziel-, Neben- oder Profilordner als Verweis bricht ohne Löschen ab.
 - **W7:** Aus einem fremden alten Ordner nur die zwei EXE, nur mit unserer Signatur und lokal.
 - **W8:** Jeder Start bekommt den Ordner seiner EXE als Arbeitsverzeichnis.
+- Pfade werden erst nach dem Auflösen verglichen (`aufgeloest`): Autostart-Pfad und alles über dem Programmordner. Sonst hält das Aufräumen den eigenen Ordner für einen fremden.
 - Was sich nicht prüfen lässt, gilt weder als beendet noch als laufend.
 - Ein neuer Läufer, in dem schon ein Skript läuft, wird auch für den Rückweg nicht beendet: Er bleibt, Ergebnis 6.
 

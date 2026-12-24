@@ -62,6 +62,10 @@ func (OSDateien) Hash(pfad string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// Aufloesen folgt Verweisen. Go wertet Junctions seit 1.23 nicht mehr aus; der Windows-Adapter muss den Pfad deshalb am
+// geöffneten Ordner erfragen.
+func (OSDateien) Aufloesen(pfad string) (string, error) { return filepath.EvalSymlinks(pfad) }
+
 func (OSDateien) Umbenennen(von, nach string) error {
 	if _, err := os.Lstat(nach); !errors.Is(err, fs.ErrNotExist) {
 		return errors.Join(errVorhanden, err)

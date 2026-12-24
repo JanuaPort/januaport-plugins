@@ -66,7 +66,9 @@ func (l *lauf) lesen() error {
 	if l.eintrag, l.hatEintrag, err = l.s.Eintrag.Lesen(); err != nil {
 		return err
 	}
-	if exe := l.autostart.Laeufer; exe != "" {
+	if l.autostart.Laeufer != "" {
+		l.autostart.Laeufer = l.s.aufgeloest(l.autostart.Laeufer)
+		exe := l.autostart.Laeufer
 		l.liefLaeufer = l.s.laeuft(exe)
 		l.liefPanel = l.s.laeuft(panelNeben(exe))
 	}
