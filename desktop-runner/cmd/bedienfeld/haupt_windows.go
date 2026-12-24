@@ -2,7 +2,11 @@
 
 package main
 
-import "github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
+import (
+	"time"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
+)
 
 // Das Hauptfenster der Anmeldung mit dem Firmenkonto (#2136). Die Steuerung liegt in fensterio und
 // internal/hauptfenster; hier stehen nur die Fenster des UI-Threads: nach vorn holen (F1), Apps der Sitzung,
@@ -32,9 +36,20 @@ func (a *application) nachVorn() {
 	a.wake()
 }
 
+// zeigenFrist begrenzt, wie lange ein verlangtes „zeigen“ auf den Läufer wartet. Danach tippt der Mensch womöglich
+// längst woanders; dann öffnet erst ein neuer Klick das Fenster (Ilka F1).
+const zeigenFrist = 10 * time.Second
+
 // zeigenNachholen erfüllt ein verlangtes „zeigen“, sobald der Läufer seinen Zustand genannt hat.
-func (a *application) zeigenNachholen() {
-	if !a.zeigenOffen || a.embedding || a.haupt == nil || !a.haupt.Bereit() {
+func (a *application) zeigenNachholen(jetzt time.Time) {
+	if !a.zeigenOffen {
+		return
+	}
+	if jetzt.Sub(a.zeigenSeit) >= zeigenFrist {
+		a.zeigenOffen = false
+		return
+	}
+	if a.embedding || a.haupt == nil || !a.haupt.Bereit() {
 		return
 	}
 	a.zeigenOffen = false

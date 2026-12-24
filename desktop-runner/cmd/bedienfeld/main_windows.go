@@ -147,9 +147,10 @@ type application struct {
 
 	// #2136: Hauptfenster der Anmeldung mit dem Firmenkonto.
 	haupt       hauptFenster
-	zeigenOffen bool   // „zeigen“ verlangt, aber noch kein Zustand vom Läufer
-	sitzungNr   uint64 // zählt die beendeten Sitzungen; späte App-Fenster verfallen
-	ohneMenue   bool   // zuletzt persönlicher Rechner: Apps und Kürzel stehen nicht im Menü
+	zeigenOffen bool      // „zeigen“ verlangt, aber noch kein Zustand vom Läufer
+	zeigenSeit  time.Time // wann; nach zeigenFrist verfällt der Wunsch
+	sitzungNr   uint64    // zählt die beendeten Sitzungen; späte App-Fenster verfallen
+	ohneMenue   bool      // zuletzt persönlicher Rechner: Apps und Kürzel stehen nicht im Menü
 	auxErneut   func()
 }
 
@@ -184,6 +185,7 @@ func main() {
 	a.ctx = ctx
 	if zeigen {
 		a.zeigenOffen = true
+		a.zeigenSeit = time.Now()
 	}
 	a.appLists = make(chan fensterio.AppList, 4)
 	a.opened = make(chan openResult, 8)
@@ -338,7 +340,7 @@ func (a *application) eventsReady() {
 			}
 		default:
 			a.drainApps()
-			a.zeigenNachholen()
+			a.zeigenNachholen(time.Now())
 			return
 		}
 	}
@@ -463,7 +465,8 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			// Jeder Prozess im selben Konto kann das senden: Es kann nur das Fenster zeigen, Daten verwirft es (F2).
 			if wp == 0 && lp == 0 {
 				a.zeigenOffen = true
-				a.zeigenNachholen()
+				a.zeigenSeit = time.Now()
+				a.zeigenNachholen(time.Now())
 			}
 			return 0
 		case wmBeenden:
