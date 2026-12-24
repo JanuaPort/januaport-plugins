@@ -312,6 +312,23 @@ func (s *Steuerung) neuerRegler(sitz *sitzung, alt, neu *Fernstart) []func() {
 	return nil
 }
 
+// stelle schickt eine Stellung des Reglers. Nie zwei zugleich, sonst entschiede die Laufzeit, welche gilt: Solange
+// eine unterwegs ist, merkt sich das Fenster nur die letzte gewählte. unklar: Der Stand im Kern ist nicht sicher.
+// Läuft unter der Sperre.
+func (s *Steuerung) stelle(sitz *sitzung, regler string, unklar bool) []func() {
+	f := sitz.liste.Fernstart
+	switch {
+	case f == nil || sitz.offline:
+	case regler != "aus" && regler != "bestaetigen" && (regler != "fern" || !f.OhneRueckfrageErlaubt):
+	case sitz.stellt:
+		sitz.wunsch = regler
+	case regler != f.Regler || unklar:
+		sitz.stellt = true
+		return []func(){func() { go s.setzeRegler(sitz, regler) }}
+	}
+	return nil
+}
+
 // setzeRegler setzt den Fernstart im Kern; der Kern führt den Stand.
 func (s *Steuerung) setzeRegler(sitz *sitzung, regler string) {
 	ctx, cancel := context.WithTimeout(sitz.ctx, aufrufFrist)
@@ -321,15 +338,22 @@ func (s *Steuerung) setzeRegler(sitz *sitzung, regler string) {
 		if s.sitz != sitz {
 			return nil
 		}
+		wunsch := sitz.wunsch
+		sitz.stellt, sitz.wunsch = false, ""
+		var fx []func()
 		switch Klasse(err) {
 		case "":
-			fx := s.neuerRegler(sitz, sitz.liste.Fernstart, &f)
+			fx = s.neuerRegler(sitz, sitz.liste.Fernstart, &f)
 			sitz.liste.Fernstart = &f
-			return fx
 		case "abgemeldet":
 			return s.endeVonAussen(sitz)
+		default:
+			fx = []func(){func() { go s.lade(sitz) }}
 		}
-		return []func(){func() { go s.lade(sitz) }}
+		if wunsch != "" {
+			fx = append(fx, s.stelle(sitz, wunsch, err != nil)...)
+		}
+		return fx
 	})
 }
 

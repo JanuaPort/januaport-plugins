@@ -94,6 +94,8 @@ type sitzung struct {
 	wahl        *einwilligung
 	meldung     string
 	meldungNr   int
+	stellt      bool   // eine Stellung des Reglers ist unterwegs
+	wunsch      string // die zuletzt gewählte Stellung, die noch folgt
 }
 
 func (s *sitzung) aktiv() *lauf {
@@ -763,11 +765,7 @@ func (s *Steuerung) imBlick(sitz *sitzung, b, name string) []func() {
 	case sitz.blick == "fernstart" && b == "fern_zu":
 		sitz.blick = ""
 	case sitz.blick == "fernstart" && b == "fern":
-		f := sitz.liste.Fernstart
-		if f == nil || sitz.offline || name == f.Regler || name != "aus" && name != "bestaetigen" && (name != "fern" || !f.OhneRueckfrageErlaubt) {
-			return nil
-		}
-		return []func(){func() { go s.setzeRegler(sitz, name) }}
+		return s.stelle(sitz, name, false)
 	}
 	return nil
 }
