@@ -243,7 +243,6 @@
     var id = "feld-" + nummer;
     var label = dazu(w, "label", "", f.titel);
     label.htmlFor = id;
-    klartext(w, "span", "klein", f.technisch);
     var e = dazu(w, f.art === "auswahl" ? "select" : "input");
     e.id = id;
     e.dataset.feld = f.name;
@@ -307,8 +306,14 @@
       var was = dazu(li, "div", "was");
       var kopf = dazu(was, "div", "kopf");
       dazu(kopf, "span", "", anzeige(z));
-      klartext(kopf, "span", "klein technisch", z.anzeige ? z.name : "");
-      klartext(kopf, "span", z.warnung ? "klein warn" : "klein", z.info);
+      var technisch = z.anzeige ? z.name : "";
+      if (technisch && z.info && !z.warnung && !z.ohne_knopf) {
+        dazu(kopf, "span", "klein", technisch + " · " + z.info);
+      } else {
+        klartext(kopf, "span", "klein", technisch);
+        klartext(kopf, "span", z.warnung ? "klein warn" : "klein", z.info);
+      }
+      klartext(kopf, "span", "klein", z.beschreibung);
       (z.plaene || []).forEach(function (p) { if (p.schalter) { haken(was, p, anzeige(z)); } });
       klartext(was, "span", "klein notiz", z.notiz);
       if (z.ohne_knopf) { return; }

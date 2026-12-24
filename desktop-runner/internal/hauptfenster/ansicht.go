@@ -104,6 +104,8 @@ type Zeile struct {
 	Anzeige string `json:"anzeige,omitempty"`
 	Info    string `json:"info,omitempty"`
 	Knopf   Knopf  `json:"knopf"`
+	// Beschreibung steht nur an einem Skript, das der erste Klick sofort startet; sonst zeigt sie die Eingabeansicht.
+	Beschreibung string `json:"beschreibung,omitempty"`
 	// OhneKnopf: Hier gibt es nichts zu starten.
 	OhneKnopf bool `json:"ohne_knopf,omitempty"`
 	// Ergebnis: Info nennt den Ausgang eines Laufs; die Seite sagt ihn einmal an.
@@ -386,12 +388,20 @@ func frage(titel, ja, person, aktiv string) *Frage {
 
 func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 	z := Zeile{Name: sk.Name, Anzeige: anzeigeTitel(sk.Titel), Knopf: Knopf{Befehl: "starten", Name: sk.Name, Text: "Starten"}}
+	if len(sk.Felder) > 0 {
+		z.Knopf.Text = "Starten …"
+	} else if !sk.NichtStartbar {
+		z.Beschreibung = kurz(sauber(sk.Beschreibung), maxBeschreibung)
+	}
 	z.Knopf.Aus = aktiv != nil || sitz.offline || s.laeufer.Zustand != "arbeitet"
 	dauer := ""
 	if sk.Hoechstdauer > 0 {
 		dauer = "Dauert bis zu " + spanne(sk.Hoechstdauer+time.Minute-time.Second)
 	}
 	z.Info = dauer
+	if z.Anzeige != "" {
+		z.Info = strings.Replace(dauer, "Dauert", "dauert", 1) // steht hinter dem technischen Namen
+	}
 	l := sitz.lauf[sk.Name]
 	if l != nil && l.aktiv {
 		z.Info = "Läuft seit " + verstrichen(s.cfg.jetzt().Sub(l.seit)) + herkunftWort[l.herkunft]

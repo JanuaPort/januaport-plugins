@@ -94,7 +94,8 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
 
 15. **Eingaben und Anzeigename** (#2202, `eingabe.go`): Die Anlage leitet die Felder ab und prüft; hier wird nur
     übersetzt (Komma als Dezimalzeichen, `1.000` wird nicht geraten, leeres Feld fehlt, Auswahl als Index). Ein Skript
-    ohne Felder startet direkt, ein nicht darstellbares (`NichtStartbar`) hat keinen Knopf. Werte hält weder Zustand noch
+    ohne Felder startet direkt und zeigt seine Beschreibung in der Zeile, eines mit Feldern heißt dort „Starten …“, ein
+    nicht darstellbares (`NichtStartbar`) hat keinen Knopf. Werte hält weder Zustand noch
     Ansicht: Sie leben in den Feldern der Seite (`data-feld`, das Angleichen lässt ihren Wert in Ruhe) und fallen beim
     Wechsel des Bilds weg; in die Ansicht geht nur die Vorgabe der Anlage. `abgelehnt` stellt bei Fehlern den vorigen
     Lauf wieder her; `eingabe_ungueltig` geht ans Feld und lädt neu, `restzeit`, `kein_zugriff` und `nicht_startbar`

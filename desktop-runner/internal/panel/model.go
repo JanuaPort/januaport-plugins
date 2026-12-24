@@ -253,7 +253,7 @@ func (m *Model) View() Display {
 	}
 	if m.zeitplan && !m.fault {
 		// Nur ein Hinweis: Das Hauptfenster kommt allein über Symbol und Startmenü nach vorn.
-		v.Menu = append(v.Menu, Item{"zeitplan_pruefen", "Zeitplan prüfen … (Symbol anklicken)", false})
+		v.Menu = append(v.Menu, Item{"zeitplan_pruefen", "Zeitplan geändert: bitte auf das Symbol klicken", false})
 	}
 	v.Menu = append(v.Menu, Item{"exit", "Bedienfeld schließen (Läufer arbeitet weiter)", true})
 	// Eine Störung bleibt violett mit ihrem festen Text; die Abweisung eines Kürzels überdeckt sie nicht.

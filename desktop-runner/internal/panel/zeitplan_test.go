@@ -17,7 +17,7 @@ func TestPanelZeitplanPruefen(t *testing.T) {
 	}
 	i := item(t, m, "zeitplan_pruefen")
 	// Die Zeile öffnet nichts: Das Hauptfenster kommt nur über Symbol und Startmenü nach vorn (Ilka F1).
-	if i.Enabled || i.Text != "Zeitplan prüfen … (Symbol anklicken)" {
+	if i.Enabled || i.Text != "Zeitplan geändert: bitte auf das Symbol klicken" {
 		t.Fatalf("%+v", i)
 	}
 	if e := m.Choose("zeitplan_pruefen", now); e.OpenApp != "" || len(e.Commands) != 0 || e.Quit || e.Reconnect {

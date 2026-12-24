@@ -21,7 +21,7 @@ const (
 	maxBeschreibung = 300
 	maxHilfe        = 200
 
-	nichtStartbarSatz = "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht."
+	nichtStartbarSatz = "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht. Bitte wenden Sie sich an Ihre IT."
 	geaendertSatz     = "Das Skript hat sich geändert. Bitte prüfen Sie die Angaben noch einmal."
 )
 
@@ -44,15 +44,14 @@ type formular struct {
 
 // FeldAnsicht ist ein Eingabefeld, wie die Seite es zeigt. Art ist text, zahl oder auswahl.
 type FeldAnsicht struct {
-	Name      string   `json:"name"`
-	Titel     string   `json:"titel"`
-	Technisch string   `json:"technisch,omitempty"`
-	Hilfe     string   `json:"hilfe,omitempty"`
-	Art       string   `json:"art"`
-	Pflicht   bool     `json:"pflicht,omitempty"`
-	Wert      string   `json:"wert,omitempty"` // Vorgabe
-	Optionen  []Option `json:"optionen,omitempty"`
-	Fehler    string   `json:"fehler,omitempty"`
+	Name     string   `json:"name"`
+	Titel    string   `json:"titel"`
+	Hilfe    string   `json:"hilfe,omitempty"`
+	Art      string   `json:"art"`
+	Pflicht  bool     `json:"pflicht,omitempty"`
+	Wert     string   `json:"wert,omitempty"` // Vorgabe
+	Optionen []Option `json:"optionen,omitempty"`
+	Fehler   string   `json:"fehler,omitempty"`
 }
 
 // Option ist eine Auswahl; Wert ist, was die Seite zurückschickt.
@@ -286,8 +285,9 @@ func feldAnsicht(f Feld) FeldAnsicht {
 	v := FeldAnsicht{Name: f.Name, Titel: anzeigeTitel(f.Titel), Hilfe: kurz(sauber(f.Hilfe), maxHilfe), Pflicht: f.Pflicht, Art: f.Art}
 	if v.Titel == "" {
 		v.Titel = f.Name
-	} else {
-		v.Technisch = f.Name
+	}
+	if !f.Pflicht {
+		v.Titel += " (freiwillig)"
 	}
 	switch f.Art {
 	case "text":

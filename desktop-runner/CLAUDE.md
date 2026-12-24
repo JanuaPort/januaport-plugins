@@ -443,7 +443,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `SwitchToThisWindow` bleiben verboten, Dialoge und Rückfragen öffnen ohne Aktivierung. **Hauptfenster (nur am persönlichen Rechner und nach `zeigen`):** nach vorn
     geholt wird es allein vom Startmenü (`zeigen`) oder vom Linksklick auf das Infobereich-Symbol (`wmTray` 0x202; dort am persönlichen Rechner statt des Menüs, Rechtsklick
     bleibt Menü), nie von Lauf, Rückfrage, Zeitplan, Statusereignis oder Hotkey. Ein geänderter Zeitplan (#2202) steht deshalb nur im Tooltip
-    (`· Zeitplan prüfen`) und als graue Menüzeile „Zeitplan prüfen … (Symbol anklicken)“ (`Model.SetZeitplanPruefen`, gesetzt in `render` aus
+    (`· Zeitplan prüfen`) und als graue Menüzeile „Zeitplan geändert: bitte auf das Symbol klicken“ (`Model.SetZeitplanPruefen`, gesetzt in `render` aus
     `ZeitplanPruefen`); die Zeile löst nichts aus. Vorher verliert jeder Knopf den Fokus (`vorn`, F3).
     Ein `zeigen`, auf das der Läufer noch nicht antworten konnte, verfällt nach 10 Sekunden (`zeigenFrist`); dann öffnet erst ein neuer Klick. Auf einem gekoppelten Gerät zeigt
     `zeigen` nur den Hinweis „Dieser Rechner ist als Roboter-Rechner eingerichtet“; Autostart und Menü bleiben dort unverändert. Ob Windows das Fenster wirklich in den

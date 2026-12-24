@@ -5,7 +5,8 @@
 - **Skripte mit Eingabefeldern** (JanuaPort/januaport#2202, Windows, nur mit Firmenkonto): Hat ein Skript Eingabefelder,
   öffnet „Starten“ eine Ansicht mit Titel, Beschreibung und Feldern; Fehler stehen am Feld, Eingaben werden nicht
   gespeichert. Der Titel aus dem Skript steht in Liste, Laufzeile, Rückfrage und Einwilligung, der technische Name klein
-  daneben. Ein Skript mit einer nicht darstellbaren Pflichteingabe hat keinen Startknopf. Ein geänderter Zeitplan steht
+  daneben. Freiwillige Felder sind gekennzeichnet; ohne Felder startet der Klick sofort und die Beschreibung steht in der
+  Zeile. Ein Skript mit einer nicht darstellbaren Pflichteingabe hat keinen Startknopf. Ein geänderter Zeitplan steht
   zusätzlich im Tooltip und Menü des Infobereichs. „Einschalten“ wirkt nach einem Wechsel des Stands erst nach 700 ms.
   Ein abgewiesener Termin („belegt“, „zu viele Versuche“) wird frühestens nach 15 Sekunden erneut angenommen; „zu viele
   Versuche“ verwirft ihn nicht mehr. Braucht einen Kern mit JanuaPort/januaport#2202; ein älterer Kern startet wie

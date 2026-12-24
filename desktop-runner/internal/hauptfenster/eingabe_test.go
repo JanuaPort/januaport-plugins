@@ -90,10 +90,10 @@ func TestEingabeAnsichtZeigtFelder(t *testing.T) {
 		t.Fatalf("%+v", a.Knoepfe)
 	}
 	g := feldNach(t, a, "gueltig_ab")
-	if g.Titel != "Gültig ab" || g.Technisch != "gueltig_ab" || g.Hilfe != "Zum Beispiel 01.01.2027" || g.Art != "text" || !g.Pflicht || g.Wert != "" || g.Fehler != "" {
+	if g.Titel != "Gültig ab" || g.Hilfe != "Zum Beispiel 01.01.2027" || g.Art != "text" || !g.Pflicht || g.Wert != "" || g.Fehler != "" {
 		t.Fatalf("%+v", g)
 	}
-	if st := feldNach(t, a, "stellen"); st.Titel != "stellen" || st.Technisch != "" || st.Art != "zahl" || st.Wert != "2" {
+	if st := feldNach(t, a, "stellen"); st.Titel != "stellen (freiwillig)" || st.Art != "zahl" || st.Wert != "2" {
 		t.Fatalf("%+v", st)
 	}
 	gr := feldNach(t, a, "gruppen")
@@ -112,6 +112,23 @@ func TestEingabeAnsichtZeigtFelder(t *testing.T) {
 	w.stand_("angemeldet")
 	if a = w.c.Ansicht(); len(a.Felder) != 0 {
 		t.Fatalf("%+v", a)
+	}
+}
+
+// Die Zeile sagt vor dem Klick, was er tut: Felder folgen („Starten …“) oder das Skript läuft sofort, dann steht seine
+// Beschreibung dabei.
+func TestZeileSagtWasDerKlickTut(t *testing.T) {
+	ohne := Skript{Name: "abgleich", Titel: "Abgleich", Beschreibung: "Überschreibt die alte Liste.", Hoechstdauer: time.Minute}
+	w := bereit(t, mitSkript(preisliste(), ohne, Skript{Name: "roh", Hoechstdauer: time.Minute}))
+	z := w.c.Ansicht().Skripte
+	if z[0].Knopf.Text != "Starten …" || z[0].Beschreibung != "" || z[0].Info != "dauert bis zu 10 Minuten" {
+		t.Errorf("%+v", z[0])
+	}
+	if z[1].Knopf.Text != "Starten" || z[1].Beschreibung != "Überschreibt die alte Liste." || z[1].Info != "dauert bis zu 1 Minute" {
+		t.Errorf("%+v", z[1])
+	}
+	if z[2].Knopf.Text != "Starten" || z[2].Info != "Dauert bis zu 1 Minute" {
+		t.Errorf("%+v", z[2])
 	}
 }
 
@@ -233,7 +250,7 @@ func TestEingabeAndereAblehnungen(t *testing.T) {
 		"unbekannt":       {&EingabeFehler{Feld: "neu", Grund: "unbekannt"}, "eingabe", "", "Das Skript hat sich geändert.", ""},
 		"belegt":          {Fehler("belegt"), "eingabe", "", "Es läuft schon etwas.", ""},
 		"zu viele":        {Fehler("zu_viele"), "eingabe", "", "Zu viele Versuche.", ""},
-		"nicht startbar":  {Fehler("nicht_startbar"), "angemeldet", "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht.", "", ""},
+		"nicht startbar":  {Fehler("nicht_startbar"), "angemeldet", "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht. Bitte wenden Sie sich an Ihre IT.", "", ""},
 		"Restzeit":        {Fehler("restzeit"), "angemeldet", "", "", "neu_anmelden"},
 		"kein Zugriff":    {Fehler("kein_zugriff"), "angemeldet", "Dafür haben Sie keine Freigabe mehr.", "", "starten"},
 		"ohne Verbindung": {Fehler("unerreichbar"), "eingabe", "", "Keine Verbindung zu Ihrer Anlage.", ""},
@@ -371,7 +388,7 @@ func TestEingabeNichtStartbar(t *testing.T) {
 	sk.Hoechstdauer = 48 * time.Hour // länger als die Anmeldung: trotzdem kein „Neu anmelden“
 	w := bereit(t, mitSkript(sk))
 	z := w.zeile()
-	if !z.OhneKnopf || z.Info != "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht." || z.Anzeige != "Preisliste erstellen" {
+	if !z.OhneKnopf || z.Info != "Dieses Skript lässt sich hier noch nicht starten, weil es eine besondere Eingabe braucht. Bitte wenden Sie sich an Ihre IT." || z.Anzeige != "Preisliste erstellen" {
 		t.Fatalf("%+v", z)
 	}
 	for _, b := range []string{"starten", "neu_anmelden"} {
