@@ -235,7 +235,7 @@ func TestPersoenlichWartetOhneKopplung(t *testing.T) {
 // A12b: Der Läufer prüft die Adresse selbst und nimmt die der IT.
 func TestPersoenlichAdresse(t *testing.T) {
 	b := neuesPersBed(t)
-	for _, adresse := range []string{"http://anlage.example", "anlage.example", "https://u@anlage.example"} {
+	for _, adresse := range []string{"http://anlage.example", "anlage.example", "https://u@anlage.example.com"} {
 		if m, _ := b.sage(panel.Message{Type: "anmeldung_vorbereiten", Adresse: adresse}); m.Type != "fehler" || m.Code != "adresse" {
 			t.Fatal(adresse, m.Type, m.Code)
 		}

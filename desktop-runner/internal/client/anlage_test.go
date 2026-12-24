@@ -16,7 +16,7 @@ func TestPruefeAnlage(t *testing.T) {
 			t.Fatal(in, got, err)
 		}
 	}
-	for _, in := range []string{"", "anlage.example", "http://anlage.example", "http://127.0.0.1:1", "https://", "https://u:p@anlage.example",
+	for _, in := range []string{"", "anlage.example", "http://anlage.example", "http://127.0.0.1:1", "https://", "https://u:p@anlage.example.com",
 		"https://anlage.example/pfad", "https://anlage.example?a=1", "https://anlage.example#x", "https://anlage.example:0", "https://anlage.example:70000",
 		"https://anl age.example", "ftp://anlage.example", "https://anlage.example/%2e", "https:anlage.example", "https://anlage.example\n.boese.example"} {
 		if got, err := PruefeAnlage(in); err == nil {
