@@ -177,3 +177,19 @@ func TestMenueNurBeimModuswechselNeu(t *testing.T) {
 		t.Fatal("ohne Wechsel neu gesetzt")
 	}
 }
+
+// Paket B: „beenden“ schließt das Bedienfeld auf demselben Weg wie das Menü; ein Signal mit Daten wird verworfen.
+func TestBeendenSignalSchliesstDasBedienfeld(t *testing.T) {
+	a := newOpening(t).a
+	mitHaupt(t, a, &fakeHaupt{})
+	beendet := 0
+	a.cancel = func() { beendet++ }
+	windowProc(0, wmBeenden, 1, 0)
+	if beendet != 0 {
+		t.Fatal("Signal mit Daten beendet")
+	}
+	windowProc(0, wmBeenden, 0, 0)
+	if beendet != 1 {
+		t.Fatal("nicht beendet", beendet)
+	}
+}
