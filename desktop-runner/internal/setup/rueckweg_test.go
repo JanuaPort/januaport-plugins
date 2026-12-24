@@ -144,7 +144,7 @@ func TestRueckwegBrichtKeinSkriptAb(t *testing.T) {
 	if inhalt(t, w.ziel)[LaeuferExe] != "laeufer 1.2.0" || inhalt(t, w.ziel+".alt")[LaeuferExe] != "laeufer 1.1.0" || w.lebend(w.autostart.Laeufer) != 1 {
 		t.Error("neuer Läufer nicht stehen gelassen", w.schritte)
 	}
-	if d := w.letzter(); d.Kopf != "Das Update hat nicht geklappt." {
+	if d := w.letzter(); d.Kopf != "Das Update ist nicht vollständig." {
 		t.Error(d.Kopf)
 	}
 }
@@ -261,8 +261,8 @@ func TestOhneSetupKopieWirdNeuGetauscht(t *testing.T) {
 	w.installiert()
 }
 
-// Ein zweites Setup endet still und ändert nichts, sonst räumte es dem ersten den neuen Ordner weg.
-func TestZweitesSetupEndetStill(t *testing.T) {
+// Ein zweites Setup ändert nichts und sagt es, wenn jemand zusieht, sonst räumte es dem ersten den neuen Ordner weg.
+func TestZweitesSetupAendertNichts(t *testing.T) {
 	for _, m := range []Modus{Sichtbar, Still, Entfernen, EntfernenStill, EntfernenStillKopplung} {
 		w := installierteWelt(t)
 		w.schreibe(filepath.Join(w.ziel+".neu", "halb"), "x")
@@ -270,7 +270,11 @@ func TestZweitesSetupEndetStill(t *testing.T) {
 		vorher := w.stand()
 		soll(t, w.lauf(m, 0, 0), CodeSetupLaeuft, "")
 		w.unveraendert(vorher)
-		w.sollKoepfe()
+		if m == Sichtbar || m == Entfernen {
+			w.sollKoepfe("Das Setup läuft schon.")
+		} else {
+			w.sollKoepfe()
+		}
 
 		w = installierteWelt(t)
 		w.nachSchritt["beenden"] = func() {
@@ -281,6 +285,33 @@ func TestZweitesSetupEndetStill(t *testing.T) {
 		w.lauf(m, 0, 0)
 		if w.belegt {
 			t.Error("Belegung nicht frei")
+		}
+	}
+}
+
+// „JanuaPort läuft“ steht nur da, wenn es belegt ist: Lässt sich der Läufer nach dem Fehler nicht mehr prüfen, sagt
+// die Meldung dazu nichts.
+func TestNichtPruefbarBehauptetNichts(t *testing.T) {
+	w := installierteWelt(t)
+	w.scheitern["eintrag"] = 1
+	w.scheitern["zurueck-autostart"] = 1
+	w.nachSchritt["start:desktop-runner.exe"] = func() { w.prozesse[len(w.prozesse)-1].blindAb = 1 }
+	e := w.lauf(Sichtbar, 0)
+	soll(t, e, CodeSteht, FehlerEintrag)
+	w.sollKoepfe("JanuaPort auf Version 1.2.0 aktualisieren?", "Das Update hat nicht geklappt.")
+	if d := w.letzter(); d.Text != dialogFehlerUnklar("S-11").Text {
+		t.Error(d.Text)
+	}
+}
+
+func TestNeuInstallierenNenntDieNeueAnmeldung(t *testing.T) {
+	for r, want := range map[Rechner]bool{Persoenlich: true, Roboter: false} {
+		w := installierteWelt(t)
+		w.rechner = r
+		w.eintrag.Version = "1.2.0"
+		w.lauf(Sichtbar, 1)
+		if got := strings.Contains(w.letzter().Text, "melden Sie sich neu an"); got != want {
+			t.Error(r, w.letzter().Text)
 		}
 	}
 }

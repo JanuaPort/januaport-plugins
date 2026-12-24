@@ -33,14 +33,17 @@ func TestWortlaut(t *testing.T) {
 		{"update ohne bekannte Version", dialogUpdate("1.2.0", "", false), Dialog{Kopf: "JanuaPort auf Version 1.2.0 aktualisieren?", Text: update, Knoepfe: []string{"Aktualisieren", "Abbrechen"}}},
 		{"update wartet", dialogUpdateWartet(), Dialog{Kopf: "Gerade läuft ein Skript.", Text: "Das Update beginnt von selbst, sobald es fertig ist.", Knoepfe: []string{"Update abbrechen"}}},
 		{"update fertig", dialogUpdateFertig("1.2.0"), Dialog{Kopf: "JanuaPort ist jetzt auf Version 1.2.0.", Knoepfe: schliessen}},
-		{"gleiche Version", dialogGleich("1.2.0"), Dialog{Kopf: "JanuaPort ist schon auf Version 1.2.0.", Text: "Sie können es neu installieren, wenn etwas nicht funktioniert.", Knoepfe: []string{"Neu installieren", "Schließen"}}},
+		{"gleiche Version", dialogGleich("1.2.0", false), Dialog{Kopf: "JanuaPort ist schon auf Version 1.2.0.", Text: "Sie können es neu installieren, wenn etwas nicht funktioniert.", Knoepfe: []string{"Neu installieren", "Schließen"}}},
+		{"gleiche Version persönlich", dialogGleich("1.2.0", true), Dialog{Kopf: "JanuaPort ist schon auf Version 1.2.0.", Text: "Sie können es neu installieren, wenn etwas nicht funktioniert. Danach melden Sie sich neu an.", Knoepfe: []string{"Neu installieren", "Schließen"}}},
+		{"zweites Setup", dialogSetupLaeuft(), Dialog{Kopf: "Das Setup läuft schon.", Text: "Bitte schließen Sie es zuerst ab.", Knoepfe: schliessen}},
 		{"neuere Version", dialogNeuere("1.3.0", "1.2.0"), Dialog{Kopf: "Auf diesem Rechner ist schon eine neuere Version.", Text: "Installiert ist Version 1.3.0, dieses Setup enthält Version 1.2.0. Es wurde nichts geändert.", Knoepfe: schliessen}},
 		{"Administrator", dialogErhoeht(), Dialog{Kopf: "Bitte ohne Adminrechte starten.", Text: "JanuaPort gehört in Ihr eigenes Windows-Konto. Öffnen Sie das Setup mit einem Doppelklick, nicht mit „Als Administrator ausführen“. Es wurde nichts geändert.", Knoepfe: schliessen}},
 		{"Fehler neu", dialogFehlerNeu("S-07"), Dialog{Kopf: "Die Installation hat nicht geklappt.", Text: "Bitte wenden Sie sich an Ihre IT. Code für die IT: S-07", Knoepfe: schliessen}},
 		{"Fehler, läuft", dialogFehlerLaeuft("1.1.0", "S-07"), Dialog{Kopf: "Das Update hat nicht geklappt.", Text: "JanuaPort läuft weiter mit Version 1.1.0. Code für die IT: S-07", Knoepfe: schliessen}},
-		{"Fehler, läuft, Version unbekannt", dialogFehlerLaeuft("", "S-07"), Dialog{Kopf: "Das Update hat nicht geklappt.", Text: "Code für die IT: S-07", Knoepfe: schliessen}},
+		{"Fehler, läuft, Version unbekannt", dialogFehlerLaeuft("", "S-07"), Dialog{Kopf: "Das Update hat nicht geklappt.", Text: "JanuaPort läuft weiter mit der bisherigen Version. Code für die IT: S-07", Knoepfe: schliessen}},
 		{"Fehler, steht", dialogFehlerSteht("S-07"), Dialog{Kopf: "Das Update hat nicht geklappt, und JanuaPort läuft gerade nicht.", Text: "Bitte wenden Sie sich an Ihre IT. Code für die IT: S-07", Knoepfe: schliessen}},
-		{"Fehler, Rückweg nicht möglich", dialogFehlerOffen("S-12"), Dialog{Kopf: "Das Update hat nicht geklappt.", Text: "Bitte wenden Sie sich an Ihre IT. Code für die IT: S-12", Knoepfe: schliessen}},
+		{"Fehler, Rückweg nicht möglich", dialogFehlerOffen("S-12"), Dialog{Kopf: "Das Update ist nicht vollständig.", Text: "JanuaPort läuft, aber bitte wenden Sie sich an Ihre IT. Code für die IT: S-12", Knoepfe: schliessen}},
+		{"Fehler, nicht prüfbar", dialogFehlerUnklar("S-12"), Dialog{Kopf: "Das Update hat nicht geklappt.", Text: "Bitte wenden Sie sich an Ihre IT. Code für die IT: S-12", Knoepfe: schliessen}},
 		{"entfernen PC", dialogEntfernenPC(OffenNein), Dialog{Kopf: "JanuaPort entfernen?", Text: pcText, Knoepfe: entfernen, Vorbelegt: 1}},
 		{"entfernen PC offen", dialogEntfernenPC(OffenJa), Dialog{Kopf: "JanuaPort entfernen?", Text: pcText + " " + offenPC, Knoepfe: entfernen, Vorbelegt: 1}},
 		{"entfernen PC unprüfbar", dialogEntfernenPC(OffenUnbekannt), Dialog{Kopf: "JanuaPort entfernen?", Text: pcText + " " + unpruefbar, Knoepfe: entfernen, Vorbelegt: 1}},
@@ -68,7 +71,7 @@ func TestWortlaut(t *testing.T) {
 
 // Fehlercodes sind kurz und fest, die Rückgabewerte für die IT Konstanten.
 func TestCodes(t *testing.T) {
-	if CodeFertig != 0 || CodeSkriptLaeuft != 2 || CodeNeuereVersion != 3 || CodeErhoeht != 4 || CodeZurueck != 5 || CodeSteht != 6 {
+	if CodeFertig != 0 || CodeSkriptLaeuft != 2 || CodeNeuereVersion != 3 || CodeErhoeht != 4 || CodeZurueck != 5 || CodeSteht != 6 || CodeSetupLaeuft != 7 {
 		t.Fatal("Rückgabewerte geändert")
 	}
 	gesehen := map[Fehler]bool{}
