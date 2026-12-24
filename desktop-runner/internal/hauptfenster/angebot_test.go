@@ -905,3 +905,18 @@ func TestNaechsterTermin(t *testing.T) {
 		}
 	}
 }
+
+// Kim: Der eigene Klick wird nie blockiert. Er startet bei offener Rückfrage, und die Frage schließt ohne Antwort.
+func TestOffeneRueckfrageBlockiertDenEigenenKlickNicht(t *testing.T) {
+	w := bereit(t, mitPlan())
+	w.setzeAngebot(kiAngebot("K1"))
+	w.frageAn("K1")
+	w.befehl(map[string]any{"befehl": "starten", "name": "abgleich"})
+	w.warte("Klick startet", func() bool { return w.log.zaehle("starten abgleich") == 1 })
+	w.frageZu()
+	w.c.Antwort("K1", true) // das späte Ja nimmt nichts mehr an
+	w.runden()
+	if len(w.annahmen()) != 0 {
+		t.Fatal("zweiter Lauf angenommen", w.log.alle())
+	}
+}
