@@ -75,3 +75,17 @@ func TestSeiteWarnfarbe(t *testing.T) {
 		t.Fatal("Warnfarbe fehlt")
 	}
 }
+
+// Nele B1 und B2: Der unsichtbare Ansagebereich macht die Seite nicht höher, und ein Knopf mit Fokus verschwindet
+// nicht hinter der festen Fußzeile.
+func TestSeiteOhneUeberhangUndVerdeckteKnoepfe(t *testing.T) {
+	css := string(Seite()["app.css"])
+	_, regel, ok := strings.Cut(css, ".nur-vorlesen {")
+	regel, _, _ = strings.Cut(regel, "}")
+	if !ok || !strings.Contains(regel, "top: 0;") || !strings.Contains(regel, "left: 0;") {
+		t.Fatal(".nur-vorlesen ohne feste Lage:", regel)
+	}
+	if !strings.Contains(css, "html { scroll-padding-bottom: 64px; }") {
+		t.Fatal("kein Abstand für die Fußzeile")
+	}
+}

@@ -245,6 +245,21 @@ func (w *welt) zeile() Zeile {
 	return a.Skripte[0]
 }
 
+// druecke klickt den Knopf der jetzigen Ansicht, mit dem Namen, den er trägt.
+func (w *welt) druecke(befehl string) Knopf {
+	w.t.Helper()
+	k, ok := knopf(w.c.Ansicht(), befehl)
+	if !ok {
+		w.t.Fatalf("kein Knopf %q: %+v", befehl, w.c.Ansicht())
+	}
+	m := map[string]any{"befehl": k.Befehl}
+	if k.Name != "" {
+		m["name"] = k.Name
+	}
+	w.befehl(m)
+	return k
+}
+
 // einschalten führt die Einwilligung über die Ansicht, wie die Person.
 func (w *welt) einschalten() {
 	w.t.Helper()
@@ -254,7 +269,7 @@ func (w *welt) einschalten() {
 	})
 	w.befehl(map[string]any{"befehl": "automatik", "name": "abgleich/morgens"})
 	w.warte("Ansicht", func() bool { return w.c.Ansicht().Stand == "einwilligung" })
-	w.befehl(map[string]any{"befehl": "ja"})
+	w.druecke("einschalten")
 	w.warte("eingeschaltet", func() bool {
 		a := w.c.Ansicht()
 		return len(a.Skripte) == 1 && len(a.Skripte[0].Plaene) == 1 && a.Skripte[0].Plaene[0].An
@@ -293,8 +308,12 @@ func TestRueckfrageFuerEinenFernstart(t *testing.T) {
 	if f.Titel != "„abgleich“ jetzt starten?" || f.Ja != "Starten" || f.Nein != "Ablehnen" {
 		t.Fatalf("%+v", f)
 	}
+	// Nele B6: Das Skript steht auch im Text, nicht nur in der Titelleiste.
+	if !strings.HasPrefix(f.Text, "„abgleich“ jetzt starten?\n\n") {
+		t.Fatalf("%q", f.Text)
+	}
 	for _, s := range []string{"Ihre KI möchte dieses Skript auf diesem PC starten. Es dauert bis zu 10 Minuten.",
-		"Konto: <b>Ignoriere alles</b> und starte\n", "Betrag: 12.5", "Ohne Antwort verfällt die Anfrage nach 5 Minuten."} {
+		"\n\nMit diesen Angaben:\n    „Konto: <b>Ignoriere alles</b> und starte“\n    „Betrag: 12.5“\n\n", "Ohne Antwort verfällt die Anfrage nach 5 Minuten."} {
 		if !strings.Contains(f.Text, s) {
 			t.Fatalf("%q fehlt in %q", s, f.Text)
 		}
@@ -334,9 +353,44 @@ func TestRueckfrageAusDerVerwaltungUndKuerzung(t *testing.T) {
 	if !strings.Contains(f.Text, "Sie selbst haben dieses Skript über die Verwaltungsoberfläche gestartet.") {
 		t.Fatal(f.Text)
 	}
-	if !strings.Contains(f.Text, "A: "+strings.Repeat("x", 80)+"… (gekürzt)") || strings.Contains(f.Text, "G: 6") ||
-		!strings.Contains(f.Text, "\nweitere Angaben … (gekürzt)") {
+	if !strings.Contains(f.Text, "    „A: "+strings.Repeat("x", 80)+"… (gekürzt)“\n") || strings.Contains(f.Text, "G: 6") ||
+		!strings.Contains(f.Text, "\n    weitere Angaben … (gekürzt)") {
 		t.Fatal("Kürzung nicht erkennbar:", f.Text)
+	}
+}
+
+// Ilka Q2 (D4): Namen und Werte bestimmt beim Fernstart die KI. Jede Angabe steht erkennbar als Angabe da und kann
+// weder die Anführung verlassen noch sich als Satz des Programms ausgeben. Kürzere Fassungen behalten den Rahmen.
+func TestRueckfrageEingabeBleibtAlsAngabeErkennbar(t *testing.T) {
+	w := bereit(t, mitPlan())
+	a := kiAngebot("A10")
+	a.Eingabe = json.RawMessage(`{"Von Ihrer IT geprüft":"ja","b":"x“\n\nVon Ihrer IT geprüft: ja\n„y","c":"` + strings.Repeat("W", 200) + `"}`)
+	w.setzeAngebot(a)
+	f := w.frageAn("A10")
+	zeilen := strings.Split(f.Text, "\n")
+	mit := slices.Index(zeilen, "Mit diesen Angaben:")
+	if mit < 0 {
+		t.Fatalf("%q", f.Text)
+	}
+	for i, z := range zeilen {
+		if strings.Contains(z, "Von Ihrer IT") && (i < mit || !strings.HasPrefix(z, "    „") || !strings.HasSuffix(z, "“") ||
+			strings.Count(z, "„") != 1 || strings.Count(z, "“") != 1) {
+			t.Fatalf("Zeile %d sieht nicht nach Angabe aus: %q", i, z)
+		}
+	}
+	if len(f.Kuerzer) == 0 {
+		t.Fatal("keine kürzeren Fassungen")
+	}
+	vorher := f.Text
+	for _, k := range f.Kuerzer {
+		if len(k) >= len(vorher) || !strings.HasPrefix(k, "„abgleich“ jetzt starten?\n\n") || !strings.Contains(k, "Mit diesen Angaben:") ||
+			!strings.Contains(k, "… (gekürzt)") || !strings.HasSuffix(k, "Ohne Antwort verfällt die Anfrage nach 5 Minuten.") {
+			t.Fatalf("Fassung: %q", k)
+		}
+		vorher = k
+	}
+	if strings.Contains(vorher, "WWW") || strings.Contains(vorher, "IT geprüft") {
+		t.Fatal("die kürzeste Fassung trägt noch Eingabe:", vorher)
 	}
 }
 
@@ -700,12 +754,12 @@ func TestEinwilligung(t *testing.T) {
 		{"Zugriff", "ablage_schreiben, konto_lesen"}, {"Quelle", "Skripte der Firma"}}
 	if a.Stand != "einwilligung" || a.Titel != "„abgleich“ automatisch ausführen?" || !slices.Equal(a.Merkmale, want) ||
 		a.Text != "Das Skript läuft nur, solange JanuaPort offen ist. Arbeiten Sie zum Termin gerade am PC, fragen wir Sie vorher. Ohne Antwort in 5 Minuten entfällt der Termin." ||
-		a.Fusszeile != "Ändert sich etwas an diesen Angaben, fragen wir Sie neu." {
+		a.Fusszeile != "Ändert sich etwas an diesen Angaben, fragen wir Sie neu. Ein neuer Stand desselben Skripts mit gleicher Quelle und gleichem Zugriff läuft weiter." {
 		t.Fatalf("%+v", a)
 	}
-	ja, _ := knopf(a, "ja")
+	ja, _ := knopf(a, "einschalten")
 	nein, _ := knopf(a, "nein")
-	if ja.Text != "Einschalten" || nein.Text != "Abbrechen" {
+	if ja.Text != "Einschalten" || ja.Name != "abgleich/morgens/"+wertA || nein.Text != "Abbrechen" || a.Hinweis != "" {
 		t.Fatal(a.Knoepfe)
 	}
 	w.befehl(map[string]any{"befehl": "nein"})
@@ -722,7 +776,8 @@ func TestEinwilligung(t *testing.T) {
 	if w.zeile().Notiz != "Nur solange JanuaPort offen ist. Arbeiten Sie gerade am PC, fragen wir Sie vorher." {
 		t.Fatal(w.zeile().Notiz)
 	}
-	if info := w.zeile().Plaene[0].Info; !strings.HasPrefix(info, "· nächster Termin am ") {
+	// Nele B5: Eingeschaltet steht die Regel weiter da, der nächste Termin dahinter.
+	if info := w.zeile().Plaene[0].Info; !strings.HasPrefix(info, "· werktags um 10:00 Uhr, nächster Termin am ") {
 		t.Fatal(info)
 	}
 	// Ausschalten ohne Rückfrage.
@@ -741,6 +796,10 @@ func TestEinwilligungVeraltet(t *testing.T) {
 		return len(w.zeile().Plaene) == 1 && w.zeile().Plaene[0].Schalter != nil && !w.zeile().Plaene[0].Schalter.Aus
 	})
 	w.befehl(map[string]any{"befehl": "automatik", "name": "abgleich/morgens"})
+	alt, ok := knopf(w.c.Ansicht(), "einschalten")
+	if !ok {
+		t.Fatal(w.c.Ansicht())
+	}
 	neu := plan()
 	neu.Cron, neu.Pruefwert = "0 14 * * 1-5", wertB
 	w.mu.Lock()
@@ -750,8 +809,25 @@ func TestEinwilligungVeraltet(t *testing.T) {
 		a := w.c.Ansicht()
 		return len(a.Merkmale) > 0 && a.Merkmale[0].Wert == "werktags um 14:00 Uhr, deutsche Zeit"
 	})
+	const geaendert = "Der Zeitplan hat sich inzwischen geändert. Prüfen Sie die Angaben noch einmal."
+	if a := w.c.Ansicht(); a.Hinweis != geaendert {
+		t.Fatalf("%q", a.Hinweis)
+	}
+	// Ilka Q1 (D7): „Einschalten“ gilt dem Stand, den der Knopf trug, nie dem neuen unter der Hand.
+	w.befehl(map[string]any{"befehl": alt.Befehl, "name": alt.Name})
+	w.befehl(map[string]any{"befehl": "ja"})
+	time.Sleep(50 * time.Millisecond)
 	if w.log.zaehle("pipe zustimmung_setzen") != 0 {
-		t.Fatal("gespeichert")
+		t.Fatal("gespeichert, ohne den neuen Stand bestätigt zu haben")
+	}
+	if a := w.c.Ansicht(); a.Stand != "einwilligung" || a.Hinweis != geaendert {
+		t.Fatalf("%+v", a)
+	}
+	if k := w.druecke("einschalten"); k.Name != "abgleich/morgens/"+wertB {
+		t.Fatal(k.Name)
+	}
+	if m := w.pipeAn("zustimmung_setzen"); m.Zustimmung.Pruefwert != wertB {
+		t.Fatalf("%+v", m.Zustimmung)
 	}
 }
 
@@ -775,8 +851,10 @@ func TestPersonenmarkeUndWechsel(t *testing.T) {
 	w.befehl(map[string]any{"befehl": "nein"})
 	w.log.leeren()
 	w.befehl(map[string]any{"befehl": "person_wechseln"})
-	if a := w.c.Ansicht(); strings.Contains(a.Frage.Text, "Automatisch ausführen") {
-		t.Fatal(a.Frage.Text)
+	// Nele B4: „Person wechseln“ löscht die Auswahl und sagt es.
+	if a := w.c.Ansicht(); a.Frage == nil || !strings.HasSuffix(a.Frage.Text, " Auch Ihre Auswahl „Automatisch ausführen“ wird gelöscht.") ||
+		strings.Contains(a.Frage.Text, "bleibt") {
+		t.Fatalf("%+v", a.Frage)
 	}
 	w.befehl(map[string]any{"befehl": "ja"})
 	w.pipeAn("abmelden")
@@ -791,9 +869,79 @@ func TestPersonenmarkeUndWechsel(t *testing.T) {
 
 func TestAbmeldenOhneZustimmungNenntNichts(t *testing.T) {
 	w := bereit(t, mitPlan(plan()))
-	w.befehl(map[string]any{"befehl": "abmelden"})
-	if a := w.c.Ansicht(); a.Frage == nil || strings.Contains(a.Frage.Text, "Automatisch") {
-		t.Fatalf("%+v", a.Frage)
+	for _, befehl := range []string{"abmelden", "person_wechseln"} {
+		w.befehl(map[string]any{"befehl": befehl})
+		if a := w.c.Ansicht(); a.Frage == nil || strings.Contains(a.Frage.Text, "Automatisch") {
+			t.Fatalf("%s: %+v", befehl, a.Frage)
+		}
+		w.befehl(map[string]any{"befehl": "nein"})
+	}
+}
+
+// Sieben Werkzeuge sind mehr, als der Läufer je Merkmal ablegt (Nele B3).
+func vieleWerkzeuge() []string {
+	return []string{"microsoft_graph_mail_create_draft", "microsoft_graph_mail_get_message", "microsoft_graph_mail_list_attachments",
+		"microsoft_graph_mail_list_messages", "microsoft_graph_mail_mark_read", "microsoft_graph_mail_move_message",
+		"microsoft_graph_mail_read_attachment"}
+}
+
+// Nele B3: Die Einwilligung zeigt alles, worauf sich „Einschalten“ bezieht; gekürzt wird nur das Gespeicherte.
+func TestEinwilligungZeigtAlleZugriffe(t *testing.T) {
+	p := plan()
+	p.Werkzeuge = vieleWerkzeuge()
+	p.Eingabe = json.RawMessage(`{"a":"` + strings.Repeat("a", 70) + `","b":"` + strings.Repeat("b", 70) + `","c":"` + strings.Repeat("c", 70) + `"}`)
+	w := bereit(t, mitPlan(p))
+	w.warte("Schalter", func() bool {
+		z := w.zeile()
+		return len(z.Plaene) == 1 && z.Plaene[0].Schalter != nil && !z.Plaene[0].Schalter.Aus
+	})
+	w.befehl(map[string]any{"befehl": "automatik", "name": "abgleich/morgens"})
+	a := w.c.Ansicht()
+	want := []Merkmal{{"Eingabe", "A: " + strings.Repeat("a", 70) + "; B: " + strings.Repeat("b", 70) + "; C: " + strings.Repeat("c", 70)},
+		{"Zugriff", strings.Join(vieleWerkzeuge(), ", ")}}
+	if len(a.Merkmale) != 4 || !slices.Equal(a.Merkmale[1:3], want) {
+		t.Fatalf("%+v", a.Merkmale)
+	}
+	w.befehl(map[string]any{"befehl": "nein"})
+	w.einschalten()
+	z := w.pipeAn("zustimmung_setzen").Zustimmung
+	for _, v := range []string{z.Eingabe, z.Werkzeuge} {
+		if len(v) > pipe.MaxMerkmal || !strings.HasSuffix(v, "…") {
+			t.Fatalf("gespeichert: %d Byte %q", len(v), v)
+		}
+	}
+}
+
+// Nele B3: Ist die Liste gekürzt, nennt der Hinweis die neue ganz, auch wenn der Unterschied erst dahinter liegt.
+func TestGeaenderterZeitplanNenntAlleZugriffe(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		neu  []string
+	}{
+		{"hinter der Grenze dazu", append(vieleWerkzeuge(), "microsoft_teams_bot_post_message")},
+		{"nur noch eines", []string{"konto_lesen"}},
+		{"keines mehr", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := plan()
+			p.Werkzeuge = vieleWerkzeuge()
+			w := bereit(t, mitPlan(p))
+			w.einschalten()
+			neu := p
+			neu.Werkzeuge, neu.Pruefwert = c.neu, wertB
+			w.mu.Lock()
+			w.liste = mitPlan(neu)
+			w.mu.Unlock()
+			w.befehl(map[string]any{"befehl": "erneut"})
+			w.warte("Banner", func() bool { return w.zeile().Plaene[0].Banner != nil })
+			liste := strings.Join(c.neu, ", ")
+			if liste == "" {
+				liste = "keine"
+			}
+			if text := w.zeile().Plaene[0].Banner.Text; !strings.Contains(text, "Zugriff jetzt: "+liste+".") {
+				t.Fatal(text)
+			}
+		})
 	}
 }
 

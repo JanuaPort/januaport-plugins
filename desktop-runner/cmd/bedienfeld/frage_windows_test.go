@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"runtime"
 	"slices"
 	"strings"
@@ -12,8 +13,10 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/hauptfenster"
 )
 
 // Die Rückfrage zu Fernstart und Termin (#2136 A2, Ilka F1 bis F3) an echten Fenstern: Sie aktiviert nichts, hat
@@ -30,6 +33,11 @@ var (
 	probeWindowLong    = probeUser.NewProc("GetWindowLongPtrW")
 	probeIsWindow      = probeUser.NewProc("IsWindow")
 	probeWindowVisible = probeUser.NewProc("IsWindowVisible")
+	probeClientRect    = probeUser.NewProc("GetClientRect")
+	probeGetDC         = probeUser.NewProc("GetDC")
+	probeReleaseDC     = probeUser.NewProc("ReleaseDC")
+	probeDrawText      = probeUser.NewProc("DrawTextW")
+	probeSelectObject  = syscall.NewLazyDLL("gdi32.dll").NewProc("SelectObject")
 )
 
 func probeText(h uintptr) string {
@@ -196,10 +204,65 @@ func TestRueckfrageFensterKlickSperre(t *testing.T) {
 	}
 }
 
-// Die Höhe folgt dem Text und bleibt auch bei langer Eingabe auf dem Bildschirm.
+// Die Höhe folgt dem gemessenen Text; passt er nicht, kommt die nächstkürzere Fassung, und das Fenster bleibt auf
+// dem Bildschirm.
 func TestRueckfrageHoehe(t *testing.T) {
-	kurz, lang, riesig := frageHoehe("kurz"), frageHoehe(strings.Repeat("Zeile\n", 12)), frageHoehe(strings.Repeat("a", 20000))
-	if kurz < 200 || lang <= kurz || riesig > 600 || riesig < lang {
-		t.Fatal(kurz, lang, riesig)
+	a, _ := frageFenster(t)
+	mass := func(texte ...string) (string, int) { return a.frageMass(texte, dpi.Base) }
+	_, kurz := mass("kurz")
+	_, lang := mass(strings.Repeat("Zeile\n", 12))
+	if kurz < 200 || lang <= kurz || lang > 600 {
+		t.Fatal(kurz, lang)
+	}
+	riesig := strings.Repeat("Zeile\n", 200)
+	if got, hoch := mass(riesig, strings.Repeat("Zeile\n", 100), "kürzer"); got != "kürzer" || hoch > 600 {
+		t.Fatal(got, hoch)
+	}
+	if got, hoch := mass(riesig); got != riesig || hoch > 600 || hoch < lang {
+		t.Fatal("ohne kürzere Fassung bleibt die letzte:", hoch)
+	}
+}
+
+// braucht misst, wie viel Platz der Text eines Felds mit dessen Schrift und Breite nimmt.
+func braucht(t *testing.T, feld uintptr) (breite, hoehe, platzB, platzH int) {
+	t.Helper()
+	var platz, r winRect
+	probeClientRect.Call(feld, uintptr(unsafe.Pointer(&platz)))
+	r = platz
+	dc, _, _ := probeGetDC.Call(feld)
+	defer probeReleaseDC.Call(feld, dc)
+	font, _, _ := sendMessage.Call(feld, 0x31, 0, 0) // WM_GETFONT
+	alt, _, _ := probeSelectObject.Call(dc, font)
+	defer probeSelectObject.Call(dc, alt)
+	text := wide(probeText(feld))
+	// DT_CALCRECT, DT_WORDBREAK, DT_NOPREFIX, DT_EDITCONTROL
+	probeDrawText.Call(dc, uintptr(unsafe.Pointer(text)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), 0x400|0x10|0x800|0x2000)
+	return int(r.Right - r.Left), int(r.Bottom - r.Top), int(platz.Right), int(platz.Bottom)
+}
+
+// Ilka Q2: Auch die längste Eingabe aus breiten Zeichen lässt den letzten Satz im Fenster; nichts fällt ungesagt weg.
+func TestRueckfrageLaengsteEingabeBleibtImFenster(t *testing.T) {
+	a, _ := frageFenster(t)
+	var felder []string
+	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		felder = append(felder, `"`+n+strings.Repeat("W", 100)+`":"`+strings.Repeat("漢", 50)+strings.Repeat("W", 50)+`"`)
+	}
+	const ende = "Ohne Antwort entfällt dieser Termin nach 5 Minuten. „Ablehnen“ gilt für diesen Termin auf allen Ihren PCs."
+	texte := hauptfenster.RueckfrageTexte("„abgleich“ jetzt starten?", "Ihr Zeitplan sieht dieses Skript jetzt vor.",
+		json.RawMessage("{"+strings.Join(felder, ",")+"}"), ende)
+	a.frageZeigen(&fensterio.Rueckfrage{ID: "R1", Titel: "„abgleich“ jetzt starten?", Text: texte[0], Kuerzer: texte[1:], Ja: "Starten", Nein: "Ablehnen"})
+	if a.frage == 0 {
+		t.Fatal("kein Rückfragefenster")
+	}
+	feld, _, _ := probeWindow.Call(a.frage, 5) // GW_CHILD
+	got := probeText(feld)
+	if !slices.Contains(texte, got) || !strings.HasSuffix(got, ende) || !strings.Contains(got, "… (gekürzt)") {
+		t.Fatalf("Text im Fenster: %q", got)
+	}
+	if b, h, platzB, platzH := braucht(t, feld); b > platzB || h > platzH {
+		t.Fatalf("Text braucht %dx%d, das Feld hat %dx%d", b, h, platzB, platzH)
+	}
+	if stil, _, _ := probeWindowLong.Call(feld, ^uintptr(15)); stil&0x2000 == 0 { // SS_EDITCONTROL
+		t.Error("ein langes Wort liefe rechts aus dem Fenster")
 	}
 }

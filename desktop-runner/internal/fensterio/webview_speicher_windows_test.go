@@ -270,6 +270,13 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 		b.run(t, probeFrist, pruefeZeitplaene(b))
 	})
 
+	// Nele B1, B2, B5: kein Rollbalken durch Unsichtbares, kein Fokus hinter der Fußzeile, Häkchen mit Skriptname,
+	// der Zeilenknopf oben neben dem Namen.
+	t.Run("lage_und_namen", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeLage(b))
+	})
+
 	// Nele A5 mit Ilka F1: Vorlesen und Tastatur, ohne dass der Fokus in der Seite das Fenster nach vorn holt.
 	t.Run("vorlesen_und_tastatur", func(t *testing.T) {
 		b.t = t
@@ -821,18 +828,150 @@ func pruefeZeitplaene(b *probeBed) func(t *testing.T) {
 
 		einw := hauptfenster.Ansicht{Typ: "ansicht", Stand: "einwilligung", Bild: "einwilligung", Titel: "„bericht“ automatisch ausführen?",
 			Merkmale: []hauptfenster.Merkmal{{Titel: "Termin", Wert: "werktags um 10:00 Uhr"}}, Text: "Text",
-			Knoepfe: []hauptfenster.Knopf{{Befehl: "ja", Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}}
+			Knoepfe: []hauptfenster.Knopf{{Befehl: "einschalten", Name: "bericht/morgens/x", Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}}
 		schicke(einw)
 		if got := zp(""); got != "H1;;" {
 			t.Errorf("Einwilligung: Fokus %q", got)
 		}
 		tasten()
-		if gesendet(`"befehl":"ja"`) {
+		if gesendet(`"befehl":"einschalten"`) {
 			t.Errorf("Enter oder Leertaste schalten ein: %v", befehle())
 		}
-		zp(`button[data-befehl="ja"]`)
-		if !gesendet(`"befehl":"ja"`) {
+		zp(`button[data-befehl="einschalten"]`)
+		if !gesendet(`"befehl":"einschalten","name":"bericht/morgens/x"`) {
 			t.Errorf("Einschalten meldet nichts: %v", befehle())
+		}
+	}
+}
+
+// lageSonde misst die Seite; sie steht auch hinter der Frage, ob etwas über sie hinausragt oder verdeckt ist.
+const lageSonde = `
+window.chrome.webview.addEventListener("message", function (e) {
+  var m = JSON.parse(e.data);
+  if (m.typ !== "probe") { return; }
+  setTimeout(function () {
+    var de = document.documentElement, seite = document.getElementById("seite"), aus = "";
+    var mitte = function (x) { var r = x.getBoundingClientRect(); return r.top + r.height / 2; };
+    if (m.tun === "mass") {
+      aus = String(Math.round(de.scrollHeight - Math.max(seite.offsetHeight, de.clientHeight)));
+    } else if (m.tun === "fokus") {
+      var verdeckt = [], alle = Array.from(seite.querySelectorAll("button, input"));
+      window.scrollTo(0, 0);
+      alle.forEach(function (x) {
+        if (x.closest("footer")) { return; }
+        x.focus();
+        var fuss = seite.querySelector("footer").getBoundingClientRect();
+        if (x.getBoundingClientRect().bottom > fuss.top + 0.5) { verdeckt.push(x.dataset.name); }
+      });
+      aus = alle.length + " " + verdeckt.join(",");
+    } else if (m.tun === "namen") {
+      aus = Array.from(seite.querySelectorAll('input[type="checkbox"]')).map(function (i) { return i.getAttribute("aria-label"); }).join("|");
+    } else if (m.tun === "lage") {
+      aus = Array.from(seite.querySelectorAll("li")).map(function (li) {
+        var name = li.querySelector(".was span"), k = li.querySelector(":scope > button").getBoundingClientRect();
+        return Math.round(mitte(name) - (k.top + k.height / 2)) + ":" + Math.round(k.top - li.getBoundingClientRect().top);
+      }).join(" ");
+    }
+    window.chrome.webview.postMessage("lg:" + m.nr + ";" + aus);
+  }, 0);
+});
+`
+
+func pruefeLage(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		dateien := fenster.Speicher(hauptfenster.Seite())
+		index := string(dateien["index.html"])
+		mitSonde := strings.Replace(index, `<script src="app.js" defer></script>`, `<script src="app.js" defer></script><script src="lg.js" defer></script>`, 1)
+		if mitSonde == index {
+			t.Fatal("Einhängepunkt der Sonde fehlt in index.html")
+		}
+		dateien["index.html"], dateien["lg.js"] = []byte(mitSonde), []byte(lageSonde)
+		var wartend [][]byte
+		s, post, spur := b.oeffneSpeicher(dateien, nil, func() [][]byte { out := wartend; wartend = nil; return out })
+		warte := func(sub string) {
+			t.Helper()
+			if !pump(t, s, 20*time.Second, func() bool { return post.hat(sub) }) {
+				t.Fatalf("fehlt %q:\n%s\n%v", sub, spur(), post.alle())
+			}
+		}
+		schicke := func(v any) {
+			t.Helper()
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wartend = append(wartend, raw)
+		}
+		nr := 0
+		frage := func(tun string) string {
+			t.Helper()
+			nr++
+			schicke(map[string]any{"typ": "probe", "nr": nr, "tun": tun})
+			kopf := "lg:" + strconv.Itoa(nr) + ";"
+			warte(kopf)
+			for _, m := range post.alle() {
+				if _, rest, ok := strings.Cut(m, kopf); ok {
+					return rest
+				}
+			}
+			return ""
+		}
+		warte(`"befehl":"bereit"`)
+
+		haken := func(name, info string, an bool) hauptfenster.PlanZeile {
+			return hauptfenster.PlanZeile{Name: name, Text: "Automatisch ausführen", Info: info, An: an,
+				Schalter: &hauptfenster.Knopf{Befehl: "automatik", Name: name, Text: "Automatisch ausführen"}}
+		}
+		zeile := func(name string, plaene ...hauptfenster.PlanZeile) hauptfenster.Zeile {
+			return hauptfenster.Zeile{Name: name, Info: "Dauert bis zu 10 Minuten", Plaene: plaene,
+				Knopf: hauptfenster.Knopf{Befehl: "starten", Name: name, Text: "Starten"}}
+		}
+		start := hauptfenster.Ansicht{Typ: "ansicht", Stand: "angemeldet", Bild: "startseite", Person: "Testperson", SkripteTitel: "Skripte",
+			AppsTitel: "Apps", Apps: []hauptfenster.Zeile{{Name: "belege", Knopf: hauptfenster.Knopf{Befehl: "app_oeffnen", Name: "belege", Text: "Öffnen"}}},
+			Skripte: []hauptfenster.Zeile{zeile("bericht",
+				haken("bericht/morgens", "· werktags um 10:00 Uhr, nächster Termin heute, 10:00 Uhr", true),
+				haken("bericht/abends", "täglich um 18:00 Uhr", false))},
+			Fern: &hauptfenster.Fern{Text: "Fernstart: mit Rückfrage", Knopf: hauptfenster.Knopf{Befehl: "fern_auf", Text: "Ändern"}}}
+		schicke(start)
+		want := "bericht: Automatisch ausführen · werktags um 10:00 Uhr, nächster Termin heute, 10:00 Uhr|" +
+			"bericht: Automatisch ausführen täglich um 18:00 Uhr"
+		if got := frage("namen"); got != want {
+			t.Errorf("Namen der Häkchen beim Vorlesen: %q", got)
+		}
+		// Je Zeile „Abstand Namensmitte–Knopfmitte:Knopf unter dem Zeilenrand“: App-Zeile wie bisher mittig, beim
+		// Skript mit Zeitplänen der Knopf oben neben dem Namen.
+		lagen := strings.Fields(frage("lage"))
+		if len(lagen) != 2 {
+			t.Fatal(lagen)
+		}
+		for i, l := range lagen {
+			abstand, oben, _ := strings.Cut(l, ":")
+			a, err1 := strconv.Atoi(abstand)
+			o, err2 := strconv.Atoi(oben)
+			if err1 != nil || err2 != nil || a < -22 || a > 22 || o > 12 || i == 0 && (a < -3 || a > 3) {
+				t.Errorf("Zeile %d: Knopf nicht neben dem Namen: %s", i, l)
+			}
+		}
+
+		for i := range 14 {
+			start.Skripte = append(start.Skripte, zeile("skript"+strconv.Itoa(i)))
+		}
+		schicke(start)
+		if got := frage("fokus"); !strings.HasSuffix(got, " ") || strings.HasPrefix(got, "0 ") {
+			t.Errorf("Fokus hinter der Fußzeile: %q", got)
+		}
+
+		einw := hauptfenster.Ansicht{Typ: "ansicht", Stand: "einwilligung", Bild: "einwilligung", Titel: "„bericht“ automatisch ausführen?",
+			Merkmale: []hauptfenster.Merkmal{{Titel: "Termin", Wert: "werktags um 10:00 Uhr"}}, Text: "Text",
+			Knoepfe: []hauptfenster.Knopf{{Befehl: "einschalten", Name: "x", Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}}
+		wahl := hauptfenster.Ansicht{Typ: "ansicht", Stand: "fernstart", Bild: "fernstart", Titel: "Fernstart", Text: "Text",
+			Wahl:    []hauptfenster.Wahl{{Knopf: hauptfenster.Knopf{Befehl: "fern", Name: "aus", Text: "Aus"}, Info: "Erklärung", An: true}},
+			Knoepfe: []hauptfenster.Knopf{{Befehl: "fern_zu", Text: "Fertig", Haupt: true}}}
+		for name, a := range map[string]hauptfenster.Ansicht{"Einwilligung": einw, "Fernstart": wahl} {
+			schicke(a)
+			if got := frage("mass"); got != "0" {
+				t.Errorf("%s ist %s Pixel höher als nötig", name, got)
+			}
 		}
 	}
 }
