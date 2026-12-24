@@ -262,6 +262,145 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 		b.t = t
 		b.run(t, probeFrist, pruefeArbeitsbereich(b))
 	})
+
+	// Nele A5 mit Ilka F1: Vorlesen und Tastatur, ohne dass der Fokus in der Seite das Fenster nach vorn holt.
+	t.Run("vorlesen_und_tastatur", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeVorlesen(b))
+	})
+}
+
+// vorleseSonde meldet Fokus, Namen der Zeilenknöpfe, Beschreibung des Adressfelds und die Ansagen.
+const vorleseSonde = `
+var ansagen = 0;
+var bereich = document.getElementById("ansage");
+if (bereich) { new MutationObserver(function () { if (bereich.textContent) { ansagen++; } }).observe(bereich, { childList: true, characterData: true, subtree: true }); }
+window.chrome.webview.addEventListener("message", function (e) {
+  var m = JSON.parse(e.data);
+  if (m.typ !== "probe") { return; }
+  if (m.tun) { document.querySelector('[data-befehl="' + m.tun + '"]').focus(); }
+  setTimeout(function () {
+    var a = document.activeElement, feld = document.getElementById("adresse");
+    var namen = Array.from(document.querySelectorAll("li button")).map(function (k) { return k.getAttribute("aria-label"); }).join("|");
+    var beschrieben = feld && document.getElementById(feld.getAttribute("aria-describedby"));
+    window.chrome.webview.postMessage("vorlesen:" + m.nr + ":" + a.tagName + ";" + (a.id || (a.tagName === "BODY" ? "" : a.textContent)) + ";" +
+      namen + ";" + (beschrieben ? beschrieben.textContent : "") + ";" + (bereich ? bereich.textContent : "") + ";" + ansagen);
+  }, 0);
+});
+`
+
+func pruefeVorlesen(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		dateien := fenster.Speicher(hauptfenster.Seite())
+		index := string(dateien["index.html"])
+		mitSonde := strings.Replace(index, `<script src="app.js" defer></script>`, `<script src="app.js" defer></script><script src="vorlesen.js" defer></script>`, 1)
+		if mitSonde == index {
+			t.Fatal("Einhängepunkt der Sonde fehlt in index.html")
+		}
+		dateien["index.html"], dateien["vorlesen.js"] = []byte(mitSonde), []byte(vorleseSonde)
+		var wartend [][]byte
+		s, post, spur := b.oeffneSpeicher(dateien, nil, func() [][]byte { out := wartend; wartend = nil; return out })
+		warte := func(sub string) {
+			t.Helper()
+			if !pump(t, s, 20*time.Second, func() bool { return post.hat(sub) }) {
+				t.Fatalf("fehlt %q:\n%s\n%v", sub, spur(), post.alle())
+			}
+		}
+		nr := 0
+		// nach schickt die Ansicht und liefert „Tag;Ziel;Namen;Beschreibung;Ansage;Anzahl“.
+		nach := func(tun string, ansicht map[string]any) string {
+			t.Helper()
+			nr++
+			for _, v := range []any{ansicht, map[string]any{"typ": "probe", "nr": nr, "tun": tun}} {
+				raw, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wartend = append(wartend, raw)
+			}
+			kopf := "vorlesen:" + strconv.Itoa(nr) + ":"
+			warte(kopf)
+			for _, m := range post.alle() {
+				if _, rest, ok := strings.Cut(m, kopf); ok {
+					return strings.TrimSuffix(rest, `"`)
+				}
+			}
+			return ""
+		}
+		erwarte := func(was, got, want string) {
+			t.Helper()
+			if got != want {
+				t.Errorf("%s: %q statt %q", was, got, want)
+			}
+		}
+		k := func(befehl, name, text string) map[string]any {
+			return map[string]any{"befehl": befehl, "name": name, "text": text}
+		}
+		ansicht := func(stand, bild string, mehr map[string]any) map[string]any {
+			a := map[string]any{"typ": "ansicht", "stand": stand, "bild": bild}
+			for k, v := range mehr {
+				a[k] = v
+			}
+			return a
+		}
+		erststart := map[string]any{"titel": "Apps und Skripte", "adresse_titel": "Adresse", "adresse_hinweis": "Von Ihrer IT.",
+			"knoepfe": []any{k("anmelden", "", "Anmelden")}}
+
+		warte(`"befehl":"bereit"`)
+		erwarte("erstes Bild: Überschrift", nach("", ansicht("erststart", "erststart", erststart)), "H1;Apps und Skripte;;Von Ihrer IT.;;0")
+		erststart["adresse_hinweis"], erststart["adresse_fehler"] = "Bitte prüfen Sie die Adresse.", true
+		erwarte("Fehler zur Adresse: zurück ins Feld", nach("anmelden", ansicht("erststart", "erststart", erststart)),
+			"INPUT;adresse;;Bitte prüfen Sie die Adresse.;;0")
+		erwarte("Bildwechsel: Überschrift, kein Knopf", nach("", ansicht("kein_zugriff", "meldung", map[string]any{"titel": "Nicht freigegeben",
+			"knoepfe": []any{k("erneut", "", "Erneut anmelden")}})), "H1;Nicht freigegeben;;;;0")
+		erwarte("ohne Überschrift: der Text", nach("", ansicht("abschluss", "laden", map[string]any{"text": "Einen Moment …"})), "P;Einen Moment …;;;;0")
+
+		lauf := func(seit string, zeile map[string]any) map[string]any {
+			return ansicht("angemeldet", "startseite", map[string]any{"person": "Testperson", "seit": seit,
+				"apps_titel": "Apps", "apps": []any{map[string]any{"name": "kasse", "knopf": k("app_oeffnen", "kasse", "Öffnen")}},
+				"skripte_titel": "Skripte", "skripte": []any{zeile}})
+		}
+		bereit := map[string]any{"name": "bericht", "knopf": k("starten", "bericht", "Starten")}
+		erwarte("Startseite: Name der Person, Knöpfe mit Namen", nach("", lauf("1", bereit)), "STRONG;Testperson;kasse: Öffnen|bericht: Starten;;;0")
+		erwarte("Aktualisierung lässt den Fokus, wo er ist", nach("starten", lauf("2", bereit)), "BUTTON;Starten;kasse: Öffnen|bericht: Starten;;;0")
+		laeuft := func(seit string) map[string]any {
+			return map[string]any{"name": "bericht", "info": "Läuft seit " + seit, "knopf": k("lauf_abbrechen", "bericht", "Abbrechen")}
+		}
+		nach("", lauf("3", laeuft("0:01")))
+		erwarte("der Sekundenzähler wird nicht angesagt", nach("", lauf("4", laeuft("0:02"))), "BODY;;kasse: Öffnen|bericht: Abbrechen;;;0")
+		fertig := map[string]any{"name": "bericht", "info": "Fertig um 10:00 Uhr", "ergebnis": true, "knopf": k("starten", "bericht", "Starten")}
+		nach("", lauf("5", fertig))
+		erwarte("Ergebnis genau einmal", nach("", lauf("6", fertig)),
+			"BODY;;kasse: Öffnen|bericht: Starten;;bericht: Fertig um 10:00 Uhr;1")
+
+		// Ein anderes Programm hat die Eingabe: Ein Bildwechsel setzt den Fokus nur in der Seite.
+		user := windows.NewLazySystemDLL("user32.dll")
+		vordergrund, fokus, setzeFokus := user.NewProc("GetForegroundWindow"), user.NewProc("GetFocus"), user.NewProc("SetFocus")
+		instance, err := moduleHandle()
+		if err != nil {
+			t.Fatal(err)
+		}
+		anderes, _, _ := pCreate.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("STATIC"))), uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("anderes Programm"))),
+			0x00CF0000|0x10000000, 40, 40, 300, 200, 0, 0, instance, 0)
+		if anderes == 0 {
+			t.Fatal("kein zweites Fenster")
+		}
+		defer pDestroy.Call(anderes)
+		forceForeground(t, anderes)
+		setzeFokus.Call(anderes)
+		pump(t, s, 500*time.Millisecond, nil)
+		if v, _, _ := vordergrund.Call(); v != anderes {
+			t.Fatal("Kontrolle blind: das zweite Fenster ist nicht vorn")
+		}
+		erwarte("Fokus in der Seite", nach("", ansicht("abgelaufen", "meldung", map[string]any{"titel": "Neu anmelden",
+			"knoepfe": []any{k("anmelden", "", "Anmelden")}})), "H1;Neu anmelden;;;bericht: Fertig um 10:00 Uhr;1")
+		pump(t, s, time.Second, nil)
+		v, _, _ := vordergrund.Call()
+		f, _, _ := fokus.Call()
+		if v != anderes || f != anderes {
+			t.Errorf("Bildwechsel nimmt dem anderen Fenster die Eingabe: vorn=%x fokus=%x anderes=%x haupt=%x", v, f, anderes, s.hwnd)
+		}
+	}
 }
 
 func pruefeArbeitsbereich(b *probeBed) func(t *testing.T) {
