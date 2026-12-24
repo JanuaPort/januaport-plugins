@@ -67,6 +67,7 @@ const (
 	wmEvents         = 0x8001
 	wmTray           = 0x8002
 	wmZeigen         = 0x8003    // „zeigen“ vom zweiten Start, ohne Daten
+	wmBeenden        = 0x8004    // „beenden“ vom Setup, ohne Daten
 	trayFlags        = 1 | 2 | 4 // MESSAGE | ICON | TIP. Kein NIF_INFO: Der Hinweis ist ein eigener NIM_MODIFY (notify).
 )
 
@@ -228,6 +229,7 @@ func main() {
 		return
 	}
 	a.lauscheAufZeigen()
+	a.lauscheAufBeenden()
 	// K6b-2: Apps. Die Laufzeit liest nur (Reader), schreibt nie in den Zustand und löscht bei Widerruf nichts;
 	// Gateway, Brücke und Pipe-Gespräch laufen in Goroutinen von fensterio, nie auf diesem Thread.
 	if rt, err := fensterio.NewWindowsRuntime(a.exchange.Func(), a.wake); err == nil {
@@ -463,6 +465,13 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				a.zeigenOffen = true
 				a.zeigenNachholen()
 			}
+			return 0
+		case wmBeenden:
+			// Wie „Bedienfeld schließen“ im Menü; jeder Prozess im selben Konto kann das senden, wie bei jedem Fenster.
+			if wp != 0 || lp != 0 {
+				return 0
+			}
+			a.apply(a.model.Choose("exit", time.Now()))
 			return 0
 		case wmTray:
 			// Am persönlichen Rechner öffnet der Linksklick das Hauptfenster; das Menü bleibt beim Rechtsklick.

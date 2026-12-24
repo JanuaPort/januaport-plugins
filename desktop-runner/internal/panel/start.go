@@ -16,6 +16,12 @@ func StartArt(args []string) (zeigen, gueltig bool) {
 	return false, false
 }
 
+// Namen der Signale, mit denen „desktop-runner beenden“ (Setup, Paket B) die Programme desselben Windows-Kontos in
+// dieser Sitzung anspricht. Keines trägt Daten.
+func LaeuferBeendenName(sid string) string { return `Local\JanuaPort-Laeufer-Beenden-` + sid }
+func SkriptLaeuftName(sid string) string   { return `Local\JanuaPort-Laeufer-Skript-laeuft-` + sid }
+func BeendenName(sid string) string        { return `Local\JanuaPort-Bedienfeld-Beenden-` + sid }
+
 // ZeigenName ist der Name des Ereignisses „zeigen“ in der Sitzung des Benutzers (wie InstanceName). Es trägt keine
 // Daten (Ilka F2).
 func ZeigenName(sid string) string {
