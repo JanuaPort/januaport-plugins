@@ -5,3 +5,8 @@
 c3ee2e6fa997a0cfd3ba68a7007a55f413624d29:scripts/release-tag-check_test.sh:email-adresse:10
 # #1682: Kommentar der vorigen Zeile in Commit 89e4b92, synthetische Testadresse, kein Personenbezug. SEC-Bestätigung Ilka c-7417372711.
 89e4b928ab0f976e23b8101d348e37780d2b83dc:.gitleaksignore:email-adresse:4
+# JanuaPort/januaport#2136: zwei synthetische Testadressen mit Benutzerteil (reservierte Endung .example), kein Zugangsdatum, kein Personenbezug; ab 7484651 auf einer Domain, die der Scan kennt. SEC-Bestätigung Ilka in #2136, 24.12.2026.
+dd5a5269c79e063a3b75cee76f39efaf1eaf6775:desktop-runner/internal/client/anlage_test.go:email-adresse:19
+dd5a5269c79e063a3b75cee76f39efaf1eaf6775:desktop-runner/internal/client/persoenlich_test.go:email-adresse:238
+# JanuaPort/januaport#2136: erfundener Prüfwert im Pipe-Test, kein Zugangsdatum; seit 5b2d0ab umbenannt. SEC-Bestätigung Ilka in #2136, 24.12.2026.
+d9b79817f8069294a4ab8f314bf93a76d2e13969:desktop-runner/internal/pipe/zustimmung_test.go:generic-api-key:15

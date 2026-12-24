@@ -7,9 +7,10 @@
 # die Signatur bezeugte Fremdbytes.
 # Release-erreichbar: *release*/*promote*, jeder Workflow mit Tag-Auslöser oder Ereignis release
 # unter on:, mit Schreibrecht (contents/packages/attestations/id-token: write oder write-all)
-# oder ganz ohne permissions-Block (er erbt die Voreinstellung des Repos) — auch wenn der
-# Release-Job in einer CI-Datei steckt (ebics-abholer.yml) — und jeder Workflow, den einer
-# davon per uses: ./… aufruft.
+# oder ohne permissions-Block ganz oben (Jobs ohne eigenen erben sonst die Voreinstellung des
+# Repos) — auch wenn der Release-Job in einer CI-Datei steckt (ebics-abholer.yml) — und jeder
+# Workflow, den einer davon per uses: ./… aufruft. Rechte (außer read-all und {}) und Auslöser
+# in Flussschreibweise liest der Wächter nicht, sie gelten als erreichbar (#2188).
 # Aufruf: sh scripts/check-release-pins.sh [workflow-ordner]
 set -eu
 
@@ -58,10 +59,10 @@ release_inhalt() {
     awk '
         function ereignis(z) { return z ~ /(^|[^A-Za-z0-9_-])release($|[^A-Za-z0-9_-])/ }
         { z = $0; sub(/(^|[[:space:]])#.*$/, "", z) }
-        z ~ /^["\x27]?on["\x27]?:/ {
+        z ~ /^["\x27]?on["\x27]?[[:space:]]*:/ {
             o = 1; einzug = -1
             sub(/^[^:]*:/, "", z)
-            if (ereignis(z)) found = 1
+            if (ereignis(z) || z ~ /[{&*]/) found = 1
             next
         }
         z ~ /^[^[:space:]-]/ { o = 0 }
@@ -71,10 +72,15 @@ release_inhalt() {
             if (einzug < 0) einzug = RLENGTH
             if (RLENGTH == einzug && ereignis(z)) found = 1
         }
-        o && z ~ /^[[:space:]]+tags:/ { found = 1 }
-        z ~ /^[[:space:]]*["\x27]?permissions["\x27]?:/ { block = 1 }
-        z ~ /^[[:space:]]*permissions:[[:space:]]*["\x27]?write-all/ { found = 1 }
-        z ~ /^[[:space:]]*(contents|packages|attestations|id-token):[[:space:]]*write/ { found = 1 }
+        o && z ~ /(^|[^A-Za-z0-9_-])["\x27]?tags["\x27]?[[:space:]]*:/ { found = 1 }
+        # Nur der Block ganz oben gilt für jeden Job.
+        z ~ /^["\x27]?permissions["\x27]?[[:space:]]*:/ { block = 1 }
+        # Auf derselben Zeile sind nur read-all und {} sicher lesend.
+        z ~ /^[[:space:]]*["\x27]?permissions["\x27]?[[:space:]]*:/ {
+            wert = z; sub(/^[^:]*:[[:space:]]*/, "", wert); sub(/[[:space:]]+$/, "", wert); gsub(/["\x27]/, "", wert)
+            if (wert != "" && wert != "read-all" && wert != "{}") found = 1
+        }
+        z ~ /^[[:space:]]*["\x27]?(contents|packages|attestations|id-token)["\x27]?[[:space:]]*:[[:space:]]*["\x27]?write/ { found = 1 }
         END { exit found || !block ? 0 : 1 }
     ' "$1"
 }

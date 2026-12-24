@@ -597,7 +597,7 @@ func TestDesktopFailurePrecedesCachedApprovalAtHTTP(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(failed), 0755); err != nil {
 		t.Fatal(err)
 	}
-	for _, reason := range []string{"not_on_default_branch", "fetch_failed"} {
+	for _, reason := range []string{"not_on_default_branch", "fetch_failed", "repo_too_large"} {
 		if err := os.WriteFile(failed, []byte(reason), 0644); err != nil {
 			t.Fatal(err)
 		}

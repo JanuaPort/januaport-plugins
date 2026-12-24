@@ -263,6 +263,13 @@ func TestOpenAIGoldensAtAdapter(t *testing.T) {
 	if err := json.Unmarshal(proposed, &request); err != nil {
 		t.Fatal(err)
 	}
+	// Das Beispiel zeigt die Instruktionen des Profils; den festen Satz hängt
+	// der Läufer an.
+	system := core.requests[0]["messages"].([]any)[0].(map[string]any)
+	if system["content"] != mitDatenSatz(q.Arguments.Instructions) {
+		t.Fatal(system["content"])
+	}
+	system["content"] = q.Arguments.Instructions
 	body, _ := json.Marshal(core.requests[0])
 	equalJSON(t, body, request.Body)
 }
@@ -283,7 +290,7 @@ func TestLegacyAnthropicRequestBytes(t *testing.T) {
 	q.Arguments.Limits.TokensOut = 1024
 	_, out := invoke(t, r, context.Background(), q, nil)
 	end(t, out, "ok", 1)
-	legacy := anthropic.NewRequest(q.Arguments.Instructions, q.Arguments.Input, []anthropic.Tool{{Name: "erp_list_things", Description: "Lists things.", InputSchema: json.RawMessage(`{"type":"object"}`)}}, 1024)
+	legacy := anthropic.NewRequest(mitDatenSatz(q.Arguments.Instructions), q.Arguments.Input, []anthropic.Tool{{Name: "erp_list_things", Description: "Lists things.", InputSchema: json.RawMessage(`{"type":"object"}`)}}, 1024)
 	want, _ := json.Marshal(legacy)
 	if !bytes.Equal(wire, want) {
 		t.Fatalf("legacy wire changed:\n%s\n%s", wire, want)

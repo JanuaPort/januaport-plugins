@@ -133,6 +133,9 @@ services:
     # Repos brauchen Luft, deshalb 512m.
     mem_limit: 512m
     pids_limit: 128
+    environment:
+      # Grenze des Git-Stores in MB (JanuaPort/januaport#2166).
+      JNPT_SCRIPT_RUNNER_STORE_MAX_MB: ${JNPT_SCRIPT_RUNNER_STORE_MAX_MB:-4096}
     tmpfs:
       - /tmp:size=1m,noexec,nosuid,nodev,uid=65532,gid=65532,mode=0700
     volumes:

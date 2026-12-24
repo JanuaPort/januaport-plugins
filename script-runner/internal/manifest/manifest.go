@@ -4,6 +4,7 @@ package manifest
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"path"
 	"unicode/utf8"
@@ -92,7 +93,25 @@ func Parse(data []byte, pinName string) (Manifest, error) {
 }
 
 func check(m Manifest, pinName string) error {
-	return checkWithTimeout(m, pinName, MaxTimeoutS)
+	if err := checkWithTimeout(m, pinName, MaxTimeoutS); err != nil {
+		return err
+	}
+	if !asJSON(m.InputSchema) {
+		return invalid("input_schema lässt sich nicht als JSON ausgeben")
+	}
+	return nil
+}
+
+// asJSON: Die Werkzeugliste gibt das Schema unter weiteren Ebenen aus (bei
+// Skript-Pins vier, bei Desktop-Pins sechs); die Probe legt deshalb acht Ebenen
+// darum.
+func asJSON(schema map[string]any) bool {
+	var v any = schema
+	for range 8 {
+		v = []any{v}
+	}
+	_, err := json.Marshal(v)
+	return err == nil
 }
 
 func checkWithTimeout(m Manifest, pinName string, maxTimeout int) error {

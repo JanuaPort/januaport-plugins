@@ -53,6 +53,10 @@ func (g *fakeGit) Run(_ context.Context, env []string, args ...string) error {
 	return nil
 }
 
+func (g *fakeGit) Input(ctx context.Context, env []string, _ []byte, args ...string) ([]byte, error) {
+	return nil, g.Run(ctx, env, args...)
+}
+
 func (g *fakeGit) Output(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	if err := g.Run(ctx, env, args...); err != nil {
 		return nil, err
