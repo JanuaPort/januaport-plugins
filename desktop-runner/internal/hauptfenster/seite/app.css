@@ -45,6 +45,7 @@ li .kopf { display: flex; flex-direction: column; justify-content: center; min-h
 label.auto { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
 .notiz { margin: -6px 0 6px 30px; }
 .banner { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; border: 1px solid #ecd3a8; background: #fbf4e9; border-radius: 8px; }
+.rueckfrage p { white-space: pre-wrap; overflow-wrap: anywhere; }
 footer { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 2px 24px; border-top: 1px solid #e3e9e9; background: #f9fbfb; font-size: 14px; }
 footer.fernwarn { background: #fbf4e9; }
 footer strong { font-weight: 600; }

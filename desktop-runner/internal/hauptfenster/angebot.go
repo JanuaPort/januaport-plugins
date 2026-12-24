@@ -127,7 +127,7 @@ func (s *Steuerung) angebotDa(sitz *sitzung, a *Angebot, err error) []func() {
 	if ohne && !sitz.fragen[a.ID] {
 		return s.nimmAn(sitz, a, true)
 	}
-	sitz.gezeigt = a
+	sitz.gezeigt, sitz.worte = a, s.rueckfrage(sitz, a) // ein Text für beide Anzeigen
 	return []func(){s.abgleichFrage(), func() {
 		time.AfterFunc(a.GueltigBis.Sub(s.cfg.jetzt()), func() {
 			s.tu(func() []func() {
@@ -161,7 +161,7 @@ func (s *Steuerung) abgleichFrage() func() {
 		if s.sitz != nil && s.sitz.gezeigt != nil {
 			id = s.sitz.gezeigt.ID
 			if id != s.gemeldet {
-				r = s.rueckfrage(s.sitz, s.sitz.gezeigt)
+				r = s.sitz.worte
 			}
 		}
 		neu := id != s.gemeldet
@@ -238,27 +238,30 @@ func RueckfrageTexte(titel, kopf string, eingabe json.RawMessage, ende string) [
 
 // Antwort ist die Antwort des Menschen auf die gezeigte Rückfrage; alles andere bleibt ohne Wirkung.
 func (s *Steuerung) Antwort(id string, starten bool) {
-	s.tu(func() []func() {
-		sitz := s.sitz
-		if sitz == nil || sitz.gezeigt == nil || sitz.gezeigt.ID != id {
-			return nil
-		}
-		a := sitz.gezeigt
-		if !s.cfg.jetzt().Before(sitz.zugang.Ablauf) {
-			return s.endeVonAussen(sitz)
-		}
-		if !s.cfg.jetzt().Before(a.GueltigBis) || !s.abfragbar(sitz) {
-			return s.ohneFrage(sitz)
-		}
-		if !starten {
-			sitz.erledigt[a.ID] = true
-			return append(s.ohneFrage(sitz), func() { go s.lehneAb(sitz, a) })
-		}
-		if sitz.aktiv() != nil || a.Herkunft == "zeitplan" && !sitz.zugestimmt(planKey(a.Skript, a.Zeitplan), a.Pruefwert) {
-			return s.ohneFrage(sitz)
-		}
-		return s.nimmAn(sitz, a, false)
-	})
+	s.tu(func() []func() { return s.antworte(id, starten) })
+}
+
+// antworte gilt für beide Anzeigen: Die erste Antwort schließt beide. Läuft unter der Sperre.
+func (s *Steuerung) antworte(id string, starten bool) []func() {
+	sitz := s.sitz
+	if sitz == nil || sitz.gezeigt == nil || sitz.gezeigt.ID != id {
+		return nil
+	}
+	a := sitz.gezeigt
+	if !s.cfg.jetzt().Before(sitz.zugang.Ablauf) {
+		return s.endeVonAussen(sitz)
+	}
+	if !s.cfg.jetzt().Before(a.GueltigBis) || !s.abfragbar(sitz) {
+		return s.ohneFrage(sitz)
+	}
+	if !starten {
+		sitz.erledigt[a.ID] = true
+		return append(s.ohneFrage(sitz), func() { go s.lehneAb(sitz, a) })
+	}
+	if sitz.aktiv() != nil || a.Herkunft == "zeitplan" && !sitz.zugestimmt(planKey(a.Skript, a.Zeitplan), a.Pruefwert) {
+		return s.ohneFrage(sitz)
+	}
+	return s.nimmAn(sitz, a, false)
 }
 
 // nimmAn nimmt genau einmal an und startet über denselben Weg wie ein Klick. Läuft unter der Sperre.

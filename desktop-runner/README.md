@@ -732,8 +732,10 @@ Bedienelemente. Beides geht nur, solange Sie angemeldet sind und JanuaPort läuf
 - **Fernstart** (unten im Fenster): „Aus“, „Mit Rückfrage“ (Standard) oder „Ohne Rückfrage“. Er lässt Ihre eigene KI
   und Sie selbst über die Verwaltungsoberfläche Skripte auf diesem PC starten. „Ohne Rückfrage“ geht nur, wenn Ihre IT
   es erlaubt. Die Stellung gilt bis zum Ende der Anmeldung.
-- Die Rückfrage nimmt nie die Tastatur: Enter oder Leertaste starten nichts, nur ein Klick. Ihre Knöpfe wirken erst
-  einen kurzen Augenblick nach dem Erscheinen.
+- Das kleine Fenster der Rückfrage nimmt nie die Tastatur: Enter oder Leertaste starten dort nichts, nur ein Klick. Wer
+  mit der Tastatur arbeitet, öffnet JanuaPort: Dieselbe Frage steht dann auch oben im Hauptfenster und ist mit der
+  Tabulatortaste erreichbar. Die erste Antwort gilt. In beiden Fenstern wirken die Knöpfe erst einen kurzen Augenblick
+  nach dem Erscheinen.
 
 ### Anleitung für die IT
 

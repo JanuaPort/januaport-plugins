@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/anmeldung"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/pipe"
 )
 
@@ -141,7 +142,7 @@ type Config struct {
 	// Rueckfrage zeigt die Frage zu einem Angebot; nil schließt sie. Die Antwort kommt über Steuerung.Antwort.
 	Rueckfrage func(*Rueckfrage)
 
-	AnmeldeFrist, LaeuferFrist, StandTakt, ListenTakt, AngebotTakt time.Duration
+	AnmeldeFrist, LaeuferFrist, StandTakt, ListenTakt, AngebotTakt, KlickSperre time.Duration
 }
 
 const (
@@ -165,6 +166,7 @@ func (c Config) laeuferFrist() time.Duration { return oder(c.LaeuferFrist, laeuf
 func (c Config) standTakt() time.Duration    { return oder(c.StandTakt, standTakt) }
 func (c Config) listenTakt() time.Duration   { return oder(c.ListenTakt, listenTakt) }
 func (c Config) angebotTakt() time.Duration  { return oder(c.AngebotTakt, angebotTakt) }
+func (c Config) klickSperre() time.Duration  { return oder(c.KlickSperre, fenster.OeffnenWartezeit) }
 
 func (c Config) jetzt() time.Time {
 	if c.Jetzt != nil {

@@ -45,10 +45,23 @@ type Ansicht struct {
 	Frage        *Frage  `json:"frage,omitempty"`
 	ITText       *ITText `json:"it_text,omitempty"`
 
+	// Rueckfrage zu Fernstart und Termin, zusätzlich zum nativen Fenster (Tastaturweg).
+	Rueckfrage *FensterFrage `json:"rueckfrage,omitempty"`
+
 	// Zeitpläne und Fernstart (#2136 A2).
 	Fern     *Fern     `json:"fern,omitempty"`
 	Wahl     []Wahl    `json:"wahl,omitempty"`
 	Merkmale []Merkmal `json:"merkmale,omitempty"`
+}
+
+// FensterFrage ist die offene Rückfrage als Kasten über den Listen: dieselben Worte wie im nativen Fenster.
+type FensterFrage struct {
+	Nummer string `json:"nummer"`
+	Skript string `json:"skript"`
+	Titel  string `json:"titel"`
+	Text   string `json:"text"`
+	Ja     Knopf  `json:"ja"`
+	Nein   Knopf  `json:"nein"`
 }
 
 // Fern ist die Fußzeile zum Fernstart.
@@ -276,6 +289,11 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 	a.Person = sitz.zugang.Anzeigename
 	a.Seit = "Angemeldet bis " + uhr(sitz.zugang.Ablauf) + " Uhr an " + host(s.adresse)
 	a.Knoepfe = []Knopf{{Befehl: "person_wechseln", Text: "Person wechseln"}, {Befehl: "abmelden", Text: "Abmelden"}}
+	if f := sitz.worte; sitz.gezeigt != nil && f != nil {
+		a.Rueckfrage = &FensterFrage{Nummer: f.ID, Skript: sitz.gezeigt.Skript, Titel: f.Titel, Text: strings.TrimPrefix(f.Text, f.Titel+"\n\n"),
+			Ja:   Knopf{Befehl: "angebot_starten", Name: f.ID, Text: f.Ja, Haupt: true},
+			Nein: Knopf{Befehl: "angebot_ablehnen", Name: f.ID, Text: f.Nein}}
+	}
 	aktiv := sitz.aktiv()
 	switch {
 	case sitz.offline:

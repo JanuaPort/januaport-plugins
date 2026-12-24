@@ -24,7 +24,7 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
 ## Schnittstelle
 
 `Neu(Config)`, `Nachricht` (Pipe), `Befehl` (Seite), `Ausgang` (Seite: Ansicht bei Änderung, danach `{"typ":"vorn"}`),
-`Vorn`, `Antwort` (auf die native Rückfrage), `Ansicht`, `Bereit`, `Persoenlich`, `Beschaeftigt`, `Close`, `Seite()`. Alles ist nebenläufig sicher;
+`Vorn`, `Antwort` (auf die Rückfrage), `Ansicht`, `Bereit`, `Persoenlich`, `Beschaeftigt`, `Close`, `Seite()`. Alles ist nebenläufig sicher;
 `Befehl` und `Nachricht` blockieren nie, Wirkungen laufen außerhalb der Sperre.
 
 ## Invarianten
@@ -33,10 +33,11 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
    Einmalschlüssel geht sofort an den Läufer (`lauf_abholen`) und wird nicht gehalten. Die Vergleichszahl ist das einzige
    Kennzeichen der Anmeldung auf der Seite.
 2. **Geschlossene Befehlsliste** (`befehl`, `Befehl`): flaches JSON aus Zeichenketten ohne Doppelte; `name` nur bei
-   `app_oeffnen`, `starten`, `lauf_abbrechen`, `automatik`, `einschalten`, `weiter_auto`, `nicht_mehr`, `fern`, `adresse` nur bei
-   `anmelden`; Unbekanntes und gerade nicht Angebotenes bleibt ohne Wirkung. In den Ansichten „Einwilligung“ und
-   „Fernstart“ wirken nur deren eigene Befehle. **Die Seite kann die native Rückfrage nicht beantworten.** Keine Brücke
-   der Apps.
+   `app_oeffnen`, `starten`, `lauf_abbrechen`, `automatik`, `einschalten`, `weiter_auto`, `nicht_mehr`, `fern`,
+   `angebot_starten`, `angebot_ablehnen`, `adresse` nur bei `anmelden`; Unbekanntes und gerade nicht Angebotenes bleibt
+   ohne Wirkung. In den Ansichten „Einwilligung“ und „Fernstart“ wirken nur deren eigene Befehle. **Die Seite beantwortet
+   eine Rückfrage nur über `angebot_starten` und `angebot_ablehnen`**, mit der Nummer des Angebots, das sie gerade zeigt,
+   und erst nach der Sperre (Invariante 13); „ja“, „nein“ und „starten“ beantworten sie nie. Keine Brücke der Apps.
 3. **Nach dem Ablauf kein Aufruf** (`abgelaufen`) und nach 401 oder Abmelden keiner mit dem alten Geheimnis; 429 wartet im
    Client `Retry-After`.
 4. **Abmelden und Personenwechsel (E8):** Läufe abbrechen, `anmeldung/ende`, App-Fenster schließen, dann erst löscht der
@@ -68,9 +69,14 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
     das Angebot liegen (Ablehnen gälte für alle PCs der Person). Freier Rechner (`frei` des Läufers): sofort; sonst
     Rückfrage. Läuft ein Skript: nichts, der Kern hält den Termin. Ein Angebot wird höchstens einmal angenommen;
     `rueckfrage_noetig` führt zur Rückfrage, `angebot_weg` verwirft still.
-13. **Die Rückfrage ist ein natives Fenster** (`Config.Rueckfrage`, `cmd/bedienfeld/frage_windows.go`), nie Teil der
-    Seite. Nur `Antwort` mit der gezeigten Nummer zählt; endet das Angebot (Frist, anderer PC, Halt, Verbindung), geht
-    es ohne Meldung. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen. Die Eingabe steht eingerückt
+13. **Die Rückfrage ist immer ein natives Fenster** (`Config.Rueckfrage`, `cmd/bedienfeld/frage_windows.go`), auch bei
+    offenem Hauptfenster. Dessen Startseite zeigt dieselbe Frage zusätzlich oben als Kasten (Tastaturweg; nicht in
+    „Einwilligung“ und „Fernstart“). **Eine Antwort, eine Nummer, eine Funktion** (`antworte`): Die erste schließt beide
+    Anzeigen; endet das Angebot (Frist, anderer PC, Halt, Verbindung), geht es ohne Meldung. Beide tragen dieselben Worte
+    (`sitz.worte`, einmal beim Erscheinen gesetzt). **Die Sperre des Kastens liegt in Go** (`fenster.OeffnenWartezeit`):
+    Sie zählt ab der Ansicht, die ihn wirklich an die Seite bringt (`Ausgang`), und neu nach `Vorn` und `bereit`;
+    dieselbe Zeit sperrt beim Erscheinen und Verschwinden die Knöpfe darunter (`darunter`). Der Kasten nimmt keinen
+    Fokus und wird einmal angesagt; endet er mit dem Fokus darin, geht der auf die Überschrift. Skript- und Eingabetext sind nur Text, gekürzt, ohne Steuerzeichen. Die Eingabe steht eingerückt
     und in Anführungszeichen unter „Mit diesen Angaben:“, ihr eigene Anführungszeichen werden ersetzt
     (`RueckfrageTexte`): Die KI bestimmt Namen und Werte. Das Fenster misst den Text und nimmt die erste Fassung aus
     `Rueckfrage.Kuerzer`, die hineinpasst. Die Knöpfe wirken erst nach
@@ -88,6 +94,7 @@ Den Windows-Teil (Fenster, WebView2, Loopback, Profilordner `%LOCALAPPDATA%\Janu
 ## Tests
 
 `hauptfenster_test.go` (Zustände, Texte, Fristen, E8-Reihenfolge, Befehlsliste), `angebot_test.go` (Zeitpläne,
-Fernstart, Rückfrage, Zustimmung), `seite_test.go` (CSP, kein Inline, keine Fremdadressen). Die Seite im echten Browser
+Fernstart, Rückfrage, Zustimmung), `angebot_beantwortet_test.go` (beantwortet ist beantwortet), `kasten_test.go`
+(Rückfrage im Hauptfenster), `seite_test.go` (CSP, kein Inline, keine Fremdadressen). Die Seite im echten Browser
 belegen die nativen Sonden in `fensterio/webview_speicher_windows_test.go`, die Rückfrage
 `cmd/bedienfeld/frage_windows_test.go`.

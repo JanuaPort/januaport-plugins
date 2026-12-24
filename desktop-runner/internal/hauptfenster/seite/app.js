@@ -10,6 +10,7 @@
   var logo = document.getElementById("logo");
   var ansicht = null;
   var eingabe = { gesendet: "", wert: null };
+  var angesagt = ""; // Nummer der Rückfrage, die schon angesagt wurde
   var offen = { roboter: false, kopiert: "" };
 
   function schicke(befehl, weiter) {
@@ -172,6 +173,20 @@
     });
   }
 
+  // Die Rückfrage zu Fernstart oder Termin, auch hier (Tastaturweg). Sie nimmt keinen Fokus: Kein data-ziel.
+  function rueckfrage(eltern, r) {
+    if (!r) { return; }
+    var s = dazu(eltern, "section", "banner rueckfrage");
+    s.dataset.schluessel = "rueckfrage:" + r.nummer;
+    dazu(s, "h2", "", r.titel);
+    dazu(s, "p", "", r.text);
+    var reihe = dazu(s, "div", "knoepfe");
+    [r.ja, r.nein].forEach(function (k) {
+      var b = reihe.appendChild(knopf(k));
+      b.setAttribute("aria-label", r.skript + ": " + k.text);
+    });
+  }
+
   function fusszeile(wurzel, f) {
     if (!f) { return; }
     var u = dazu(wurzel, "footer", f.warn ? "fernwarn" : "");
@@ -252,6 +267,7 @@
       if (oben.indexOf(k.befehl) >= 0) { kopf.appendChild(knopf(k, "link")); }
     });
     var i = dazu(wurzel, "div", "inhalt");
+    rueckfrage(i, a.rueckfrage);
     if (a.hinweis) {
       var h = dazu(i, "div", a.hinweis_ruhig ? "klein" : "hinweis");
       dazu(h, "span", "", a.hinweis);
@@ -361,8 +377,17 @@
     }
   }
 
+  // Eine neue Rückfrage wird genau einmal angesagt, samt Eingabe und Frist.
+  function sageFrage(r) {
+    if (r && r.nummer !== angesagt) {
+      angesagt = r.nummer;
+      ansage.textContent = r.titel + " " + r.text;
+    }
+  }
+
   function zeichne(a) {
     var aktiv = document.activeElement;
+    var imKasten = !!aktiv.closest(".rueckfrage");
     var alt = ansicht;
     var gleich = !!alt && alt.stand === a.stand;
     ansicht = a;
@@ -376,7 +401,13 @@
     if (gleich) { kinder(seite, neu); } else { seite.replaceChildren.apply(seite, Array.from(neu.childNodes)); }
     lenke(alt, a, gleich);
     if (gleich) { sage(alt, a); }
+    sageFrage(a.rueckfrage);
     dialog(a.frage);
+    // Endet die Frage mit dem Fokus darin, geht er auf die Überschrift, nie auf den nächsten Knopf.
+    if (imKasten && !aktiv.isConnected) {
+      var t = seite.querySelector("[data-ziel]");
+      if (t) { t.focus(); }
+    }
     // Nur genau dasselbe Element bekommt den Fokus zurück, falls es umgehängt wurde; was neu ist, nie.
     if (aktiv !== document.body && aktiv.isConnected && document.activeElement === document.body) {
       aktiv.focus({ preventScroll: true });

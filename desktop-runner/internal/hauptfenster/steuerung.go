@@ -85,6 +85,7 @@ type sitzung struct {
 	person      string // Marke für den Läufer, nie ein Name
 	keinAngebot bool   // die Anlage kennt die Route nicht
 	gezeigt     *Angebot
+	worte       *Rueckfrage     // die Frage zu gezeigt in Worten
 	erledigt    map[string]bool // angenommene und abgelehnte Angebote
 	fragen      map[string]bool // der Kern verlangt die Rückfrage
 	zust        map[string]pipe.Zustimmung
@@ -143,7 +144,11 @@ type Steuerung struct {
 	rest     bool   // der Läufer konnte noch nicht alles löschen
 	warten   uint64 // zählt die Wartezeiten auf den Läufer
 	gesendet []byte
-	vorn     bool // das Fenster kam nach vorn: kein Knopf behält den Fokus (F3)
+	// Der Kasten der Rückfrage, wie ihn die Seite zuletzt bekam: Nummer, Beginn seiner Sperre und der Augenblick, in
+	// dem sich die Knöpfe darunter zuletzt verschoben haben.
+	kastenID               string
+	kastenSeit, verschoben time.Time
+	vorn                   bool // das Fenster kam nach vorn: kein Knopf behält den Fokus (F3)
 
 	zeigeMu  sync.Mutex // ordnet die Aufrufe der nativen Rückfrage
 	gemeldet string     // Angebot, das sie gerade zeigt
@@ -679,7 +684,8 @@ func (s *Steuerung) Befehl(roh string) {
 	name, mitName := m["name"]
 	b := m["befehl"]
 	brauchtName := b == "app_oeffnen" || b == "starten" || b == "lauf_abbrechen" ||
-		b == "automatik" || b == "einschalten" || b == "weiter_auto" || b == "nicht_mehr" || b == "fern"
+		b == "automatik" || b == "einschalten" || b == "weiter_auto" || b == "nicht_mehr" || b == "fern" ||
+		b == "angebot_starten" || b == "angebot_ablehnen"
 	if mitName != brauchtName || mitAdresse && b != "anmelden" {
 		return
 	}
@@ -688,9 +694,17 @@ func (s *Steuerung) Befehl(roh string) {
 		if sitz := s.sitz; sitz != nil && sitz.blick != "" {
 			return s.imBlick(sitz, b, name)
 		}
+		if s.st == stAngemeldet && darunter[b] && s.cfg.jetzt().Sub(s.verschoben) < s.cfg.klickSperre() {
+			return nil
+		}
 		switch b {
 		case "bereit":
-			s.gesendet = nil
+			s.neuGeladen()
+		case "angebot_starten", "angebot_ablehnen":
+			// Nur, was die Seite seit mindestens der Sperre zeigt.
+			if name == s.kastenID && s.cfg.jetzt().Sub(s.kastenSeit) >= s.cfg.klickSperre() {
+				return s.antworte(name, b == "angebot_starten")
+			}
 		case "anmelden", "person_wechseln":
 			return s.klickAnmelden(b == "person_wechseln", adresse)
 		case "erneut":
@@ -753,11 +767,20 @@ func (s *Steuerung) Befehl(roh string) {
 	})
 }
 
+// darunter sind die Befehle der Knöpfe, die sich verschieben, wenn die Rückfrage oben erscheint oder verschwindet.
+var darunter = map[string]bool{"app_oeffnen": true, "starten": true, "lauf_abbrechen": true, "neu_anmelden": true,
+	"automatik": true, "weiter_auto": true, "nicht_mehr": true, "erneut": true}
+
+// neuGeladen: Die Seite ist neu und hat noch nichts; die Sperre des Kastens beginnt mit der nächsten Ansicht.
+func (s *Steuerung) neuGeladen() {
+	s.gesendet, s.kastenID = nil, ""
+}
+
 // imBlick verarbeitet die Befehle der Einwilligung und der Fernstart-Ansicht.
 func (s *Steuerung) imBlick(sitz *sitzung, b, name string) []func() {
 	switch {
 	case b == "bereit":
-		s.gesendet = nil
+		s.neuGeladen()
 	case sitz.blick == "einwilligung" && b == "einschalten":
 		return s.bestaetige(sitz, name)
 	case sitz.blick == "einwilligung" && b == "nein":
@@ -1013,7 +1036,7 @@ func (s *Steuerung) breche(name string) []func() {
 // Vorn sagt der Seite, dass jemand das Fenster nach vorn geholt hat.
 func (s *Steuerung) Vorn() {
 	s.mu.Lock()
-	s.vorn = true
+	s.vorn, s.kastenSeit = true, s.cfg.jetzt()
 	s.mu.Unlock()
 	s.wake()
 }
@@ -1022,9 +1045,17 @@ func (s *Steuerung) Vorn() {
 func (s *Steuerung) Ausgang() (out [][]byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if b, err := json.Marshal(s.ansicht()); err == nil && !bytes.Equal(b, s.gesendet) {
+	a := s.ansicht()
+	if b, err := json.Marshal(a); err == nil && !bytes.Equal(b, s.gesendet) {
 		s.gesendet = b
 		out = append(out, b)
+		id := ""
+		if a.Rueckfrage != nil {
+			id = a.Rueckfrage.Nummer
+		}
+		if id != s.kastenID {
+			s.kastenID, s.kastenSeit, s.verschoben = id, s.cfg.jetzt(), s.cfg.jetzt()
+		}
 	}
 	if s.vorn {
 		s.vorn = false
