@@ -157,6 +157,19 @@ type welt struct {
 	standErr     error
 	ablauf       time.Time
 	adressen     []string
+
+	// Zeitpläne und Fernstart (angebot_test.go).
+	angebot     *Angebot
+	angebotErr  error
+	annehmenErr []error
+	angenommen  []annahme
+	abgelehnt   []string
+	regler      []string
+	reglerStand Fernstart
+	reglerErr   error
+	rueckfragen []*Rueckfrage
+	speicher    map[string]pipe.Zustimmung
+	speicherWer string
 }
 
 func neueWelt(t *testing.T, aendern ...func(*Config)) *welt {
@@ -187,6 +200,9 @@ func neueWelt(t *testing.T, aendern ...func(*Config)) *welt {
 			w.gesendet = append(w.gesendet, m)
 			w.mu.Unlock()
 			w.log.add("pipe " + m.Type)
+			if strings.HasPrefix(m.Type, "zustimmung_") {
+				go w.laeuferSpeicher(m)
+			}
 			return true
 		},
 		Apps:         fakeApps{w},
@@ -194,6 +210,8 @@ func neueWelt(t *testing.T, aendern ...func(*Config)) *welt {
 		LaeuferFrist: 5 * time.Second,
 		StandTakt:    10 * time.Millisecond,
 		ListenTakt:   time.Hour,
+		AngebotTakt:  10 * time.Millisecond,
+		Rueckfrage:   w.zeigeRueckfrage,
 	}
 	for _, f := range aendern {
 		f(&cfg)
