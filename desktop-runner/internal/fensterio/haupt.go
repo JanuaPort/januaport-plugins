@@ -2,6 +2,8 @@ package fensterio
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/client"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/hauptfenster"
@@ -58,10 +60,13 @@ func (p pcSitzung) Liste(ctx context.Context) (hauptfenster.Liste, error) {
 	}
 	var out hauptfenster.Liste
 	for _, a := range l.Apps {
-		out.Apps = append(out.Apps, hauptfenster.App{Name: a.Name, Mode: a.Mode, Commit: a.Commit})
+		out.Apps = append(out.Apps, hauptfenster.App{Name: a.Name, Mode: a.Mode, Commit: a.Commit, Titel: a.Titel})
 	}
 	for _, k := range l.Skripte {
-		sk := hauptfenster.Skript{Name: k.Name, Hoechstdauer: k.Hoechstdauer}
+		sk := hauptfenster.Skript{Name: k.Name, Titel: k.Titel, Beschreibung: k.Beschreibung, Hoechstdauer: k.Hoechstdauer, NichtStartbar: k.NichtStartbar}
+		for _, f := range k.Felder {
+			sk.Felder = append(sk.Felder, hauptfenster.Feld(f))
+		}
 		for _, z := range k.Zeitplaene {
 			sk.Plaene = append(sk.Plaene, hauptfenster.Plan(z))
 		}
@@ -73,9 +78,14 @@ func (p pcSitzung) Liste(ctx context.Context) (hauptfenster.Liste, error) {
 	return out, nil
 }
 
-func (p pcSitzung) Starten(ctx context.Context, skript string) (hauptfenster.Lauf, error) {
-	l, err := p.s.Starten(ctx, skript)
+func (p pcSitzung) Starten(ctx context.Context, skript string, eingabe json.RawMessage) (hauptfenster.Lauf, error) {
+	l, err := p.s.Starten(ctx, skript, eingabe)
 	if err != nil {
+		// Von der Ablehnung einer Eingabe braucht das Fenster Feld und Grund, sonst nur die Klasse.
+		var he *client.HTTPError
+		if client.PCKlasse(err) == "eingabe_ungueltig" && errors.As(err, &he) {
+			return hauptfenster.Lauf{}, &hauptfenster.EingabeFehler{Feld: he.Feld, Grund: he.Grund}
+		}
 		return hauptfenster.Lauf{}, fest(err)
 	}
 	return hauptfenster.Lauf{Run: l.Run, Einmalschluessel: l.Einmalschluessel}, nil

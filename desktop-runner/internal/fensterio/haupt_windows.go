@@ -127,6 +127,9 @@ func (h *Haupt) Bereit() bool { return h.steuerung.Bereit() }
 // Persoenlich sagt, ob dieser Rechner ohne Kopplung läuft.
 func (h *Haupt) Persoenlich() bool { return h.steuerung.Persoenlich() }
 
+// ZeitplanPruefen: Ein eingeschalteter Zeitplan hat sich geändert.
+func (h *Haupt) ZeitplanPruefen() bool { return h.steuerung.ZeitplanPruefen() }
+
 func (h *Haupt) rueckfrage(r *Rueckfrage) {
 	if h.cfg.Rueckfrage != nil {
 		h.spaeter(func() { h.cfg.Rueckfrage(r) })
