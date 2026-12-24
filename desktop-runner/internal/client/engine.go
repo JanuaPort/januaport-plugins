@@ -73,6 +73,10 @@ type Engine struct {
 	panelPending    bool
 	panelGeneration uint64 // claim replies crossing a setup admission are discarded
 	Questions       panel.Questions
+	Konto           string             // nur PC-Anmeldung (#2136): das Windows-Konto der Sitzung
+	klick           chan string        // nur PC-Anmeldung: Einmalschlüssel eines Klicks
+	neu             chan struct{}      // nur PC-Anmeldung: Abgleich sofort
+	fragenVon       *panel.Questions   // nur PC-Anmeldung: die Leitung des Läufers
 	lastRuns        lastRuns           // letzter Setup-Lauf je Pin/Setup, nur im Arbeitsspeicher (#1398)
 	uhr             func() time.Time   // nur Tests: Uhr der Freigabe (nil: time.Now)
 	folge           *folgelaufFreigabe // guarded by mu; die eine Freigabe am Gerät (#1649 A), nur im Arbeitsspeicher
@@ -132,6 +136,9 @@ func (e *Engine) Sync(ctx context.Context) (err error) {
 	}
 	if config.Device.ID != e.Credential.DeviceID {
 		return ErrManifest
+	}
+	if e.persoenlich() {
+		config.ExpectedAccount = e.Konto // Der Kern nennt am PC keines (#2134); es ist das der Sitzung.
 	}
 	signed, err := e.API.Manifest(ctx)
 	if err != nil {
@@ -530,7 +537,7 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 	e.helferStop = helferStop
 	e.leereAufbauLocked() // der neue Lauf ersetzt den Aufbau des vorigen
 	e.mu.Unlock()
-	questions := newRunQuestions(&e.Questions, env.Origin)
+	questions := newRunQuestions(e.fragen(), env.Origin)
 	helpers := e.newRunHelpers(r, env.Origin)
 	helpers.stand.tabelle, helpers.stand.konto, helpers.stand.eingabe = tabelle, s.Account, input
 	var readerDone chan struct{}
@@ -1079,7 +1086,8 @@ func (e *Engine) Run(ctx context.Context) error {
 	e.cancel = cancel
 	e.loadHaltLocked(time.Now()) // L2-2: before heartbeat, sync, claim or any tick
 	e.mu.Unlock()
-	if e.Container == nil {
+	// Die persönliche Route des Kerns kennt keine Halt-Meldung (#2134 A2); der Halt am Gerät gilt lokal.
+	if e.Container == nil && !e.persoenlich() {
 		done := make(chan struct{})
 		go func() { defer close(done); e.runHalt(ctx) }()
 		defer func() { cancel(); <-done }()
@@ -1192,6 +1200,13 @@ func (e *Engine) Run(ctx context.Context) error {
 		reportCtx, reportStop := context.WithTimeout(ctx, reportDeadline)
 		e.deliverOne(reportCtx)
 		reportStop()
+		if e.persoenlich() {
+			// Kein Zeitplan und kein eigener Claim am persönlichen Rechner (#2136, E3): nur der Klick.
+			if err := e.persoenlicheRunde(ctx); err != nil {
+				return err
+			}
+			continue
+		}
 		now := time.Now()
 		minute := now.UTC().Truncate(time.Minute)
 		b := e.view()

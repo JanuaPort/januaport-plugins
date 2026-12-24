@@ -4,6 +4,7 @@ package pipe
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,16 @@ var ErrOccupied = errors.New("pipe_occupied")
 // hinweisFernstart ist der einzige Code der Nachricht hinweis (#1726): Der Läufer startet einen Lauf, den der Kern
 // ohne Rückfrage am Gerät ausgelöst hat. Die Nachricht trägt weder Pin noch Titel.
 const hinweisFernstart = "fernstart"
+
+// Modus im Zustand (#2136): ohne Kopplung wartet der Läufer auf eine Anmeldung oder läuft in ihr. Gekoppelte
+// Geräte nennen keinen Modus, ihr Zustand bleibt byte-gleich.
+const (
+	ModusWartet      = "wartet"
+	ModusPersoenlich = "persoenlich"
+)
+
+// maxAdresse begrenzt die Adresse der Anlage in der Pipe; die Regeln prüft der Läufer (client.PruefeAnlage).
+const maxAdresse = 256
 
 type Setup struct {
 	Pin            string `json:"pin"`
@@ -63,6 +74,14 @@ type Message struct {
 	Folgelauf *Folge `json:"folgelauf"`
 	// Fernstart (#1726): Die geladene Konfiguration sagt „fern“; nur im Zustand, nur true (sonst fehlt das Feld).
 	Fernstart bool `json:"fernstart"`
+	// Anmeldung (#2136). Pipe-Inhalt ist nie ein Token; der Einmalschlüssel eines Klicks ist die einzige Ausnahme
+	// (Regel B4): an Gerät und Auftrag gebunden, einmal gültig, höchstens 60 Sekunden.
+	Adresse          string `json:"adresse"`
+	AdresseFest      bool   `json:"adresse_fest"`
+	Modus            string `json:"modus"`
+	Kennung          string `json:"kennung"`
+	Pruefwert        string `json:"pruefwert"`
+	Einmalschluessel string `json:"einmalschluessel"`
 }
 
 // Folge ist die Freigabe: Die App, der Pin und das Ende (UTC) der Frist. Sie trägt kein Geheimnis und keine Zeitpunkte
@@ -127,11 +146,21 @@ func fields(kind string, server bool) (required, optional string) {
 			return "type", ""
 		case "antwort":
 			return "type id wahl", ""
+		case "anmeldung_vorbereiten":
+			return "type adresse", ""
+		case "anmeldung_fertig":
+			return "type kennung", ""
+		case "lauf_abholen":
+			return "type einmalschluessel", ""
+		case "neu_laden", "abmelden":
+			return "type", ""
 		}
 	} else {
 		switch kind {
 		case "zustand":
-			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart"
+			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart modus adresse adresse_fest"
+		case "anmeldung_bereit":
+			return "type pruefwert adresse", ""
 		case "hinweis":
 			return "type code", ""
 		case "frage":
@@ -255,8 +284,16 @@ func decode(b []byte, server bool) (Message, error) {
 		}
 	case "frage_weg":
 		valid = name(m.ID)
+	case "anmeldung_vorbereiten":
+		valid = bounded(m.Adresse, maxAdresse)
+	case "anmeldung_fertig":
+		valid = name(m.Kennung)
+	case "lauf_abholen":
+		valid = name(m.Einmalschluessel)
+	case "anmeldung_bereit":
+		valid = pruefwert(m.Pruefwert) && bounded(m.Adresse, maxAdresse)
 	case "fehler":
-		valid = m.Code == "protokoll" || m.Code == "stoerung" || m.Code == "abgewiesen"
+		valid = m.Code == "protokoll" || m.Code == "stoerung" || m.Code == "abgewiesen" || m.Code == "gekoppelt" || m.Code == "adresse"
 	case "hinweis":
 		valid = m.Code == hinweisFernstart
 	case "zustand":
@@ -281,6 +318,15 @@ func decode(b []byte, server bool) (Message, error) {
 		// Kanonisch nur true: false oder jeder andere Wert ist ein Protokollfehler, fehlt das Feld, gilt false.
 		if v, ok := raw["fernstart"]; ok {
 			valid = valid && string(bytes.TrimSpace(v)) == "true"
+		}
+		if v, ok := raw["adresse_fest"]; ok {
+			valid = valid && string(bytes.TrimSpace(v)) == "true"
+		}
+		if _, ok := raw["modus"]; ok {
+			valid = valid && (m.Modus == ModusWartet || m.Modus == ModusPersoenlich)
+		}
+		if _, ok := raw["adresse"]; ok {
+			valid = valid && bounded(m.Adresse, maxAdresse)
 		}
 	}
 	if !valid {
@@ -329,6 +375,12 @@ func runCode(s string) bool {
 	return true
 }
 
+// pruefwert ist die Form eines S256-Werts: 43 Zeichen base64url.
+func pruefwert(s string) bool {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	return len(s) == 43 && err == nil && len(raw) == 32
+}
+
 func name(s string) bool {
 	if len(s) < 1 || len(s) > 128 || strings.Contains(s, "..") {
 		return false
@@ -358,6 +410,17 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		v["app"] = m.App
 		v["pin"] = m.Pin
 	case "folgelauf_weg":
+	case "anmeldung_vorbereiten":
+		v["adresse"] = m.Adresse
+	case "anmeldung_fertig":
+		v["kennung"] = m.Kennung
+	case "lauf_abholen":
+		v["einmalschluessel"] = m.Einmalschluessel
+	case "neu_laden", "abmelden":
+	case "anmeldung_bereit":
+		server = true
+		v["pruefwert"] = m.Pruefwert
+		v["adresse"] = m.Adresse
 	case "antwort":
 		v["id"] = m.ID
 		v["wahl"] = m.Wahl
@@ -382,6 +445,15 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		}
 		if m.Fernstart {
 			v["fernstart"] = true
+		}
+		if m.Modus != "" {
+			v["modus"] = m.Modus
+		}
+		if m.Adresse != "" {
+			v["adresse"] = m.Adresse
+		}
+		if m.AdresseFest {
+			v["adresse_fest"] = true
 		}
 	case "hinweis":
 		server = true

@@ -78,7 +78,7 @@ func (k *kern) serve(w http.ResponseWriter, r *http.Request) {
 	case "manifest":
 		json.NewEncoder(w).Encode(k.signed)
 	case "heartbeat":
-		io.WriteString(w, `{"cancel":[],"manifest_seq_current":42}`)
+		io.WriteString(w, `{"cancel":[],"manifest_seq_current":0}`) // kein Nachhol-Abgleich
 	case "jobs/claim":
 		w.WriteHeader(204)
 	default:

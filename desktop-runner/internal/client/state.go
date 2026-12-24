@@ -419,6 +419,29 @@ func (s *State) Revoke() error {
 	return removeTree(s.Root)
 }
 
+// loeschePersonendaten beendet eine PC-Anmeldung (#2136, E8): Alles im Zustand fällt weg außer den Dateien, die
+// behalten nennt. Der Zustand ist danach tot; der Aufrufer öffnet ihn neu.
+func (s *State) loeschePersonendaten(behalten func(name string) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dead = true
+	s.journal = Journal{}
+	if s.Root == "" || filepath.Dir(s.Root) == s.Root {
+		return errors.New("state_root")
+	}
+	_ = SchutzAufheben(s.Root, s.Envs)
+	entries, err := os.ReadDir(s.Root)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !behalten(e.Name()) {
+			err = errors.Join(err, removeTree(filepath.Join(s.Root, e.Name())))
+		}
+	}
+	return err
+}
+
 // Slot reservation and the claimed marker form one durable transaction.
 func (s *State) ReserveRun(schedule string, r Result) (bool, error) {
 	s.mu.Lock()
