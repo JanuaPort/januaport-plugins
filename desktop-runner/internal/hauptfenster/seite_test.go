@@ -68,3 +68,10 @@ func TestSeiteHatAnsagebereich(t *testing.T) {
 		t.Fatal("kein Bereich für Ansagen")
 	}
 }
+
+// Nele, Kleinigkeiten: Die Warnung an der Zeile hat die Farbe aus dem Klickbild.
+func TestSeiteWarnfarbe(t *testing.T) {
+	if !strings.Contains(string(Seite()["app.css"]), ".warn { color: #8f420a; }") {
+		t.Fatal("Warnfarbe fehlt")
+	}
+}

@@ -87,3 +87,28 @@ func TestHauptFensterAuftraegeUndNachrichten(t *testing.T) {
 		t.Fatal("zweimal ausgeführt", spur)
 	}
 }
+
+// Nele, Kleinigkeiten: Auch die Rückkehrseite der App-Anmeldung siezt.
+func TestRueckkehrZurAppSprichtSie(t *testing.T) {
+	f, err := anmeldung.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	l, err := newLoopback(ctx, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	c := &http.Client{Timeout: time.Second}
+	res, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/jnpt/callback?state=%s&code=synthetic-code", l.Port(), f.State))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(body), "<p>Sie können dieses Fenster schließen und zur App zurückkehren.</p>") {
+		t.Fatalf("%s", body)
+	}
+}

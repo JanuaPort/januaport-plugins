@@ -167,3 +167,10 @@ func TestLinkdialogFruehesOeffnenBleibtOffen(t *testing.T) {
 		t.Fatal("Abbrechen schließt sofort und beginnt die Pause")
 	}
 }
+
+// Nele, Kleinigkeiten: Der Dialog nach einem Fehler beim Öffnen sagt, was man tun kann.
+func TestAppNichtVerfuegbarSagtWasTun(t *testing.T) {
+	if got := appNichtVerfuegbar("kasse"); got != "Die App „kasse“ ist nicht verfügbar. Bitte versuchen Sie es später noch einmal." {
+		t.Fatal(got)
+	}
+}

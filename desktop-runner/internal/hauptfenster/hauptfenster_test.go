@@ -515,6 +515,46 @@ func TestErgebnisIstGekennzeichnet(t *testing.T) {
 	}
 }
 
+// Nele, Kleinigkeiten: Die Hinweise nennen JanuaPort beim Namen.
+func TestHinweiseNennenJanuaPort(t *testing.T) {
+	for zustand, want := range map[string]string{
+		"pausiert":   "JanuaPort macht Pause. Beenden Sie die Pause über das Symbol im Infobereich.",
+		"angehalten": "JanuaPort ist angehalten. Setzen Sie es über das Symbol im Infobereich fort.",
+		"stoerung":   "JanuaPort meldet eine Störung. Bitte wenden Sie sich an Ihre IT.",
+	} {
+		w := neueWelt(t)
+		w.anmelden()
+		w.warte("Liste", func() bool { return w.log.zaehle("liste") > 0 && w.c.Ansicht().Hinweis == "" })
+		m := persoenlich()
+		m.Zustand = zustand
+		w.c.Nachricht(m)
+		if a := w.c.Ansicht(); a.Hinweis != want || a.HinweisRuhig {
+			t.Errorf("%s: %q", zustand, a.Hinweis)
+		}
+	}
+}
+
+// Nele, Kleinigkeiten: „Wird geladen“ ist kein Warnhinweis; die endende Anmeldung an der Zeile schon.
+func TestRuhigerHinweisUndWarnung(t *testing.T) {
+	w := neueWelt(t)
+	w.liste = Liste{Skripte: []Skript{{Name: "lang", Hoechstdauer: 13 * time.Hour}, {Name: "kurz", Hoechstdauer: time.Minute}}}
+	w.anmelden()
+	w.warte("Skripte", func() bool { return len(w.c.Ansicht().Skripte) == 2 })
+	a := w.c.Ansicht()
+	if a.HinweisRuhig || !a.Skripte[0].Warnung || a.Skripte[1].Warnung {
+		t.Fatalf("%+v", a)
+	}
+	w = neueWelt(t)
+	w.anmelden()
+	w.warte("Liste", func() bool { return w.c.Ansicht().Hinweis == "" })
+	w.c.mu.Lock()
+	w.c.sitz.da, w.c.sitz.offline = false, false
+	w.c.mu.Unlock()
+	if a := w.c.Ansicht(); a.Hinweis != "Apps und Skripte werden geladen …" || !a.HinweisRuhig {
+		t.Fatalf("%q %v", a.Hinweis, a.HinweisRuhig)
+	}
+}
+
 func TestAdresseWirdVorherGeprueft(t *testing.T) {
 	w := neueWelt(t)
 	w.c.Nachricht(wartend("", false, false))
