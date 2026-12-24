@@ -471,7 +471,7 @@ func TestPersoenlichSchreibfehlerBeimAnmelden(t *testing.T) {
 	}
 }
 
-// Ein Neustart des Läufers beendet die Sitzung; eine Kopplung rührt er nie an (A12c).
+// Ein Neustart des Läufers beendet die Sitzung. Dass er eine Kopplung stehen lässt, prüft persoenlich_kopplung_test.go.
 func TestPersoenlichNeustartRaeumt(t *testing.T) {
 	b := neuesPersBed(t)
 	b.anmelden()
@@ -480,20 +480,6 @@ func TestPersoenlichNeustartRaeumt(t *testing.T) {
 	b.p = b.neu()
 	if slices.Contains(b.dateien(), "credential") || slices.Contains(b.dateien(), "manifest") {
 		t.Fatal("alte Sitzung liegt noch", b.dateien())
-	}
-	st, err := OpenState(t.TempDir(), testCipher{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = st.Save("credential", Credential{DeviceID: "gekoppelt", Token: "jnpt_synthetic"}); err != nil {
-		t.Fatal(err)
-	}
-	_, err = NewPersoenlich(PersoenlichConfig{Oeffnen: func() (*State, error) { return OpenState(st.Root, testCipher{}) }})
-	if err == nil {
-		t.Fatal("Kopplung als persönlich geöffnet")
-	}
-	if _, err = os.Stat(st.Root + "/credential"); err != nil {
-		t.Fatal("Kopplung gelöscht", err)
 	}
 }
 
