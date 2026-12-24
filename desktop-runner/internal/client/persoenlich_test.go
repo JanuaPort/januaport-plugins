@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,6 +118,21 @@ type persBed struct {
 	root    string
 	vorgabe string
 	stop    func()
+	// schreibfehler lässt das Schreiben jedes Inhalts scheitern, für den er wahr ist.
+	schreibfehler atomic.Pointer[func([]byte) bool]
+}
+
+// fehlerChiffre ist testCipher mit einem Schreibfehler zur Wahl.
+type fehlerChiffre struct {
+	testCipher
+	bed *persBed
+}
+
+func (c fehlerChiffre) Seal(b []byte) ([]byte, error) {
+	if f := c.bed.schreibfehler.Load(); f != nil && (*f)(b) {
+		return nil, errors.New("Platte voll")
+	}
+	return c.testCipher.Seal(b)
 }
 
 func neuesPersBed(t *testing.T) *persBed {
@@ -133,7 +150,7 @@ func neuesPersBed(t *testing.T) *persBed {
 func (b *persBed) neu() *Persoenlich {
 	b.t.Helper()
 	p, err := NewPersoenlich(PersoenlichConfig{
-		Oeffnen:  func() (*State, error) { return OpenState(b.root, testCipher{}) },
+		Oeffnen:  func() (*State, error) { return OpenState(b.root, fehlerChiffre{bed: b}) },
 		Behalten: "instance.lock",
 		Vorgabe:  func() (string, error) { return b.vorgabe, nil },
 		Konto:    func() (string, error) { return "own", nil },
@@ -422,6 +439,36 @@ func TestPersoenlichAbmelden(t *testing.T) {
 	}
 	// Eine neue Anmeldung läuft danach wie die erste.
 	b.anmelden()
+}
+
+// Scheitert nach dem Gerätetoken noch ein Schreiben, bleibt nichts von der Person liegen (E8).
+func TestPersoenlichSchreibfehlerBeimAnmelden(t *testing.T) {
+	for name, trifft := range map[string]func([]byte) bool{
+		"Zugang":  func(b []byte) bool { return bytes.Contains(b, []byte(persToken)) },
+		"Adresse": func(b []byte) bool { return bytes.HasPrefix(b, []byte(`"https://`)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := neuesPersBed(t)
+			if bereit, _ := b.sage(panel.Message{Type: "anmeldung_vorbereiten", Adresse: b.kern.s.URL}); bereit.Type != "anmeldung_bereit" {
+				t.Fatal(bereit.Type, bereit.Code)
+			}
+			b.schreibfehler.Store(&trifft)
+			if m, _ := b.sage(panel.Message{Type: "anmeldung_fertig", Kennung: persKennung}); m.Type != "fehler" || m.Code != "stoerung" {
+				t.Fatal(m.Type, m.Code, m.Modus)
+			}
+			for _, datei := range b.dateien() {
+				if !slices.Contains([]string{"instance.lock", "halt", "clock", "anlage", "runner.log"}, datei) {
+					t.Error("geblieben", datei)
+				}
+			}
+			if m := b.status(); m.Modus != panel.ModusWartet {
+				t.Error("Sitzung trotz Schreibfehler", m.Modus)
+			}
+			// Danach läuft die nächste Anmeldung wie die erste.
+			b.schreibfehler.Store(nil)
+			b.anmelden()
+		})
+	}
 }
 
 // Ein Neustart des Läufers beendet die Sitzung; eine Kopplung rührt er nie an (A12c).
