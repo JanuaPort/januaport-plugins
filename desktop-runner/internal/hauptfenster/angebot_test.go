@@ -623,11 +623,15 @@ func TestTerminMitZustimmungUndArbeitendemMenschen(t *testing.T) {
 
 // Ist der Rechner beim Annehmen belegt, hält der Kern den Termin; das Fenster versucht es wieder.
 func TestTerminBelegtWirdSpaeterNochmalVersucht(t *testing.T) {
-	w := bereit(t, mitPlan(plan()))
+	var vor atomicDauer
+	w := bereit(t, mitPlan(plan()), func(c *Config) { c.Jetzt = func() time.Time { return time.Now().Add(vor.lies()) } })
 	w.c.Nachricht(frei(true))
 	w.einschalten()
 	w.annehmenErr = []error{Fehler("belegt"), nil}
 	w.setzeAngebot(termin("T4", wertA))
+	w.warte("erster Versuch", func() bool { return len(w.annahmen()) == 1 })
+	w.warte("zurückgestellt", func() bool { return !strings.HasPrefix(w.zeile().Info, "Läuft") })
+	vor.setze(15 * time.Second)
 	w.warte("zweimal", func() bool { return len(w.annahmen()) == 2 })
 	w.runden()
 	if len(w.annahmen()) != 2 || strings.Contains(w.zeile().Info, "schon") {
