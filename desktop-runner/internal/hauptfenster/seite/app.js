@@ -6,6 +6,7 @@
 (function () {
   var seite = document.getElementById("seite");
   var frage = document.getElementById("frage");
+  var ansage = document.getElementById("ansage");
   var logo = document.getElementById("logo");
   var ansicht = null;
   var eingabe = { gesendet: "", wert: null };
@@ -30,6 +31,20 @@
 
   function klartext(eltern, tag, klasse, text) {
     if (text) { dazu(eltern, tag, klasse, text); }
+  }
+
+  // Ein Ziel für den Fokus, wenn das Bild wechselt: Das Vorleseprogramm liest es, ausgelöst wird dort nichts.
+  function ziel(e) {
+    if (e) { e.tabIndex = -1; e.dataset.ziel = ""; }
+    return e;
+  }
+
+  function kopftext(eltern, titel, text) {
+    var t = titel ? ziel(dazu(eltern, "h1", "", titel)) : null;
+    if (text) {
+      var p = dazu(eltern, "p", "", text);
+      if (!t) { ziel(p); }
+    }
   }
 
   function knopf(k, klasse) {
@@ -60,6 +75,7 @@
 
   function adresse(eltern, a) {
     var w = dazu(eltern, "div");
+    var feld = null;
     if (a.bild !== "erststart") {
       var z = dazu(w, "div", "anlage");
       dazu(z, "span", "klein", a.adresse_titel);
@@ -72,7 +88,7 @@
     } else {
       var label = dazu(w, "label", "", a.adresse_titel);
       label.htmlFor = "adresse";
-      var feld = dazu(w, "input");
+      feld = dazu(w, "input");
       feld.id = "adresse";
       feld.type = "text";
       feld.maxLength = 253;
@@ -83,15 +99,17 @@
       eingabe.gesendet = a.adresse || "";
       if (a.adresse_fehler) { feld.setAttribute("aria-invalid", "true"); }
     }
-    klartext(w, "div", a.adresse_fehler ? "fehler" : "klein", a.adresse_hinweis);
+    if (a.adresse_hinweis) {
+      dazu(w, "div", a.adresse_fehler ? "fehler" : "klein", a.adresse_hinweis).id = "adresse-hinweis";
+      if (feld) { feld.setAttribute("aria-describedby", "adresse-hinweis"); }
+    }
     return w;
   }
 
   function mitte(wurzel, a) {
     var m = dazu(wurzel, "div", "mitte");
     if (a.bild !== "laden") { m.appendChild(logo.content.cloneNode(true)); }
-    klartext(m, "h1", "", a.titel);
-    klartext(m, "p", "", a.text);
+    kopftext(m, a.titel, a.text);
     klartext(m, "div", "zahl", a.zahl);
     klartext(m, "div", "hinweis", a.hinweis);
     var andern = null;
@@ -129,14 +147,16 @@
       var was = dazu(li, "div", "was");
       dazu(was, "span", "", z.name);
       klartext(was, "span", "klein", z.info);
-      li.appendChild(knopf(z.knopf));
+      var b = li.appendChild(knopf(z.knopf));
+      // Alle Zeilenknöpfe heißen gleich; vorgelesen wird die Zeile mit.
+      b.setAttribute("aria-label", z.name + ": " + z.knopf.text);
     });
   }
 
   function startseite(wurzel, a) {
     var kopf = dazu(wurzel, "header");
     var wer = dazu(kopf, "div", "wer");
-    dazu(wer, "strong", "", a.person);
+    ziel(dazu(wer, "strong", "", a.person));
     dazu(wer, "span", "klein", a.seit);
     var oben = ["person_wechseln", "abmelden"];
     (a.knoepfe || []).forEach(function (k) {
@@ -222,6 +242,30 @@
     if (f && frage.firstChild !== vorher) { frage.querySelector('[data-befehl="nein"]').focus(); }
   }
 
+  // Das Ergebnis eines Laufs wird genau einmal angesagt, der Sekundenzähler nie.
+  function sage(alt, a) {
+    var vorher = Object.create(null);
+    (alt.skripte || []).forEach(function (z) { vorher[z.name] = z; });
+    (a.skripte || []).forEach(function (z) {
+      var v = vorher[z.name];
+      if (!v) { return; }
+      if (z.ergebnis && (!v.ergebnis || v.info !== z.info)) { ansage.textContent = z.name + ": " + z.info; }
+      if (z.knopf.befehl === "lauf_abbrechen" && v.knopf.befehl !== "lauf_abbrechen") { ansage.textContent = ""; }
+    });
+  }
+
+  // Der Fokus geht nur beim Wechsel des Standes auf die Überschrift, den Namen oder das Feld, nie auf einen Knopf und
+  // nie bei der Aktualisierung; zurück ins Feld auch, wenn dort eben ein Fehler erschienen ist. Er bleibt in der Seite.
+  function lenke(alt, a, gleich) {
+    var feld = document.getElementById("adresse");
+    if (feld && a.adresse_fehler && (!gleich || !alt.adresse_fehler || alt.adresse_hinweis !== a.adresse_hinweis)) {
+      feld.focus();
+    } else if (!gleich) {
+      var t = seite.querySelector("[data-ziel]");
+      if (t) { t.focus(); }
+    }
+  }
+
   function zeichne(a) {
     var aktiv = document.activeElement;
     var alt = ansicht;
@@ -234,6 +278,8 @@
     var neu = el("main");
     if (a.bild === "startseite") { startseite(neu, a); } else { mitte(neu, a); }
     if (gleich) { kinder(seite, neu); } else { seite.replaceChildren.apply(seite, Array.from(neu.childNodes)); }
+    lenke(alt, a, gleich);
+    if (gleich) { sage(alt, a); }
     dialog(a.frage);
     // Nur genau dasselbe Element bekommt den Fokus zurück, falls es umgehängt wurde; was neu ist, nie.
     if (aktiv !== document.body && aktiv.isConnected && document.activeElement === document.body) {

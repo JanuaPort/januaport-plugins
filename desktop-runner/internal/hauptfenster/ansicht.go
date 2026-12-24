@@ -58,6 +58,8 @@ type Zeile struct {
 	Name  string `json:"name"`
 	Info  string `json:"info,omitempty"`
 	Knopf Knopf  `json:"knopf"`
+	// Ergebnis: Info nennt den Ausgang eines Laufs; die Seite sagt ihn einmal an.
+	Ergebnis bool `json:"ergebnis,omitempty"`
 }
 
 type Frage struct {
@@ -289,12 +291,12 @@ func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 	rest := sitz.zugang.Ablauf.Sub(s.cfg.jetzt())
 	switch {
 	case l != nil && l.ende != "":
-		z.Info = ergebnis(l.ende) + " um " + uhr(l.um) + " Uhr"
+		z.Info, z.Ergebnis = ergebnis(l.ende)+" um "+uhr(l.um)+" Uhr", true
 	case l != nil && l.code != "" && l.code != "restzeit":
-		z.Info = ablehnung(l.code)
+		z.Info, z.Ergebnis = ablehnung(l.code), true
 	}
 	if s.zuKurz(sitz, sk) {
-		z.Info = dauer + ", Ihre Anmeldung endet aber in " + spanne(rest) + "."
+		z.Info, z.Ergebnis = dauer+", Ihre Anmeldung endet aber in "+spanne(rest)+".", false
 		z.Knopf = Knopf{Befehl: "neu_anmelden", Text: "Neu anmelden", Aus: aktiv != nil}
 	}
 	return z
