@@ -145,7 +145,7 @@ func (h *Haupt) Zeigen(nachVorn bool) {
 	h.startet = true
 	f, err := NewSpeicherSurface(Speicherfenster{
 		Titel: hauptTitel, Datenordner: h.datenordner, Dateien: hauptfenster.Seite(),
-		Empfang: h.steuerung.Befehl, Ausgang: h.steuerung.Ausgang, Nachvorn: nachVorn, Breite: 760, Hoehe: 720,
+		Empfang: h.steuerung.Befehl, Ausgang: h.steuerung.Ausgang, Nachvorn: nachVorn, Breite: hauptfenster.Breite, Hoehe: hauptfenster.Hoehe,
 	}, SurfaceConfig{OnClosed: func() { h.flaeche = nil }})
 	h.startet = false
 	if err != nil {

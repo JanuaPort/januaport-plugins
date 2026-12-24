@@ -95,6 +95,8 @@ var (
 	pWindowRect  = user32.NewProc("GetWindowRect")
 	pToScreen    = user32.NewProc("ClientToScreen")
 	pSetPos      = user32.NewProc("SetWindowPos")
+	pMonitorVon  = user32.NewProc("MonitorFromWindow")
+	pMonitorInfo = user32.NewProc("GetMonitorInfoW")
 	pSend        = user32.NewProc("SendMessageW")
 	surfaceProcs = sync.OnceValue(func() uintptr { return syscall.NewCallback(surfaceProc) })
 
@@ -581,6 +583,7 @@ func (s *Surface) createWindow() error {
 	}
 	s.hwnd = h
 	s.dpi = dpi.ForWindow(h)
+	einpassen(h, dpi.Box{W: breite, H: hoehe}.Scaled(s.dpi))
 	surfacesMu.Lock()
 	surfaces[h] = s
 	surfacesMu.Unlock()
@@ -603,6 +606,31 @@ func (s *Surface) createWindow() error {
 		return s.createLoginControls(instance)
 	}
 	return nil
+}
+
+// einpassen gibt dem neuen Fenster seine Größe in der DPI seines Bildschirms und hält es in dessen Arbeitsbereich;
+// bei großer Skalierung läge es sonst unter der Taskleiste. Verschieben und Vergrößern bleiben frei.
+func einpassen(h uintptr, groesse dpi.Box) {
+	var win winRect
+	if ok, _, _ := pWindowRect.Call(h, uintptr(unsafe.Pointer(&win))); ok == 0 {
+		return
+	}
+	info := struct {
+		Size          uint32
+		Monitor, Work winRect
+		Flags         uint32
+	}{}
+	info.Size = uint32(unsafe.Sizeof(info))
+	const naechsterMonitor = 2 // MONITOR_DEFAULTTONEAREST
+	monitor, _, _ := pMonitorVon.Call(h, naechsterMonitor)
+	var flaeche dpi.Box
+	if ok, _, _ := pMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok != 0 {
+		w := info.Work
+		flaeche = dpi.Box{X: int(w.Left), Y: int(w.Top), W: int(w.Right - w.Left), H: int(w.Bottom - w.Top)}
+	}
+	groesse.X, groesse.Y = int(win.Left), int(win.Top)
+	z := groesse.Fit(flaeche)
+	pSetPos.Call(h, 0, uintptr(z.X), uintptr(z.Y), uintptr(z.W), uintptr(z.H), swpQuiet)
 }
 
 func (s *Surface) bindNavigation(addIdx int) error {

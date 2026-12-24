@@ -87,3 +87,13 @@ type Box struct{ X, Y, W, H int }
 func (b Box) Scaled(dpi int) Box {
 	return Box{Scale(b.X, dpi), Scale(b.Y, dpi), Scale(b.W, dpi), Scale(b.H, dpi)}
 }
+
+// Fit verkleinert die Box auf die Fläche und schiebt sie hinein. Eine leere Fläche (unbekannt) ändert nichts.
+func (b Box) Fit(area Box) Box {
+	if area.W <= 0 || area.H <= 0 {
+		return b
+	}
+	w, h := min(b.W, area.W), min(b.H, area.H)
+	x, y := max(area.X, min(b.X, area.X+area.W-w)), max(area.Y, min(b.Y, area.Y+area.H-h))
+	return Box{x, y, w, h}
+}
