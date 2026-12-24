@@ -8,9 +8,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 )
 
@@ -122,8 +124,8 @@ func TestRueckfrageFensterAntwortUndSchliessen(t *testing.T) {
 	}
 	weg := func(f uintptr) bool { r, _, _ := probeIsWindow.Call(f); return r == 0 && a.frage == 0 }
 	druecke := func(knopf uintptr) {
-		b, _, _ := probeDlgItem.Call(a.frage, knopf)
-		windowProc(a.frage, 0x111, knopf, b) // WM_COMMAND wie ein Mausklick
+		time.Sleep(fenster.OeffnenWartezeit) // vorher wirkt kein Klick (TestRueckfrageFensterKlickSperre)
+		klicke(a, knopf)
 	}
 
 	f := zeige("R1")
@@ -156,6 +158,41 @@ func TestRueckfrageFensterAntwortUndSchliessen(t *testing.T) {
 	druecke(frageKnopfStarten)
 	if want := []string{"R1 true", "R2 false", "R6 true"}; !slices.Equal(h.antworten, want) {
 		t.Fatal(h.antworten)
+	}
+}
+
+func klicke(a *application, knopf uintptr) {
+	b, _, _ := probeDlgItem.Call(a.frage, knopf)
+	windowProc(a.frage, 0x111, knopf, b) // WM_COMMAND wie ein Mausklick
+}
+
+// Wie bei der Linkfrage (#2163): Kurz nach dem Anzeigen bewirken „Starten“ und „Ablehnen“ nichts, damit ein Klick,
+// der gerade etwas anderem galt, weder startet noch ablehnt.
+func TestRueckfrageFensterKlickSperre(t *testing.T) {
+	a, h := frageFenster(t)
+	zeige := func(id string) uintptr {
+		a.frageZeigen(&fensterio.Rueckfrage{ID: id, Titel: "„abgleich“ jetzt starten?", Text: "Text", Ja: "Starten", Nein: "Ablehnen"})
+		if a.frage == 0 {
+			t.Fatal("kein Rückfragefenster")
+		}
+		return a.frage
+	}
+	f := zeige("R1")
+	klicke(a, frageKnopfStarten)
+	klicke(a, frageKnopfAblehnen)
+	if a.frage != f || len(h.antworten) != 0 {
+		t.Fatal("Klick sofort nach dem Anzeigen wirkt", h.antworten)
+	}
+	time.Sleep(fenster.OeffnenWartezeit)
+	klicke(a, frageKnopfStarten)
+	if a.frage != 0 || !slices.Equal(h.antworten, []string{"R1 true"}) {
+		t.Fatal("Klick nach der Wartezeit", h.antworten)
+	}
+	// Jede neue Frage hat ihre eigene Sperre.
+	g := zeige("R2")
+	klicke(a, frageKnopfStarten)
+	if a.frage != g || len(h.antworten) != 1 {
+		t.Fatal("zweite Frage ohne Sperre", h.antworten)
 	}
 }
 

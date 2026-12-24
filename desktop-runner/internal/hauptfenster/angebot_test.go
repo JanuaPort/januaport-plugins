@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,12 @@ func (s *fakeSitzung) Angebot(context.Context) (*Angebot, error) {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	s.w.log.add("angebot")
+	if halt := s.w.angebotHalt; halt != nil {
+		s.w.angebotSteht = true
+		s.w.mu.Unlock()
+		<-halt
+		s.w.mu.Lock()
+	}
 	if s.w.angebot == nil {
 		return nil, s.w.angebotErr
 	}
@@ -169,6 +176,28 @@ func (w *welt) runden() {
 	w.t.Helper()
 	n := w.log.zaehle("angebot")
 	w.warte("Runden", func() bool { return w.log.zaehle("angebot") >= n+3 })
+}
+
+// haltAngebot lässt den nächsten Takt in der Abfrage stehen, bis die Rückgabe ihn freigibt.
+func (w *welt) haltAngebot() func() {
+	w.t.Helper()
+	halt := make(chan struct{})
+	weiter := sync.OnceFunc(func() {
+		w.mu.Lock()
+		w.angebotHalt = nil
+		w.mu.Unlock()
+		close(halt)
+	})
+	w.t.Cleanup(weiter)
+	w.mu.Lock()
+	w.angebotHalt, w.angebotSteht = halt, false
+	w.mu.Unlock()
+	w.warte("Takt steht", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.angebotSteht
+	})
+	return weiter
 }
 
 func plan() Plan {
@@ -918,5 +947,34 @@ func TestOffeneRueckfrageBlockiertDenEigenenKlickNicht(t *testing.T) {
 	w.runden()
 	if len(w.annahmen()) != 0 {
 		t.Fatal("zweiter Lauf angenommen", w.log.alle())
+	}
+}
+
+// Das native Fenster schließt sich beim Klick selbst. Scheitert die Annahme noch vor dem nächsten Takt, kommt die
+// Rückfrage wieder, und die zweite Antwort zählt. Nach der geglückten Annahme geht kein weiteres Fenster auf.
+func TestRueckfrageNachGescheitertemStartenKommtWieder(t *testing.T) {
+	for klasse, herkunft := range map[string]string{"belegt": "zeitplan", "unerreichbar": "ki", "rueckfrage_noetig": "ki"} {
+		t.Run(klasse, func(t *testing.T) {
+			w := bereit(t, mitPlan(plan()))
+			a := kiAngebot("B1")
+			if herkunft == "zeitplan" {
+				w.einschalten() // der Rechner ist nicht frei: Der Termin fragt
+				a = termin("B1", wertA)
+			}
+			w.annehmenErr = []error{Fehler(klasse), nil}
+			w.setzeAngebot(a)
+			w.frageAn("B1")
+			weiter := w.haltAngebot() // kein Takt zwischen „Starten“ und der Antwort des Kerns
+			w.c.Antwort("B1", true)
+			w.warte("abgewiesen", func() bool { return len(w.annahmen()) == 1 && !strings.HasPrefix(w.zeile().Info, "Läuft") })
+			weiter()
+			w.warte("erneut gefragt", func() bool { return w.log.zaehle("rueckfrage B1") == 2 })
+			w.c.Antwort("B1", true)
+			w.warte("Lauf", func() bool { return w.log.zaehle("pipe lauf_abholen") == 1 })
+			w.runden()
+			if len(w.annahmen()) != 2 || w.log.zaehle("rueckfrage B1") != 2 || w.frage() != nil {
+				t.Fatal(w.annahmen(), w.log.alle())
+			}
+		})
 	}
 }

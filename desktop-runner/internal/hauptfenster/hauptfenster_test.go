@@ -159,18 +159,20 @@ type welt struct {
 	adressen     []string
 
 	// Zeitpläne und Fernstart (angebot_test.go).
-	angebot     *Angebot
-	angebotErr  error
-	annehmenErr []error
-	angenommen  []annahme
-	abgelehnt   []string
-	regler      []string
-	reglerStand Fernstart
-	reglerErr   error
-	reglerHalt  chan struct{} // solange offen, antwortet ein Setzen nicht
-	rueckfragen []*Rueckfrage
-	speicher    map[string]pipe.Zustimmung
-	speicherWer string
+	angebot      *Angebot
+	angebotErr   error
+	annehmenErr  []error
+	angenommen   []annahme
+	angebotHalt  chan struct{} // solange offen, antwortet die nächste Abfrage der Angebote nicht
+	angebotSteht bool
+	abgelehnt    []string
+	regler       []string
+	reglerStand  Fernstart
+	reglerErr    error
+	reglerHalt   chan struct{} // solange offen, antwortet ein Setzen nicht
+	rueckfragen  []*Rueckfrage
+	speicher     map[string]pipe.Zustimmung
+	speicherWer  string
 }
 
 func neueWelt(t *testing.T, aendern ...func(*Config)) *welt {
