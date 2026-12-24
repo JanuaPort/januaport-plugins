@@ -263,6 +263,13 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 		b.run(t, probeFrist, pruefeArbeitsbereich(b))
 	})
 
+	// Zeitpläne und Fernstart (#2136 A2): Häkchen und Regler senden nur ihren Befehl und bleiben beim Stand des
+	// Programms; neue Ansichten legen den Fokus nie auf etwas, das startet oder erlaubt.
+	t.Run("zeitplaene_und_fernstart", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeZeitplaene(b))
+	})
+
 	// Nele A5 mit Ilka F1: Vorlesen und Tastatur, ohne dass der Fokus in der Seite das Fenster nach vorn holt.
 	t.Run("vorlesen_und_tastatur", func(t *testing.T) {
 		b.t = t
@@ -682,6 +689,150 @@ func pruefeAktualisierung(b *probeBed) func(t *testing.T) {
 		schicke(ansicht)
 		if got := stand("", ""); !strings.HasPrefix(got, "BUTTON:ja:derselbe:") {
 			t.Errorf("Aktualisierung baut die Rückfrage neu: %q", got)
+		}
+	}
+}
+
+// zeitplanSonde klickt auf Wunsch ein Element an und meldet danach Fokus, Häkchen und den Namen des Fußzeilenknopfs.
+const zeitplanSonde = `
+window.chrome.webview.addEventListener("message", function (e) {
+  var m = JSON.parse(e.data);
+  if (m.typ !== "probe") { return; }
+  if (m.klick) { document.querySelector(m.klick).click(); }
+  setTimeout(function () {
+    var a = document.activeElement;
+    var an = Array.from(document.querySelectorAll("input:checked")).map(function (i) { return i.value === "on" ? i.dataset.name : i.value; }).join(",");
+    var fuss = document.querySelector("footer button");
+    window.chrome.webview.postMessage("zp:" + m.nr + ";" + a.tagName + ";" + an + ";" + (fuss ? fuss.getAttribute("aria-label") : ""));
+  }, 0);
+});
+`
+
+func pruefeZeitplaene(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		dateien := fenster.Speicher(hauptfenster.Seite())
+		index := string(dateien["index.html"])
+		mitSonde := strings.Replace(index, `<script src="app.js" defer></script>`, `<script src="app.js" defer></script><script src="zp.js" defer></script>`, 1)
+		if mitSonde == index {
+			t.Fatal("Einhängepunkt der Sonde fehlt in index.html")
+		}
+		dateien["index.html"], dateien["zp.js"] = []byte(mitSonde), []byte(zeitplanSonde)
+		var wartend [][]byte
+		s, post, spur := b.oeffneSpeicher(dateien, nil, func() [][]byte { out := wartend; wartend = nil; return out })
+		warte := func(sub string) {
+			t.Helper()
+			if !pump(t, s, 20*time.Second, func() bool { return post.hat(sub) }) {
+				t.Fatalf("fehlt %q:\n%s\n%v", sub, spur(), post.alle())
+			}
+		}
+		schicke := func(v any) {
+			t.Helper()
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wartend = append(wartend, raw)
+		}
+		nr := 0
+		// zp klickt (oder nicht) und liefert „Tag;Häkchen;Name des Fußzeilenknopfs“.
+		zp := func(klick string) string {
+			t.Helper()
+			nr++
+			schicke(map[string]any{"typ": "probe", "nr": nr, "klick": klick})
+			kopf := "zp:" + strconv.Itoa(nr) + ";"
+			warte(kopf)
+			for _, m := range post.alle() {
+				if _, rest, ok := strings.Cut(m, kopf); ok {
+					return strings.TrimSuffix(rest, `"`)
+				}
+			}
+			return ""
+		}
+		befehle := func() (out []string) {
+			for _, m := range post.alle() {
+				if strings.Contains(m, `"befehl":`) && !strings.Contains(m, `"bereit"`) {
+					out = append(out, strings.ReplaceAll(m, `\`, ""))
+				}
+			}
+			return out
+		}
+		gesendet := func(sub string) bool {
+			return slices.ContainsFunc(befehle(), func(m string) bool { return strings.Contains(m, sub) })
+		}
+		tasten := func() {
+			t.Helper()
+			forceForeground(t, s.hwnd)
+			s.chromium.Focus()
+			pump(t, s, 300*time.Millisecond, nil)
+			for _, vk := range []uintptr{0x0D, 0x20} { // Enter, Leertaste
+				pKeybd.Call(vk, 0, 0, 0)
+				pump(t, s, 50*time.Millisecond, nil)
+				pKeybd.Call(vk, 0, 2, 0)
+				pump(t, s, 300*time.Millisecond, nil)
+			}
+			pump(t, s, time.Second, nil)
+		}
+		warte(`"befehl":"bereit"`)
+
+		schalter := &hauptfenster.Knopf{Befehl: "automatik", Name: "bericht/morgens", Text: "Automatisch ausführen"}
+		start := hauptfenster.Ansicht{Typ: "ansicht", Stand: "angemeldet", Bild: "startseite", Person: "Testperson", SkripteTitel: "Skripte",
+			Skripte: []hauptfenster.Zeile{{Name: "bericht", Knopf: hauptfenster.Knopf{Befehl: "starten", Name: "bericht", Text: "Starten"},
+				Plaene: []hauptfenster.PlanZeile{{Name: "bericht/morgens", Text: "Automatisch ausführen", Info: "werktags um 10:00 Uhr", Schalter: schalter}}}},
+			Fern: &hauptfenster.Fern{Text: "Fernstart: mit Rückfrage", Knopf: hauptfenster.Knopf{Befehl: "fern_auf", Text: "Ändern"}}}
+		schicke(start)
+		if got := zp(`input[data-befehl="automatik"]`); got != "STRONG;;Fernstart ändern" {
+			t.Errorf("Häkchen oder Fußzeile: %q", got)
+		}
+		if !gesendet(`"befehl":"automatik","name":"bericht/morgens"`) {
+			t.Errorf("Häkchen meldet nichts: %v", befehle())
+		}
+		start.Skripte[0].Plaene[0].An = true
+		schicke(start)
+		if got := zp(""); !strings.Contains(got, ";bericht/morgens;") {
+			t.Errorf("Stand des Programms nicht gezeigt: %q", got)
+		}
+
+		wahl := func(wert, text string, an bool) hauptfenster.Wahl {
+			return hauptfenster.Wahl{Knopf: hauptfenster.Knopf{Befehl: "fern", Name: wert, Text: text}, Info: "Erklärung", An: an}
+		}
+		fern := hauptfenster.Ansicht{Typ: "ansicht", Stand: "fernstart", Bild: "fernstart", Titel: "Fernstart", Text: "Text",
+			Wahl:    []hauptfenster.Wahl{wahl("aus", "Aus", true), wahl("bestaetigen", "Mit Rückfrage", false)},
+			Knoepfe: []hauptfenster.Knopf{{Befehl: "fern_zu", Text: "Fertig", Haupt: true}}}
+		schicke(fern)
+		if got := zp(""); got != "H1;aus;" {
+			t.Errorf("Fernstart: Fokus oder Stellung: %q", got)
+		}
+		vorher := len(befehle())
+		tasten()
+		if n := len(befehle()); n != vorher {
+			t.Errorf("Enter oder Leertaste stellen den Regler: %v", befehle())
+		}
+		if got := zp(`input[value="bestaetigen"]`); got != "H1;aus;" && got != "INPUT;aus;" {
+			t.Errorf("der Regler folgt dem Klick statt dem Programm: %q", got)
+		}
+		if !gesendet(`"befehl":"fern","name":"bestaetigen"`) {
+			t.Errorf("Regler meldet nichts: %v", befehle())
+		}
+		fern.Wahl[0].An, fern.Wahl[1].An = false, true
+		schicke(fern)
+		if got := zp(""); !strings.Contains(got, ";bestaetigen;") {
+			t.Errorf("neuer Stand nach dem Klick nicht gezeigt: %q", got)
+		}
+
+		einw := hauptfenster.Ansicht{Typ: "ansicht", Stand: "einwilligung", Bild: "einwilligung", Titel: "„bericht“ automatisch ausführen?",
+			Merkmale: []hauptfenster.Merkmal{{Titel: "Termin", Wert: "werktags um 10:00 Uhr"}}, Text: "Text",
+			Knoepfe: []hauptfenster.Knopf{{Befehl: "ja", Text: "Einschalten", Haupt: true}, {Befehl: "nein", Text: "Abbrechen"}}}
+		schicke(einw)
+		if got := zp(""); got != "H1;;" {
+			t.Errorf("Einwilligung: Fokus %q", got)
+		}
+		tasten()
+		if gesendet(`"befehl":"ja"`) {
+			t.Errorf("Enter oder Leertaste schalten ein: %v", befehle())
+		}
+		zp(`button[data-befehl="ja"]`)
+		if !gesendet(`"befehl":"ja"`) {
+			t.Errorf("Einschalten meldet nichts: %v", befehle())
 		}
 	}
 }

@@ -11,7 +11,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -148,5 +150,102 @@ func TestRuntimeOpenMitSitzung(t *testing.T) {
 	}
 	if _, err := b.rt.OpenMit("demo", nil); err == nil {
 		t.Fatal("ohne Sitzung geöffnet")
+	}
+}
+
+// Zeitpläne und Fernstart (#2136 A2): Felder der Liste, Angebot, Annahme, Ablehnung und Regler kommen unverändert bei
+// der Steuerung an; ein Kern ohne die Route ist „nicht unterstützt“.
+func TestAnlageAdapterZeitplaene(t *testing.T) {
+	geheimnis, wert := zufall43(), strings.Repeat("4", 64)
+	const angebot = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	bis := time.Now().Add(4 * time.Minute).UTC().Truncate(time.Second)
+	var alt atomic.Bool
+	var gesehen []string
+	var mu sync.Mutex
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		pfad := strings.TrimPrefix(r.URL.Path, "/api/device/v1/anmeldung/")
+		body, _ := io.ReadAll(r.Body)
+		if pfad != "start" && pfad != "abschluss" && pfad != "liste" {
+			mu.Lock()
+			gesehen = append(gesehen, pfad+" "+string(body))
+			mu.Unlock()
+		}
+		if alt.Load() && pfad == "angebote" {
+			w.WriteHeader(404)
+			io.WriteString(w, `{"error":{"class":"not_found","message":"x"}}`)
+			return
+		}
+		switch pfad {
+		case "start":
+			io.WriteString(w, `{"authorize_url":"https://login.example.com/a","vergleichszahl":"000123"}`)
+		case "abschluss":
+			json.NewEncoder(w).Encode(map[string]any{"kennung": "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "startgeheimnis": geheimnis, "expires_at": time.Now().Add(time.Hour).Format(time.RFC3339Nano), "anzeigename": "Erika"})
+		case "liste":
+			io.WriteString(w, `{"apps":[],"skripte":[{"name":"abgleich","hoechstdauer_s":600,"zeitplaene":[{"name":"morgens","cron":"0 10 * * 1-5","zeitzone":"Europe/Berlin","eingabe":{"konto":"Geschäftskonto"},"quelle":"speicher","werkzeuge":["konto_lesen"],"naechster":"2030-01-02T09:00:00Z","pruefwert":"`+wert+`"}]}],"fernstart":{"regler":"bestaetigen","ohne_rueckfrage_erlaubt":true}}`)
+		case "angebote":
+			io.WriteString(w, `{"angebot":{"id":"`+angebot+`","skript":"abgleich","herkunft":"zeitplan","eingabe":{"a":1},"ohne_rueckfrage":true,"gueltig_bis":"`+bis.Format(time.RFC3339)+`","zeitplan":"morgens","pruefwert":"`+wert+`"}}`)
+		case "angebote/annehmen":
+			io.WriteString(w, `{"run":"desktop:aaaaaaaaaaaaaaaa:j1","einmalschluessel":"KLICKKLICKKLICKKLICKKLICKK","gueltig_s":60}`)
+		case "angebote/ablehnen":
+			w.WriteHeader(204)
+		case "fernstart":
+			io.WriteString(w, `{"regler":"aus","ohne_rueckfrage_erlaubt":true}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	anlage, err := NewAnlage(client.Trust{URL: srv.URL, CA: ca})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer anlage.Close()
+	ctx := context.Background()
+	zugang, err := anlage.Abschluss(ctx, "code", "v"+strings.Repeat("a", 42), func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := zugang.Sitzung
+	defer s.Close()
+	liste, err := s.Liste(ctx)
+	if err != nil || liste.Fernstart == nil || *liste.Fernstart != (hauptfenster.Fernstart{Regler: "bestaetigen", OhneRueckfrageErlaubt: true}) {
+		t.Fatalf("%+v %v", liste.Fernstart, err)
+	}
+	if len(liste.Skripte) != 1 || len(liste.Skripte[0].Plaene) != 1 {
+		t.Fatalf("%+v", liste.Skripte)
+	}
+	if p := liste.Skripte[0].Plaene[0]; p.Name != "morgens" || p.Cron != "0 10 * * 1-5" || p.Zeitzone != "Europe/Berlin" || p.Quelle != "speicher" ||
+		string(p.Eingabe) != `{"konto":"Geschäftskonto"}` || !slices.Equal(p.Werkzeuge, []string{"konto_lesen"}) || p.Pruefwert != wert || p.Naechster.IsZero() {
+		t.Fatalf("%+v", p)
+	}
+	a, err := s.Angebot(ctx)
+	if err != nil || a == nil || a.ID != angebot || a.Skript != "abgleich" || a.Herkunft != "zeitplan" || string(a.Eingabe) != `{"a":1}` ||
+		!a.OhneRueckfrage || !a.GueltigBis.Equal(bis) || a.Zeitplan != "morgens" || a.Pruefwert != wert {
+		t.Fatalf("%+v %v", a, err)
+	}
+	lauf, err := s.Annehmen(ctx, angebot, true)
+	if err != nil || lauf.Run == "" || lauf.Einmalschluessel == "" {
+		t.Fatal(err)
+	}
+	if err := s.Ablehnen(ctx, angebot); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := s.Regler(ctx, "aus"); err != nil || f.Regler != "aus" || !f.OhneRueckfrageErlaubt {
+		t.Fatal(f, err)
+	}
+	mu.Lock()
+	want := []string{"angebote ", `angebote/annehmen {"angebot":"` + angebot + `","ohne_rueckfrage":true}`, `angebote/ablehnen {"angebot":"` + angebot + `"}`, `fernstart {"regler":"aus"}`}
+	for i, w := range want {
+		if i >= len(gesehen) || !strings.HasPrefix(gesehen[i], w) {
+			t.Fatalf("%q", gesehen)
+		}
+	}
+	mu.Unlock()
+	alt.Store(true)
+	if a, err := s.Angebot(ctx); a != nil || hauptfenster.Klasse(err) != "nicht_unterstuetzt" {
+		t.Fatal(a, err)
 	}
 }

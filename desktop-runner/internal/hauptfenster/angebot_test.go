@@ -605,7 +605,7 @@ func TestPruefwertAbweichendKeinStart(t *testing.T) {
 				return len(z.Plaene) == 1 && z.Plaene[0].Banner != nil && strings.Contains(z.Plaene[0].Banner.Text, c.want)
 			})
 			b := w.zeile().Plaene[0]
-			if b.Banner.Titel != "Geändert: „abgleich“" || b.Schalter != nil || b.Banner.Ja.Text != "Weiter automatisch" || b.Banner.Nein.Text != "Nicht mehr" ||
+			if b.Banner.Titel != "Zeitplan geändert: „abgleich“" || b.Schalter != nil || b.Banner.Ja.Text != "Weiter automatisch" || b.Banner.Nein.Text != "Nicht mehr" ||
 				!strings.Contains(b.Banner.Text, "Soll das Skript hier weiter automatisch laufen? Bis Sie entscheiden, läuft es nicht von allein.") {
 				t.Fatalf("%+v %+v", b, b.Banner)
 			}
