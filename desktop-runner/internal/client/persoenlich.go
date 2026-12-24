@@ -19,11 +19,12 @@ import (
 // Gerätetoken selbst (E10) und läuft dann genau bis zum Ende der Sitzung. Danach fällt alles Personenbezogene weg (E8).
 
 // Dateien im Zustand, die die Anmeldung überleben: Halt am Gerät, die Uhr, die zuletzt genutzte Adresse (keine
-// Personendaten) und das Log mit festen Codes. Dazu die Sperrdatei, die main nennt.
+// Personendaten), die Auswahl „Automatisch ausführen“ (zustimmung.go) und das Log mit festen Codes. Dazu die
+// Sperrdatei, die main nennt.
 const anlageDatei = "anlage"
 
 func ueberlebt(name, sperre string) bool {
-	return name == sperre || name == "halt" || name == "clock" || name == anlageDatei || name == "runner.log" || strings.HasPrefix(name, "runner.log.")
+	return name == sperre || name == "halt" || name == "clock" || name == anlageDatei || name == zustimmungDatei || name == "runner.log" || strings.HasPrefix(name, "runner.log.")
 }
 
 // abmeldeFrist begrenzt das Warten auf das Ende eines Laufs beim Abmelden.
@@ -178,6 +179,7 @@ func (p *Persoenlich) panelStatus() panel.Message {
 			return m
 		}
 		m.Modus, m.Adresse = panel.ModusPersoenlich, s.adresse
+		m.Frei = s.engine.frei()
 		// Skripte starten hier nur aus dem Hauptfenster; „setup_start“ weist der Läufer ab, also nennt er keine.
 		m.Setups = []panel.Setup{}
 	} else {
@@ -210,6 +212,8 @@ func (p *Persoenlich) panelCommand(ctx context.Context, m panel.Message) panel.M
 	s, ruhe := p.aktuell()
 	switch m.Type {
 	case "status":
+	case "zustimmung_lesen", "zustimmung_setzen":
+		return p.zustimmung(m)
 	case "anmeldung_vorbereiten":
 		return p.vorbereiten(m.Adresse)
 	case "anmeldung_fertig":

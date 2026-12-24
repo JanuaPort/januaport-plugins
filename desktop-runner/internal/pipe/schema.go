@@ -84,6 +84,12 @@ type Message struct {
 	Kennung          string `json:"kennung"`
 	Pruefwert        string `json:"pruefwert"`
 	Einmalschluessel string `json:"einmalschluessel"`
+	// „Automatisch ausführen“ (#2136 A2), siehe zustimmung.go. Person ist eine Marke ohne Namen.
+	Person      string      `json:"person"`
+	Zustimmung  *Zustimmung `json:"zustimmung"`
+	Gespeichert bool        `json:"gespeichert"`
+	// Frei: Am persönlichen Rechner kam seit der Frist des Läufers keine Eingabe; nur im Zustand, nur true.
+	Frei bool `json:"frei"`
 }
 
 // Folge ist die Freigabe: Die App, der Pin und das Ende (UTC) der Frist. Sie trägt kein Geheimnis und keine Zeitpunkte
@@ -156,13 +162,19 @@ func fields(kind string, server bool) (required, optional string) {
 			return "type einmalschluessel", ""
 		case "neu_laden", "abmelden":
 			return "type", ""
+		case "zustimmung_lesen":
+			return "type person", "zustimmung"
+		case "zustimmung_setzen":
+			return "type", "person zustimmung"
 		}
 	} else {
 		switch kind {
 		case "zustand":
-			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart modus adresse adresse_fest frueher"
+			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart modus adresse adresse_fest frueher frei"
 		case "anmeldung_bereit":
 			return "type pruefwert adresse", ""
+		case "zustimmung":
+			return "type gespeichert", "zustimmung"
 		case "hinweis":
 			return "type code", ""
 		case "frage":
@@ -292,6 +304,15 @@ func decode(b []byte, server bool) (Message, error) {
 		valid = name(m.Kennung)
 	case "lauf_abholen":
 		valid = name(m.Einmalschluessel)
+	case "zustimmung_lesen":
+		valid = Hexwert(m.Person) && zustimmungValid(raw["zustimmung"], m.Zustimmung) &&
+			(m.Zustimmung == nil || m.Zustimmung.nurSchluessel())
+	case "zustimmung_setzen":
+		_, person := raw["person"]
+		valid = zustimmungValid(raw["zustimmung"], m.Zustimmung) && person == (m.Zustimmung != nil) &&
+			(!person || Hexwert(m.Person))
+	case "zustimmung":
+		valid = zustimmungValid(raw["zustimmung"], m.Zustimmung)
 	case "anmeldung_bereit":
 		valid = pruefwert(m.Pruefwert) && bounded(m.Adresse, maxAdresse)
 	case "fehler":
@@ -329,6 +350,9 @@ func decode(b []byte, server bool) (Message, error) {
 		}
 		if v, ok := raw["frueher"]; ok {
 			valid = valid && m.Modus == ModusWartet && string(bytes.TrimSpace(v)) == "true"
+		}
+		if v, ok := raw["frei"]; ok {
+			valid = valid && m.Modus == ModusPersoenlich && string(bytes.TrimSpace(v)) == "true"
 		}
 		if _, ok := raw["adresse"]; ok {
 			valid = valid && bounded(m.Adresse, maxAdresse)
@@ -422,6 +446,19 @@ func (m Message) MarshalJSON() ([]byte, error) {
 	case "lauf_abholen":
 		v["einmalschluessel"] = m.Einmalschluessel
 	case "neu_laden", "abmelden":
+	case "zustimmung_lesen", "zustimmung_setzen":
+		if m.Person != "" {
+			v["person"] = m.Person
+		}
+		if m.Zustimmung != nil {
+			v["zustimmung"] = m.Zustimmung
+		}
+	case "zustimmung":
+		server = true
+		v["gespeichert"] = m.Gespeichert
+		if m.Zustimmung != nil {
+			v["zustimmung"] = m.Zustimmung
+		}
 	case "anmeldung_bereit":
 		server = true
 		v["pruefwert"] = m.Pruefwert
@@ -462,6 +499,9 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		}
 		if m.Frueher {
 			v["frueher"] = true
+		}
+		if m.Frei {
+			v["frei"] = true
 		}
 	case "hinweis":
 		server = true
