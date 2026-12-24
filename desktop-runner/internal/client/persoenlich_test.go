@@ -552,3 +552,23 @@ func TestPersoenlichKonfiguration(t *testing.T) {
 		t.Fatal("Konto angenommen")
 	}
 }
+
+// Am persönlichen Rechner starten Skripte nur aus dem Hauptfenster: Der Zustand nennt keine Setups, denn
+// „setup_start“ weist der Läufer dort ab.
+func TestPersoenlichZustandOhneSetups(t *testing.T) {
+	b := neuesPersBed(t)
+	m := l1Manifest()
+	m.Pins[0].Setups = []Setup{{Name: "taeglich", Label: "Täglich", Input: json.RawMessage(`{}`), Frei: []FreeField{}}}
+	signed, cred := l1Sign(t, encode(m), m.DeviceID)
+	b.kern.mu.Lock()
+	b.kern.signed, b.kern.pubkey = signed, cred.Pubkey
+	b.kern.mu.Unlock()
+	b.anmelden()
+	b.p.mu.Lock()
+	engine := b.p.sitzung.engine
+	b.p.mu.Unlock()
+	b.warte("Setups im Manifest", func() bool { return len(engine.panelStatus().Setups) == 1 })
+	if s := b.status(); s.Modus != panel.ModusPersoenlich || len(s.Setups) != 0 {
+		t.Fatalf("%+v", s.Setups)
+	}
+}
