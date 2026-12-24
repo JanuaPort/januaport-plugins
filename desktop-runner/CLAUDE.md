@@ -82,6 +82,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/platform/vorgabe*.go` | Vorgabe der IT für die Adresse der Anlage (Registry) |
 | `internal/fenster/speicher.go`, `internal/fensterio/inhalt_windows.go`, `haupt.go`, `haupt_windows.go` | Seite nur aus dem Arbeitsspeicher, Hauptfenster unter Windows, Verbindung zur Anlage und zur Pipe |
 | `cmd/bedienfeld/haupt_windows.go`, `zeigen_windows.go`, `internal/panel/start.go` | Hauptfenster im Bedienfeld und Signal „zeigen“ (Invariante 16) |
+| `internal/setup/` | Setup (#2136 Paket B): Ablauf von Installieren, Aktualisieren und Entfernen mit Nähten, noch ohne Windows-Adapter und EXE ([CLAUDE.md](internal/setup/CLAUDE.md)) |
 
 ## Invarianten
 
