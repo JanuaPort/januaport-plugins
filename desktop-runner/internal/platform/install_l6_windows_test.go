@@ -92,7 +92,7 @@ func testWindowsL6Installation(t *testing.T) {
 	if _, err := installPair(a, b, menu, exe); err != nil {
 		t.Fatal(err)
 	}
-	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, dir) || arguments != "" {
+	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, dir) || arguments != panelmodell.ZeigenArgument {
 		t.Fatal("Startmenü-Verknüpfung", target, workdir, arguments, err)
 	}
 	for _, n := range []nativeAutostart{a, b} {
