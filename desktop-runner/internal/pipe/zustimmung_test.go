@@ -11,12 +11,12 @@ import (
 // Nachrichten, der Läufer antwortet mit einer dritten. Dazu meldet der Zustand, ob der Rechner gerade frei ist.
 
 const (
-	testPerson   = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	testPruefKey = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	testPerson    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	testPruefwert = "4444444444444444444444444444444444444444444444444444444444444444"
 )
 
 func voll() *Zustimmung {
-	return &Zustimmung{Skript: "kontoauszuege", Zeitplan: "morgens", Pruefwert: testPruefKey,
+	return &Zustimmung{Skript: "kontoauszuege", Zeitplan: "morgens", Pruefwert: testPruefwert,
 		Cron: "0 10 * * 1-5", Zeitzone: "Europe/Berlin", Eingabe: "Konto: Geschäftskonto", Quelle: "speicher", Werkzeuge: "a, b"}
 }
 
@@ -78,7 +78,7 @@ func TestZustimmungNachrichtenGeschlossen(t *testing.T) {
 		`{"type":"zustimmung_lesen"}`,
 		`{"type":"zustimmung_lesen","person":"kurz"}`,
 		`{"type":"zustimmung_lesen","person":"` + testPerson + `","zustimmung":{"skript":"a"}}`,
-		`{"type":"zustimmung_lesen","person":"` + testPerson + `","zustimmung":{"skript":"a","zeitplan":"b","pruefwert":"` + testPruefKey + `"}}`,
+		`{"type":"zustimmung_lesen","person":"` + testPerson + `","zustimmung":{"skript":"a","zeitplan":"b","pruefwert":"` + testPruefwert + `"}}`,
 		`{"type":"zustimmung_setzen","person":"` + testPerson + `"}`,
 		`{"type":"zustimmung_setzen","zustimmung":{"skript":"a","zeitplan":"b"}}`,
 		`{"type":"zustimmung_setzen","person":"` + testPerson + `","zustimmung":null}`,
