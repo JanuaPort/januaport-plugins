@@ -168,6 +168,13 @@ func (s *Steuerung) wake() {
 	}
 }
 
+// Bereit sagt, ob der Läufer schon seinen Zustand genannt hat; vorher kennt das Fenster kein Bild.
+func (s *Steuerung) Bereit() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st != stLaden
+}
+
 // Persoenlich sagt, ob dieser Rechner ohne Kopplung läuft und das Fenster also gebraucht wird.
 func (s *Steuerung) Persoenlich() bool {
 	s.mu.Lock()

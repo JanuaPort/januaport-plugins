@@ -28,6 +28,9 @@ type openResult struct {
 	name string
 	o    *fensterio.Opened
 	err  error
+	// mit: mit der Sitzung aus der Anmeldung geöffnet; sitzung nennt welche (#2136).
+	mit     bool
+	sitzung uint64
 }
 
 // wake weckt den UI-Thread aus jeder Goroutine und blockiert nie.
@@ -40,6 +43,25 @@ func (a *application) sendCommand(m pipe.Message) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// startHaupt verdrahtet das Hauptfenster mit dieser Verbindung und diesen App-Fenstern. Ohne Zustandsordner bleibt
+// es weg; das Menü arbeitet wie bisher.
+func (a *application) startHaupt(rt *fensterio.Runtime) {
+	h, err := fensterio.NewHaupt(fensterio.HauptConfig{
+		Runtime: rt, Senden: a.sendCommand, Wake: a.wake,
+		AppOeffnen: a.openMit, AppsSchliessen: a.appsSchliessen, Dialog: a.hauptDialog,
+	})
+	if err == nil {
+		a.haupt = h
+	}
+}
+
+func (a *application) endeHaupt() {
+	if a.haupt != nil {
+		a.haupt.Ende()
+		a.haupt = nil
 	}
 }
 
@@ -58,14 +80,15 @@ func (a *application) drainApps() {
 			for _, s := range a.surfaces {
 				s.UpdateApps(l)
 			}
-			a.model.SetApps(l.Names)
-			a.applyHotkeys(l)
-			a.render()
+			a.menueApps()
 		case r := <-a.opened:
 			a.handleOpened(r)
 		default:
 			for _, s := range a.surfaces {
 				s.Pump()
+			}
+			if a.haupt != nil {
+				a.haupt.Pumpen()
 			}
 			return
 		}
@@ -86,7 +109,7 @@ func (a *application) openApp(name string) {
 	a.opening[name] = true
 	a.openAsync(name, func(o *fensterio.Opened, err error) {
 		select {
-		case a.opened <- openResult{name, o, err}:
+		case a.opened <- openResult{name: name, o: o, err: err}:
 			a.wake()
 		case <-a.ctx.Done():
 			if o != nil {
@@ -97,6 +120,13 @@ func (a *application) openApp(name string) {
 }
 
 func (a *application) handleOpened(r openResult) {
+	// Ein Ergebnis aus einer beendeten Sitzung bekommt nichts mehr, auch keinen Hinweis; opening gehört schon der neuen.
+	if r.mit && r.sitzung != a.sitzungNr {
+		if r.o != nil {
+			r.o.Close()
+		}
+		return
+	}
 	// Erst nach dem Start freigeben: ein zweiter Klick während NewSurface öffnet kein zweites Fenster auf demselben Profil.
 	defer delete(a.opening, r.name)
 	if r.err != nil || r.o == nil {
@@ -106,7 +136,9 @@ func (a *application) handleOpened(r openResult) {
 	name := r.name
 	// Die Liste ohne diese App kann eingetroffen sein, während sie noch öffnete: CloseMissing fand dann kein Fenster,
 	// und die Liste meldet nur Änderungen (#1342). Ohne diese Prüfung bliebe das Fenster samt gesperrtem Profil offen.
-	if !fensterio.StillAssigned(a.apps.Names, name) {
+	// Mit der Sitzung kann die Liste des Läufers noch älter sein als die geöffnete App; dann gilt die App.
+	aelter := r.mit && a.apps.ManifestSeq < r.o.ManifestSeq
+	if !aelter && !fensterio.StillAssigned(a.apps.Names, name) {
 		r.o.Close()
 		return
 	}
@@ -181,6 +213,7 @@ func (a *application) closeAux() {
 	h := a.aux
 	a.aux = 0
 	a.auxLink = nil
+	a.auxErneut = nil
 	if h != 0 {
 		destroyWindow.Call(h)
 	}
@@ -189,6 +222,16 @@ func (a *application) closeAux() {
 // auxCommand: Knopf 0 ist bei der Linkfrage „Öffnen“; ein zu früher Klick darauf wird verworfen und der Dialog
 // bleibt offen. Alles andere schließt nur, sofort.
 func (a *application) auxCommand(button int) {
+	if erneut := a.auxErneut; erneut != nil {
+		a.closeAux()
+		if button == 0 {
+			a.embedding = true
+			erneut()
+			a.embedding = false
+			a.wake()
+		}
+		return
+	}
 	link := a.auxLink
 	if link != nil && button == 0 && !a.linkschutz.DarfOeffnen(time.Now()) {
 		return

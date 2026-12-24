@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -65,6 +66,7 @@ const (
 	showNoActivate   = 4                             // SW_SHOWNOACTIVATE
 	wmEvents         = 0x8001
 	wmTray           = 0x8002
+	wmZeigen         = 0x8003    // „zeigen“ vom zweiten Start, ohne Daten
 	trayFlags        = 1 | 2 | 4 // MESSAGE | ICON | TIP. Kein NIF_INFO: Der Hinweis ist ein eigener NIM_MODIFY (notify).
 )
 
@@ -141,6 +143,12 @@ type application struct {
 	auxLink    *fensterio.Link
 	linkschutz fenster.Linkschutz // Wartezeit und Pause der Linkfrage
 	embedding  bool
+
+	// #2136: Hauptfenster der Anmeldung mit dem Firmenkonto.
+	haupt       hauptFenster
+	zeigenOffen bool   // „zeigen“ verlangt, aber noch kein Zustand vom Läufer
+	sitzungNr   uint64 // zählt die beendeten Sitzungen; späte App-Fenster verfallen
+	auxErneut   func()
 }
 
 var app *application
@@ -151,9 +159,15 @@ func main() {
 	// Vor dem ersten Fenster: sonst zieht Windows bei Skalierung über 100 % alle Fenster als Bitmap hoch (unscharf).
 	// Ein Fehler hier bricht den Start nie ab; das Bedienfeld läuft dann wie bisher unscharf.
 	dpi.DeclareAwareness()
-	// Zweites Bedienfeld desselben Benutzers: sofort und still beenden (#1653). Nichts davor öffnet ein Fenster, und das
-	// erste Bedienfeld wird weder nach vorn geholt noch benachrichtigt (Invariante 16, 19).
+	// Ohne Argument (Autostart) oder mit genau „zeigen“ (Startmenü, #2136); alles andere endet still.
+	zeigen, gueltig := panel.StartArt(os.Args[1:])
+	if !gueltig {
+		return
+	}
+	// Zweites Bedienfeld desselben Benutzers: sofort beenden (#1653). Nichts davor öffnet ein Fenster; nur der Start
+	// über das Startmenü gibt dem ersten vorher das Signal „zeigen“ (Invariante 16).
 	if anotherInstance() {
+		zweiterStart(zeigen)
 		return
 	}
 	runtime.LockOSThread()
@@ -166,6 +180,9 @@ func main() {
 	a := &application{model: panel.New(), icons: map[string]uintptr{}, events: make(chan panelio.Event, 64), requests: make(chan panelio.Request, 32), cancel: cancel}
 	app = a
 	a.ctx = ctx
+	if zeigen {
+		a.zeigenOffen = true
+	}
 	a.appLists = make(chan fensterio.AppList, 4)
 	a.opened = make(chan openResult, 8)
 	a.surfaces = map[string]appSurface{}
@@ -209,10 +226,13 @@ func main() {
 	if id, _, _ := setTimer.Call(a.window, 1, 200, 0); id == 0 {
 		return
 	}
+	a.lauscheAufZeigen()
 	// K6b-2: Apps. Die Laufzeit liest nur (Reader), schreibt nie in den Zustand und löscht bei Widerruf nichts;
 	// Gateway, Brücke und Pipe-Gespräch laufen in Goroutinen von fensterio, nie auf diesem Thread.
 	if rt, err := fensterio.NewWindowsRuntime(a.exchange.Func(), a.wake); err == nil {
 		a.openAsync = rt.OpenAsync
+		a.startHaupt(rt)
+		defer a.endeHaupt()
 		go rt.Watch(ctx, 15*time.Second, func(l fensterio.AppList) {
 			select {
 			case a.appLists <- l:
@@ -263,6 +283,7 @@ func (a *application) apply(e panel.Effects) {
 	if e.Quit {
 		a.closeSurfaces()
 		a.closeAux()
+		a.endeHaupt()
 		a.cancel()
 		destroyWindow.Call(a.window)
 		return
@@ -307,9 +328,14 @@ func (a *application) eventsReady() {
 			} else {
 				a.exchange.Deliver(e.Raw)
 				a.apply(a.model.Receive(e.Raw, time.Now()))
+				if a.haupt != nil {
+					a.haupt.Nachricht(e.Raw)
+					a.menueApps()
+				}
 			}
 		default:
 			a.drainApps()
+			a.zeigenNachholen()
 			return
 		}
 	}
@@ -430,7 +456,19 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		case wmEvents:
 			a.eventsReady()
 			return 0
+		case wmZeigen:
+			// Jeder Prozess im selben Konto kann das senden: Es kann nur das Fenster zeigen, Daten verwirft es (F2).
+			if wp == 0 && lp == 0 {
+				a.zeigenOffen = true
+				a.zeigenNachholen()
+			}
+			return 0
 		case wmTray:
+			// Am persönlichen Rechner öffnet der Linksklick das Hauptfenster; das Menü bleibt beim Rechtsklick.
+			if lp == 0x202 && a.persoenlich() {
+				a.nachVorn()
+				return 0
+			}
 			if lp == 0x202 || lp == 0x205 {
 				a.menu()
 			}

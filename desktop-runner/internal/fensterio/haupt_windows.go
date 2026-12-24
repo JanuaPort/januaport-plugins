@@ -118,6 +118,9 @@ func (h *Haupt) Nachricht(roh []byte) {
 	}
 }
 
+// Bereit sagt, ob der Läufer schon seinen Zustand genannt hat.
+func (h *Haupt) Bereit() bool { return h.steuerung.Bereit() }
+
 // Persoenlich sagt, ob dieser Rechner ohne Kopplung läuft.
 func (h *Haupt) Persoenlich() bool { return h.steuerung.Persoenlich() }
 
