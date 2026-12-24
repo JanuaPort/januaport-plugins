@@ -102,6 +102,7 @@ func TestEntfernenWartetAufDasSkript(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			vorbereiten := func() *welt {
 				w := zuEntfernen(t)
+				w.rechner = Persoenlich
 				p := w.prozesse[0]
 				if alt {
 					w.altlaeufer()

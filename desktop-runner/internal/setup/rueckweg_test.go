@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"path/filepath"
 	"testing"
 )
 
@@ -86,8 +87,9 @@ func TestFehlerBeiNeuinstallation(t *testing.T) {
 	}
 }
 
-// Läuft der alte Stand nach dem Rückweg nicht oder ist er nicht ganz zurück, sagt das Setup nie, er laufe.
-func TestAlterStandLaeuftNicht(t *testing.T) {
+// Läuft der alte Stand nach dem Rückweg nicht oder ist er nicht ganz zurück, sagt das Setup nie, er laufe weiter.
+// „läuft gerade nicht“ steht nur da, wenn wirklich kein alter Läufer läuft.
+func TestRueckwegUnvollstaendig(t *testing.T) {
 	for name, scheitern := range map[string][]string{
 		"alter Start scheitert":  {"eintrag", "start:desktop-runner.exe"},
 		"Autostart nicht zurück": {"eintrag", "zurueck-autostart"},
@@ -102,8 +104,12 @@ func TestAlterStandLaeuftNicht(t *testing.T) {
 		if e.Code != CodeSteht {
 			t.Error(name, e, w.schritte)
 		}
-		if w.letzter().Kopf != "Das Update hat nicht geklappt, und JanuaPort läuft gerade nicht." {
-			t.Error(name, w.koepfe())
+		want := dialogFehlerSteht(string(e.Fehler))
+		if w.lebend(filepath.Join(w.ziel, LaeuferExe)) > 0 {
+			want = dialogFehlerOffen(string(e.Fehler))
+		}
+		if d := w.letzter(); d.Kopf != want.Kopf || d.Text != want.Text {
+			t.Error(name, d.Kopf, d.Text)
 		}
 		if w.gesperrt {
 			t.Error(name, "Sperre nicht frei")
@@ -128,6 +134,28 @@ func TestRueckwegBrichtKeinSkriptAb(t *testing.T) {
 	if d := w.letzter(); d.Kopf != "Das Update hat nicht geklappt." {
 		t.Error(d.Kopf)
 	}
+}
+
+// Der gerade gestartete Läufer hört vielleicht noch nicht auf „beenden“: Der Rückweg bittet wieder.
+func TestRueckwegWartetAufDenNeuenLaeufer(t *testing.T) {
+	w := installierteWelt(t)
+	var neu *prozess
+	w.nachSchritt["start:desktop-runner.exe"] = func() {
+		if neu == nil {
+			neu = w.prozesse[len(w.prozesse)-1]
+			neu.ereignis = false
+		}
+	}
+	rufe := 0
+	w.nachSchritt["beenden"] = func() {
+		if rufe++; neu != nil && rufe > 2 {
+			neu.ereignis = true
+		}
+	}
+	w.scheitern["start:jnpt-bedienfeld.exe"] = 1
+	vorher := w.stand()
+	soll(t, w.lauf(Still), CodeZurueck, FehlerStart)
+	w.unveraendert(vorher)
 }
 
 // Nach jedem einzelnen Schritt endet der Setup-Prozess. Ein neuer Lauf ergibt immer genau eine vollständige
