@@ -185,11 +185,14 @@ func (s *PCSitzung) ruf(ctx context.Context, endpoint string, body any, want int
 }
 
 // PCApp und PCSkript sind, was die Person an diesem Rechner jetzt darf.
-type PCApp struct{ Name, Mode, Commit string }
+type PCApp struct{ Name, Mode, Commit, Titel string }
 type PCSkript struct {
-	Name         string
-	Hoechstdauer time.Duration
-	Zeitplaene   []PCPlan
+	Name, Titel, Beschreibung string
+	Hoechstdauer              time.Duration
+	Felder                    []PCFeld
+	// NichtStartbar: Das Skript braucht eine Eingabe, die dieses Fenster nicht zeigen kann.
+	NichtStartbar bool
+	Zeitplaene    []PCPlan
 }
 type PCListe struct {
 	Apps    []PCApp
@@ -204,11 +207,16 @@ func (s *PCSitzung) Liste(ctx context.Context) (PCListe, error) {
 			Name   string `json:"name"`
 			Mode   string `json:"mode"`
 			Commit string `json:"commit"`
+			Titel  string `json:"titel"`
 		} `json:"apps"`
 		Skripte []struct {
-			Name     string        `json:"name"`
-			Sekunden int           `json:"hoechstdauer_s"`
-			Plaene   []planKoerper `json:"zeitplaene"`
+			Name          string          `json:"name"`
+			Titel         string          `json:"titel"`
+			Beschreibung  string          `json:"beschreibung"`
+			Sekunden      int             `json:"hoechstdauer_s"`
+			Felder        json.RawMessage `json:"felder"`
+			NichtStartbar string          `json:"nicht_startbar"`
+			Plaene        []planKoerper   `json:"zeitplaene"`
 		} `json:"skripte"`
 		Fernstart *struct {
 			Regler  string `json:"regler"`
@@ -221,12 +229,16 @@ func (s *PCSitzung) Liste(ctx context.Context) (PCListe, error) {
 	var l PCListe
 	for _, a := range out.Apps {
 		if fenster.ValidAppName(a.Name) {
-			l.Apps = append(l.Apps, PCApp{a.Name, a.Mode, a.Commit})
+			l.Apps = append(l.Apps, PCApp{a.Name, a.Mode, a.Commit, a.Titel})
 		}
 	}
 	for _, k := range out.Skripte {
 		if fenster.ValidAppName(k.Name) && k.Sekunden >= 0 && k.Sekunden <= 86400 {
-			skript := PCSkript{Name: k.Name, Hoechstdauer: time.Duration(k.Sekunden) * time.Second}
+			skript := PCSkript{Name: k.Name, Titel: k.Titel, Beschreibung: k.Beschreibung, Hoechstdauer: time.Duration(k.Sekunden) * time.Second}
+			felder, sperrt := pcFelder(k.Felder)
+			if skript.NichtStartbar = sperrt || k.NichtStartbar != ""; !skript.NichtStartbar {
+				skript.Felder = felder
+			}
 			for _, p := range k.Plaene {
 				if plan, ok := pcPlan(p); ok {
 					skript.Zeitplaene = append(skript.Zeitplaene, plan)
@@ -249,15 +261,19 @@ type PCLauf struct {
 
 func (l PCLauf) Format(f fmt.State, _ rune) { _, _ = fmt.Fprint(f, "PCLauf(***)") }
 
-// Starten startet ein Skript auf diesem Rechner, ohne Eingaben.
-func (s *PCSitzung) Starten(ctx context.Context, skript string) (PCLauf, error) {
-	if !fenster.ValidAppName(skript) {
+// Starten startet ein Skript auf diesem Rechner; ohne Eingabe mit einem leeren Objekt. Geprüft wird die Eingabe von
+// der Anlage, hier nur, dass sie ein Objekt in ihrer Größengrenze ist.
+func (s *PCSitzung) Starten(ctx context.Context, skript string, eingabe json.RawMessage) (PCLauf, error) {
+	if len(eingabe) == 0 {
+		eingabe = json.RawMessage("{}")
+	}
+	if !fenster.ValidAppName(skript) || !pcEingabe(eingabe) {
 		return PCLauf{}, ErrProtocol
 	}
 	body := struct {
-		Skript  string   `json:"skript"`
-		Eingabe struct{} `json:"eingabe"`
-	}{Skript: skript}
+		Skript  string          `json:"skript"`
+		Eingabe json.RawMessage `json:"eingabe"`
+	}{skript, eingabe}
 	return s.lauf(ctx, "laeufe", body)
 }
 
@@ -351,7 +367,7 @@ func PCKlasse(err error) string {
 		}
 		switch he.Class {
 		case "anmeldung_aus", "kein_zugriff", "platz_gesperrt", "belegt", "restzeit", "nicht_bereit", "nicht_verbunden", "angehalten",
-			"rueckfrage_noetig", "angebot_weg", "geaendert", "nicht_erlaubt":
+			"rueckfrage_noetig", "angebot_weg", "geaendert", "nicht_erlaubt", "eingabe_ungueltig", "nicht_startbar":
 			return he.Class
 		}
 		return "fehler"

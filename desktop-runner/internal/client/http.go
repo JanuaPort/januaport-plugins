@@ -61,6 +61,8 @@ type StartReply struct {
 type HTTPError struct {
 	Status int
 	Class  string
+	// Feld und Grund nennt nur die Ablehnung einer Skript-Eingabe (#2202); der Text der Anlage zählt nie.
+	Feld, Grund string
 }
 
 func (e *HTTPError) Error() string { return "http_error" }
@@ -443,6 +445,8 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 			Error struct {
 				Class   string `json:"class"`
 				Message string `json:"message"`
+				Feld    string `json:"feld,omitempty"`
+				Grund   string `json:"grund,omitempty"`
 			} `json:"error"`
 		}
 		if strict(b, &v) != nil {
@@ -452,7 +456,7 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 		if offset.Abs() >= time.Minute {
 			return nil, res.StatusCode, "", PairClockOffset(offset)
 		}
-		return nil, res.StatusCode, "", &HTTPError{res.StatusCode, v.Error.Class}
+		return nil, res.StatusCode, "", &HTTPError{Status: res.StatusCode, Class: v.Error.Class, Feld: v.Error.Feld, Grund: v.Error.Grund}
 	}
 	if res.StatusCode != 200 {
 		return nil, res.StatusCode, "", ErrProtocol
