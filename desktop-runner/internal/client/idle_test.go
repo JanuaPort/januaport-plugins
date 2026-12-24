@@ -68,7 +68,7 @@ func TestIdleWirdNieAlsAccountGemeldet(t *testing.T) {
 func resultKey(i int) string { return time.Unix(int64(i*60), 0).UTC().Format(time.RFC3339) }
 
 func TestAbgelehntesErgebnisStautDenRueckstauNicht(t *testing.T) { // L2
-	bad := &HTTPError{400, "invalid"}
+	bad := &HTTPError{Status: 400, Class: "invalid"}
 	attemptsUntilDrop := func(t *testing.T, st *State) int {
 		t.Helper()
 		for n := 1; n <= 100; n++ {
@@ -111,10 +111,10 @@ func TestAbgelehntesErgebnisStautDenRueckstauNicht(t *testing.T) { // L2
 	})
 	t.Run("andere Fehler verwerfen nie", func(t *testing.T) {
 		for name, err := range map[string]error{
-			"503":       &HTTPError{503, "unavailable"},
-			"429":       &HTTPError{429, "rate"},
-			"409 ended": &HTTPError{409, "ended"},
-			"401":       &HTTPError{401, "unauthorized"},
+			"503":       &HTTPError{Status: 503, Class: "unavailable"},
+			"429":       &HTTPError{Status: 429, Class: "rate"},
+			"409 ended": &HTTPError{Status: 409, Class: "ended"},
+			"401":       &HTTPError{Status: 401, Class: "unauthorized"},
 			"Protokoll": ErrProtocol,
 			"Netz":      context.DeadlineExceeded,
 		} {
@@ -137,7 +137,7 @@ func TestAbgelehntesErgebnisStautDenRueckstauNicht(t *testing.T) { // L2
 		for i := 1; i < n; i++ {
 			st.DeliverOne(func(Result) error { return bad })
 		}
-		st.DeliverOne(func(Result) error { return &HTTPError{503, "unavailable"} })
+		st.DeliverOne(func(Result) error { return &HTTPError{Status: 503, Class: "unavailable"} })
 		st.DeliverOne(func(Result) error { return bad })
 		if st.Journal().Dropped != 0 {
 			t.Fatal("Zähler nicht zurückgesetzt")

@@ -92,10 +92,16 @@ func (s *fakeSitzung) Liste(context.Context) (Liste, error) {
 	s.w.log.add("liste")
 	return s.w.liste, s.w.listeErr
 }
-func (s *fakeSitzung) Starten(_ context.Context, name string) (Lauf, error) {
+func (s *fakeSitzung) Starten(_ context.Context, name string, eingabe json.RawMessage) (Lauf, error) {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	s.w.log.add("starten " + name)
+	s.w.eingaben = append(s.w.eingaben, string(eingabe))
+	if halt := s.w.startenHalt; halt != nil {
+		s.w.mu.Unlock()
+		<-halt
+		s.w.mu.Lock()
+	}
 	if s.w.startenErr != nil {
 		return Lauf{}, s.w.startenErr
 	}
@@ -153,6 +159,8 @@ type welt struct {
 	liste        Liste
 	listeErr     error
 	startenErr   error
+	eingaben     []string
+	startenHalt  chan struct{} // solange offen, antwortet ein Start nicht
 	stand        Stand
 	standErr     error
 	ablauf       time.Time

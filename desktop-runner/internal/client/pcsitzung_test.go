@@ -239,7 +239,7 @@ func TestPCAbschlussUndBedienfeld(t *testing.T) {
 	if len(liste.Apps) != 1 || liste.Apps[0].Name != "rechnungen" || len(liste.Skripte) != 1 || liste.Skripte[0].Name != "abgleich" || liste.Skripte[0].Hoechstdauer != 10*time.Minute {
 		t.Fatalf("%+v", liste)
 	}
-	lauf, err := s.Starten(context.Background(), "abgleich")
+	lauf, err := s.Starten(context.Background(), "abgleich", nil)
 	if err != nil || lauf.Run != "desktop:aaaaaaaaaaaaaaaa:j1" || lauf.Einmalschluessel != persKlick {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestPCSitzungEndet(t *testing.T) {
 		t.Fatal(PCKlasse(err), beendet, s.Beendet())
 	}
 	vorher := len(k.anfragen(""))
-	if _, err := s.Starten(context.Background(), "abgleich"); PCKlasse(err) != "abgemeldet" {
+	if _, err := s.Starten(context.Background(), "abgleich", nil); PCKlasse(err) != "abgemeldet" {
 		t.Fatal(err)
 	}
 	if len(k.anfragen("")) != vorher {

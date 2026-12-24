@@ -79,7 +79,7 @@ func TestAnlageAdapter(t *testing.T) {
 	if err != nil || len(liste.Apps) != 1 || liste.Apps[0].Name != "rechnungen" || len(liste.Skripte) != 1 || liste.Skripte[0].Hoechstdauer != 10*time.Minute {
 		t.Fatal(liste, err)
 	}
-	lauf, err := s.Starten(ctx, "abgleich")
+	lauf, err := s.Starten(ctx, "abgleich", nil)
 	if err != nil || lauf.Run == "" || lauf.Einmalschluessel == "" {
 		t.Fatal(err)
 	}

@@ -15,17 +15,18 @@ import (
 )
 
 type fakeHaupt struct {
-	persoenlich, bereit bool
-	gezeigt             []bool
-	antworten           []string
+	persoenlich, bereit, pruefen bool
+	gezeigt                      []bool
+	antworten                    []string
 }
 
-func (f *fakeHaupt) Nachricht([]byte)  {}
-func (f *fakeHaupt) Persoenlich() bool { return f.persoenlich }
-func (f *fakeHaupt) Bereit() bool      { return f.bereit }
-func (f *fakeHaupt) Zeigen(v bool)     { f.gezeigt = append(f.gezeigt, v) }
-func (f *fakeHaupt) Pumpen()           {}
-func (f *fakeHaupt) Ende()             {}
+func (f *fakeHaupt) Nachricht([]byte)      {}
+func (f *fakeHaupt) Persoenlich() bool     { return f.persoenlich }
+func (f *fakeHaupt) Bereit() bool          { return f.bereit }
+func (f *fakeHaupt) Zeigen(v bool)         { f.gezeigt = append(f.gezeigt, v) }
+func (f *fakeHaupt) Pumpen()               {}
+func (f *fakeHaupt) Ende()                 {}
+func (f *fakeHaupt) ZeitplanPruefen() bool { return f.pruefen }
 func (f *fakeHaupt) Antwort(id string, starten bool) {
 	f.antworten = append(f.antworten, fmt.Sprintf("%s %t", id, starten))
 }
@@ -99,6 +100,26 @@ func TestSymbolklickAmPersoenlichenRechnerOeffnetDasFenster(t *testing.T) {
 	windowProc(0, wmTray, 0, 0x202)
 	if !slices.Equal(h.gezeigt, []bool{true}) {
 		t.Fatal(h.gezeigt)
+	}
+}
+
+// Ein geänderter Zeitplan erreicht Tooltip und Menü beim nächsten Zeichnen, ohne das Fenster zu öffnen
+// (JanuaPort/januaport#2202).
+func TestZeitplanPruefenImInfobereich(t *testing.T) {
+	a := newOpening(t).a
+	h := &fakeHaupt{persoenlich: true, bereit: true, pruefen: true}
+	mitHaupt(t, a, h)
+	zeile := func() bool {
+		return slices.ContainsFunc(a.model.View().Menu, func(i panel.Item) bool { return i.ID == "zeitplan_pruefen" })
+	}
+	a.render()
+	if !zeile() || len(h.gezeigt) != 0 {
+		t.Fatal(a.model.View().Menu, h.gezeigt)
+	}
+	h.pruefen = false
+	a.render()
+	if zeile() {
+		t.Fatal("bleibt stehen")
 	}
 }
 
