@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fensterio"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/pipe"
 )
 
 type fakeHaupt struct {
@@ -107,6 +109,12 @@ func TestSymbolklickAmPersoenlichenRechnerOeffnetDasFenster(t *testing.T) {
 // (JanuaPort/januaport#2202).
 func TestZeitplanPruefenImInfobereich(t *testing.T) {
 	a := newOpening(t).a
+	a.model.Connection(panel.Connected)
+	zustand, err := json.Marshal(pipe.Message{Type: "zustand", Zustand: "arbeitet", Netz: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.model.Receive(zustand, time.Now())
 	h := &fakeHaupt{persoenlich: true, bereit: true, pruefen: true}
 	mitHaupt(t, a, h)
 	zeile := func() bool {
