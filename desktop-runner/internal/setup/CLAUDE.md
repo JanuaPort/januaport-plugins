@@ -23,7 +23,7 @@ Texte nur in `texte.go`; `TestWortlaut` hält den abgestimmten Wortlaut fest.
 | `Autostart` | Schnappschuss umfasst beide Aufgaben, beide Run-Werte und beide Startmenü-Namen. |
 | `AppEintrag` | „Installierte Apps“ in HKCU. Die Version kann die Person ändern; sie schützt nur vor versehentlichem Zurückstufen. |
 | `Zustand` | `Widerrufen` ist `State.Revoke`. Der Nullwert von `Rechner` ist `Roboter`: Im Zweifel bleibt eine Kopplung, auch bei unlesbarer Zugangsdatei (kein Fehler, sonst ließe sich nichts mehr entfernen). `Widerrufen` darf nicht an `OpenState` scheitern. |
-| `Einzeln` | Ein Setup je Windows-Konto; das zweite endet still mit 7. Die ausgelagerte Kopie beim Entfernen ist kein zweites. |
+| `Einzeln` | Ein Setup je Windows-Konto; das zweite sagt es im sichtbaren Lauf und endet mit 7. Die ausgelagerte Kopie beim Entfernen ist kein zweites. |
 | `Herkunft` | Signatur gültig und auf unsere Firma; lokales Laufwerk nach Auflösen von Verweisen. |
 | `Dialoge`, `Uhr` | Esc und Kreuz: Antwort -1 bzw. `Abgebrochen`. Fortschritt darf erst nach etwa zwei Sekunden erscheinen. |
 

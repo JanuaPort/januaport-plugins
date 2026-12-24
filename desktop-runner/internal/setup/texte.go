@@ -24,6 +24,7 @@ const (
 	textFehlende   = "Fehlende gehen dabei verloren."
 	textUnvoll     = "JanuaPort ließ sich nicht vollständig entfernen."
 	textSkript     = "Gerade läuft ein Skript."
+	textAnmelden   = " Danach melden Sie sich neu an."
 )
 
 func meldung(kopf, text string) Dialog {
@@ -53,7 +54,7 @@ func dialogUpdate(neu, installiert string, persoenlich bool) Dialog {
 		text = "Installiert ist Version " + installiert + ". " + text
 	}
 	if persoenlich {
-		text += " Danach melden Sie sich neu an."
+		text += textAnmelden
 	}
 	return Dialog{Kopf: "JanuaPort auf Version " + neu + " aktualisieren?", Text: text,
 		Knoepfe: []string{"Aktualisieren", knopfAbbrechen}}
@@ -68,9 +69,13 @@ func dialogUpdateFertig(neu string) Dialog {
 	return meldung("JanuaPort ist jetzt auf Version "+neu+".", "")
 }
 
-func dialogGleich(neu string) Dialog {
+func dialogGleich(neu string, persoenlich bool) Dialog {
+	text := "Sie können es neu installieren, wenn etwas nicht funktioniert."
+	if persoenlich {
+		text += textAnmelden
+	}
 	return Dialog{Kopf: "JanuaPort ist schon auf Version " + neu + ".",
-		Text:    "Sie können es neu installieren, wenn etwas nicht funktioniert.",
+		Text:    text,
 		Knoepfe: []string{"Neu installieren", knopfSchliessen}}
 }
 
@@ -90,21 +95,29 @@ func dialogFehlerNeu(code string) Dialog {
 
 // dialogFehlerLaeuft: nur, wenn der alte Stand nachweislich läuft.
 func dialogFehlerLaeuft(installiert, code string) Dialog {
-	text := textCode + code
+	version := "der bisherigen Version"
 	if installiert != "" {
-		text = "JanuaPort läuft weiter mit Version " + installiert + ". " + text
+		version = "Version " + installiert
 	}
-	return meldung("Das Update hat nicht geklappt.", text)
+	return meldung("Das Update hat nicht geklappt.", "JanuaPort läuft weiter mit "+version+". "+textCode+code)
 }
 
 func dialogFehlerSteht(code string) Dialog {
 	return meldung("Das Update hat nicht geklappt, und JanuaPort läuft gerade nicht.", textIT+" "+textCode+code)
 }
 
-// dialogFehlerOffen: JanuaPort läuft, aber weder der alte noch der neue Stand ist gesichert; „läuft weiter mit …“ und
-// „läuft gerade nicht“ träfen nicht zu.
+// dialogFehlerOffen: JanuaPort läuft nachweislich, aber nicht alles ist beim alten Stand.
 func dialogFehlerOffen(code string) Dialog {
+	return meldung("Das Update ist nicht vollständig.", "JanuaPort läuft, aber bitte wenden Sie sich an Ihre IT. "+textCode+code)
+}
+
+// dialogFehlerUnklar: Ob JanuaPort läuft, ließ sich nicht prüfen; die Meldung behauptet deshalb nichts.
+func dialogFehlerUnklar(code string) Dialog {
 	return meldung("Das Update hat nicht geklappt.", textIT+" "+textCode+code)
+}
+
+func dialogSetupLaeuft() Dialog {
+	return meldung("Das Setup läuft schon.", "Bitte schließen Sie es zuerst ab.")
 }
 
 func entfernenFrage(kopf, text string) Dialog {

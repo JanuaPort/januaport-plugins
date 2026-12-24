@@ -135,9 +135,11 @@ func (s *Setup) Run(e Eingabe) Ergebnis {
 		}
 		return Ergebnis{Code: CodeErhoeht}
 	}
-	// Das zweite Setup endet ohne Dialog, das erste ist ja zu sehen.
 	frei, ok := s.Einzeln.Belegen()
 	if !ok {
+		if sichtbar {
+			_, _ = s.Dialoge.Fragen(dialogSetupLaeuft())
+		}
 		return Ergebnis{Code: CodeSetupLaeuft}
 	}
 	defer frei()

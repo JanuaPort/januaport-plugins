@@ -178,15 +178,16 @@ func (l *lauf) zustimmung(a art) (Ergebnis, bool) {
 	if !l.sichtbar {
 		return Ergebnis{}, true
 	}
+	r, err := l.s.Zustand.Rechner()
+	persoenlich := err == nil && r == Persoenlich
 	var d Dialog
 	switch a {
 	case artNeu:
 		d = dialogNeu()
 	case artGleich:
-		d = dialogGleich(l.e.Version)
+		d = dialogGleich(l.e.Version, persoenlich)
 	default:
-		r, err := l.s.Zustand.Rechner()
-		d = dialogUpdate(l.e.Version, l.installierteVersion(), err == nil && r == Persoenlich)
+		d = dialogUpdate(l.e.Version, l.installierteVersion(), persoenlich)
 	}
 	antwort, err := l.s.Dialoge.Fragen(d)
 	if err != nil {
@@ -364,8 +365,8 @@ func (l *lauf) neuBeenden() bool {
 // zuruecknehmen geht in derselben Reihenfolge zurück wie hin: beenden, sperren, Dateien, freigeben, starten.
 func (l *lauf) zuruecknehmen(f Fehler, z rueckweg) Ergebnis {
 	if l.neuGestartet && !l.neuBeenden() {
-		// Der neue Stand läuft und bleibt stehen.
-		d := dialogFehlerOffen(string(f))
+		// Der neue Stand bleibt stehen.
+		d := l.s.dialogNichtGanz(filepath.Join(l.ziel(), LaeuferExe), f)
 		if !l.vorhanden() {
 			d = dialogFehlerNeu(string(f))
 		}
@@ -405,6 +406,14 @@ func (l *lauf) melden(d Dialog) {
 	}
 }
 
+// dialogNichtGanz: Nicht alles ist zurück. Dass JanuaPort läuft, steht nur da, wenn es belegt ist.
+func (s *Setup) dialogNichtGanz(exe string, f Fehler) Dialog {
+	if s.laeuft(exe) {
+		return dialogFehlerOffen(string(f))
+	}
+	return dialogFehlerUnklar(string(f))
+}
+
 func (l *lauf) ende(f Fehler, ganz bool) Ergebnis {
 	laeuft := l.weiterlaufen()
 	code := CodeZurueck
@@ -419,8 +428,7 @@ func (l *lauf) ende(f Fehler, ganz bool) Ergebnis {
 	case l.s.weg(l.autostart.Laeufer):
 		l.melden(dialogFehlerSteht(string(f)))
 	default:
-		// Er läuft (oder das ist nicht prüfbar), aber nicht alles ist zurück.
-		l.melden(dialogFehlerOffen(string(f)))
+		l.melden(l.s.dialogNichtGanz(l.autostart.Laeufer, f))
 	}
 	return Ergebnis{code, f}
 }
