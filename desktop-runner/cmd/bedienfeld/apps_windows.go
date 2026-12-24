@@ -130,7 +130,7 @@ func (a *application) handleOpened(r openResult) {
 	// Erst nach dem Start freigeben: ein zweiter Klick während NewSurface öffnet kein zweites Fenster auf demselben Profil.
 	defer delete(a.opening, r.name)
 	if r.err != nil || r.o == nil {
-		a.notice("JanuaPort – App", "Die App „"+r.name+"“ ist nicht verfügbar.")
+		a.notice("JanuaPort – App", appNichtVerfuegbar(r.name))
 		return
 	}
 	name := r.name
@@ -152,6 +152,10 @@ func (a *application) handleOpened(r openResult) {
 	}
 	a.surfaces[name] = s
 	s.UpdateApps(a.apps)
+}
+
+func appNichtVerfuegbar(name string) string {
+	return "Die App „" + name + "“ ist nicht verfügbar. Bitte versuchen Sie es später noch einmal."
 }
 
 func (a *application) closeSurfaces() {

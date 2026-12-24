@@ -146,7 +146,7 @@
       li.dataset.schluessel = "zeile:" + z.name;
       var was = dazu(li, "div", "was");
       dazu(was, "span", "", z.name);
-      klartext(was, "span", "klein", z.info);
+      klartext(was, "span", z.warnung ? "klein warn" : "klein", z.info);
       var b = li.appendChild(knopf(z.knopf));
       // Alle Zeilenknöpfe heißen gleich; vorgelesen wird die Zeile mit.
       b.setAttribute("aria-label", z.name + ": " + z.knopf.text);
@@ -164,7 +164,7 @@
     });
     var i = dazu(wurzel, "div", "inhalt");
     if (a.hinweis) {
-      var h = dazu(i, "div", "hinweis");
+      var h = dazu(i, "div", a.hinweis_ruhig ? "klein" : "hinweis");
       dazu(h, "span", "", a.hinweis);
       if (a.hinweis_knopf) { h.appendChild(knopf(a.hinweis_knopf, "link")); }
     }

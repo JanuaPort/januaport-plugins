@@ -36,6 +36,7 @@ type Ansicht struct {
 	Seit         string  `json:"seit,omitempty"`
 	Hinweis      string  `json:"hinweis,omitempty"`
 	HinweisKnopf *Knopf  `json:"hinweis_knopf,omitempty"`
+	HinweisRuhig bool    `json:"hinweis_ruhig,omitempty"` // eine Auskunft, keine Warnung
 	AppsTitel    string  `json:"apps_titel,omitempty"`
 	Apps         []Zeile `json:"apps,omitempty"`
 	SkripteTitel string  `json:"skripte_titel,omitempty"`
@@ -60,6 +61,8 @@ type Zeile struct {
 	Knopf Knopf  `json:"knopf"`
 	// Ergebnis: Info nennt den Ausgang eines Laufs; die Seite sagt ihn einmal an.
 	Ergebnis bool `json:"ergebnis,omitempty"`
+	// Warnung hebt Info hervor: Sie erklärt, warum hier ein anderer Knopf steht.
+	Warnung bool `json:"warnung,omitempty"`
 }
 
 type Frage struct {
@@ -166,7 +169,7 @@ func (s *Steuerung) ansicht() Ansicht {
 		a.Titel, a.Text = "Sie sind hier abgemeldet", "Bei Microsoft sind Sie im Browser weiter angemeldet."
 		a.Fusszeile = "Nutzen mehrere Personen diesen PC? Dann braucht jede ein eigenes Windows-Konto. Abmelden allein genügt nicht."
 		if s.rest {
-			a.Hinweis = "Die Daten auf diesem Rechner sind noch nicht vollständig gelöscht. Das Programm holt das vor der nächsten Anmeldung nach."
+			a.Hinweis = "Die Daten auf diesem Rechner sind noch nicht vollständig gelöscht. JanuaPort holt das vor der nächsten Anmeldung nach."
 		}
 		s.neuAnmeldung(&a)
 	case stAngemeldet:
@@ -229,13 +232,13 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 		a.Hinweis = "Keine Verbindung zu Ihrer Anlage. Öffnen und Starten geht erst wieder mit Verbindung."
 		a.HinweisKnopf = &Knopf{Befehl: "erneut", Text: "Erneut versuchen"}
 	case s.laeufer.Zustand == "pausiert":
-		a.Hinweis = "Das Programm macht Pause. Beenden Sie die Pause über das Symbol im Infobereich."
+		a.Hinweis = "JanuaPort macht Pause. Beenden Sie die Pause über das Symbol im Infobereich."
 	case s.laeufer.Zustand == "angehalten":
-		a.Hinweis = "Das Programm ist angehalten. Setzen Sie es über das Symbol im Infobereich fort."
+		a.Hinweis = "JanuaPort ist angehalten. Setzen Sie es über das Symbol im Infobereich fort."
 	case s.laeufer.Zustand == "stoerung":
-		a.Hinweis = "Das Programm meldet eine Störung. Bitte wenden Sie sich an Ihre IT."
+		a.Hinweis = "JanuaPort meldet eine Störung. Bitte wenden Sie sich an Ihre IT."
 	case !sitz.da:
-		a.Hinweis = "Apps und Skripte werden geladen …"
+		a.Hinweis, a.HinweisRuhig = "Apps und Skripte werden geladen …", true
 	}
 	if sitz.da && len(sitz.liste.Apps)+len(sitz.liste.Skripte) == 0 {
 		a.Titel = "Für Sie ist noch nichts freigegeben"
@@ -296,7 +299,7 @@ func (s *Steuerung) skript(sitz *sitzung, sk Skript, aktiv *lauf) Zeile {
 		z.Info, z.Ergebnis = ablehnung(l.code), true
 	}
 	if s.zuKurz(sitz, sk) {
-		z.Info, z.Ergebnis = dauer+", Ihre Anmeldung endet aber in "+spanne(rest)+".", false
+		z.Info, z.Ergebnis, z.Warnung = dauer+", Ihre Anmeldung endet aber in "+spanne(rest)+".", false, true
 		z.Knopf = Knopf{Befehl: "neu_anmelden", Text: "Neu anmelden", Aus: aktiv != nil}
 	}
 	return z

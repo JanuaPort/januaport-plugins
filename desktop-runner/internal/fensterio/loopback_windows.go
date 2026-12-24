@@ -30,7 +30,7 @@ func (l *loopback) Close()    { l.cancel() }
 
 // Die Sätze auf der Seite, auf der der Browser nach der Anmeldung landet.
 const (
-	rueckkehrApp       = "Du kannst zum App-Fenster zurückkehren."
+	rueckkehrApp       = "Sie können dieses Fenster schließen und zur App zurückkehren."
 	rueckkehrAnmeldung = "Sie können dieses Fenster schließen und zu JanuaPort zurückkehren."
 )
 
