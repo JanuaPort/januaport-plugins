@@ -224,7 +224,7 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 	aktiv := sitz.aktiv()
 	switch {
 	case sitz.offline:
-		a.Hinweis = "Keine Verbindung zu Ihrer Anlage. Starten geht erst wieder mit Verbindung."
+		a.Hinweis = "Keine Verbindung zu Ihrer Anlage. Öffnen und Starten geht erst wieder mit Verbindung."
 		a.HinweisKnopf = &Knopf{Befehl: "erneut", Text: "Erneut versuchen"}
 	case s.laeufer.Zustand == "pausiert":
 		a.Hinweis = "Das Programm macht Pause. Beenden Sie die Pause über das Symbol im Infobereich."
@@ -244,7 +244,7 @@ func (s *Steuerung) startseite(a *Ansicht, sitz *sitzung) {
 	if len(sitz.liste.Apps) > 0 {
 		a.AppsTitel = "Apps"
 		for _, app := range sitz.liste.Apps {
-			a.Apps = append(a.Apps, Zeile{Name: app.Name, Knopf: Knopf{Befehl: "app_oeffnen", Name: app.Name, Text: "Öffnen"}})
+			a.Apps = append(a.Apps, Zeile{Name: app.Name, Knopf: Knopf{Befehl: "app_oeffnen", Name: app.Name, Text: "Öffnen", Aus: sitz.offline}})
 		}
 	}
 	if len(sitz.liste.Skripte) > 0 {

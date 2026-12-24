@@ -794,7 +794,7 @@ func (s *Steuerung) lade(sitz *sitzung) {
 
 func (s *Steuerung) oeffne(name string) []func() {
 	sitz := s.sitz
-	if sitz == nil {
+	if sitz == nil || sitz.offline {
 		return nil
 	}
 	for _, a := range sitz.liste.Apps {
