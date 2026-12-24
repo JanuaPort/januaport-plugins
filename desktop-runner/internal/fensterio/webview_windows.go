@@ -45,6 +45,9 @@ type SurfaceConfig struct {
 	allowPermissions bool
 	// extraBrowserArgs erzwingt in der Sonde einen widersprechenden Eingriff (das Fenster darf dann nicht öffnen).
 	extraBrowserArgs []string
+	// ohneKopfCSP, filterDurchlaessig und ohneNavigationssperre schalten beim Hauptfenster (#2136) je eine Schicht ab:
+	// nur in den Sonden, als Ursachenprobe und sehende Kontrolle.
+	ohneKopfCSP, filterDurchlaessig, ohneNavigationssperre bool
 }
 
 // Surface ist ein natives Fenster mit WebView. Alle Methoden laufen auf dem UI-Thread, der es angelegt hat.
@@ -54,7 +57,9 @@ type SurfaceConfig struct {
 // (Schicht 1, fenster.ResourceAllowed) und die Netzsperre im Browserprozess (Schicht 2, fenster.NetworkLockArgs):
 // NavigationStarting bricht die Navigation ab, verhindert aber die Anfrage nicht allein.
 type Surface struct {
-	o        *Opened
+	o        *Opened // die App des Fensters; nil beim Hauptfenster
+	in       inhalt
+	nachvorn bool
 	cfg      SurfaceConfig
 	hwnd     uintptr
 	bar      uintptr
@@ -118,19 +123,31 @@ const (
 	wmClose    = 0x0010
 	wmDestroy  = 0x0002
 	swRestore  = 9
-	wmSetFont  = 0x0030
-	swpQuiet   = 0x0004 | 0x0010 // SWP_NOZORDER | SWP_NOACTIVATE
-	className  = "JanuaPortApp"
+	// swShowNoActivate zeigt ein Fenster, ohne ihm den Fokus zu geben.
+	swShowNoActivate = 4
+	wmSetFont        = 0x0030
+	swpQuiet         = 0x0004 | 0x0010 // SWP_NOZORDER | SWP_NOACTIVATE
+	className        = "JanuaPortApp"
 )
+
+// anfrage ist Schicht 1 der App-Fenster: Nur der eigene virtuelle Host geht an den Ordner weiter.
+func (a appInhalt) anfrage(uri string, dokument bool) anfrageUrteil {
+	return anfrageUrteil{durch: fenster.ResourceAllowed(a.o.Name, uri, dokument)}
+}
 
 // NewSurface legt Fenster, WebView und alle Sperren an. Es blockiert kurz (WebView2-Start) und gehört auf
 // den UI-Thread; Embed pumpt dabei Nachrichten, damit Tray und Halt bedienbar bleiben.
 func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
-	s := &Surface{o: o, cfg: cfg, chromium: edge.NewChromium()}
-	app := o.Name
+	s := &Surface{o: o, in: appInhalt{o}, nachvorn: true, cfg: cfg, chromium: edge.NewChromium()}
 	if o.api != nil && o.gateway != nil {
 		o.login = NewLogin(o.gateway, o.Host, o.runLogin, func() { pPost.Call(s.hwnd, wmLoginReady, 0, 0) })
 	}
+	return s.starten()
+}
+
+// starten legt Fenster, WebView und alle Sperren für den Inhalt des Fensters an.
+func (s *Surface) starten() (*Surface, error) {
+	cfg := s.cfg
 	steps := []Step{
 		{"webview2 runtime", func() error { _, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); return err }},
 		{"win32", s.findProcs},
@@ -144,7 +161,7 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 		{"window", s.createWindow},
 		// Das Benutzerdatenverzeichnis liegt unter der Zustandswurzel (der Widerruf des Läufers löscht es mit) und
 		// bekommt dieselbe private DACL wie der Läufer-Ordner.
-		{"userdata", func() error { return platform.MkdirPrivate(o.UserDataDir, false) }},
+		{"userdata", func() error { return platform.MkdirPrivate(s.in.datenordner(), false) }},
 		{"bind PermissionRequested", func() error {
 			state := edge.CoreWebView2PermissionStateDeny
 			if cfg.allowPermissions {
@@ -159,7 +176,7 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 		{"bind ProcessFailed", func() error {
 			s.chromium.ProcessFailedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2ProcessFailedEventArgs) {
 				s.trace("ProcessFailed", "")
-				s.o.Host.Fail()
+				s.in.absturz()
 				s.requestClose()
 			}
 			s.chromium.SetErrorCallback(func(error) {})
@@ -184,7 +201,7 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 			return nil
 		}},
 		{"embed begin", func() error {
-			s.chromium.DataPath = o.UserDataDir
+			s.chromium.DataPath = s.in.datenordner()
 			// Schicht 2: Netz im Browserprozess aus (tote Proxy-Adresse, DNS aus) und spekulatives Laden aus;
 			// Schicht 1 ist Pflicht daneben, und der Schritt "browser pruefen" verlangt das Ergebnis nach dem Start.
 			var args []string
@@ -264,11 +281,19 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 				a := wv2com.P(args)
 				uri, ok := wv2com.RequestURI(a)
 				context, _ := wv2com.GetInt32(a, wv2com.IdxResGetContext)
-				if ok && fenster.ResourceAllowed(app, uri, context == wv2com.ResourceContextDocument) {
+				var u anfrageUrteil
+				if ok {
+					u = s.in.anfrage(uri, context == wv2com.ResourceContextDocument)
+				}
+				if u.durch {
+					return 0
+				}
+				if u.body != nil && wv2com.MemoryResponse(env, a, u.body, u.kopf) {
 					return 0
 				}
 				s.trace("WebResourceBlockiert", fmt.Sprintf("kontext=%d url=%s", context, fenster.DiagText(uri)))
-				if !wv2com.BlockedResponse(env, a) {
+				// Eine Datei aus dem Speicher, die sich nicht ausliefern lässt, gehört zu einem kaputten Fenster.
+				if !wv2com.BlockedResponse(env, a) || u.body != nil {
 					s.requestClose()
 				}
 				return 0
@@ -283,7 +308,7 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 				a := wv2com.P(args)
 				uri, _ := wv2com.GetString(a, wv2com.IdxNewWindowURI)
 				s.trace("NewWindowRequested", uri)
-				v := NewWindowVerdict(app, uri)
+				v := s.in.neuesFenster(uri)
 				if !wv2com.PutBool(a, wv2com.IdxNewWindowPutHandled, true) {
 					s.requestClose()
 				}
@@ -328,11 +353,13 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 					return 0
 				}
 				s.trace("WebMessageReceived", source)
-				if s.cfg.Probe != nil {
-					allowed, why := fenster.SourceVerdict(app, MessageSource(source))
+				if s.cfg.Probe != nil && s.o != nil {
+					allowed, why := fenster.SourceVerdict(s.o.Name, MessageSource(source))
 					s.trace("MessageVerdict", fmt.Sprintf("quelle=%s ok=%v grund=%q laenge=%d", fenster.DiagText(source), allowed, why, len(msg)))
 				}
-				s.o.Host.Receive(MessageSource(source), msg)
+				if !s.in.empfangen(source, msg) {
+					s.trace("WebMessageVerworfen", "fremde Quelle "+fenster.DiagText(source))
+				}
 				return 0
 			})
 			return wv2com.AddEvent(s.com(), wv2com.IdxAddWebMessageReceived, h)
@@ -355,14 +382,7 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 			})
 			return wv2com.AddEvent(s.com(), wv2com.IdxAddNavigationCompleted, h)
 		}},
-		{"virtual host", func() error {
-			host, ok := fenster.AppHost(app)
-			v3 := s.chromium.GetICoreWebView2_3()
-			if !ok || v3 == nil {
-				return ErrWebView
-			}
-			return v3.SetVirtualHostNameToFolderMapping(host, o.Dir, edge.COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND(edge.COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY))
-		}},
+		{"virtual host", func() error { return s.in.verbinden(s.chromium) }},
 		{"initial browser data", func() error {
 			done, good := false, false
 			if e := s.ClearBrowsingData(func(ok bool) { done = true; good = ok }); e != nil {
@@ -380,20 +400,26 @@ func NewSurface(o *Opened, cfg SurfaceConfig) (*Surface, error) {
 		}},
 		{"show", func() error {
 			s.layout()
-			pShow.Call(s.hwnd, 1)
+			show := uintptr(swShowNoActivate)
+			if s.nachvorn {
+				show = 1
+			}
+			pShow.Call(s.hwnd, show)
 			// Ohne sichtbare WebView meldet die Seite "hidden", drosselt Zeitgeber und bekommt keine Eingabe (Lauf 12).
 			if err := s.chromium.SetVisible(true); err != nil {
 				return ErrWebView
 			}
 			// Das Bedienfeld hat gerade die Eingabe (Klick auf den Menüeintrag) und darf das neue Fenster nach vorn holen;
 			// ohne aktives Fenster hat die Seite keinen Fokus. Danach gehört der Fokus der WebView.
-			pForeground.Call(s.hwnd)
-			s.chromium.Focus()
+			if s.nachvorn {
+				pForeground.Call(s.hwnd)
+				s.chromium.Focus()
+			}
 			s.traceGeometry()
 			return nil
 		}},
 		{"navigate", func() error {
-			url := fenster.StartURL(app)
+			url := s.in.startURL()
 			if url == "" {
 				return ErrWebView
 			}
@@ -547,8 +573,9 @@ func (s *Surface) createWindow() error {
 		wsOverlapped = 0x00CF0000 // WS_OVERLAPPEDWINDOW
 		useDefault   = 0x80000000
 	)
-	h, _, _ := pCreate.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(className))), uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(fenster.WindowTitle(s.o.Name)))),
-		wsOverlapped, useDefault, useDefault, uintptr(dpi.Scale(1000, dpi.ForSystem())), uintptr(dpi.Scale(700, dpi.ForSystem())), 0, 0, instance, 0)
+	breite, hoehe := s.in.groesse()
+	h, _, _ := pCreate.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(className))), uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(s.in.fensterTitel()))),
+		wsOverlapped, useDefault, useDefault, uintptr(dpi.Scale(breite, dpi.ForSystem())), uintptr(dpi.Scale(hoehe, dpi.ForSystem())), 0, 0, instance, 0)
 	if h == 0 {
 		return ErrWebView
 	}
@@ -557,6 +584,9 @@ func (s *Surface) createWindow() error {
 	surfacesMu.Lock()
 	surfaces[h] = s
 	surfacesMu.Unlock()
+	if s.o == nil {
+		return nil
+	}
 	// Geste des Folgelaufs (#1649 A): Das Fenster dieser App ist vorn, wenn es das Vordergrundfenster ist.
 	s.o.Host.SetVordergrund(func() bool { return istVordergrund(h, foregroundWindow) })
 	if s.o.TestDevice {
@@ -576,7 +606,6 @@ func (s *Surface) createWindow() error {
 }
 
 func (s *Surface) bindNavigation(addIdx int) error {
-	app := s.o.Name
 	h := wv2com.NewHandler(wv2com.IIDNavigationStartingHandler, func(_, args uintptr) uintptr {
 		a := wv2com.P(args)
 		v := NavVerdict{Cancel: true}
@@ -585,7 +614,7 @@ func (s *Surface) bindNavigation(addIdx int) error {
 			if s.resetting {
 				v = NavVerdict{Cancel: uri != "about:blank" || addIdx != wv2com.IdxAddNavigationStarting}
 			} else {
-				v = NavigationVerdict(app, uri)
+				v = s.in.navigation(uri)
 			}
 		}
 		if v.Cancel && !wv2com.PutBool(a, wv2com.IdxNavPutCancel, true) {
@@ -701,10 +730,10 @@ func (s *Surface) Pump() {
 	if s.closed || s.view == nil {
 		return
 	}
-	if s.o.login != nil {
+	if s.o != nil && s.o.login != nil {
 		s.o.login.Pump(s)
 	}
-	for _, b := range s.o.Host.Drain() {
+	for _, b := range s.in.antworten() {
 		if s.cfg.Probe != nil {
 			s.trace("Antwort", fenster.ReplySummary(b))
 		}
@@ -756,7 +785,9 @@ func (s *Surface) finish() {
 		s.authTimer.Stop()
 	}
 	s.quietDone = nil
-	s.o.Close()
+	if s.in != nil {
+		s.in.beendet()
+	}
 	surfacesMu.Lock()
 	delete(surfaces, s.hwnd)
 	surfacesMu.Unlock()
@@ -776,7 +807,7 @@ func surfaceProc(hwnd, msg, wp, lp uintptr) uintptr {
 		switch msg {
 		case wmActivateMsg:
 			// Nur die Aktivierung merkt sich der Host (Geste, #1649 A); die Standardbehandlung bleibt.
-			if istAktivierung(wp) {
+			if istAktivierung(wp) && s.o != nil {
 				s.o.Host.MarkAktiviert()
 			}
 		case wmLoginReady:
@@ -788,7 +819,7 @@ func surfaceProc(hwnd, msg, wp, lp uintptr) uintptr {
 			}
 			return 0
 		case 0x0111: // WM_COMMAND, ausschließlich native Knöpfe
-			if s.o.login != nil && wp>>16 == 0 {
+			if s.o != nil && s.o.login != nil && wp>>16 == 0 {
 				switch wp & 0xffff {
 				case loginControlID:
 					s.o.login.Start()

@@ -156,6 +156,7 @@ const (
 	ResourceContextAll      = 0
 	ResourceContextDocument = 1
 	blockedStatus           = 403
+	okStatus                = 200
 )
 
 // AddWebResourceRequestedFilter registriert einen Filter (uri mit * als Muster, ctx wie COREWEBVIEW2_WEB_RESOURCE_CONTEXT).
@@ -347,4 +348,29 @@ func ClearBrowsingDataAll(webview Obj, done func(hr uintptr)) error {
 		return ErrCOM
 	}
 	return nil
+}
+
+var pMemStream = windows.NewLazySystemDLL("shlwapi.dll").NewProc("SHCreateMemStream")
+
+// MemoryResponse beantwortet die Anfrage mit 200 und body aus dem Arbeitsspeicher; die Anfrage verlässt den Browser
+// nie. headers sind die Antwortkopfzeilen, durch CRLF getrennt. false: nichts gesetzt, der Aufrufer sperrt.
+func MemoryResponse(env, args Obj, body []byte, headers string) bool {
+	reason, err1 := windows.UTF16PtrFromString("OK")
+	head, err2 := windows.UTF16PtrFromString(headers)
+	if err1 != nil || err2 != nil || env == nil || len(body) == 0 || pMemStream.Find() != nil {
+		return false
+	}
+	// SHCreateMemStream kopiert body; der Stream liefert eine Referenz, die hier wieder freigegeben wird.
+	r, _, _ := pMemStream.Call(uintptr(unsafe.Pointer(&body[0])), uintptr(len(body)))
+	stream := P(r)
+	if stream == nil {
+		return false
+	}
+	defer Release(stream)
+	var resp unsafe.Pointer
+	if Failed(Call(env, IdxEnvCreateResponse, uintptr(stream), okStatus, uintptr(unsafe.Pointer(reason)), uintptr(unsafe.Pointer(head)), uintptr(unsafe.Pointer(&resp)))) || resp == nil {
+		return false
+	}
+	defer Release(resp)
+	return !Failed(Call(args, IdxResPutResponse, uintptr(resp)))
 }

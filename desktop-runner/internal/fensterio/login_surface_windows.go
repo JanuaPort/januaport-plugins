@@ -42,8 +42,8 @@ func (s *Surface) createLoginControls(instance uintptr) error {
 	return nil
 }
 func (s *Surface) bounds(w, h int) (fenster.Rect, fenster.Rect) {
-	view, bar := fenster.LayoutBar(w, h, dpi.Scale(fenster.BarHeight, s.dpi), s.o.TestDevice)
-	if s.o.login != nil && s.o.ShowLoginBar() {
+	view, bar := fenster.LayoutBar(w, h, dpi.Scale(fenster.BarHeight, s.dpi), s.o != nil && s.o.TestDevice)
+	if s.o != nil && s.o.login != nil && s.o.ShowLoginBar() {
 		n := min(dpi.Scale(loginBarHeight, s.dpi), view.H)
 		view.Y += n
 		view.H -= n
