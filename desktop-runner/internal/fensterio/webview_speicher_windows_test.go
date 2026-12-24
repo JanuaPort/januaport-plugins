@@ -307,11 +307,16 @@ func pruefeVorlesen(b *probeBed) func(t *testing.T) {
 			}
 		}
 		nr := 0
-		// nach schickt die Ansicht und liefert „Tag;Ziel;Namen;Beschreibung;Ansage;Anzahl“.
+		// nach fokussiert auf Wunsch erst einen Knopf, schickt dann die Ansicht und liefert
+		// „Tag;Ziel;Namen;Beschreibung;Ansage;Anzahl“.
 		nach := func(tun string, ansicht map[string]any) string {
 			t.Helper()
 			nr++
-			for _, v := range []any{ansicht, map[string]any{"typ": "probe", "nr": nr, "tun": tun}} {
+			folge := []any{ansicht, map[string]any{"typ": "probe", "nr": nr}}
+			if tun != "" {
+				folge = append([]any{map[string]any{"typ": "probe", "nr": 0, "tun": tun}}, folge...)
+			}
+			for _, v := range folge {
 				raw, err := json.Marshal(v)
 				if err != nil {
 					t.Fatal(err)
