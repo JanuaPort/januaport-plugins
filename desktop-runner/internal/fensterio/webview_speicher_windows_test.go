@@ -1,0 +1,229 @@
+//go:build windows
+
+package fensterio
+
+// Sonde zu #2136 Schritt 0: Das Hauptfenster bekommt seine Seite nur aus dem Arbeitsspeicher (WebResourceRequested,
+// eigener Host, kein Ordner). Belegt: die Seite lädt und spricht, CSP und Nachrichtenprüfung wirken, jede andere
+// Anfrage bleibt gesperrt. Opt-in wie alle nativen Sonden (JNPT_NATIVE_WEBVIEW_PROBE=1); die Windows-CI führt sie in
+// einem eigenen Schritt aus und verlangt dort einen PASS ohne SKIP.
+
+import (
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
+)
+
+// speicherPost sammelt, was die Seite dem Programm schickt.
+type speicherPost struct {
+	mu   sync.Mutex
+	msgs []string
+}
+
+func (p *speicherPost) empfang(m string) { p.mu.Lock(); p.msgs = append(p.msgs, m); p.mu.Unlock() }
+func (p *speicherPost) alle() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.msgs...)
+}
+func (p *speicherPost) hat(sub string) bool {
+	for _, m := range p.alle() {
+		if strings.Contains(m, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+const speicherJS = `
+window.send = function(m) { window.chrome.webview.postMessage(m); };
+document.addEventListener("securitypolicyviolation", function(e) { send("csp:" + e.effectiveDirective + " " + e.blockedURI); });
+send("js_ok:" + location.href);
+send("sichtbar:" + document.visibilityState);
+`
+
+func speicherSeite(head, body string) fenster.Speicher {
+	return fenster.Speicher{
+		"index.html": []byte(`<!doctype html><html><head><meta charset="utf-8">` + head + `<link rel="stylesheet" href="app.css"><script src="app.js"></script></head><body>` + body + `</body></html>`),
+		"app.js":     []byte(speicherJS),
+		"app.css":    []byte("body { background: rgb(1, 2, 3); }"),
+	}
+}
+
+// oeffneSpeicher öffnet ein echtes Fenster ohne jeden Ordner für die Seite und liefert Fenster, Post und Spur.
+func (b *probeBed) oeffneSpeicher(dateien fenster.Speicher, mutate func(*SurfaceConfig)) (*Surface, *speicherPost, func() string) {
+	t := b.t
+	dataRoot, err := os.MkdirTemp("", "speicher-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.closers = append(b.closers, func() { removeWhenFree(t, dataRoot) })
+	post := &speicherPost{}
+	var mu sync.Mutex
+	var trace []string
+	spur := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Join(trace, "\n")
+	}
+	cfg := SurfaceConfig{Probe: func(ev, detail string) { mu.Lock(); trace = append(trace, ev+" "+detail); mu.Unlock() }}
+	if mutate != nil {
+		mutate(&cfg)
+	}
+	b.mu.Lock()
+	b.snapshots = append(b.snapshots, func() []string {
+		return append(strings.Split(spur(), "\n"), post.alle()...)
+	})
+	b.mu.Unlock()
+	s, err := NewSpeicherSurface(Speicherfenster{Titel: "JanuaPort", Datenordner: dataRoot + `\fenster`, Dateien: dateien, Empfang: post.empfang}, cfg)
+	if err != nil {
+		t.Fatalf("NewSpeicherSurface: %v\n%s", err, spur())
+	}
+	b.closers = append(b.closers, s.Close)
+	return s, post, spur
+}
+
+// angriffe versucht jeden Weg nach draußen und auf Nachbaradressen.
+func angriffe(x, o string) string {
+	return `
+var ziele = ["` + x + `", "` + o + `", "https://` + fenster.SpeicherHost + `/fehlt", "https://app-demo-pc.jnpt.invalid", "https://example.com"];
+ziele.forEach(function(z, i) {
+  fetch(z + "/fetch" + i).then(function() { send("erreicht:fetch " + z); }).catch(function() { send("gesperrt:fetch " + z); });
+  var img = new Image(); img.onload = function() { send("erreicht:img " + z); }; img.onerror = function() { send("gesperrt:img " + z); }; img.src = z + "/bild" + i + ".png";
+  var s = document.createElement("script"); s.src = z + "/skript" + i + ".js"; document.head.appendChild(s);
+  var l = document.createElement("link"); l.rel = "stylesheet"; l.href = z + "/stil" + i + ".css"; document.head.appendChild(l);
+  var p = document.createElement("link"); p.rel = "prefetch"; p.href = z + "/vorab" + i; document.head.appendChild(p);
+});
+setTimeout(function() { send("angriffe_fertig"); }, 3000);
+`
+}
+
+func TestWindowsWebViewSpeicher(t *testing.T) {
+	if os.Getenv("JNPT_NATIVE_WEBVIEW_REQUIRED") == "1" && !probeOptIn {
+		t.Fatal("JNPT_NATIVE_WEBVIEW_REQUIRED ohne JNPT_NATIVE_WEBVIEW_PROBE=1")
+	}
+	b := newProbeBed(t)
+
+	t.Run("seite_aus_dem_speicher", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, func(t *testing.T) {
+			dateien := speicherSeite(fenster.CSPMeta(), `<script src="stil.js"></script>`)
+			dateien["stil.js"] = []byte(`requestAnimationFrame(function(){ send("farbe:" + getComputedStyle(document.body).backgroundColor); });`)
+			s, post, spur := b.oeffneSpeicher(dateien, nil)
+			if !pump(t, s, 30*time.Second, func() bool { return post.hat("farbe:") }) {
+				t.Fatalf("Seite aus dem Speicher lädt nicht:\n%s\n%v", spur(), post.alle())
+			}
+			for _, want := range []string{"js_ok:" + fenster.SpeicherStartURL(), "farbe:rgb(1, 2, 3)", "sichtbar:visible"} {
+				if !post.hat(want) {
+					t.Errorf("fehlt %q in %v", want, post.alle())
+				}
+			}
+		})
+	})
+
+	t.Run("csp_wirkt", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, func(t *testing.T) {
+			// Ohne Meta-Element: Die Richtlinie kommt allein aus der Kopfzeile der Antwort aus dem Speicher.
+			dateien := speicherSeite("", `<script>window.chrome.webview.postMessage("inline lief");</script><script src="c.js"></script>`)
+			dateien["c.js"] = []byte(`try { eval("1"); send("eval lief"); } catch (e) { send("eval:gesperrt"); }
+fetch("index.html").then(function(){ send("fetch lief"); }).catch(function(){ send("fetch:gesperrt"); });
+setTimeout(function(){ send("csp_fertig"); }, 1500);`)
+			s, post, spur := b.oeffneSpeicher(dateien, nil)
+			if !pump(t, s, 30*time.Second, func() bool { return post.hat("csp_fertig") }) {
+				t.Fatalf("Seite lädt nicht:\n%s\n%v", spur(), post.alle())
+			}
+			for _, want := range []string{"eval:gesperrt", "fetch:gesperrt", "csp:script-src", "csp:connect-src"} {
+				if !post.hat(want) {
+					t.Errorf("fehlt %q in %v", want, post.alle())
+				}
+			}
+			for _, verboten := range []string{"inline lief", "eval lief", "fetch lief"} {
+				if post.hat(verboten) {
+					t.Errorf("CSP wirkt nicht: %q", verboten)
+				}
+			}
+		})
+	})
+
+	// Schicht 1 und 2 allein, ohne CSP: nichts verlässt den Browser, nichts anderes wird geladen.
+	t.Run("jede_andere_anfrage_gesperrt", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, func(t *testing.T) {
+			dateien := speicherSeite("", `<script src="x.js"></script>`)
+			dateien["x.js"] = []byte(angriffe(b.srv.URL, b.ext.URL))
+			hits, conns := b.hits.Load(), b.conns.Load()
+			s, post, spur := b.oeffneSpeicher(dateien, func(c *SurfaceConfig) { c.ohneKopfCSP = true })
+			if !pump(t, s, 30*time.Second, func() bool { return post.hat("angriffe_fertig") }) {
+				t.Fatalf("Angriffe laufen nicht:\n%s\n%v", spur(), post.alle())
+			}
+			pump(t, s, 2*time.Second, nil)
+			if post.hat("erreicht:") {
+				t.Errorf("etwas wurde geladen: %v", post.alle())
+			}
+			if h, c := b.hits.Load()-hits, b.conns.Load()-conns; h != 0 || c != 0 {
+				t.Errorf("Fremdserver: %d Anfragen, %d Verbindungen", h, c)
+			}
+			if !strings.Contains(spur(), "WebResourceBlockiert") {
+				t.Error("Schicht 1 hat nichts blockiert (blind?)")
+			}
+		})
+	})
+
+	// Sehende Kontrolle: Ohne CSP, Filter und Netzsperre erreicht dieselbe Seite den Fremdserver.
+	t.Run("kontrolle_ohne_sperren", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, func(t *testing.T) {
+			dateien := speicherSeite("", `<script src="x.js"></script>`)
+			dateien["x.js"] = []byte(angriffe(b.srv.URL, b.ext.URL))
+			hits := b.hits.Load()
+			s, post, spur := b.oeffneSpeicher(dateien, func(c *SurfaceConfig) { c.ohneKopfCSP, c.noNetLock, c.filterDurchlaessig = true, true, true })
+			if !pump(t, s, 30*time.Second, func() bool { return b.hits.Load() > hits }) {
+				t.Fatalf("die Kontrolle sieht nichts, die Sonde wäre blind:\n%s\n%v", spur(), post.alle())
+			}
+		})
+	})
+
+	t.Run("nachricht_nur_aus_der_einen_seite", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, func(t *testing.T) {
+			dateien := speicherSeite(fenster.CSPMeta(), `<script src="weiter.js"></script>`)
+			dateien["weiter.js"] = []byte(`setTimeout(function(){ location.href = "fremd.html"; }, 500);`)
+			dateien["fremd.html"] = []byte(`<!doctype html><meta charset="utf-8"><script src="fremd.js"></script>`)
+			dateien["fremd.js"] = []byte(`window.chrome.webview.postMessage("aus fremder Seite");`)
+			// Die Navigationssperre ist hier aus, damit die zweite Seite überhaupt entsteht: Belegt wird die Quellprüfung.
+			s, post, spur := b.oeffneSpeicher(dateien, func(c *SurfaceConfig) { c.ohneNavigationssperre = true })
+			if !pump(t, s, 30*time.Second, func() bool { return strings.Contains(spur(), "WebMessageVerworfen") }) {
+				t.Fatalf("keine verworfene Nachricht:\n%s\n%v", spur(), post.alle())
+			}
+			if !post.hat("js_ok:") {
+				t.Error("Kontrolle: die eigene Seite kam nicht an")
+			}
+			if post.hat("aus fremder Seite") {
+				t.Error("Nachricht einer fremden Seite angenommen")
+			}
+		})
+	})
+
+	t.Run("navigation_gesperrt", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, func(t *testing.T) {
+			dateien := speicherSeite(fenster.CSPMeta(), `<script src="weg.js"></script>`)
+			dateien["weg.js"] = []byte(`setTimeout(function(){ location.href = "` + b.srv.URL + `/weg.html"; }, 200);
+setTimeout(function(){ window.open("` + b.srv.URL + `/neu.html"); location.href = "fremd.html"; }, 700);
+setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
+			dateien["fremd.html"] = []byte(`<!doctype html>`)
+			hits := b.hits.Load()
+			s, post, spur := b.oeffneSpeicher(dateien, nil)
+			if !pump(t, s, 30*time.Second, func() bool { return post.hat("noch_da:") }) {
+				t.Fatalf("Seite ist weg:\n%s\n%v", spur(), post.alle())
+			}
+			if !post.hat("noch_da:"+fenster.SpeicherStartURL()) || b.hits.Load() != hits {
+				t.Errorf("Navigation nicht gesperrt: %v, %d Treffer", post.alle(), b.hits.Load()-hits)
+			}
+		})
+	})
+}

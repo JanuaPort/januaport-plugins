@@ -84,6 +84,19 @@ jobs:
       - run: go vet ./...
       - name: DPAPI, Job Object, echter Python-Start und interrupted
         run: go test -count=1 ./...
+      # #2136 Schritt 0: Die Seite des Hauptfensters kommt nur aus dem Arbeitsspeicher. Die Sonde braucht das echte
+      # WebView2; ohne PASS (auch bei SKIP) ist der Schritt rot.
+      - name: WebView2-Sonde Hauptfenster aus dem Speicher
+        env:
+          JNPT_NATIVE_WEBVIEW_PROBE: '1'
+          JNPT_NATIVE_WEBVIEW_REQUIRED: '1'
+        run: |
+          $out = go test -count=1 -v -timeout 15m -run '^TestWindowsWebViewSpeicher$' ./internal/fensterio 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { "$_" }
+          if ($code -ne 0) { exit $code }
+          if ($out -match '--- SKIP') { throw 'sonde_uebersprungen' }
+          if (-not ($out -match '--- PASS: TestWindowsWebViewSpeicher ')) { throw 'sonde_ohne_pass' }
       - name: Erhöhte Windows-Proben mit anderen Profil- und Temp-Pfaden
         run: |
           $env:DESKTOP_EXPECT_ELEVATED = '1'
