@@ -101,7 +101,10 @@ func neueNutzlast(version string) Nutzlast {
 // leereWelt: nichts installiert.
 func leereWelt(t *testing.T) *welt {
 	t.Helper()
-	r := t.TempDir()
+	r, err := filepath.EvalSymlinks(t.TempDir()) // unter Windows kann TEMP ein Kurzname sein
+	if err != nil {
+		t.Fatal(err)
+	}
 	w := &welt{t: t, root: r,
 		ziel:           filepath.Join(r, "Programs", "JanuaPort", "Laeufer"),
 		fenster:        filepath.Join(r, "JanuaPort", "fenster"),
