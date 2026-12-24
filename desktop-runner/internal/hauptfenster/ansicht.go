@@ -119,7 +119,8 @@ var meldungen = map[string]meldung{
 	stPlatzGesperrt: {"Ihr Zugang ist gesperrt", "Bitte wenden Sie sich an Ihre IT.", "",
 		[]Knopf{erneutAnmelden, personWechseln}},
 	stGekoppelt: {"Dieser Rechner ist als Roboter-Rechner eingerichtet",
-		"Eine Anmeldung mit Firmenkonto ist unter diesem Windows-Konto nicht möglich. Bitte wenden Sie sich an Ihre IT.", "",
+		"Er arbeitet ohne Anmeldung. Pause, Anhalten und Apps finden Sie über das JanuaPort-Symbol im Infobereich.",
+		"Sie möchten sich hier mit Ihrem Firmenkonto anmelden? Das geht nur unter einem anderen Windows-Konto. Fragen Sie Ihre IT.",
 		[]Knopf{schliessen}},
 }
 
