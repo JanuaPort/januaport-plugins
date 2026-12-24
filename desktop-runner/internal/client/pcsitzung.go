@@ -189,10 +189,13 @@ type PCApp struct{ Name, Mode, Commit string }
 type PCSkript struct {
 	Name         string
 	Hoechstdauer time.Duration
+	Zeitplaene   []PCPlan
 }
 type PCListe struct {
 	Apps    []PCApp
 	Skripte []PCSkript
+	// Fernstart ist nil, wenn die Anlage ihn nicht kennt (älterer Kern).
+	Fernstart *PCFernstart
 }
 
 func (s *PCSitzung) Liste(ctx context.Context) (PCListe, error) {
@@ -203,9 +206,14 @@ func (s *PCSitzung) Liste(ctx context.Context) (PCListe, error) {
 			Commit string `json:"commit"`
 		} `json:"apps"`
 		Skripte []struct {
-			Name     string `json:"name"`
-			Sekunden int    `json:"hoechstdauer_s"`
+			Name     string        `json:"name"`
+			Sekunden int           `json:"hoechstdauer_s"`
+			Plaene   []planKoerper `json:"zeitplaene"`
 		} `json:"skripte"`
+		Fernstart *struct {
+			Regler  string `json:"regler"`
+			Erlaubt bool   `json:"ohne_rueckfrage_erlaubt"`
+		} `json:"fernstart"`
 	}
 	if err := s.ruf(ctx, "liste", nil, 200, &out); err != nil {
 		return PCListe{}, err
@@ -218,8 +226,17 @@ func (s *PCSitzung) Liste(ctx context.Context) (PCListe, error) {
 	}
 	for _, k := range out.Skripte {
 		if fenster.ValidAppName(k.Name) && k.Sekunden >= 0 && k.Sekunden <= 86400 {
-			l.Skripte = append(l.Skripte, PCSkript{k.Name, time.Duration(k.Sekunden) * time.Second})
+			skript := PCSkript{Name: k.Name, Hoechstdauer: time.Duration(k.Sekunden) * time.Second}
+			for _, p := range k.Plaene {
+				if plan, ok := pcPlan(p); ok {
+					skript.Zeitplaene = append(skript.Zeitplaene, plan)
+				}
+			}
+			l.Skripte = append(l.Skripte, skript)
 		}
+	}
+	if f := out.Fernstart; f != nil && ReglerGueltig(f.Regler) {
+		l.Fernstart = &PCFernstart{f.Regler, f.Erlaubt}
 	}
 	return l, nil
 }
@@ -237,15 +254,20 @@ func (s *PCSitzung) Starten(ctx context.Context, skript string) (PCLauf, error) 
 	if !fenster.ValidAppName(skript) {
 		return PCLauf{}, ErrProtocol
 	}
-	var out struct {
-		Run        string `json:"run"`
-		Schluessel string `json:"einmalschluessel"`
-	}
 	body := struct {
 		Skript  string   `json:"skript"`
 		Eingabe struct{} `json:"eingabe"`
 	}{Skript: skript}
-	if err := s.ruf(ctx, "laeufe", body, 200, &out); err != nil {
+	return s.lauf(ctx, "laeufe", body)
+}
+
+// lauf liest die Antwort eines Starts, ob aus einem Klick oder einem angenommenen Angebot.
+func (s *PCSitzung) lauf(ctx context.Context, endpoint string, body any) (PCLauf, error) {
+	var out struct {
+		Run        string `json:"run"`
+		Schluessel string `json:"einmalschluessel"`
+	}
+	if err := s.ruf(ctx, endpoint, body, 200, &out); err != nil {
 		return PCLauf{}, err
 	}
 	if !strings.HasPrefix(out.Run, "desktop:") || out.Schluessel == "" {
@@ -328,7 +350,8 @@ func PCKlasse(err error) string {
 			return "unerreichbar"
 		}
 		switch he.Class {
-		case "anmeldung_aus", "kein_zugriff", "platz_gesperrt", "belegt", "restzeit", "nicht_bereit", "nicht_verbunden", "angehalten":
+		case "anmeldung_aus", "kein_zugriff", "platz_gesperrt", "belegt", "restzeit", "nicht_bereit", "nicht_verbunden", "angehalten",
+			"rueckfrage_noetig", "angebot_weg", "geaendert", "nicht_erlaubt":
 			return he.Class
 		}
 		return "fehler"
