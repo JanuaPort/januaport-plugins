@@ -250,7 +250,7 @@ try {
             $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
             [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
             $link = Join-Path $testRoot 'falscher-ordner.lnk'
-            New-FixtureShortcut $link $panelExe (Join-Path $testRoot 'anderswo')
+            New-FixtureShortcut $link $panelExe (Join-Path $testRoot 'anderswo') 'zeigen'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_workdir_invalid'
         }
         startmenu_remaining = {
