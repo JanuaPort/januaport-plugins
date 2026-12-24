@@ -54,3 +54,10 @@ func TestSeiteUnterDerRichtlinie(t *testing.T) {
 		t.Error("Wort in der Seite:", wort)
 	}
 }
+
+// Nele A4: Die Entwurfsgröße aus dem Klickbild; höher passte bei 150 % nicht auf Full HD.
+func TestFenstergroesse(t *testing.T) {
+	if Breite != 760 || Hoehe != 640 {
+		t.Fatal(Breite, Hoehe)
+	}
+}

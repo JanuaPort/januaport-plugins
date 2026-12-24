@@ -16,7 +16,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
+
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/dpi"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/fenster"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/hauptfenster"
 )
@@ -252,6 +256,55 @@ setTimeout(function(){ send("noch_da:" + location.href); }, 2500);`)
 		b.t = t
 		b.run(t, probeFrist, pruefeAktualisierung(b))
 	})
+
+	// Nele A4: Das Fenster liegt ganz im Arbeitsbereich seines Bildschirms und hat sonst die Entwurfsgröße.
+	t.Run("fenster_im_arbeitsbereich", func(t *testing.T) {
+		b.t = t
+		b.run(t, probeFrist, pruefeArbeitsbereich(b))
+	})
+}
+
+func pruefeArbeitsbereich(b *probeBed) func(t *testing.T) {
+	return func(t *testing.T) {
+		user := windows.NewLazySystemDLL("user32.dll")
+		monitorVon, monitorInfo := user.NewProc("MonitorFromWindow"), user.NewProc("GetMonitorInfoW")
+		for _, soll := range [][2]int{{760, 640}, {5000, 5000}} {
+			dataRoot, err := os.MkdirTemp("", "speicher-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.closers = append(b.closers, func() { removeWhenFree(t, dataRoot) })
+			s, err := NewSpeicherSurface(Speicherfenster{Titel: "JanuaPort", Datenordner: dataRoot + `\fenster`, Dateien: speicherSeite("", ""),
+				Empfang: func(string) {}, Breite: soll[0], Hoehe: soll[1]}, SurfaceConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.closers = append(b.closers, s.Close)
+			var fensterRect winRect
+			info := struct {
+				Size          uint32
+				Monitor, Work winRect
+				Flags         uint32
+			}{}
+			info.Size = uint32(unsafe.Sizeof(info))
+			monitor, _, _ := monitorVon.Call(s.hwnd, 2) // MONITOR_DEFAULTTONEAREST
+			if ok, _, _ := monitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+				t.Fatal("kein Arbeitsbereich")
+			}
+			if ok, _, _ := pWindowRect.Call(s.hwnd, uintptr(unsafe.Pointer(&fensterRect))); ok == 0 {
+				t.Fatal("kein Fensterrechteck")
+			}
+			w, work := fensterRect, info.Work
+			if w.Left < work.Left || w.Top < work.Top || w.Right > work.Right || w.Bottom > work.Bottom {
+				t.Errorf("%v: Fenster %+v ragt aus dem Arbeitsbereich %+v", soll, w, work)
+			}
+			breite := min(int32(dpi.Scale(soll[0], s.dpi)), work.Right-work.Left)
+			hoehe := min(int32(dpi.Scale(soll[1], s.dpi)), work.Bottom-work.Top)
+			if w.Right-w.Left != breite || w.Bottom-w.Top != hoehe {
+				t.Errorf("%v: %dx%d statt %dx%d", soll, w.Right-w.Left, w.Bottom-w.Top, breite, hoehe)
+			}
+		}
+	}
 }
 
 // fokusSonde meldet nach jeder Nachricht des Programms, wo der Fokus liegt; „probe_fokus“ setzt ihn vorher.
