@@ -10,7 +10,8 @@
 # oder ohne permissions-Block ganz oben (Jobs ohne eigenen erben sonst die Voreinstellung des
 # Repos) — auch wenn der Release-Job in einer CI-Datei steckt (ebics-abholer.yml) — und jeder
 # Workflow, den einer davon per uses: ./… aufruft. Rechte (außer read-all und {}) und Auslöser
-# in Flussschreibweise liest der Wächter nicht, sie gelten als erreichbar (#2188).
+# in Flussschreibweise liest der Wächter nicht, sie gelten als erreichbar; jede andere
+# Schreibweise von uses ist selbst ein Fund (#2188).
 # Aufruf: sh scripts/check-release-pins.sh [workflow-ordner]
 set -eu
 
@@ -27,6 +28,11 @@ pins() {
             if (ref ~ /^docker:\/\/[^@]+@sha256:[0-9a-f]{64}$/) next
             if (ref ~ /^[^@ ]+@[0-9a-f]{40}$/) next
             printf "%s:%d: Action nicht auf Commit-SHA gepinnt: %s\n", name, NR, ref; found = 1
+            next
+        }
+        { z = $0; sub(/(^|[[:space:]])#.*$/, "", z) }
+        z ~ /(^|[^A-Za-z0-9_-])["\x27]?uses["\x27]?[[:space:]]*:/ {
+            printf "%s:%d: uses nur als „uses: <ref>“ auf einer eigenen Zeile\n", name, NR; found = 1
         }
         END { exit found ? 1 : 0 }
     ' "$1"
@@ -81,6 +87,9 @@ release_inhalt() {
             if (wert != "" && wert != "read-all" && wert != "{}") found = 1
         }
         z ~ /^[[:space:]]*["\x27]?(contents|packages|attestations|id-token)["\x27]?[[:space:]]*:[[:space:]]*["\x27]?write/ { found = 1 }
+        # Der Wert steht erst in der nächsten Zeile.
+        offen && z ~ /^[[:space:]]*([{&*]|["\x27]?write)/ { found = 1 }
+        z !~ /^[[:space:]]*$/ { offen = z ~ /^[[:space:]]*["\x27]?(permissions|contents|packages|attestations|id-token)["\x27]?[[:space:]]*:[[:space:]]*$/ }
         END { exit found || !block ? 0 : 1 }
     ' "$1"
 }
@@ -93,7 +102,7 @@ for f in "$dir"/*.yml "$dir"/*.yaml; do
         *) release_inhalt "$f" || continue ;;
     esac
     erreichbar="$erreichbar $f"
-    for ziel in $(sed -n 's/^[[:space:]]*\(- \)\{0,1\}uses:[[:space:]]*\.\/\.github\/workflows\/\([^[:space:]#]*\).*/\2/p' "$f"); do
+    for ziel in $(sed -n 's/^[[:space:]]*\(- \)\{0,1\}uses:[[:space:]]*["'"'"']\{0,1\}\.\/\.github\/workflows\/\([^[:space:]#"'"'"']*\).*/\2/p' "$f"); do
         [ -f "$dir/$ziel" ] && erreichbar="$erreichbar $dir/$ziel"
     done
 done

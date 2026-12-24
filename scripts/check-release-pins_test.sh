@@ -264,4 +264,31 @@ on:
       - '**'
 $go_mit_cache"
 
+# Andere Schreibweisen von uses liest der Wächter nicht, sie sind selbst ein Fund.
+case_ uses_in_flussschreibweise 1 'ci.yml=      - {uses: actions/checkout@v4}'
+case_ uses_schluessel_gequotet 1 'ci.yml=      - "uses": actions/checkout@v4'
+case_ uses_mit_leerraum_vor_doppelpunkt 1 'ci.yml=      - uses : actions/checkout@v4'
+case_ uses_wert_in_naechster_zeile 1 'ci.yml=      - uses:
+          actions/checkout@v4'
+case_ uses_im_kommentar 0 "ci.yml=      # - {uses: actions/checkout@v4}
+      - uses: actions/checkout@$sha"
+case_ uses_als_wortteil 0 'ci.yml=      - run: reuses: x'
+case_ gequotet_aufgerufener_workflow 1 "x-release.yml=jobs:
+  tests:
+    uses: \"./.github/workflows/ci.yml\"" "ci.yml=$lesend
+$go_mit_cache"
+case_ permissions_in_naechster_zeile 1 "ci.yml=on: push
+$lesend
+jobs:
+  b:
+    permissions:
+      {contents: write}
+    steps:
+      - uses: actions/setup-go@$sha # v5.6.0"
+case_ schreibrecht_in_naechster_zeile 1 "ci.yml=on: push
+permissions:
+  contents:
+    write
+$go_mit_cache"
+
 exit $fails
