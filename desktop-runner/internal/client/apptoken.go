@@ -67,6 +67,10 @@ func (e *RPCError) Error() string { return "rpc_error" }
 // AppRPC sendet tools/list oder tools/call mit Gerätetoken und genau einem
 // App-Token an den Geräte-MCP-Weg.
 func (a *API) AppRPC(ctx context.Context, s AppSession, id int64, method string, params any) (json.RawMessage, error) {
+	return a.appRPC(ctx, "mcp", s, id, method, params)
+}
+
+func (a *API) appRPC(ctx context.Context, endpoint string, s AppSession, id int64, method string, params any) (json.RawMessage, error) {
 	if s.IsZero() || (method != "tools/list" && method != "tools/call") {
 		return nil, ErrProtocol
 	}
@@ -76,7 +80,7 @@ func (a *API) AppRPC(ctx context.Context, s AppSession, id int64, method string,
 		Method  string `json:"method"`
 		Params  any    `json:"params,omitempty"`
 	}{"2.0", id, method, params}
-	b, _, err := a.requestApp(ctx, "POST", "mcp", body, 0, "", s.token, 8<<20)
+	b, _, err := a.requestApp(ctx, "POST", endpoint, body, 0, "", s.token, 8<<20)
 	if err != nil {
 		return nil, err
 	}

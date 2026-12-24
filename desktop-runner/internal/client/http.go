@@ -241,6 +241,14 @@ const (
 	sdkStreamCache = "no-cache, no-transform"
 )
 
+func anmeldungOhneTraeger(endpoint string) bool {
+	switch endpoint {
+	case "anmeldung/start", "anmeldung/abschluss", "anmeldung/laeufer", "anmeldung/ende":
+		return true
+	}
+	return false
+}
+
 // exchange bedient alle Geräteaufrufe außer dem ETL-Rohstrom. Der dritte Rückgabewert ist der geprüfte Inhaltstyp der
 // 200-Antwort; nur API.MCP wertet ihn aus.
 func (a *API) exchange(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int) ([]byte, int, string, error) {
@@ -260,8 +268,8 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 			return nil, 0, "", e
 		}
 	}
-	// Die Routen der PC-Anmeldung tragen kein Gerätetoken (#2134 A2).
-	ohneToken := endpoint == "pair" || strings.HasPrefix(endpoint, "anmeldung/")
+	// Die vier Routen vor und nach der Sitzung tragen keinen Träger (#2134 A2); das Bedienfeld trägt das Startgeheimnis.
+	ohneToken := endpoint == "pair" || anmeldungOhneTraeger(endpoint)
 	var reader io.Reader
 	server, isServerBeat := body.(serverHeartbeat)
 	if body != nil {
@@ -337,7 +345,7 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 		}
 	}
 	if appToken != "" {
-		if endpoint != "mcp" || !strings.HasPrefix(appToken, appTokenPrefix) || strings.ContainsAny(appToken, "\r\n") {
+		if (endpoint != "mcp" && endpoint != pcMCP) || !strings.HasPrefix(appToken, appTokenPrefix) || strings.ContainsAny(appToken, "\r\n") {
 			return nil, 0, "", ErrProtocol
 		}
 		req.Header.Set(appTokenHeader, appToken)
@@ -389,10 +397,12 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 	}
 	if a.person != nil {
 		// „401 beendet die Sitzung sofort“ und „429 wartet Retry-After“ (#2136), gleich welcher Klasse.
-		switch res.StatusCode {
-		case http.StatusUnauthorized:
+		// Ausnahmen: Ein abgelaufener Lauf-Token ist eine Sache des Laufs, und am App-Weg heißt 401 auch „App-Sitzung
+		// abgelaufen“. Dort entscheidet der nächste Aufruf mit dem Träger der Anmeldung.
+		switch {
+		case res.StatusCode == http.StatusUnauthorized && runToken == "" && endpoint != pcMCP:
 			return nil, 401, "", a.beendePersoenlich(revoke)
-		case http.StatusTooManyRequests:
+		case res.StatusCode == http.StatusTooManyRequests:
 			a.person.sperre(res.Header.Get("Retry-After"))
 		}
 	}
