@@ -1,0 +1,193 @@
+package setup
+
+import (
+	"testing"
+)
+
+// Jeder Schritt des Tauschs und des Starts scheitert einmal. Danach steht alles wie vorher: Ordnerinhalt, Autostart,
+// Startmenü, Eintrag, die Sperre ist frei und der alte Läufer läuft.
+func TestJederSchrittScheitertEinmal(t *testing.T) {
+	schritte := map[string]Fehler{
+		"schnappschuss-autostart":         FehlerAutostart,
+		"schnappschuss-eintrag":           FehlerEintrag,
+		"anlegen:Laeufer.neu":             FehlerSchreiben,
+		"schreiben:desktop-runner.exe":    FehlerSchreiben,
+		"schreiben:jnpt-bedienfeld.exe":   FehlerSchreiben,
+		"schreiben:JanuaPort-Setup.exe":   FehlerSchreiben,
+		"pruefsumme":                      FehlerPruefsumme,
+		"umbenennen:Laeufer>Laeufer.alt":  FehlerTausch,
+		"umbenennen:Laeufer.neu>Laeufer":  FehlerTausch,
+		"autostart":                       FehlerAutostart,
+		"alte-verknuepfung":               FehlerAutostart,
+		"eintrag":                         FehlerEintrag,
+		"start:desktop-runner.exe":        FehlerStart,
+		"läuft nicht":                     FehlerStart,
+		"start:jnpt-bedienfeld.exe":       FehlerStart,
+		"sperren nach dem alten Beenden.": FehlerSperre,
+	}
+	for _, sz := range []struct {
+		name  string
+		neu   func(*testing.T) *welt
+		text  func(code string) Dialog
+		ohne  string
+		rueck bool
+	}{
+		{"aus dem Zielordner", installierteWelt, func(c string) Dialog { return dialogFehlerLaeuft("1.1.0", c) }, "", false},
+		{"aus eigenem Ordner", vonHandWelt, func(c string) Dialog { return dialogFehlerLaeuft("", c) }, "umbenennen:Laeufer>Laeufer.alt", false},
+		{"Run-Eintrag", func(t *testing.T) *welt {
+			w := installierteWelt(t)
+			w.autostart.UeberAufgabe = false
+			return w
+		}, func(c string) Dialog { return dialogFehlerLaeuft("1.1.0", c) }, "", false},
+	} {
+		for schritt, code := range schritte {
+			if schritt == sz.ohne {
+				continue
+			}
+			t.Run(sz.name+"/"+schritt, func(t *testing.T) {
+				w := sz.neu(t)
+				switch schritt {
+				case "pruefsumme":
+					w.falscheSumme = LaeuferExe
+				case "läuft nicht":
+					w.neuStartetNicht = true
+				case "sperren nach dem alten Beenden.":
+					w.scheitern["sperren"] = 1
+				default:
+					w.scheitern[schritt] = 1
+				}
+				vorher := w.stand()
+				soll(t, w.lauf(Sichtbar, 0, 0), CodeZurueck, code)
+				w.unveraendert(vorher)
+				if d := w.letzter(); d.Kopf != sz.text(string(code)).Kopf || d.Text != sz.text(string(code)).Text {
+					t.Errorf("Meldung %q %q", d.Kopf, d.Text)
+				}
+				for _, s := range w.starts {
+					if s.Ordner == "" {
+						t.Error("Start ohne Arbeitsverzeichnis")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestFehlerBeiNeuinstallation(t *testing.T) {
+	for _, schritt := range []string{"anlegen:Laeufer.neu", "umbenennen:Laeufer.neu>Laeufer", "autostart", "eintrag", "start:desktop-runner.exe", "start:jnpt-bedienfeld.exe"} {
+		w := leereWelt(t)
+		w.scheitern[schritt] = 1
+		vorher := w.stand()
+		e := w.lauf(Sichtbar, 0)
+		if e.Code != CodeZurueck || e.Fehler == "" {
+			t.Error(schritt, e)
+		}
+		w.unveraendert(vorher)
+		w.sollKoepfe("JanuaPort installieren?", "Die Installation hat nicht geklappt.")
+	}
+}
+
+// Läuft der alte Stand nach dem Rückweg nicht oder ist er nicht ganz zurück, sagt das Setup nie, er laufe.
+func TestAlterStandLaeuftNicht(t *testing.T) {
+	for name, scheitern := range map[string][]string{
+		"alter Start scheitert":  {"eintrag", "start:desktop-runner.exe"},
+		"Autostart nicht zurück": {"eintrag", "zurueck-autostart"},
+		"Eintrag nicht zurück":   {"start:jnpt-bedienfeld.exe", "zurueck-eintrag"},
+		"Ordner nicht zurück":    {"eintrag", "umbenennen:Laeufer.alt>Laeufer"},
+	} {
+		w := installierteWelt(t)
+		for _, s := range scheitern {
+			w.scheitern[s] = 1
+		}
+		e := w.lauf(Sichtbar, 0)
+		if e.Code != CodeSteht {
+			t.Error(name, e, w.schritte)
+		}
+		if w.letzter().Kopf != "Das Update hat nicht geklappt, und JanuaPort läuft gerade nicht." {
+			t.Error(name, w.koepfe())
+		}
+		if w.gesperrt {
+			t.Error(name, "Sperre nicht frei")
+		}
+		// Die alten Dateien sind noch da, im Zielordner oder daneben.
+		if inhalt(t, w.ziel)[LaeuferExe] != "laeufer 1.1.0" && inhalt(t, w.ziel+".alt")[LaeuferExe] != "laeufer 1.1.0" {
+			t.Error(name, "alter Stand verloren", w.schritte)
+		}
+	}
+}
+
+// Lässt sich der neue Läufer nicht beenden (in ihm läuft schon ein Skript), bleibt die neue Installation stehen.
+func TestRueckwegBrichtKeinSkriptAb(t *testing.T) {
+	w := installierteWelt(t)
+	w.neuerKinder = func() bool { return true }
+	w.scheitern["start:jnpt-bedienfeld.exe"] = 1
+	e := w.lauf(Sichtbar, 0)
+	soll(t, e, CodeSteht, FehlerStart)
+	if inhalt(t, w.ziel)[LaeuferExe] != "laeufer 1.2.0" || inhalt(t, w.ziel+".alt")[LaeuferExe] != "laeufer 1.1.0" || w.lebend(w.autostart.Laeufer) != 1 {
+		t.Error("neuer Läufer nicht stehen gelassen", w.schritte)
+	}
+	if d := w.letzter(); d.Kopf != "Das Update hat nicht geklappt." {
+		t.Error(d.Kopf)
+	}
+}
+
+// Nach jedem einzelnen Schritt endet der Setup-Prozess. Ein neuer Lauf ergibt immer genau eine vollständige
+// Installation.
+func TestAbbruchNachJedemSchritt(t *testing.T) {
+	for name, neu := range map[string]func(*testing.T) *welt{
+		"neu": leereWelt, "aus dem Zielordner": installierteWelt, "aus eigenem Ordner": vonHandWelt,
+		"alter Läufer": func(t *testing.T) *welt {
+			w := installierteWelt(t)
+			w.altlaeufer()
+			return w
+		},
+		"mit Rest": func(t *testing.T) *welt {
+			w := installierteWelt(t)
+			w.schreibe(w.ziel+".alt/rest", "x")
+			w.schreibe(w.ziel+".neu/halb", "x")
+			return w
+		},
+		"mit Rückweg": func(t *testing.T) *welt {
+			w := installierteWelt(t)
+			w.neuStartetNicht = true
+			return w
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			probe := neu(t)
+			probe.lauf(Still)
+			schritte := probe.zaehler
+			if schritte < 8 {
+				t.Fatal("zu wenige Schritte", probe.schritte)
+			}
+			for n := 1; n <= schritte; n++ {
+				w := neu(t)
+				w.abbruchAt = n
+				beendet := false
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							if _, ok := r.(abbruch); !ok {
+								panic(r)
+							}
+							beendet = true
+						}
+					}()
+					w.lauf(Still)
+				}()
+				if !beendet {
+					t.Fatal("Abbruch ohne Wirkung", n)
+				}
+				// Der Prozess ist weg und mit ihm seine Sperre.
+				w.tot, w.abbruchAt, w.gesperrt, w.neuStartetNicht = false, 0, false, false
+				zuletzt := w.schritte[len(w.schritte)-1]
+				if e := w.lauf(Still); e.Code != CodeFertig {
+					t.Errorf("nach Schritt %d (%s): %+v %v", n, zuletzt, e, w.schritte)
+				}
+				w.installiert()
+				if t.Failed() {
+					t.Fatalf("nach Schritt %d (%s): %v", n, zuletzt, w.schritte)
+				}
+			}
+		})
+	}
+}
