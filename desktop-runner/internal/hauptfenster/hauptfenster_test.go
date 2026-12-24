@@ -445,6 +445,19 @@ func TestPersonWechselnBeiFalschemKonto(t *testing.T) {
 	}
 }
 
+// Nele A2: Auf dem Roboter-Rechner liest sich das Fenster nicht wie ein Fehler und sagt, wo Pause und Apps sind.
+func TestRoboterRechnerText(t *testing.T) {
+	w := neueWelt(t)
+	w.c.Nachricht(pipe.Message{Type: "zustand", Zustand: "arbeitet"})
+	w.stand_("gekoppelt")
+	a := w.c.Ansicht()
+	if a.Titel != "Dieser Rechner ist als Roboter-Rechner eingerichtet" ||
+		a.Text != "Er arbeitet ohne Anmeldung. Pause, Anhalten und Apps finden Sie über das JanuaPort-Symbol im Infobereich." ||
+		a.Fusszeile != "Sie möchten sich hier mit Ihrem Firmenkonto anmelden? Das geht nur unter einem anderen Windows-Konto. Fragen Sie Ihre IT." {
+		t.Fatalf("%q\n%q\n%q", a.Titel, a.Text, a.Fusszeile)
+	}
+}
+
 func TestAdresseWirdVorherGeprueft(t *testing.T) {
 	w := neueWelt(t)
 	w.c.Nachricht(wartend("", false, false))
