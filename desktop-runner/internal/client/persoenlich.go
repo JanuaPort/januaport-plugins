@@ -190,6 +190,7 @@ func (p *Persoenlich) panelStatus() panel.Message {
 		var letzte string
 		if ruhe.State.Load(anlageDatei, &letzte) == nil {
 			m.Adresse, _ = PruefeAnlage(letzte)
+			m.Frueher = true
 		}
 	}
 	if vorgabe != "" {

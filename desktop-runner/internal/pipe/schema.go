@@ -76,8 +76,10 @@ type Message struct {
 	Fernstart bool `json:"fernstart"`
 	// Anmeldung (#2136). Pipe-Inhalt ist nie ein Token; der Einmalschlüssel eines Klicks ist die einzige Ausnahme
 	// (Regel B4): an Gerät und Auftrag gebunden, einmal gültig, höchstens 60 Sekunden.
-	Adresse          string `json:"adresse"`
-	AdresseFest      bool   `json:"adresse_fest"`
+	Adresse     string `json:"adresse"`
+	AdresseFest bool   `json:"adresse_fest"`
+	// Frueher: Auf diesem Rechner wurde schon einmal angemeldet; nur im Zustand ohne Sitzung, nur true.
+	Frueher          bool   `json:"frueher"`
 	Modus            string `json:"modus"`
 	Kennung          string `json:"kennung"`
 	Pruefwert        string `json:"pruefwert"`
@@ -158,7 +160,7 @@ func fields(kind string, server bool) (required, optional string) {
 	} else {
 		switch kind {
 		case "zustand":
-			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart modus adresse adresse_fest"
+			return "type zustand test netz beschaeftigt setups", "bis frist_abgelaufen folgelauf fernstart modus adresse adresse_fest frueher"
 		case "anmeldung_bereit":
 			return "type pruefwert adresse", ""
 		case "hinweis":
@@ -325,6 +327,9 @@ func decode(b []byte, server bool) (Message, error) {
 		if _, ok := raw["modus"]; ok {
 			valid = valid && (m.Modus == ModusWartet || m.Modus == ModusPersoenlich)
 		}
+		if v, ok := raw["frueher"]; ok {
+			valid = valid && m.Modus == ModusWartet && string(bytes.TrimSpace(v)) == "true"
+		}
 		if _, ok := raw["adresse"]; ok {
 			valid = valid && bounded(m.Adresse, maxAdresse)
 		}
@@ -454,6 +459,9 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		}
 		if m.AdresseFest {
 			v["adresse_fest"] = true
+		}
+		if m.Frueher {
+			v["frueher"] = true
 		}
 	case "hinweis":
 		server = true
