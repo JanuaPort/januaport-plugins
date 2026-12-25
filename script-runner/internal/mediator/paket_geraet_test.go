@@ -2,8 +2,8 @@ package mediator
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -281,6 +282,10 @@ func TestDevicePackageEnvelopeLimit(t *testing.T) {
 	if p := e.desktopMeta()[0]; p["state"] != contract.StateInvalid || p["reason"] != contract.ReasonLibsTooLarge {
 		t.Fatalf("%v/%v", p["state"], p["reason"])
 	}
+	// Das Lock ist gelesen, also nennt auch der zu große Pin sein Paket.
+	if p := e.desktopMeta()[0]; p["package"] == nil {
+		t.Fatalf("package fehlt: %v", p)
+	}
 	status, _, body := e.devicePackage(huelletest.DemoPath, []string{"1"})
 	if status != http.StatusRequestEntityTooLarge || len(body) > 1024 {
 		t.Fatalf("%d (%d Bytes)", status, len(body))
@@ -335,15 +340,34 @@ func TestDevicePackageRevocationDuringPackageRead(t *testing.T) {
 	}
 }
 
-// Die Pin-Metadaten tragen keine neuen Felder (Vertrag unverändert).
-func TestDevicePackagePinMetadataShape(t *testing.T) {
-	e := deviceEnv(t, deviceRepo(t, "sha1", deviceFiles(), nil), "demo", huelletest.DemoPath)
-	e.waitDesktop("ready", "")
-	b, err := json.Marshal(e.desktopMeta()[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(e.desktopMeta()[0]); n != 10 {
-		t.Fatalf("%d Felder: %s", n, b)
+// Mit Verweis meldet der Geräte-Pin dieselben Paketangaben wie ein Skript-Pin,
+// sobald das Lock gelesen ist; ohne Verweis fehlt das Feld.
+func TestDevicePackagePinMetadataPackage(t *testing.T) {
+	lock := huelletest.Lock("demo", "1.0", huelletest.DemoWheel())
+	want := map[string]any{"name": "auswertung", "number": float64(3), "lock_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(lock)))}
+	without := strings.Replace(deviceManifestText, "requirements: "+huelletest.DemoRef+"\n", "", 1)
+	for _, tc := range []struct {
+		name, path, content, state string
+		fields                     int
+	}{
+		{name: "mit Verweis", state: contract.StateReady, fields: 11},
+		{name: "ohne Verweis", path: huelletest.DemoPath + "/jnpt-desktop.yaml", content: without, state: contract.StateReady, fields: 10},
+		{name: "Lock nicht gelesen", path: huelletest.DemoPackage + "/zusatz.txt", content: "x", state: contract.StateInvalid, fields: 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := deviceFiles()
+			if tc.path != "" {
+				files[tc.path] = tc.content
+			}
+			e := deviceEnv(t, deviceRepo(t, "sha1", files, nil), "demo", huelletest.DemoPath)
+			e.waitDesktop(tc.state, "")
+			meta := e.desktopMeta()[0]
+			if len(meta) != tc.fields {
+				t.Fatalf("%d Felder: %v", len(meta), meta)
+			}
+			if got := meta["package"]; tc.fields == 11 && !reflect.DeepEqual(got, want) || tc.fields == 10 && got != nil {
+				t.Fatalf("package = %v", got)
+			}
+		})
 	}
 }
