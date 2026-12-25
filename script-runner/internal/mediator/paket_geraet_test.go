@@ -41,9 +41,9 @@ const deviceManifestText = "name: demo\ndescription: Skript mit Bibliothekspaket
 func deviceFiles() map[string]string {
 	wheel := huelletest.DemoWheel()
 	return map[string]string{
-		huelletest.DemoPath + "/jnpt-desktop.yaml": deviceManifestText,
-		huelletest.DemoPath + "/main.py":           "import demo\nprint(demo.A)\n",
-		huelletest.DemoPath + "/" + runtimeName:    string(huelletest.Wheel(map[string]string{"python.exe": "stub\n"}, []string{"python.exe"})),
+		huelletest.DemoPath + "/jnpt-desktop.yaml":                     deviceManifestText,
+		huelletest.DemoPath + "/main.py":                               "import demo\nprint(demo.A)\n",
+		huelletest.DemoPath + "/" + runtimeName:                        string(huelletest.Wheel(map[string]string{"python.exe": "stub\n"}, []string{"python.exe"})),
 		huelletest.DemoPackage + "/requirements.lock":                  huelletest.Lock("demo", "1.0", wheel),
 		huelletest.DemoPackage + "/wheels/" + huelletest.DemoWheelName: string(wheel),
 	}
@@ -217,18 +217,24 @@ func TestDevicePackageRefReasons(t *testing.T) {
 		links  map[string]string
 		reason string
 	}{
-		"eigenes Lock":       {change: func(f map[string]string) { f[script+"/requirements.lock"] = lock }, reason: contract.ReasonLibsInvalid},
-		"wheels Ordner":      {change: func(f map[string]string) { f[script+"/wheels/x-1.0-py3-none-any.whl"] = "x" }, reason: contract.ReasonLibsInvalid},
-		"wheels Datei":       {change: func(f map[string]string) { f[script+"/wheels"] = "x" }, reason: contract.ReasonLibsInvalid},
-		"Zusatzdatei":        {change: func(f map[string]string) { f[pkg+"/README.md"] = "x" }, reason: contract.ReasonLibsInvalid},
-		"Unterordner":        {change: func(f map[string]string) { f[pkg+"/wheels/a/b.whl"] = "x" }, reason: contract.ReasonLibsInvalid},
-		"kein Wheel":         {change: func(f map[string]string) { f[pkg+"/wheels/a.tar.gz"] = "x" }, reason: contract.ReasonLibsInvalid},
-		"ohne Lock":          {change: func(f map[string]string) { delete(f, pkg+"/requirements.lock") }, reason: contract.ReasonLibsInvalid},
-		"Paket fehlt":        {change: func(f map[string]string) { f[script+"/jnpt-desktop.yaml"] = ref("pakete/auswertung/4/requirements.lock") }, reason: contract.ReasonLibsInvalid},
-		"führende Null":      {change: func(f map[string]string) { f[script+"/jnpt-desktop.yaml"] = ref("pakete/auswertung/03/requirements.lock") }, reason: contract.ReasonManifestInvalid},
-		"Großschreibung":     {change: func(f map[string]string) { f[script+"/jnpt-desktop.yaml"] = ref("Pakete/auswertung/3/requirements.lock") }, reason: contract.ReasonManifestInvalid},
+		"eigenes Lock":  {change: func(f map[string]string) { f[script+"/requirements.lock"] = lock }, reason: contract.ReasonLibsInvalid},
+		"wheels Ordner": {change: func(f map[string]string) { f[script+"/wheels/x-1.0-py3-none-any.whl"] = "x" }, reason: contract.ReasonLibsInvalid},
+		"wheels Datei":  {change: func(f map[string]string) { f[script+"/wheels"] = "x" }, reason: contract.ReasonLibsInvalid},
+		"Zusatzdatei":   {change: func(f map[string]string) { f[pkg+"/README.md"] = "x" }, reason: contract.ReasonLibsInvalid},
+		"Unterordner":   {change: func(f map[string]string) { f[pkg+"/wheels/a/b.whl"] = "x" }, reason: contract.ReasonLibsInvalid},
+		"kein Wheel":    {change: func(f map[string]string) { f[pkg+"/wheels/a.tar.gz"] = "x" }, reason: contract.ReasonLibsInvalid},
+		"ohne Lock":     {change: func(f map[string]string) { delete(f, pkg+"/requirements.lock") }, reason: contract.ReasonLibsInvalid},
+		"Paket fehlt": {change: func(f map[string]string) {
+			f[script+"/jnpt-desktop.yaml"] = ref("pakete/auswertung/4/requirements.lock")
+		}, reason: contract.ReasonLibsInvalid},
+		"führende Null": {change: func(f map[string]string) {
+			f[script+"/jnpt-desktop.yaml"] = ref("pakete/auswertung/03/requirements.lock")
+		}, reason: contract.ReasonManifestInvalid},
+		"Großschreibung": {change: func(f map[string]string) {
+			f[script+"/jnpt-desktop.yaml"] = ref("Pakete/auswertung/3/requirements.lock")
+		}, reason: contract.ReasonManifestInvalid},
 		"Symlink im Paket":   {links: map[string]string{pkg + "/wheels/link-1.0-py3-none-any.whl": "/etc/passwd"}, reason: contract.ReasonSymlink},
-		"Kollision im Paket": {change: func(f map[string]string) { f[pkg+"/wheels/DEMO-1.0-py3-none-any.whl"] = "x" }, reason: contract.ReasonLibsInvalid},
+		"Kollision im Paket": {change: func(f map[string]string) { f[pkg+"/wheels/DEMO-1.0-py3-none-any.whl"] = "x" }, reason: contract.ReasonBadPath},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := deviceFiles()

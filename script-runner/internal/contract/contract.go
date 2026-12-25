@@ -119,9 +119,6 @@ const (
 	ReasonLibsHashMismatch = libs.ReasonLibsHashMismatch
 	ReasonLibsPlatform     = libs.ReasonLibsPlatform
 	ReasonLibsTooLarge     = libs.ReasonLibsTooLarge
-	// ReasonLibsPackageUnsupported: ein Geräte-Pin verweist auf ein
-	// Bibliothekspaket; der Läufer liefert für Geräte noch keines (#2224).
-	ReasonLibsPackageUnsupported = "libs_package_unsupported"
 )
 
 // Eingabe bleibt unverändert. Ohne Grenz-Header gelten die Altgrenzen.

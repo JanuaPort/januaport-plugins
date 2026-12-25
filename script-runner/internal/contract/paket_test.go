@@ -23,7 +23,7 @@ func TestPinStatusPackageShape(t *testing.T) {
 }
 
 func TestLibsPackageWireValues(t *testing.T) {
-	if HeaderLibsPackage != "X-Jnpt-Bibliothekspaket" || ReasonLibsPackageUnsupported != "libs_package_unsupported" {
-		t.Fatalf("%q %q", HeaderLibsPackage, ReasonLibsPackageUnsupported)
+	if HeaderLibsPackage != "X-Jnpt-Bibliothekspaket" {
+		t.Fatalf("%q", HeaderLibsPackage)
 	}
 }

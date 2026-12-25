@@ -241,7 +241,7 @@ func (w *walker) walk(treeID, prefix string, t *Tree) error {
 			return &Invalid{Reason: contract.ReasonBadPath, Msg: "unzulässiger Name im Baum"}
 		}
 		rel := prefix + e.name
-		if w.skipWheels && prefix == "" && e.name == wheelsDir && e.mode == "40000" {
+		if w.skipWheels && prefix == "" && e.name == WheelsDir && e.mode == "40000" {
 			t.HasWheelsDir = true
 			continue
 		}
