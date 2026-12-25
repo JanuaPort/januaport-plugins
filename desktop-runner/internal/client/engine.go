@@ -461,15 +461,14 @@ func (e *Engine) executeReserved(ctx context.Context, r Result, env Environment,
 	if err != nil {
 		return refused(r, ErrHash)
 	}
-	files, err := PackageFiles(raw, env.Origin)
+	d, err := openDelivery(raw, env.Origin)
 	if err != nil {
+		if errors.Is(err, ErrManifest) {
+			logManifest("Paketmanifest")
+		}
 		return refused(r, err)
 	}
-	pm, err := readPackageManifest(files, env.Origin)
-	if err != nil {
-		logManifest("Paketmanifest")
-		return refused(r, err)
-	}
+	files, pm := d.files, d.manifest
 	if pm.Entry != env.Entry || pm.Timeout != env.Timeout || !sameSet(pm.Tools, env.Tools) {
 		logManifest("Umgebung")
 		return refused(r, ErrManifest)

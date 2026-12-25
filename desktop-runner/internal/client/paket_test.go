@@ -24,12 +24,12 @@ import (
 // einer Stelle und hält die Paketdateien vom Skript getrennt.
 
 const (
-	libsKopf    = "X-Jnpt-Bibliothekspaket"
-	libsCT      = "application/vnd.jnpt.gitobjects-paket.v2"
-	libsBuendelCT    = "application/vnd.jnpt.gitobjects.v1"
-	paketOrdner  = "pakete/auswertung/3"
-	paketWheel   = "demo-1.0-py3-none-any.whl"
-	goldenSkript = "scripts/demo"
+	libsKopf      = "X-Jnpt-Bibliothekspaket"
+	libsCT        = "application/vnd.jnpt.gitobjects-paket.v2"
+	libsBuendelCT = "application/vnd.jnpt.gitobjects.v1"
+	paketOrdner   = "pakete/auswertung/3"
+	paketWheel    = "demo-1.0-py3-none-any.whl"
+	goldenSkript  = "scripts/demo"
 )
 
 // goldenHuelle liest die Geräte-Golden und den Pin dazu.

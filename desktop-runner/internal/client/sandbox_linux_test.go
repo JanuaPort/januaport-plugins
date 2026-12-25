@@ -755,7 +755,7 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 	if !image.refused && (gatewayProbe(mode) || slices.Contains([]string{"ok", "flag", "pfad", "redirect", "s2", "plan"}, mode)) {
 		wantCalls = 1
 	}
-	if mode == "libs" && r.End == "ok" {
+	if (mode == "libs" || mode == "huelle") && r.End == "ok" {
 		wantCalls = 1
 	}
 	if calls.Load() != wantCalls {

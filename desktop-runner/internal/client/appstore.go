@@ -91,7 +91,7 @@ func (s *AppStore) Ensure(ctx context.Context, api *API, app App) error {
 	if _, err := os.Lstat(s.dir(app)); err == nil {
 		return ErrHash
 	}
-	raw, err := api.Package(ctx, Pin{Algo: "sha256", Commit: app.Commit, Path: app.Path})
+	raw, err := api.AppPackage(ctx, app)
 	if err != nil {
 		return err
 	}

@@ -302,6 +302,10 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 			req.Header.Set(OberflaecheHeader, "1")
 		}
 	}
+	libs := strings.HasPrefix(endpoint, "packages/") && ctx.Value(libsKey{}) != nil
+	if libs {
+		req.Header.Set(BibliothekHeader, "1")
+	}
 	if endpoint != "pair" {
 		if a.token == "" {
 			return nil, 0, "", ErrProtocol
@@ -431,6 +435,9 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 	expectedType := "application/json"
 	if strings.HasPrefix(endpoint, "packages/") {
 		expectedType = "application/vnd.jnpt.gitobjects.v1"
+		if libs && res.Header.Get("Content-Type") == envelopeType {
+			expectedType = envelopeType
+		}
 	}
 	if !stream && res.Header.Get("Content-Type") != expectedType {
 		return nil, 200, "", ErrProtocol
@@ -563,13 +570,43 @@ func (a *API) heartbeat(ctx context.Context, h Heartbeat, negotiate bool) (Heart
 	}
 	return out, nil
 }
+
+// Package holt die Lieferung eines Skript-Pins und meldet dabei die Fähigkeit
+// „Bibliothekspaket“. Typ und Inhalt müssen zueinander passen.
 func (a *API) Package(ctx context.Context, p Pin) ([]byte, error) {
 	if !validID(p.Algo, p.Commit) || !safePath(p.Path) {
 		return nil, ErrHash
 	}
-	b, _, e := a.request(ctx, "GET", "packages/"+p.Commit+"?path="+url.QueryEscape(p.Path), nil, 0, "", 128<<20)
+	b, contentType, e := a.fetchPackage(context.WithValue(ctx, libsKey{}, true), p.Commit, p.Path)
+	if e != nil {
+		return nil, e
+	}
+	if isEnvelope(b) != (contentType == envelopeType) {
+		return nil, ErrProtocol
+	}
+	return b, nil
+}
+
+// AppPackage holt das Bündel einer PC-App: ohne Fähigkeitskopf, nie eine Hülle.
+func (a *API) AppPackage(ctx context.Context, app App) ([]byte, error) {
+	if !validAppEntry(app) {
+		return nil, ErrHash
+	}
+	b, _, e := a.fetchPackage(ctx, app.Commit, app.Path)
 	return b, e
 }
+
+func (a *API) fetchPackage(ctx context.Context, commit, path string) ([]byte, string, error) {
+	b, _, contentType, e := a.exchange(ctx, "GET", "packages/"+commit+"?path="+url.QueryEscape(path), nil, 0, "", "", packageMaxBytes)
+	return b, contentType, e
+}
+
+// BibliothekHeader meldet dem Kern, dass der Läufer Lieferungen mit
+// Bibliothekspaket öffnet (JanuaPort/januaport#2224).
+const BibliothekHeader = "X-Jnpt-Bibliothekspaket"
+
+// libsKey markiert im Kontext die Anfrage, die BibliothekHeader trägt.
+type libsKey struct{}
 
 var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 

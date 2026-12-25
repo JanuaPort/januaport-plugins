@@ -157,24 +157,16 @@ type sandboxPackage struct {
 }
 
 func sandboxJob(raw []byte, p Pin, input json.RawMessage) (sandboxPackage, int, error) {
-	files, err := PackageFiles(raw, p)
+	d, err := openDelivery(raw, p)
 	if err != nil {
 		return sandboxPackage{}, 0, err
 	}
-	pm, err := readPackageManifest(files, p)
-	if err != nil {
-		return sandboxPackage{}, 0, err
-	}
+	files, pm, wheels := d.files, d.manifest, d.libs
 	if strings.HasPrefix(pm.Entry, "wheels/") {
 		return sandboxPackage{}, 0, ErrManifest
 	}
-	wheels := make(map[string][]byte)
-	for path, data := range files {
-		if path == "requirements.lock" || strings.HasPrefix(path, "wheels/") {
-			wheels[path] = data
-			delete(files, path)
-		}
-	}
+	// Lock und Wheels gehen nur in die Bibliotheksvorbereitung, nie in den Job.
+	maps.DeleteFunc(files, func(name string, _ []byte) bool { return isLibsFile(name) })
 	if pm.Requirements != "" && len(wheels) == 0 {
 		return sandboxPackage{}, 0, errMissingLock
 	}
