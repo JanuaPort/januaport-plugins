@@ -643,6 +643,13 @@ statt `crypto/sha1`**. Auch bei einer Kollision gilt die Zuordnung aus Schritt 5
 Der Artefakttest nutzt dafür `github.com/pjbgf/sha1cd` in gepinnter Fassung.
 Für `sha256` gilt SHA-256. Ein passend geformter Kopf ersetzt keine Hashprüfung.
 
+### Hülle mit Bibliothekspaket (`application/vnd.jnpt.gitobjects-paket.v2`)
+
+Nennt `jnpt-desktop.yaml` ein geteiltes Bibliothekspaket und meldet der Läufer
+beim Abruf `X-Jnpt-Bibliothekspaket: 1`, liefert die Route zwei Bündel dieses
+Formats in einer Hülle. Aufbau, Regeln und Referenzdateien stehen in
+[golden-paket/](golden-paket/README.md).
+
 ## Paket-Manifest `jnpt-desktop.yaml` im Pin-Ordner
 
 | Feld | Regel |
