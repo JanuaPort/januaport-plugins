@@ -388,7 +388,7 @@ func TestSandboxAdapter(t *testing.T) {
 func sandboxProbe(t *testing.T, cli ExecDocker, dir, mode, digest string, script []byte, extra ...map[string][]byte) Result {
 	t.Helper()
 	d := &DockerExecutor{CLI: cli, LibsDir: dir + "-libs"}
-	if mode == "libs" {
+	if mode == "libs" || mode == "huelle" {
 		d.statfs = func(string) (uint64, error) { return unix.ST_NOSUID | unix.ST_NODEV, nil }
 	}
 	return sandboxProbeExecutor(t, d, dir, mode, digest, script, extra...)
@@ -450,6 +450,11 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 		files["jnpt-desktop.yaml"] = bytes.ReplaceAll(files["jnpt-desktop.yaml"], []byte("erp_list"), []byte("etl_stream"))
 	}
 	commit, pkg := testfixture.Package(files, "")
+	contentType := "application/vnd.jnpt.gitobjects.v1"
+	if mode == "huelle" {
+		commit, pkg = sandboxHuelle(files)
+		contentType = "application/vnd.jnpt.gitobjects-paket.v2"
+	}
 	if mode == "baum" {
 		pkg = bytes.Replace(pkg, []byte("pass"), []byte("evil"), 1)
 	}
@@ -573,7 +578,10 @@ func sandboxProbeImage(t *testing.T, d *DockerExecutor, dir, mode string, image 
 			if r.URL.Query().Get("path") != "demo" {
 				t.Error("Pfad")
 			}
-			w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
+			if mode == "huelle" && !slices.Equal(r.Header.Values("X-Jnpt-Bibliothekspaket"), []string{"1"}) {
+				t.Error("Fähigkeit nicht gemeldet")
+			}
+			w.Header().Set("Content-Type", contentType)
 			_, _ = w.Write(pkg)
 		case "/api/device/v1/runs/start":
 			if !plan || mode == "ohneToken" || r.Header.Get("X-Jnpt-Manifest-Seq") != "42" {

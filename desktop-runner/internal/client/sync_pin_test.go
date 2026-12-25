@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -123,7 +124,16 @@ func (b *syncBed) handle(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"error":{"class":"not_found","message":"Das Paket wurde nicht gefunden."}}`))
 			return
 		}
-		w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
+		contentType := "application/vnd.jnpt.gitobjects.v1"
+		if bytes.HasPrefix(raw, []byte("JNPTPKG2")) { // wie der Kern: Hülle nur für gemeldete Fähigkeit
+			if r.Header.Get("X-Jnpt-Bibliothekspaket") != "1" {
+				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"error":{"class":"not_found","message":"Das Paket wurde nicht gefunden."}}`))
+				return
+			}
+			contentType = "application/vnd.jnpt.gitobjects-paket.v2"
+		}
+		w.Header().Set("Content-Type", contentType)
 		_, _ = w.Write(raw)
 	default:
 		b.t.Error("unerwarteter Weg", r.URL.Path)
