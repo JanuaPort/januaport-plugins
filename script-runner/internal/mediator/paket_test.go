@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/januaport/januaport-plugins/laufkern/frame"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
@@ -202,6 +203,14 @@ func demoHull(files map[string]string) demoStore {
 	}}
 }
 
+// settleOnCleanup vor dem Vermittler aufrufen: Serve wartet nicht auf seine
+// Abgleichschleife, die sonst beim Löschen der Testordner noch schreiben kann.
+func settleOnCleanup(t *testing.T) {
+	t.Helper()
+	t.TempDir() // meldet das Löschen an; es läuft damit nach der Pause
+	t.Cleanup(func() { time.Sleep(200 * time.Millisecond) })
+}
+
 func demoLockHash(t *testing.T) string {
 	t.Helper()
 	return libsPin{lockOverride: huelletest.Lock("demo", "1.0", huelletest.DemoWheel())}.lockHash(t)
@@ -209,6 +218,7 @@ func demoLockHash(t *testing.T) string {
 
 func TestStorageEnvelopeRunsWithPackageLibs(t *testing.T) {
 	d := demoHull(huelletest.DemoFiles())
+	settleOnCleanup(t)
 	x := newStorageAdapterFor(t, d.bundle)
 	x.approve()
 	g := dialGuard(t, x.e.sock, "paket-run", 2)
@@ -306,6 +316,7 @@ func (r *probeRig) probeHull(t *testing.T, commit string, body []byte, ct string
 
 func newPackageProbeRig(t *testing.T) *probeRig {
 	t.Helper()
+	settleOnCleanup(t)
 	x := newStorageAdapterFor(t, demoHull(huelletest.DemoFiles()).bundle)
 	r := newProbeRigOn(t, x)
 	r.e.waitReady(huelletest.DemoName)
