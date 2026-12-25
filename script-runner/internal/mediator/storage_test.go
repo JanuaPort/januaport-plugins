@@ -103,7 +103,9 @@ func newStorageAdapterFor(t *testing.T, bundle *bundleFor) *storageAdapter {
 		if strings.HasSuffix(r.URL.Path, "/pins") {
 			_, _ = w.Write(x.body)
 		} else {
-			x.packageHeaders = append(x.packageHeaders, r.Header.Clone())
+			if strings.Contains(r.URL.Path, "/storage/packages/") {
+				x.packageHeaders = append(x.packageHeaders, r.Header.Clone())
+			}
 			if contentType != "" {
 				w.Header().Set("Content-Type", contentType)
 			}

@@ -3,15 +3,13 @@ package mediator
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
-	"github.com/januaport/januaport-plugins/script-runner/internal/gitobjects"
+	"github.com/januaport/januaport-plugins/script-runner/internal/huelle"
 	"github.com/januaport/januaport-plugins/script-runner/internal/manifest"
 	"github.com/januaport/januaport-plugins/script-runner/internal/pins"
 	"github.com/januaport/januaport-plugins/script-runner/internal/probegrant"
@@ -140,11 +138,12 @@ func (m *Mediator) probePin(ctx context.Context, v probegrant.Verified, base pin
 		m.log.Warn("probe_fetch_failed")
 		return pinState{}, false
 	}
-	objects, err := gitobjects.Objects(pkg, g.Commit, g.Path)
+	// Nacktes Bündel oder Hülle, passend zum Verweis im Manifest (#2224).
+	opened, err := huelle.Open(pkg, g.BaseName, g.Commit, g.Path)
 	if err != nil {
 		return pinState{}, false
 	}
-	source := store.OpenPackage(objects, g.Commit, g.Path)
+	source := store.OpenPackage(opened.Objects, g.Commit, g.Path).WithLibsDir(opened.Dir)
 	tree, err := source.LoadSkippingWheels(ctx, g.Commit, g.Path)
 	if err != nil {
 		return pinState{}, false
@@ -162,22 +161,32 @@ func (m *Mediator) probePin(ctx context.Context, v probegrant.Verified, base pin
 	if err != nil || tree.File(man.Entry) == nil {
 		return pinState{}, false
 	}
-	libs := ""
+	libs, pkgTree := "", ""
 	if man.UsesLibs() {
-		lock := tree.File(manifest.RequirementsFile)
-		if lock == nil {
-			return pinState{}, false
+		var lock []byte
+		if ref, shared := man.Package(); shared {
+			p, err := packageFolder(ctx, source, g.Commit, g.Path, tree, ref)
+			if err != nil {
+				return pinState{}, false
+			}
+			lock, pkgTree = p.Lock, p.TreeID
+		} else {
+			f := tree.File(manifest.RequirementsFile)
+			if f == nil {
+				return pinState{}, false
+			}
+			lock = f.Data
 		}
-		sum := sha256.Sum256(lock.Data)
-		libs = hex.EncodeToString(sum[:])
+		libs = lockSHA256(lock)
 	}
-	// Manifest-Hash nachgerechnet (BlobID stammt aus dem geprüften Baum) und Lock gleich der Basis.
-	if g.BindsPackage(mf.BlobID, libs) != nil || base.libs != libs {
+	// Manifest-Hash nachgerechnet (BlobID stammt aus dem geprüften Baum), Lock
+	// und Paketinhalt gleich der Basis (#2224, A6).
+	if g.BindsPackage(mf.BlobID, libs) != nil || base.libs != libs || base.pkgTree != pkgTree {
 		return pinState{}, false
 	}
 	return pinState{
 		pin:     pins.Pin{Name: g.Name, Commit: g.Commit, Path: g.Path},
 		probe:   &probeRun{source: source, expires: v.Expires},
-		verdict: verdict{state: contract.StateReady, manifest: &man, manifestSHA: mf.BlobID, libs: libs, verified: true},
+		verdict: verdict{state: contract.StateReady, manifest: &man, manifestSHA: mf.BlobID, libs: libs, pkg: base.pkg, pkgTree: pkgTree, verified: true},
 	}, true
 }

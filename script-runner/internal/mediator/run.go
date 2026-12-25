@@ -116,7 +116,7 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	}
 	// Mit Bibliotheken: das Lock im Baum ist das geprüfte und libs/<hash> ist
 	// fertig; sonst gibt es keinen Lauf (refused/state, nie still neu bauen).
-	if !m.libsReady(p, tree) {
+	if !m.libsReady(ctx, p, tree) {
 		m.forget(p.pin)
 		return contract.Run{End: contract.EndRefused, Detail: contract.DetailState}, nil
 	}

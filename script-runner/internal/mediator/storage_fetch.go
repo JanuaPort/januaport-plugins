@@ -14,7 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
+	"github.com/januaport/januaport-plugins/script-runner/internal/huelle"
 	"github.com/januaport/januaport-plugins/script-runner/internal/storagepins"
 )
 
@@ -77,7 +79,7 @@ func (c *storageCourier) poll(ctx context.Context) {
 			return
 		}
 	}
-	raw, delay, ok := c.get(ctx, "/api/plugin/script-runner/storage/pins", storagepins.MaxListBytes)
+	raw, delay, ok := c.get(ctx, "/api/plugin/script-runner/storage/pins", storagepins.MaxListBytes, false)
 	if !ok {
 		c.next = c.failure(delay)
 		return
@@ -149,7 +151,7 @@ func (c *storageCourier) poll(ctx context.Context) {
 			continue
 		}
 		route := "/api/plugin/script-runner/storage/packages/" + p.Name + "/" + p.Commit + "?" + url.Values{"path": []string{p.Path}}.Encode()
-		b, wait, ok := c.get(ctx, route, limit)
+		b, wait, ok := c.get(ctx, route, limit, true)
 		if !ok {
 			c.packageNext[name] = c.failure(wait)
 			budget -= limit
@@ -178,22 +180,27 @@ func (c *storageCourier) failure(wait time.Duration) time.Time {
 	return next
 }
 
-func (c *storageCourier) get(ctx context.Context, route string, limit int64) ([]byte, time.Duration, bool) {
+func (c *storageCourier) get(ctx context.Context, route string, limit int64, bundle bool) ([]byte, time.Duration, bool) {
 	key := readKey(c.keyPath)
 	if key == "" {
 		return nil, storageErrorInterval, false
 	}
-	return c.fetch(ctx, key, route, limit)
+	return c.fetch(ctx, key, route, limit, bundle)
 }
 
 // fetch ist ein GET mit Bearer, ohne Umleitung und mit hartem Lesedeckel. Es
-// loggt nichts: Der Aufrufer kennt den Zweck und wählt den festen Code.
-func (c *storageCourier) fetch(ctx context.Context, bearer, route string, limit int64) ([]byte, time.Duration, bool) {
+// loggt nichts: Der Aufrufer kennt den Zweck und wählt den festen Code. Ein
+// Bündelabruf (bundle) meldet die Fähigkeit „Bibliothekspaket“ und nimmt eine
+// Hülle nur mit ihrem Content-Type an, und diesen nur mit Hülle (#2224).
+func (c *storageCourier) fetch(ctx context.Context, bearer, route string, limit int64, bundle bool) ([]byte, time.Duration, bool) {
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, c.base+route, nil)
 	if e != nil {
 		return nil, storageErrorInterval, false
 	}
 	req.Header.Set("Authorization", "Bearer "+bearer)
+	if bundle {
+		req.Header.Set(contract.HeaderLibsPackage, "1")
+	}
 	resp, e := c.client.Do(req)
 	if e != nil {
 		return nil, storageErrorInterval, false
@@ -207,6 +214,9 @@ func (c *storageCourier) fetch(ctx context.Context, bearer, route string, limit 
 	if e != nil || int64(len(b)) > limit {
 		return nil, max(wait, storageErrorInterval), false
 	}
+	if bundle && huelle.Is(b) != (resp.Header.Get("Content-Type") == huelle.ContentType) {
+		return nil, max(wait, storageErrorInterval), false
+	}
 	return b, wait, true
 }
 
@@ -215,7 +225,7 @@ func (c *storageCourier) fetch(ctx context.Context, bearer, route string, limit 
 // Name, Commit und Pfad stammen aus der geprüften Freigabe. Nichts wird abgelegt.
 func (c *storageCourier) fetchProbePackage(ctx context.Context, name, commit, path, runToken string) ([]byte, bool) {
 	route := "/api/plugin/script-runner/storage/packages/" + name + "/" + commit + "?" + url.Values{"path": []string{path}}.Encode()
-	b, _, ok := c.fetch(ctx, runToken, route, c.packageLimit)
+	b, _, ok := c.fetch(ctx, runToken, route, c.packageLimit, true)
 	return b, ok
 }
 

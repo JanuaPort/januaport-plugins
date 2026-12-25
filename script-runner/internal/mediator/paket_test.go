@@ -90,11 +90,10 @@ func TestPackagePinsShareOnePreparedTree(t *testing.T) {
 	a, b := paketPin("eins", "eins", paketDir), paketPin("zwei", "zwei", paketDir)
 	e, _ := paketEnv(t, []libsPin{a, b}, nil)
 	hash := paketContent.lockHash(t)
-	e.waitReady("eins")
-	e.waitReady("zwei")
 	for _, name := range []string{"eins", "zwei"} {
 		var job frame.Job
 		done := e.oneRun("i-"+name, func(g *fakeGuard, j frame.Job) { job = j; g.exited(0) })
+		e.waitReady(name)
 		res := e.mustCall(name, map[string]any{})
 		<-done
 		assertEnd(t, res, contract.EndOK, "")
@@ -124,6 +123,7 @@ func TestPackagePinsShareOnePreparedTree(t *testing.T) {
 func TestOwnLockPinReportsNoPackage(t *testing.T) {
 	def := libsPin{dir: "libs-pin", name: "libs_pin", libs: []testLib{demoLib}}
 	e, _ := libsEnv(t, []libsPin{def})
+	dialGuard(t, e.sock, "bereit", 2)
 	e.waitReady("libs_pin")
 	if got := e.pinPackage("libs_pin"); got != nil {
 		t.Fatalf("package = %+v", got)

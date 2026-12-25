@@ -106,6 +106,10 @@ func verifyDesktopManifest(tree store.DesktopTree, name string) verdict {
 	if err != nil {
 		return invalidVerdict(err)
 	}
+	// Für Geräte gibt es noch keine Hülle: nie ein Bündel ohne Bibliotheken (#2224).
+	if _, shared := man.Package(); shared {
+		return verdict{state: contract.StateInvalid, reason: contract.ReasonLibsPackageUnsupported}
+	}
 	if tree.File(man.Entry) == nil || tree.File(man.Python) == nil || man.UsesLibs() && tree.File(manifest.RequirementsFile) == nil {
 		return verdict{state: contract.StateInvalid, reason: contract.ReasonManifestInvalid}
 	}
