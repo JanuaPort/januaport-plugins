@@ -11,6 +11,7 @@ import (
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitobjects"
+	"github.com/januaport/januaport-plugins/script-runner/internal/huelle"
 	"github.com/januaport/januaport-plugins/script-runner/internal/storagepins"
 )
 
@@ -45,11 +46,19 @@ func (packageObjects) close() {}
 type packageSource struct {
 	objects      packageObjects
 	commit, path string
+	libsDir      string // zweiter erlaubter Pfad: der abgeleitete Paketordner (#2224)
 }
 
 // OpenPackage öffnet einen Store nur über ein bereits geprüftes Paket im RAM.
 func OpenPackage(objects map[string]gitobjects.Object, commit, path string) *Store {
 	return &Store{pkg: &packageSource{objects: objects, commit: commit, path: path}}
+}
+
+// WithLibsDir erlaubt einem Paket im RAM zusätzlich den Paketordner, den
+// huelle.Open aus dem Manifest abgeleitet hat; leer ändert nichts.
+func (s *Store) WithLibsDir(dir string) *Store {
+	s.pkg.libsDir = dir
+	return s
 }
 
 func OpenStorage(root string, pin storagepins.Pin, now func() time.Time) *Store {
@@ -82,37 +91,42 @@ func (s *Store) storageApproval() (storagepins.Approval, error) {
 	return storagepins.Approval{}, storageInvalid(contract.ReasonFetchFailed)
 }
 
-func (s *Store) storageObjects() (objectSource, error) {
+// storageObjects liest und prüft das freigegebene Bündel neu. libsDir ist der
+// aus dem Manifest abgeleitete Paketordner; leer ohne Verweis.
+func (s *Store) storageObjects() (source objectSource, libsDir string, err error) {
+	fail := func(e error) (objectSource, string, error) { return nil, "", e }
 	a, e := s.storageApproval()
 	if e != nil {
-		return nil, e
+		return fail(e)
 	}
 	b, e := storagepins.ReadFile(filepath.Join(s.storage.root, "inbox/pkg", a.Name+"-"+a.Commit+".pkg"), storagepins.MaxPackageBytes)
 	if e != nil {
-		return nil, storageInvalid(contract.ReasonFetchFailed)
+		return fail(storageInvalid(contract.ReasonFetchFailed))
 	}
 	h := sha256.Sum256(b)
 	if hex.EncodeToString(h[:]) != a.PackageSHA256 {
-		return nil, storageInvalid(contract.ReasonHashMismatch)
+		return fail(storageInvalid(contract.ReasonHashMismatch))
 	}
-	objects, e := gitobjects.Objects(b, a.Commit, a.Path)
+	opened, e := huelle.Open(b, a.Name, a.Commit, a.Path)
 	if e != nil {
-		return nil, storageInvalid(contract.ReasonHashMismatch)
+		return fail(storageInvalid(contract.ReasonHashMismatch))
 	}
 	// A rename or expiration during reading must not authorize the old snapshot.
 	current, e := s.storageApproval()
 	if e != nil {
-		return nil, e
+		return fail(e)
 	}
 	if current != a {
-		return nil, storageInvalid(contract.ReasonFetchFailed)
+		return fail(storageInvalid(contract.ReasonFetchFailed))
 	}
-	return packageObjects(objects), nil
+	return packageObjects(opened.Objects), opened.Dir, nil
 }
 
+// openObjects öffnet neben dem Pin-Pfad nur den abgeleiteten Paketpfad (#2224, A3).
 func (s *Store) openObjects(ctx context.Context, commit, path string) (objectSource, error) {
 	if s.pkg != nil {
-		if commit != s.pkg.commit || path != s.pkg.path || ctx.Err() != nil {
+		allowed := path == s.pkg.path || s.pkg.libsDir != "" && path == s.pkg.libsDir
+		if commit != s.pkg.commit || !allowed || ctx.Err() != nil {
 			return nil, storageInvalid(contract.ReasonFetchFailed)
 		}
 		return s.pkg.objects, nil
@@ -120,16 +134,24 @@ func (s *Store) openObjects(ctx context.Context, commit, path string) (objectSou
 	if s.storage == nil {
 		return s.batch(ctx)
 	}
-	if commit != s.storage.pin.Commit || path != s.storage.pin.Path || ctx.Err() != nil {
+	if commit != s.storage.pin.Commit || ctx.Err() != nil {
 		return nil, storageInvalid(contract.ReasonFetchFailed)
 	}
-	return s.storageObjects()
+	b, libsDir, err := s.storageObjects()
+	if err != nil {
+		return nil, err
+	}
+	if path != s.storage.pin.Path && (libsDir == "" || path != libsDir) {
+		b.close()
+		return nil, storageInvalid(contract.ReasonFetchFailed)
+	}
+	return b, nil
 }
 
 // CheckStorage is used immediately before code handoff, including after
 // waiting for a sandbox. It rereads approval, expiry and exact package hash.
 func (s *Store) CheckStorage() error {
-	b, e := s.storageObjects()
+	b, _, e := s.storageObjects()
 	if e == nil {
 		b.close()
 	}
