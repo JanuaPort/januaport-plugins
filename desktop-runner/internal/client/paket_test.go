@@ -334,7 +334,7 @@ func (k *paketKern) api(t *testing.T) *API {
 	})
 }
 
-// A9: genau ein Kopf mit dem Wert 1 bei Skript-Pins, keiner bei Apps, in jedem
+// Genau ein Kopf mit dem Wert 1 bei Skript-Pins, keiner bei Apps, in jedem
 // Vertrag.
 func TestPaketKopfNurBeiSkriptPins(t *testing.T) {
 	raw, p := goldenHuelle(t, "sha256")

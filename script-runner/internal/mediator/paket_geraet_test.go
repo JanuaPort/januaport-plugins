@@ -167,7 +167,7 @@ func TestDevicePackagePinDeliversGoldenEnvelope(t *testing.T) {
 	}
 }
 
-// A9: genau ein Kopf mit dem Wert 1. Sonst gibt es für einen Verweis nichts,
+// Genau ein Kopf mit dem Wert 1. Sonst gibt es für einen Verweis nichts,
 // nie ein Bündel ohne Bibliotheken.
 func TestDevicePackageCapabilityHeader(t *testing.T) {
 	e := deviceEnv(t, deviceRepo(t, "sha1", deviceFiles(), nil), "demo", huelletest.DemoPath)
@@ -207,7 +207,7 @@ func TestDevicePackageWithoutRefUnchanged(t *testing.T) {
 	}
 }
 
-// A1/A3: Abweichungen sind ein invalid-Grund, nie eine Lieferung.
+// Abweichungen sind ein invalid-Grund, nie eine Lieferung.
 func TestDevicePackageRefReasons(t *testing.T) {
 	lock := huelletest.Lock("demo", "1.0", huelletest.DemoWheel())
 	const script, pkg = huelletest.DemoPath, huelletest.DemoPackage
@@ -255,7 +255,7 @@ func TestDevicePackageRefReasons(t *testing.T) {
 	}
 }
 
-// A3: liegt der Paketordner im Skriptordner, kämen Paketdateien in den
+// Liegt der Paketordner im Skriptordner, kämen Paketdateien in den
 // Skriptbaum.
 func TestDevicePackageInsideScriptFolderIsRefused(t *testing.T) {
 	files := deviceFiles()
