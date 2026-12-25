@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- **Geteilte Bibliothekspakete** (JanuaPort/januaport#2224): `jnpt-desktop.yaml` darf mit
+  `requirements: pakete/<name>/<nummer>/requirements.lock` auf Lock und `wheels/` eines Paketordners
+  desselben Commits verweisen. Dafür braucht es ein Gateway mit Paketunterstützung für Geräte.
+  Umgebungen, Siegel und der Lauf ohne Netz bleiben wie bisher.
 - **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
   blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
 - **Skripte unter Windows** (JanuaPort/januaport#1780, Teil 1): Skripte starten mit gefiltertem Token (LOCAL nur

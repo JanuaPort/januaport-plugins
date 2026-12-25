@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2224 Sandbox-Pins können mit
+  `requirements: pakete/<name>/<nummer>/requirements.lock` ein Bibliothekspaket
+  desselben Commits teilen. Skripte mit demselben Lock nutzen denselben
+  Bibliotheksbaum unter `libs_dir`. Dafür braucht es ein Gateway mit
+  Paketunterstützung für Geräte.
+
 - JanuaPort/januaport#1785 Die Rechteprüfung für `runner.json` und `docker_path`
   folgt Symlinks bis zum Ziel und prüft jeden Ordner bis `/`, nicht mehr nur
   die Datei und den Ordner des genannten Pfads. **Vor dem Update prüfen:** Ist

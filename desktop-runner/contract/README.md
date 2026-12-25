@@ -660,7 +660,7 @@ Formats in einer Hülle. Aufbau, Regeln und Referenzdateien stehen in
 | `input_schema` | JSON-Schema für das Eingabeobjekt |
 | `tools` | Liste der freigegebenen Werkzeugnamen, darf leer sein |
 | `timeout_s` | ganze Sekunden, **1–86400** |
-| `requirements` | falls vorhanden ausschließlich **`requirements.lock`**, pip-Format mit `--hash=sha256:` je gesperrtem Paket |
+| `requirements` | falls vorhanden **`requirements.lock`** oder ein Paketverweis `pakete/<name>/<nummer>/requirements.lock` ([Hülle](#hülle-mit-bibliothekspaket-applicationvndjnptgitobjects-paketv2)); Lock im pip-Format mit `--hash=sha256:` je gesperrtem Paket |
 | `python` | **Pflicht** unter Windows und Linux. Relativer Pfad, unter Windows zur embeddable-ZIP im Pin-Ordner |
 
 Die sechs Basisfelder und `python` sind Pflicht. Im Linux-Server-Modus

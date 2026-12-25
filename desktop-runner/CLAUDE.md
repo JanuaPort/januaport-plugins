@@ -62,6 +62,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release), Heben auf Latest |
 | `../scripts/release-tag-check.sh`, `../scripts/release-promote-check.sh`, `../scripts/check-release-inputs.sh`, `../scripts/check-release-latest.sh`, `../scripts/check-release-pins.sh` (je mit `_test.sh`) | Prüflogik von Tag-Job und Promote, L1-Wächter, Latest-Regel (#1682), Pin-Wächter: jede Action auf Commit-SHA, `setup-go` in release-erreichbaren Workflows (Name, Tag-Auslöser, Ereignis `release`, Schreibrecht auch als `write-all` oder gar kein `permissions`-Block, samt aufgerufener Workflows) mit `cache: false`, weil ein vergifteter Actions-Cache sonst signierte Fremdbytes ergäbe (#1779); laufen im Workflow `release-latest` |
 | `internal/client/copied_contract.go`, `internal/client/canon_export.go`, `internal/client/package.go` | Stellen Kanonisierung, Gitobjektprüfung mit SHA-1DC und die geprüften Paketdateien bereit. |
+| `internal/client/paket.go` | Öffnet die Lieferung eines Skript-Pins, mit oder ohne Bibliothekspaket (`openDelivery`, Invariante 35) |
 | `internal/client/types.go` | Definiert Drahttypen, striktes JSON und die Startregeln für Sitzung, Konto und Leerlauf. |
 | `internal/client/helpers.go`, `internal/client/questions.go`, `internal/pipe/questions.go` | Verbinden Skript-Rahmen mit Test-Ergebnissen, Bildschirmaufnahme und lokalen Rückfragen. |
 | `internal/client/element.go` | `jnpt.element` (#1919, Invariante 33): Rahmen `element`, Suche bis zur Frist, RAM-Platz für den Fensteraufbau und sein Versand |
@@ -1234,6 +1235,19 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     übergibt) und `envschutz_windows_test.go` (`TestWindowsEnvSchutz*`, `TestWindowsPythonInGeschuetzterUmgebung`),
     dazu `TestOpenStateVerdrahtetEnvSchutz`.
 
+35. Geteilte Bibliothekspakete (JanuaPort/januaport#2224, Windows und Linux-Server). **Eine Stelle öffnet:**
+    `openDelivery` (`paket.go`), für `prepare`, `sandboxJob` und `executeReserved`. Erst die Skripthälfte gegen den Pin
+    (`packageFiles`), dann das Manifest; den Paketordner nennt **allein dessen Verweis** (feste Form, `packageRef`), nie
+    die Antwort; danach die zweite Hälfte gegen denselben Commit und diesen Ordner. Verweis ohne Hülle, Hülle ohne
+    Verweis, eigenes Lock oder `wheels` neben dem Verweis sind `ErrManifest`; falscher Ordner, anderer Commit,
+    Restbytes, fremde Dateien im Paketordner oder fehlendes Lock sind `ErrHash`. 128 MiB gelten vor dem Lesen,
+    entpackte Größe, Dateizahl und Baumbesuche zählen über beide Hälften (`packageBudget`). **Trennung:** Lock und
+    Wheels stehen nur in `delivery.libs` und gehen nur in `CheckWheels`/`libs` (Windows) bzw. `prepareWheels` (Linux),
+    nie in den Ordner `pin` oder den Job. **Fähigkeit:** `API.Package` sendet `X-Jnpt-Bibliothekspaket: 1` und verlangt,
+    dass Inhaltstyp und Inhalt passen; `API.AppPackage` sendet ihn nie und nimmt nur das Bündel. Ein PC-App-Bündel geht
+    nie durch `openDelivery`. Die Zerlegung der Hülle ist hier klein nachgebaut (eigenes Modul) und an
+    [contract/golden-paket](contract/golden-paket/README.md) festgenagelt. Tests: `paket_test.go`, `paket_linux_test.go`.
+
 ## Benannte Grenzen
 
 Widerruf wird offline erst beim Kontakt sichtbar, bis zur Gnadenfrist kann
@@ -1296,6 +1310,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | Fensteraufbau und `jnpt.element`, Invariante 33 (#1919) | oberflaeche: TestTabelleStreng, TestSuche, TestAufbau*, TestGolden*, FuzzTabelleLesen; client: TestElement*, TestAufbau*; `internal/client/test_bootstrap.py`; platform (Windows nativ): TestWindowsUIA*; Mutanten: probe/oberflaeche_mutations.py |
 | Anmeldeleiste #1321, mode nur a/b/leer, alte Kerne und Manifestwechsel | client: TestManifestAppModeAmHTTPAdapter, TestManifestV5GoldenRoundtrip; fensterio: TestRuntimeAppModeAusAktuellemManifest, TestRuntimeAppModeUmgehtPersonRequiredNicht, TestRuntimeWatchMeldetModuswechsel, TestAppModeNativVerdrahtet; Windows ohne GUI: TestSurfaceAnmeldeleisteNachModus, TestSurfaceModusAErzeugtKeineControls, TestSurfaceAnzeigemodusVerwirftAltenStand; BOX: TestWindowsWebViewAnmeldeleisteNachModus; Mutanten: leiste-immer, app-mode-ungueltig, anzeige-alter-stand |
 | B1: Git vor Spawn, Objektmenge/Modi/Namen | TestFalscherHashBrichtVorDemStartAb, TestPaketObjektmengeModiUndNamen, TestSHA1Collision, TestPaketMedientypAmHTTPAdapter, TestGoldenPaketeBytegenauUndManipulation |
+| Bibliothekspakete, eine Öffnungsstelle, Trennung, Fähigkeitskopf (#2224, Invariante 35) | TestPaketAblehnung, TestPaketManifestVerweisform, TestPaketPrepareAusGolden, TestPaketSandboxJobAusGolden, TestPaketKopfNurBeiSkriptPins, TestPaketContentType, TestPaketOhneVerweisUnveraendert, TestPaketAbgleichUndLaufOhneNetz, TestPaketGemeinsamerBibliothekseintrag |
 | Runtime/Lock/Umgebung | TestPythonAllowlistUndWheel, TestUmgebungVorJedemStart, TestUmgebungFehlendeZusaetzlicheDateien, TestWheelTagsLockUndManifestVerbote, TestWindowsPythonEchterStartUndManipulation |
 | Reine Wheels, `._pth` festgepinnt (#1392, W1–W3) | TestReineWheelsTagTabelle, TestReinesWheelBrauchtHashImLock, TestUiaProbeWheelNamen, TestReinesWheelEntpacktNurUnterLibs, TestPthDateiIstFestgepinnt; nativ: TestWindowsPthImWheelBleibtWirkungslos |
 | Unfertige Umgebung ohne Siegel wird ersetzt, Manipulation mit Siegel bleibt ErrHash (#1425) | TestAbbruchVorSiegelDerNaechsteAbgleichMachtDenPinBereit, TestAbbruchVorSiegelKaputtesPaketMachtKeineUmgebung, TestAbbruchVorSiegelEntferntVerweisNichtDessenZiel, TestManipulationMitSiegelBleibtErrHashUndWirdNichtRepariert |

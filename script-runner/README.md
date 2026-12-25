@@ -378,8 +378,10 @@ meine-auswertung/
 - **Grenzen:** Jeder Speicher-Pin hat sein eigenes Bündel samt Paket, höchstens
   128 MiB; alle Bündel zusammen höchstens 1 GiB. Ein Paket, das zehn Pins
   nutzen, zählt zehnmal.
-- **Desktop-Pins:** noch nicht unterstützt; ein Verweis in `jnpt-desktop.yaml`
-  ergibt `libs_package_unsupported`.
+- **Desktop-Pins:** Ein Verweis in `jnpt-desktop.yaml` funktioniert ebenso. Dafür
+  braucht es ein Gateway und einen Desktop-Läufer, die Bibliothekspakete für
+  Geräte unterstützen. Ein älterer Desktop-Läufer bekommt für diesen Pin kein
+  Paket.
 
 ## Betrieb
 

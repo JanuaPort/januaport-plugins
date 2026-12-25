@@ -670,7 +670,7 @@ Der gemeinsame `wanted/`-Satz ist die Vereinigung beider Listen, nicht der
 zuletzt gelesenen Liste. Vor seiner Veröffentlichung steht `repo_url` atomar
 bereit. Zwei verschiedene Repository-URLs ergeben keine Desktop-Freigabe.
 `internal/manifest.ParseDesktop` prüft die sechs Basisfelder plus `python`,
-Timeout 1–86400, optional ausschließlich `requirements.lock`, relative
+Timeout 1–86400, optional `requirements.lock` oder ein Paketverweis, relative
 Windows-kompatible Pfade, unbekannte Felder und weitere YAML-Dokumente.
 YAML-Typen werden ausdrücklich geprüft: Text und Werkzeugnamen als Strings,
 Timeout als Ganzzahl, ohne Bool-/Bruchzahl-Konvertierung durch yaml.v3.
@@ -703,6 +703,11 @@ gelesen wird. Das interne `DesktopTree` hält einen Objektgraphen und löst
 Dateien darin auf; geteilte Bäume werden nicht exponentiell in Pfadlisten
 expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 
+Mit Paketverweis (JanuaPort/januaport#2224) baut `mediator.loadDesktop` die Hülle
+aus Skript- und Paketordner desselben Commits; Bewertung und Paketroute gehen
+denselben Weg, die Abrufberechtigung wird weiter nach dem Lesen neu geprüft.
+Regeln: [doc/bibliothekspakete.md](doc/bibliothekspakete.md).
+
 | Invariante / zweiter Berechtigungsweg | Test am echten Adapter |
 |---|---|
 | Desktop-Meta trägt immer Name/Commit/Pfad/Algorithmus aus der Pin-Datei; Deklarationen nur mit Freigabe; Neuanlage übernimmt keine alte Identität oder Paketberechtigung | `TestDesktopPinIdentityAndApprovalAtMCP`, `TestDesktopPinRecreatedIdentityAtMCP`, `TestDesktopSHA256AtHTTP`; Pflichtfelder auch leer: `TestDesktopPinStatusRequiredIdentity` |
@@ -713,6 +718,7 @@ expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 | Symlink/Gitlink/falscher Modus, unsichere Windows-Namen, Faltungskollision und mehr als 256 Kanten werden abgewiesen | `TestDesktopPackageNoSymlinkAtHTTP`, `TestDesktopPackageRejectsUnsafeObjects`, `TestDesktopPackageCaseCollisionAndDepth`, `TestDesktopPackageUnicodeCollision` |
 | ≤ 128 MiB einschließlich Kopf/Rahmen, darüber 413, vor Allokation prüfen | `TestDesktopPackageLimitAtHTTP`, `TestDesktopPackageLimitIncludesFraming` (exakt Grenze und Grenze + 1), `TestDesktopPackageSizeCheckedBeforeAllocation` (Allokationszähler) |
 | Ungültiges Manifest/fehlende Pflichtdatei öffnet keinen Paketweg; Fehler ohne Echo; Namensabweichung meldet `manifest_name` (#1555) | `TestDesktopInvalidManifestAtHTTP`, `TestDesktopMissingRequiredFilesAtHTTP` |
+| Paketverweis nur mit gültigem Paketordner und ohne eigenes Lock; Hülle nur auf genau einen Fähigkeitskopf, sonst 404; ohne Verweis bytegleich; 128 MiB samt Rahmen; Wheels bleiben undurchsichtig | `internal/mediator/paket_geraet_test.go` (`TestDevice*`) |
 | Desktop-Pins sind keine MCP-Werkzeuge und senden keinen Sandbox-Job; auch ein gleichnamiger lokaler Pin öffnet keinen Weg | `TestDesktopMetadataAndNoSandboxOrWheelExtraction` (zählender Unix-Adapter: 0 Jobs) |
 | Kein Aufruf des Bibliotheksadapters und kein Entpacken, auch nicht für Windows-Wheels | `TestDesktopWheelPreparationSeamZero` (Windows und `any`, 0 Vorbereitungen, leere Ready-/Staging-Ordner) |
 | HTTP-Clients nur für MCP, Taktgeber, Speicherboten, den ETL-Strom (`internal/mediator/etl.go`) und den privaten Apphost-Gatewayadapter; kein Paketindex | `TestNoDownloadClientInSource` |

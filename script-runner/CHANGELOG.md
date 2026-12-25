@@ -8,7 +8,9 @@
   kommen dafür als ein Bündel aus Skript- und Paketordner; das braucht ein
   Gateway mit Paketunterstützung (erst das Gateway aktualisieren, dann den Pin
   anlegen). Die Pin-Liste nennt Paketname, Nummer und SHA-256 des Locks.
-  Desktop-Pins mit Verweis werden mit `libs_package_unsupported` abgewiesen.
+  Desktop-Pins gehen ebenso: `/desktop/package` liefert auf den Kopf
+  `X-Jnpt-Bibliothekspaket: 1` Skript- und Paketordner in einer Antwort; das
+  braucht ein Gateway und einen Desktop-Läufer mit Paketunterstützung.
   Pins ohne Verweis bleiben unverändert.
 
 - **JanuaPort/januaport#2166** — Der Git-Speicher des Abholers wächst nicht mehr

@@ -156,9 +156,9 @@ Die Manifestwerte stammen ausschließlich aus dem nachgerechneten
 `jnpt-desktop.yaml` des Pins mit geprüfter Zweigfreigabe; nur bei `ready`
 werden sie veröffentlicht. Die sechs Basisfelder plus `python` sind
 Pflicht, `timeout_s` ist 1–86400, `requirements` optional
-`requirements.lock` (ein [Paketverweis](#bibliothekspakete-januaportjanuaport2224)
-ergibt bei Desktop-Pins `libs_package_unsupported`). Einstieg, Python-ZIP und gegebenenfalls Lock müssen im
-Pin liegen. Unbekannte YAML-Felder, weitere YAML-Dokumente und ungültige
+`requirements.lock` oder ein [Paketverweis](#bibliothekspakete-januaportjanuaport2224).
+Einstieg, Python-ZIP und ohne Verweis auch das Lock müssen im
+Pin liegen; mit Verweis liegt das Lock im Paketordner. Unbekannte YAML-Felder, weitere YAML-Dokumente und ungültige
 Felder werden mit festen Gründen abgewiesen. Textfelder und Werkzeugnamen
 verlangen YAML-Strings, `timeout_s` eine YAML-Ganzzahl; keine stillschweigende
 Umwandlung von Booleschen Werten oder Bruchteilen. Paket-/Runtime-/Wheel-Prüfungen
@@ -191,8 +191,12 @@ ausschließlich Pakete für aktuelle Pins.
   Geschwisterinhalte. Deterministische Reihenfolge: Commit, Vorfahrenbäume,
   dann Tiefensuche in Git-Baumreihenfolge. Windows-Namen, Faltungskollisionen,
   falsche Typen/Modi, Symlink, Gitlink und mehr als 256 Kanten werden geprüft.
+  Nennt das Manifest ein Bibliothekspaket, ist die Antwort die
+  [Hülle](#bibliothekspakete-januaportjanuaport2224) mit
+  `Content-Type: application/vnd.jnpt.gitobjects-paket.v2`, aber nur auf eine
+  Anfrage mit genau einem Kopf `X-Jnpt-Bibliothekspaket: 1`.
 - **404:** unbekanntes/fremdes Paar, fehlender oder widerrufener Pin,
-  Manifest-/Objektfehler oder falsche Query. Immer derselbe JSON-Körper
+  Verweis ohne diesen Kopf, Manifest-/Objektfehler oder falsche Query. Immer derselbe JSON-Körper
   `{"error":{"class":"not_found","message":"Der Auftrag oder das Paket wurde nicht gefunden."}}`
   mit LF, `Content-Type: application/json`; keine internen Fehlertexte.
 - **413:** mehr als **128 MiB einschließlich Kopf und aller Rahmen**.
@@ -473,8 +477,12 @@ bei einem Pin mit Verweis, sobald das Lock des Pakets gelesen ist:
 "package": {"name": "auswertung", "number": 3, "lock_sha256": "<64 Hex>"}
 ```
 
-**Desktop-Pins** mit Verweis sind `invalid` mit
-`reason: libs_package_unsupported`; `/desktop/package` antwortet 404.
+**Desktop-Pins** mit Verweis: Der Kern reicht den Kopf des Geräts an
+`/desktop/package` weiter, nur wenn das Gerät ihn gültig gesendet hat. Die Hülle
+baut dann der Vermittler aus beiden Ordnern desselben Commits. Ist der
+Paketordner ungültig, ist der Pin `invalid` mit `libs_invalid` (auch: eigenes
+Lock oder `wheels` neben dem Verweis), passt die Hülle nicht in 128 MiB, mit
+`libs_too_large`.
 
 ## Objekt lesen (#2067 P4a)
 
