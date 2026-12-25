@@ -706,6 +706,7 @@ expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 Mit Paketverweis (JanuaPort/januaport#2224) baut `mediator.loadDesktop` die Hülle
 aus Skript- und Paketordner desselben Commits; Bewertung und Paketroute gehen
 denselben Weg, die Abrufberechtigung wird weiter nach dem Lesen neu geprüft.
+`desktop_pins[].package` steht wie bei Skript-Pins, sobald das Lock gelesen ist.
 Regeln: [doc/bibliothekspakete.md](doc/bibliothekspakete.md).
 
 | Invariante / zweiter Berechtigungsweg | Test am echten Adapter |

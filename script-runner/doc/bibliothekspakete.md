@@ -37,7 +37,7 @@ Mehrere Skript-Pins teilen einen Stand an Wheels: beim zentralen Läufer und,
 
 ## Meldung und Fähigkeit
 
-- `PinStatus.Package` und `ListedPin.Package`: `{name,number,lock_sha256}`,
+- `PinStatus.Package`, `ListedPin.Package` und `DesktopPinStatus.Package`: `{name,number,lock_sha256}`,
   gesetzt, sobald das Lock des Pakets gelesen ist, auch bei späterem Fehler.
   Ohne Verweis fehlt das Feld. Der Kern liest die Metadaten ohne strenge
   Feldprüfung; ein älterer Kern ignoriert es.
@@ -57,7 +57,8 @@ Mehrere Skript-Pins teilen einen Stand an Wheels: beim zentralen Läufer und,
 - Wheels und Laufzeit bleiben für den Vermittler undurchsichtig: Der
   Bibliotheksbau für die Linux-Sandbox läuft für Geräte-Pins nicht, die Prüfung
   liegt beim Gerät.
-- Die Pin-Liste für Geräte (`desktop_pins`) nennt kein `package`.
+- `desktop_pins[].package` nennt `{name,number,lock_sha256}` wie bei
+  Skript-Pins, sobald das Lock gelesen ist; ohne Verweis fehlt das Feld.
 - Die Hülle für Geräte hat eine eigene Golden, die beide Läufer nachrechnen:
   [desktop-runner/contract/golden-paket](../../desktop-runner/contract/golden-paket/README.md).
 

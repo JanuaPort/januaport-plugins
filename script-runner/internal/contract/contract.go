@@ -309,6 +309,8 @@ type DesktopPinStatus struct {
 	TimeoutS      int            `json:"timeout_s"`
 	InputSchema   map[string]any `json:"input_schema"`
 	Description   string         `json:"description"`
+	// Package wie in PinStatus: nur mit Paketverweis, sobald das Lock gelesen ist.
+	Package *PinPackage `json:"package,omitempty"`
 }
 
 // ListedPin ist ein Pin, wie ihn tools/list braucht. Script, Description

@@ -26,7 +26,7 @@ func (p desktopState) listed() contract.DesktopPinStatus {
 	// manifest declarations. Reusing a name must retain the new commit/path.
 	s := contract.DesktopPinStatus{
 		Name: p.pin.Name, Commit: p.pin.Commit, Path: p.pin.Path, Algo: p.pin.Algo,
-		State: p.state, Reason: p.reason, DeclaredTools: []string{},
+		State: p.state, Reason: p.reason, DeclaredTools: []string{}, Package: p.pkg,
 	}
 	if p.state == contract.StateReady && p.manifest != nil {
 		s.DeclaredTools = p.manifest.Tools
@@ -123,22 +123,32 @@ func (m *Mediator) loadDesktop(ctx context.Context, p pins.DesktopPin) desktopPa
 // des Paketordners an (#2224). Den Ordner nennt allein das geprüfte Manifest.
 // Lock und Wheels bleiben undurchsichtig: Geprüft wird nur die Form.
 func (m *Mediator) addDesktopLibs(ctx context.Context, p pins.DesktopPin, tree store.DesktopTree, ref manifest.PackageRef, d desktopParts) desktopParts {
-	fail := func(v verdict) desktopParts { return desktopParts{verdict: v} }
-	tooLarge := desktopParts{verdict: verdict{state: contract.StateInvalid, reason: contract.ReasonLibsTooLarge}, tooLarge: true}
+	// d.pkg steht, sobald das Lock gelesen ist; dann nennt es jede Bewertung.
+	invalid := func(v verdict) desktopParts {
+		v.pkg = d.pkg
+		return desktopParts{verdict: v}
+	}
+	tooLarge := func() desktopParts {
+		out := invalid(verdict{state: contract.StateInvalid, reason: contract.ReasonLibsTooLarge})
+		out.tooLarge = true
+		return out
+	}
 	if overlaps(p.Path, ref.Dir) || tree.Has(manifest.RequirementsFile) || tree.Has(store.WheelsDir) {
-		return fail(verdict{state: contract.StateInvalid, reason: contract.ReasonLibsInvalid})
+		return invalid(verdict{state: contract.StateInvalid, reason: contract.ReasonLibsInvalid})
 	}
-	if _, err := m.store.LoadLibsPackage(ctx, p.Commit, ref.Dir); err != nil {
-		return fail(invalidVerdict(err))
+	pkg, err := m.store.LoadLibsPackage(ctx, p.Commit, ref.Dir)
+	if err != nil {
+		return invalid(invalidVerdict(err))
 	}
+	d.pkg = &contract.PinPackage{Name: ref.Name, Number: ref.Number, LockSHA256: lockSHA256(pkg.Lock)}
 	libs, _, err := m.store.DesktopPackage(ctx, p.Commit, ref.Dir, p.Algo)
 	switch {
 	case errors.Is(err, store.ErrDesktopTooLarge):
-		return tooLarge
+		return tooLarge()
 	case err != nil:
-		return fail(invalidVerdict(err))
+		return invalid(invalidVerdict(err))
 	case !huelle.Fits(d.script, libs):
-		return tooLarge
+		return tooLarge()
 	}
 	d.libs = libs
 	return d

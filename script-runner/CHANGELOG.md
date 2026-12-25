@@ -10,7 +10,8 @@
   anlegen). Die Pin-Liste nennt Paketname, Nummer und SHA-256 des Locks.
   Desktop-Pins gehen ebenso: `/desktop/package` liefert auf den Kopf
   `X-Jnpt-Bibliothekspaket: 1` Skript- und Paketordner in einer Antwort; das
-  braucht ein Gateway und einen Desktop-Läufer mit Paketunterstützung.
+  braucht ein Gateway und einen Desktop-Läufer mit Paketunterstützung. Auch
+  die Liste der Desktop-Pins nennt Paketname, Nummer und SHA-256 des Locks.
   Pins ohne Verweis bleiben unverändert.
 
 - **JanuaPort/januaport#2166** — Der Git-Speicher des Abholers wächst nicht mehr

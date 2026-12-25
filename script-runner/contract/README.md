@@ -140,7 +140,8 @@ JanuaPort/januaport#2166), für Skript- und Desktop-Pins gleich. Die Gründe sin
 Text ohne geschlossene Liste; die Vertragsfassung ändert sich dadurch nicht.
 
 `tools/list` ergänzt `_meta["januaport.ai/runner"].desktop_pins` je Pin um
-`{name,commit,path,algo,state,reason,declared_tools,timeout_s,input_schema,description}`.
+`{name,commit,path,algo,state,reason,declared_tools,timeout_s,input_schema,description}`,
+mit Paketverweis zusätzlich um `package` ([wie bei Skript-Pins](#bibliothekspakete-januaportjanuaport2224)).
 Ein `invalid` Desktop-Pin nennt in `reason` seinen Grund. Weicht `name` in
 `jnpt-desktop.yaml` vom Pin-Namen ab und ist er selbst ein gültiger Pin-Name, lautet er
 `manifest_name` (JanuaPort/januaport#1555); fehlt der Name oder verletzt er das Muster,
@@ -476,6 +477,9 @@ bei einem Pin mit Verweis, sobald das Lock des Pakets gelesen ist:
 ```json
 "package": {"name": "auswertung", "number": 3, "lock_sha256": "<64 Hex>"}
 ```
+
+Dasselbe optionale Feld steht an einem Eintrag in `desktop_pins`. Ohne Verweis
+fehlt es, und der Eintrag bleibt wie bisher.
 
 **Desktop-Pins** mit Verweis: Der Kern reicht den Kopf des Geräts an
 `/desktop/package` weiter, nur wenn das Gerät ihn gültig gesendet hat. Die Hülle
