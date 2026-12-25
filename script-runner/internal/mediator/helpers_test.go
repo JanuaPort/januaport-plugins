@@ -246,6 +246,13 @@ func (f *fixture) write(path, content string) {
 	}
 }
 
+func (f *fixture) remove(path string) {
+	f.t.Helper()
+	if err := os.RemoveAll(filepath.Join(f.work, path)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
 func (f *fixture) blob(path string) string {
 	return f.git(f.work, "rev-parse", f.commit+":"+path)
 }

@@ -118,11 +118,16 @@ type probeRig struct {
 	servePk []byte
 }
 
-type probeRequest struct{ Method, URI, Auth string }
+type probeRequest struct{ Method, URI, Auth, Libs string }
 
 func newProbeRig(t *testing.T) *probeRig {
 	t.Helper()
-	x := newStorageAdapter(t)
+	return newProbeRigOn(t, newStorageAdapter(t))
+}
+
+// newProbeRigOn baut die Probe auf eine gegebene Speicher-Quelle auf.
+func newProbeRigOn(t *testing.T, x *storageAdapter) *probeRig {
+	t.Helper()
 	x.approve()
 	r := &probeRig{storageAdapter: x}
 	r.g = dialGuard(t, x.e.sock, "probe-rig", 2)
@@ -131,7 +136,7 @@ func newProbeRig(t *testing.T) *probeRig {
 	r.servePk = r.pkg
 	x.setProbeHandler(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
-		r.reqs = append(r.reqs, probeRequest{req.Method, req.URL.RequestURI(), req.Header.Get("Authorization")})
+		r.reqs = append(r.reqs, probeRequest{req.Method, req.URL.RequestURI(), req.Header.Get("Authorization"), strings.Join(req.Header.Values("X-Jnpt-Bibliothekspaket"), ",")})
 		status, body := r.status, r.servePk
 		r.mu.Unlock()
 		if status != 0 {

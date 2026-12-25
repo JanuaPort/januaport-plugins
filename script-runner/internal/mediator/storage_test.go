@@ -39,6 +39,8 @@ type storageAdapter struct {
 	probePriv    ed25519.PrivateKey
 	probeKeyPath string
 	probeHandler http.HandlerFunc
+	// packageHeaders sind die Anfrageköpfe der Paketabrufe (#2224).
+	packageHeaders []http.Header
 }
 
 func (x *storageAdapter) setProbeHandler(h http.HandlerFunc) {
@@ -48,6 +50,18 @@ func (x *storageAdapter) setProbeHandler(h http.HandlerFunc) {
 }
 
 func newStorageAdapter(t *testing.T) *storageAdapter {
+	t.Helper()
+	return newStorageAdapterFor(t, nil)
+}
+
+// bundleFor ersetzt Pin, Bündel und Content-Type der Speicher-Quelle.
+type bundleFor struct {
+	pin         storagepins.Pin
+	pkg         []byte
+	contentType string
+}
+
+func newStorageAdapterFor(t *testing.T, bundle *bundleFor) *storageAdapter {
 	t.Helper()
 	x := &storageAdapter{}
 	x.clock.Store(time.Now().UTC().Truncate(time.Second).UnixNano())
@@ -67,6 +81,10 @@ func newStorageAdapter(t *testing.T) *storageAdapter {
 	if e != nil {
 		t.Fatal(e)
 	}
+	contentType := ""
+	if bundle != nil {
+		x.pin, x.pkg, contentType = bundle.pin, bundle.pkg, bundle.contentType
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		x.mu.Lock()
 		defer x.mu.Unlock()
@@ -85,6 +103,10 @@ func newStorageAdapter(t *testing.T) *storageAdapter {
 		if strings.HasSuffix(r.URL.Path, "/pins") {
 			_, _ = w.Write(x.body)
 		} else {
+			x.packageHeaders = append(x.packageHeaders, r.Header.Clone())
+			if contentType != "" {
+				w.Header().Set("Content-Type", contentType)
+			}
 			_, _ = w.Write(x.pkg)
 		}
 	}))
