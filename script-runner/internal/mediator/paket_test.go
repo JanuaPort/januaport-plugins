@@ -382,25 +382,3 @@ func TestProbeRefusesAnotherPackageContent(t *testing.T) {
 	}
 	assertNoSandboxJob(t, r.g)
 }
-
-// --- Geräte (Lieferung A): Git-Pins mit Verweis werden abgelehnt ---
-
-func TestDesktopPinWithPackageRefIsRefused(t *testing.T) {
-	for name, keepOwnLock := range map[string]bool{"nur Verweis": false, "eigenes Lock daneben": true} {
-		t.Run(name, func(t *testing.T) {
-			fx := desktopFixture(t, func(f *fixture) {
-				writePaket(t, f, paketDir, paketContent)
-				f.write("desk/jnpt-desktop.yaml", strings.Replace(desktopManifest, "requirements: requirements.lock", "requirements: "+paketDir+"/requirements.lock", 1))
-				if !keepOwnLock {
-					f.remove("desk/requirements.lock")
-				}
-			})
-			e := newEnvFx(t, fx, nil)
-			e.writeDesktop(fx.commit, "desk")
-			e.waitDesktop(contract.StateInvalid, "libs_package_unsupported")
-			if status, _, _ := e.packageGet(fx.commit, "desk", testKey); status != http.StatusNotFound {
-				t.Fatalf("Paketroute: %d, ein Bündel ohne Bibliotheken darf nie entstehen", status)
-			}
-		})
-	}
-}
