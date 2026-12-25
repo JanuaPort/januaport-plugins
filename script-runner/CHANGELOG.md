@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2224** — Mehrere Skripte können ein Bibliothekspaket
+  teilen: `requirements: pakete/<name>/<nummer>/requirements.lock` verweist auf
+  einen Paketordner desselben Commits mit Lock und `wheels/`. Speicher-Pins
+  kommen dafür als ein Bündel aus Skript- und Paketordner; das braucht ein
+  Gateway mit Paketunterstützung (erst das Gateway aktualisieren, dann den Pin
+  anlegen). Die Pin-Liste nennt Paketname, Nummer und SHA-256 des Locks.
+  Desktop-Pins mit Verweis werden mit `libs_package_unsupported` abgewiesen.
+  Pins ohne Verweis bleiben unverändert.
+
 - **JanuaPort/januaport#2166** — Der Git-Speicher des Abholers wächst nicht mehr
   mit jedem neuen Zweigkopf: Er packt selbst neu und hält eine Grenze ein
   (`JNPT_SCRIPT_RUNNER_STORE_MAX_MB`, 64..1048576, Standard 4096, in der

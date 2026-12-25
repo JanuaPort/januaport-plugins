@@ -92,6 +92,7 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 | Läufe in Folge | etwa 6 je Minute; dazwischen antwortet der Läufer „belegt, in etwa 10 Sekunden erneut versuchen“ |
 | Gepinnter Ordner | ≤ 4 MiB, ≤ 1000 Dateien, ≤ 4096 Ordner, ≤ 64 Ebenen tief, Ordnerlisten zusammen ≤ 4 MiB (der Code, ohne `wheels/`) |
 | Bibliotheken | nur mit `requirements`: Wheels für Python 3.12 auf manylinux x86_64; ≤ 300 MiB und ≤ 30 000 Dateien je Lock installiert, ≤ 2 GiB für alle Locks; ein Thread für BLAS/OpenMP |
+| Speicher-Bündel | je Pin ein eigenes Bündel samt Bibliothekspaket, höchstens 128 MiB; alle Bündel zusammen höchstens 1 GiB |
 | Sprache | Python 3.12 mit Standardbibliothek; reines Python unter `vendor/` im Skriptordner; Bibliotheken nur als geprüfte Wheels (siehe unten); **kein pip**, kein Paketindex-Download |
 | Git | nur ssh; ein Repository je Anlage |
 | Git-Speicher | ≤ 4096 MB. Beim Holen und Neupacken ist kurz mehr belegt, also Platz darüber hinaus einplanen. Passt das Repository nicht hinein, melden neue Pins `repo_too_large`; bestehende Freigaben bleiben |
@@ -136,7 +137,7 @@ input_schema:
 tools:                          # abschließend: nur diese Werkzeuge
   - kartei_find
 timeout_s: 20                   # optionaler Vorschlag: 1 bis 86400 ganze Sekunden
-# requirements: requirements.lock   # optional: Python-Bibliotheken als Wheels, siehe unten
+# requirements: requirements.lock   # optional: Python-Bibliotheken als Wheels oder Paketverweis, siehe unten
 # title: Rechnungsprüfung      # optional ab 1.1.0, nur Beschreibung für den Kern
 # use_case: <Use-Case-ID>       # optional ab 1.1.0, nur Beschreibung für den Kern
 ```
@@ -338,6 +339,47 @@ Init-Dienst starten und fertige
 64-Hex-Verzeichnisse nach `ready` verschieben; Zwischenreste verwerfen.
 Alternativ das ableitbare Cache-Volume neu anlegen. Ein Neustart prüft jedes
 fertige Verzeichnis einmal gegen sein Manifest und verwirft Abweichungen.
+
+### Geteilte Bibliothekspakete
+
+Mehrere Skripte können denselben Stand an Bibliotheken nutzen. Dazu liegt ein
+Paketordner im selben Repository, und das Manifest verweist darauf:
+
+```
+pakete/
+  auswertung/
+    3/
+      requirements.lock   # wie oben
+      wheels/*.whl
+meine-auswertung/
+  jnpt-script.yaml        # requirements: pakete/auswertung/3/requirements.lock
+  main.py
+```
+
+- **Form:** `pakete/<name>/<nummer>/requirements.lock`; Name
+  `[a-z0-9][a-z0-9_-]{0,62}`, Nummer `[1-9][0-9]{0,5}`. Jede andere Form ergibt
+  `manifest_invalid`.
+- **Inhalt:** Im Paketordner stehen nur `requirements.lock` und `wheels/*.whl`.
+  Ein Skriptordner mit Verweis hat kein eigenes Lock und kein `wheels/` und
+  überschneidet sich nicht mit dem Paketordner. Sonst `libs_invalid`, ebenso
+  bei fehlendem Paketordner.
+- **Stand:** Skript und Paket kommen aus demselben gepinnten Commit. Legen Sie
+  für neuen Inhalt eine neue Nummer an: Ein Probelauf mit gleichem Verweis und
+  anderem Paketinhalt wird abgewiesen.
+- **Verwendung:** Paketdateien gelangen nur in die Bibliotheksvorbereitung, nie
+  in den Skriptordner. Pins mit demselben Lock teilen sich ein entpacktes
+  Verzeichnis. Die Pin-Liste nennt Paketname, Nummer und SHA-256 des Locks.
+- **Git-Pins:** Der Läufer liest den Paketordner selbst aus dem geholten Commit.
+- **Speicher-Pins:** Das Gateway liefert Skript und Paket als ein Bündel. Dafür
+  braucht es ein Gateway, das Bibliothekspakete unterstützt. Erst das Gateway
+  aktualisieren, dann den Pin anlegen: Liefert ein älteres Gateway nur den
+  Skriptordner, wird der Pin ungültig (`hash_mismatch`). Er bleibt es, bis er
+  auf einen neuen Commit gesetzt oder entfernt und neu angelegt wird.
+- **Grenzen:** Jeder Speicher-Pin hat sein eigenes Bündel samt Paket, höchstens
+  128 MiB; alle Bündel zusammen höchstens 1 GiB. Ein Paket, das zehn Pins
+  nutzen, zählt zehnmal.
+- **Desktop-Pins:** noch nicht unterstützt; ein Verweis in `jnpt-desktop.yaml`
+  ergibt `libs_package_unsupported`.
 
 ## Betrieb
 
