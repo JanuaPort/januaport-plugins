@@ -71,8 +71,8 @@ func TestJederSchrittScheitertEinmal(t *testing.T) {
 					t.Errorf("Meldung %q %q", d.Kopf, d.Text)
 				}
 				for _, s := range w.starts {
-					if s.Ordner == "" {
-						t.Error("Start ohne Arbeitsverzeichnis")
+					if s.Ordner != w.system() {
+						t.Error("Start ohne festes Arbeitsverzeichnis", s.Ordner)
 					}
 				}
 			})

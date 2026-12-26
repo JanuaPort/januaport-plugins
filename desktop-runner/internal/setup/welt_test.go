@@ -592,10 +592,14 @@ func (f fUhr) Schlafen(d time.Duration) {
 	}
 }
 
+// system ist der Arbeitsordner jedes Starts (unter Windows %SystemRoot%\System32), nie der Programmordner.
+func (w *welt) system() string { return filepath.Join(w.root, "Windows", "System32") }
+
 func (w *welt) setup() *Setup {
 	return &Setup{
-		Pfade: Pfade{Ziel: w.ziel, Fenster: w.fenster},
-		Frist: time.Minute,
+		Pfade:         Pfade{Ziel: w.ziel, Fenster: w.fenster},
+		Arbeitsordner: w.system(),
+		Frist:         time.Minute,
 
 		Dateien: fDateien{w: w}, Baum: fBaum{w}, Prozesse: fProzesse{w}, Laeufer: fLaeufer{w},
 		Autostart: fAutostart{w}, Eintrag: fEintrag{w}, Zustand: fZustand{w}, Herkunft: fHerkunft{w},

@@ -92,7 +92,7 @@ func testWindowsL6Installation(t *testing.T) {
 	if _, err := installPair(a, b, menu, exe); err != nil {
 		t.Fatal(err)
 	}
-	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, dir) || arguments != panelmodell.ZeigenArgument {
+	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, systemOrdner(t)) || arguments != panelmodell.ZeigenArgument {
 		t.Fatal("Startmenü-Verknüpfung", target, workdir, arguments, err)
 	}
 	for _, n := range []nativeAutostart{a, b} {
@@ -256,7 +256,7 @@ func TestWindowsStartmenuVerknuepfungZielMitZeigen(t *testing.T) {
 			t.Fatal(err)
 		}
 		target, workdir, arguments, err := readShellLink(menu.file())
-		if err != nil || !strings.EqualFold(workdir, dir) || arguments != panelmodell.ZeigenArgument {
+		if err != nil || !strings.EqualFold(workdir, systemOrdner(t)) || arguments != panelmodell.ZeigenArgument {
 			t.Fatal("Verknüpfung", target, workdir, arguments, err)
 		}
 		// Das Ziel steht in der Datei (MS-SHLLINK LinkInfo). GetPath löst über den Shell-Namensraum auf und
@@ -386,4 +386,13 @@ func readShellLink(path string) (target, workdir, arguments string, err error) {
 	}
 	runtime.KeepAlive(p)
 	return target, workdir, arguments, nil
+}
+
+func systemOrdner(t *testing.T) string {
+	t.Helper()
+	s, err := windows.GetSystemDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

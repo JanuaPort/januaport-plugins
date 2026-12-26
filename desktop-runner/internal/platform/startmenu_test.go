@@ -157,12 +157,87 @@ func TestUninstallRaeumtAutostartAuchBeiStartmenuFehler(t *testing.T) {
 
 // --- Dateiteil: Ordner, Name, Überschreiben, Aufräumen, Rücknahme ---
 
-func TestStartmenuEintragHeisstJanuaPortBedienfeld(t *testing.T) {
-	if StartMenuLinkName != "JanuaPort Bedienfeld.lnk" {
-		t.Fatalf("Name %q", StartMenuLinkName)
+func TestStartmenuEintragHeisstJanuaPort(t *testing.T) {
+	if StartMenuLinkName != "JanuaPort.lnk" || alterStartMenuLinkName != "JanuaPort Bedienfeld.lnk" {
+		t.Fatalf("Namen %q %q", StartMenuLinkName, alterStartMenuLinkName)
 	}
 	if StartMenuFolder != "JanuaPort" {
 		t.Fatalf("Ordner %q", StartMenuFolder)
+	}
+}
+
+// altUndNeu legt beide Einträge an: den bis 1.1.0 und den heutigen.
+func altUndNeu(t *testing.T, e startMenuEntry) (alt, neu string) {
+	t.Helper()
+	if err := os.MkdirAll(e.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alt, neu = filepath.Join(e.dir, alterStartMenuLinkName), filepath.Join(e.dir, StartMenuLinkName)
+	for p, inhalt := range map[string]string{alt: "alter Eintrag", neu: "neuer Eintrag"} {
+		if err := os.WriteFile(p, []byte(inhalt), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return alt, neu
+}
+
+func TestStartmenuCreateEntferntDenAltenEintrag(t *testing.T) {
+	e, _, _ := newEntry(t)
+	alt, neu := altUndNeu(t, e)
+	if err := e.Create("x.exe"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(alt); !os.IsNotExist(err) {
+		t.Error("alter Eintrag übrig", err)
+	}
+	if b, _ := os.ReadFile(neu); string(b) != "lnk:x.exe" {
+		t.Error(string(b))
+	}
+}
+
+// Scheitert das Anlegen, bleibt der alte Eintrag: Sonst stünde gar keiner mehr da.
+func TestStartmenuCreateFehlerLaesstDenAltenEintrag(t *testing.T) {
+	e, _, _ := newEntry(t)
+	alt, _ := altUndNeu(t, e)
+	e.link = func(string, string) error { return errors.New("com") }
+	if e.Create("x.exe") == nil {
+		t.Fatal("Fehler verschluckt")
+	}
+	if _, err := os.Stat(alt); err != nil {
+		t.Error("alter Eintrag fehlt", err)
+	}
+}
+
+func TestStartmenuRemoveEntferntBeideNamen(t *testing.T) {
+	e, _, _ := newEntry(t)
+	alt, neu := altUndNeu(t, e)
+	if err := e.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{alt, neu, e.dir} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Error("übrig", p, err)
+		}
+	}
+}
+
+func TestStartmenuSnapshotStelltBeideNamenWieder(t *testing.T) {
+	e, _, _ := newEntry(t)
+	alt, neu := altUndNeu(t, e)
+	restore, err := e.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(); err != nil {
+		t.Fatal(err)
+	}
+	for p, inhalt := range map[string]string{alt: "alter Eintrag", neu: "neuer Eintrag"} {
+		if b, err := os.ReadFile(p); err != nil || string(b) != inhalt {
+			t.Error(p, string(b), err)
+		}
 	}
 }
 

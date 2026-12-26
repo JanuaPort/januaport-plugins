@@ -18,27 +18,28 @@ func TestWindowsBeendenNurWennNichtsLaeuft(t *testing.T) {
 	ja := func() bool { return true }
 	nein := func() bool { return false }
 
-	if laeuft, err := beendeLaeufer(sid, ja, time.Second); laeuft || err != nil {
-		t.Fatal("ohne Läufer", laeuft, err)
+	if laeuft, fehlt, err := beendeLaeufer(sid, ja, time.Second); laeuft || !fehlt || err != nil {
+		t.Fatal("ohne Läufer", laeuft, fehlt, err)
 	}
-	if _, err := beendeLaeufer(sid, nein, time.Second); err == nil {
-		t.Fatal("ein Läufer ohne das Signal hält die Sperre, das ist kein Erfolg")
+	// Das Ereignis fehlt, die Sperre ist belegt: ein Läufer ohne „beenden“. Beides meldet der Befund.
+	if _, fehlt, err := beendeLaeufer(sid, nein, time.Second); !fehlt || err == nil {
+		t.Fatal("ein Läufer ohne das Signal hält die Sperre, das ist kein Erfolg", fehlt, err)
 	}
 	stop, err := lauscheBeenden(sid, nein, func() { ende.Store(true) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	laeuft, err := beendeLaeufer(sid, frei, 5*time.Second)
+	laeuft, fehlt, err := beendeLaeufer(sid, frei, 5*time.Second)
 	stop()
-	if !laeuft || err != nil || ende.Load() {
-		t.Fatal("Skript läuft", laeuft, err, ende.Load())
+	if !laeuft || fehlt || err != nil || ende.Load() {
+		t.Fatal("Skript läuft", laeuft, fehlt, err, ende.Load())
 	}
 	stop, err = lauscheBeenden(sid, ja, func() { ende.Store(true) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stop()
-	if laeuft, err = beendeLaeufer(sid, frei, 5*time.Second); laeuft || err != nil || !ende.Load() {
-		t.Fatal("frei", laeuft, err, ende.Load())
+	if laeuft, fehlt, err = beendeLaeufer(sid, frei, 5*time.Second); laeuft || fehlt || err != nil || !ende.Load() {
+		t.Fatal("frei", laeuft, fehlt, err, ende.Load())
 	}
 }

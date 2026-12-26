@@ -321,7 +321,8 @@ func TestW7AlteProgramme(t *testing.T) {
 	}
 }
 
-// W8: Jeder Start hat den Programmordner als Arbeitsverzeichnis.
+// W8: Jeder Start hat den Systemordner als Arbeitsverzeichnis, nie den Programmordner. Ein Arbeitsverzeichnis sperrt
+// seinen Ordner gegen Umbenennen und Löschen.
 func TestW8Arbeitsverzeichnis(t *testing.T) {
 	neu := leereWelt(t)
 	neu.lauf(Sichtbar, 0, 0)
@@ -333,9 +334,22 @@ func TestW8Arbeitsverzeichnis(t *testing.T) {
 			t.Error("Probe ohne Wirkung", w.starts)
 		}
 		for _, s := range w.starts {
-			if s.Ordner == "" || s.Ordner != filepath.Dir(s.Exe) {
+			if s.Ordner != w.system() {
 				t.Errorf("Start %s in %q", s.Exe, s.Ordner)
 			}
+		}
+	}
+}
+
+// Ohne absoluten Arbeitsordner ändert das Setup nichts.
+func TestArbeitsordnerFehltOderIstRelativ(t *testing.T) {
+	for _, ordner := range []string{"", "System32"} {
+		w := leereWelt(t)
+		s := w.setup()
+		s.Arbeitsordner = ordner
+		e := s.Run(Eingabe{Modus: Still, Version: w.version, Nutzlast: w.nutzlast, WebView2: true})
+		if e != (Ergebnis{CodeZurueck, FehlerEingabe}) || len(w.starts) != 0 || len(w.schritte) != 0 {
+			t.Error(ordner, e, w.starts, w.schritte)
 		}
 	}
 }
