@@ -1,12 +1,24 @@
 # Linux-Server-Läufer
 
-## Unveröffentlicht
+## 0.3.0 — 2026-12-27
+
+**Kompatibilität:** Vertrag 7 gilt an einem Kern ab 1.18.0; an einem Kern mit
+Vertrag 6 läuft der Läufer ohne `etl_stream` und `etl_objekt_url` weiter.
+Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für Pins aus Git
+zusätzlich den Skript-Läufer ab 1.6.0. Beide vor dem Linux-Läufer aktualisieren.
+Das Basis-Image dieses Release ist script-runner 1.6.0.
+
+- #2066 Vertrag 7 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Sandbox-Pins mit signiertem `etl_stream` lesen eine freigegebene Abfrage stückweise. Der Bericht enthält Status, Bytes und Zeilenzahl. Bei Rückfall auf Vertrag 6 entfällt der Strom. Container-Pins behalten ihren Startweg.
 
 - JanuaPort/januaport#2224 Sandbox-Pins können mit
   `requirements: pakete/<name>/<nummer>/requirements.lock` ein Bibliothekspaket
   desselben Commits teilen. Skripte mit demselben Lock nutzen denselben
   Bibliotheksbaum unter `libs_dir`. Dafür braucht es ein Gateway mit
   Paketunterstützung für Geräte.
+
+- JanuaPort/januaport#2179 Pakete von der Anlage: Die Ordnerlisten dürfen
+  zusammen höchstens 4 MiB groß sein. Ein aktueller Kern liefert solche Pakete
+  gar nicht erst aus.
 
 - JanuaPort/januaport#1785 Die Rechteprüfung für `runner.json` und `docker_path`
   folgt Symlinks bis zum Ziel und prüft jeden Ordner bis `/`, nicht mehr nur
@@ -57,7 +69,7 @@
 
 - #2066 Sandbox-Pins können gesperrte Python-Wheels mitbringen. Der Läufer prüft Lock und SHA-256, hält den Baum in `libs_dir` und prüft vor jedem Bibliothekslauf `nosuid,nodev` auf dem Host sowie `ro,nosuid,nodev` im Job. Das Paket bleibt auf 128 MiB begrenzt. [Betrieb und Prune](RUNBOOK-linux.md).
 
-- #2066 Vertrag 7 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Sandbox-Pins mit signiertem `etl_stream` lesen eine freigegebene Abfrage stückweise. Der Bericht enthält Status, Bytes und Zeilenzahl. Bei Rückfall auf Vertrag 6 entfällt der Strom. Container-Pins behalten ihren Startweg.
+- Vertrag 6 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Container-Pins behalten ihren Startweg.
 - Sandbox-Pins aus dem Skript-Speicher laufen mit dem Go-Wächter als PID 1 und gerahmtem stdio. Werkzeuge vermittelt der Läufer. Die Sandbox erhält weder Netz noch Token.
 - Rootless Docker oder Podman ist für jeden Sandbox-Lauf Pflicht.
 - Sandbox-Container bleiben bis zur Prüfung von `OOMKilled` und `ExitCode` erhalten. Danach entfernt der Läufer sie mit `rm -f`, auch bei einem Fehler von `inspect`.
