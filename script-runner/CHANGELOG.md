@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.5.0 — 2026-12-26 (JanuaPort/januaport#2224, #2165, #2166, #2067)
+
 - **JanuaPort/januaport#2224** — Mehrere Skripte können ein Bibliothekspaket
   teilen: `requirements: pakete/<name>/<nummer>/requirements.lock` verweist auf
   einen Paketordner desselben Commits mit Lock und `wheels/`. Speicher-Pins
@@ -33,6 +35,16 @@
   Pin `invalid` (`manifest_invalid`). Ganze Zahlen und Datumswerte als
   Schlüssel laufen wie bisher. Die Grenze der Verschachtelung gilt ebenso für
   `jnpt-desktop.yaml`.
+
+- **JanuaPort/januaport#2067** — Das SDK im Sandbox-Image kennt
+  `januaport.objekt_lesen(ablage, schluessel, ziel)` für Läufe auf dem
+  Linux-Läufer mit Go-Wächter. Im zentralen Skript-Läufer meldet der Aufruf
+  `nicht_verfuegbar`, ebenso beim Rust-Wächter.
+
+**Beim Update:** Zuerst das Gateway aktualisieren (für Bibliothekspakete ab
+1.22.0), dann den Skript-Läufer. Die neue `docker-compose.yml` mit übernehmen:
+Ohne sie erreicht ein eigener Wert für `JNPT_SCRIPT_RUNNER_STORE_MAX_MB` den
+Abholer nicht, es gilt der Standard 4096.
 
 ## 1.4.2 — 2026-12-22 (JanuaPort/januaport#2109, #2110)
 
