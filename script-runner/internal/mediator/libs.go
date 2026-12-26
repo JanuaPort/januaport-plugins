@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/januaport/januaport-plugins/laufkern/libs"
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
@@ -13,6 +14,25 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/pins"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
 )
+
+// packageFolder prüft den Skriptordner neben einem Verweis und liest den
+// Paketordner desselben Commits (#2224). Ein eigenes Lock oder wheels/ daneben
+// ist ein Fehler, und der Paketordner darf nie im Skriptbaum liegen.
+func packageFolder(ctx context.Context, source *store.Store, commit, pinPath string, tree store.Tree, ref manifest.PackageRef) (store.LibsPackage, error) {
+	if overlaps(pinPath, ref.Dir) || tree.HasWheelsDir || tree.File(manifest.RequirementsFile) != nil || tree.File("wheels") != nil {
+		return store.LibsPackage{}, &store.Invalid{Reason: contract.ReasonLibsInvalid, Msg: "Skriptordner und Paketordner vermischt"}
+	}
+	return source.LoadLibsPackage(ctx, commit, ref.Dir)
+}
+
+func overlaps(a, b string) bool {
+	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
+}
+
+func lockSHA256(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
 
 // libsVerdict bewertet einen Pin mit `requirements` (#1041): Lock und
 // Wheel-Namen werden sofort geprüft (Format, Plattform, 1:1), die Wheels
@@ -22,20 +42,37 @@ import (
 func (m *Mediator) libsVerdict(ctx context.Context, p pins.Pin, tree store.Tree, man manifest.Manifest, manifestSHA string, source *store.Store) verdict {
 	base := verdict{manifest: &man, manifestSHA: manifestSHA, verified: true}
 	fail := func(reason string) verdict {
-		base.manifest = nil
-		return verdict{state: contract.StateInvalid, reason: reason, verified: true}
+		return verdict{state: contract.StateInvalid, reason: reason, verified: true, pkg: base.pkg}
 	}
-	lock := tree.File(manifest.RequirementsFile)
-	if lock == nil || m.libs == nil {
+	if m.libs == nil {
 		return fail(contract.ReasonLibsInvalid)
 	}
-	refs, err := source.ListWheels(ctx, p.Commit, p.Path)
+	var lockData []byte
+	var refs []store.WheelRef
+	var err error
+	ref, shared := man.Package()
+	if shared {
+		var pkg store.LibsPackage
+		pkg, err = packageFolder(ctx, source, p.Commit, p.Path, tree, ref)
+		lockData, refs, base.pkgTree = pkg.Lock, pkg.Wheels, pkg.TreeID
+	} else {
+		lock := tree.File(manifest.RequirementsFile)
+		if lock == nil {
+			return fail(contract.ReasonLibsInvalid)
+		}
+		lockData = lock.Data
+		refs, err = source.ListWheels(ctx, p.Commit, p.Path)
+	}
 	if err != nil {
 		if v := invalidVerdict(err); v.state == contract.StateInvalid {
 			return fail(v.reason)
 		}
-		base.state, base.transient = contract.StatePending, true
+		// Ohne gelesenes Lock des Pakets ist libs unbekannt: nicht aufräumen.
+		base.state, base.transient, base.verified = contract.StatePending, true, !shared
 		return base
+	}
+	if shared {
+		base.pkg = &contract.PinPackage{Name: ref.Name, Number: ref.Number, LockSHA256: lockSHA256(lockData)}
 	}
 	names := make([]string, 0, len(refs))
 	blobs := make(map[string]string, len(refs))
@@ -43,7 +80,7 @@ func (m *Mediator) libsVerdict(ctx context.Context, p pins.Pin, tree store.Tree,
 		names = append(names, r.Name)
 		blobs[r.Name] = r.BlobID
 	}
-	plan, err := libs.NewPlan(lock.Data, names)
+	plan, err := libs.NewPlan(lockData, names)
 	if err != nil {
 		return fail(libsReason(err))
 	}
@@ -82,18 +119,21 @@ func (m *Mediator) libsStillReady(v verdict) bool {
 	return m.libs != nil && m.libs.State(v.libs).Status == libs.StatusReady
 }
 
-// libsReady sagt, ob das Lock im Baum das geprüfte ist (das Verzeichnis selbst
-// leiht der Lauf mit Manager.Acquire).
-func (m *Mediator) libsReady(p pinState, tree store.Tree) bool {
+// libsReady sagt, ob das Lock (im Baum oder im Paketordner) das geprüfte ist
+// (das Verzeichnis selbst leiht der Lauf mit Manager.Acquire).
+func (m *Mediator) libsReady(ctx context.Context, p pinState, tree store.Tree) bool {
 	if p.libs == "" {
 		return true
 	}
-	lock := tree.File(manifest.RequirementsFile)
-	if lock == nil || m.libs == nil {
+	if m.libs == nil {
 		return false
 	}
-	sum := sha256.Sum256(lock.Data)
-	return hex.EncodeToString(sum[:]) == p.libs
+	if ref, ok := p.manifest.Package(); ok {
+		pkg, err := m.pinSource(p).LoadLibsPackage(ctx, p.pin.Commit, ref.Dir)
+		return err == nil && lockSHA256(pkg.Lock) == p.libs
+	}
+	lock := tree.File(manifest.RequirementsFile)
+	return lock != nil && lockSHA256(lock.Data) == p.libs
 }
 
 // loadTree liest den Pin-Ordner für einen Lauf: mit Bibliotheken ohne

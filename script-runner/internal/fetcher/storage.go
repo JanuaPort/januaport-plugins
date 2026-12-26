@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/januaport/januaport-plugins/script-runner/internal/gitobjects"
+	"github.com/januaport/januaport-plugins/script-runner/internal/huelle"
 	"github.com/januaport/januaport-plugins/script-runner/internal/storagepins"
 )
 
@@ -83,7 +83,8 @@ func (f *Fetcher) storageOnce(budget int64) {
 			continue
 		}
 		budget -= int64(len(b))
-		if gitobjects.Verify(b, p.Commit, p.Path) != nil {
+		// Nacktes Bündel oder Hülle, passend zum Verweis im Manifest (#2224).
+		if _, e := huelle.Open(b, p.Name, p.Commit, p.Path); e != nil {
 			failed = append(failed, storagepins.Failure{Index: i, State: "invalid", Reason: "hash_mismatch"})
 			continue
 		}
