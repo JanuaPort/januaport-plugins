@@ -155,8 +155,9 @@ keine Übernahme der alten Freigabe. Ohne Desktop-Pins fehlt der Schlüssel.
 Die Manifestwerte stammen ausschließlich aus dem nachgerechneten
 `jnpt-desktop.yaml` des Pins mit geprüfter Zweigfreigabe; nur bei `ready`
 werden sie veröffentlicht. Die sechs Basisfelder plus `python` sind
-Pflicht, `timeout_s` ist 1–86400, `requirements` optional ausschließlich
-`requirements.lock`. Einstieg, Python-ZIP und gegebenenfalls Lock müssen im
+Pflicht, `timeout_s` ist 1–86400, `requirements` optional
+`requirements.lock` (ein [Paketverweis](#bibliothekspakete-januaportjanuaport2224)
+ergibt bei Desktop-Pins `libs_package_unsupported`). Einstieg, Python-ZIP und gegebenenfalls Lock müssen im
 Pin liegen. Unbekannte YAML-Felder, weitere YAML-Dokumente und ungültige
 Felder werden mit festen Gründen abgewiesen. Textfelder und Werkzeugnamen
 verlangen YAML-Strings, `timeout_s` eine YAML-Ganzzahl; keine stillschweigende
@@ -436,6 +437,44 @@ vor jeder Codeübergabe, einschließlich nach dem Warten auf die Sandbox.
 `internal/mediator/testdata/storage.pkg` ist eine separate ausführbare
 Integrationsfixture, kein Kern-Golden. Die Docker-Sonde signiert mit einem
 frisch erzeugten Wegwerf-Schlüssel; der Golden-Schlüssel bleibt gesperrt.
+
+## Bibliothekspakete (JanuaPort/januaport#2224)
+
+Additiv; Vertragskennung und Antworten ohne Paketverweis bleiben bytegleich.
+
+**Verweis** im Skript-Manifest: `requirements:
+pakete/<name>/<nummer>/requirements.lock`, Name `[a-z0-9][a-z0-9_-]{0,62}`,
+Nummer `[1-9][0-9]{0,5}`. Paketordner ist der Verweis ohne
+`/requirements.lock`; darin nur `requirements.lock` und `wheels/*.whl`.
+
+**Fähigkeit:** Der Läufer sendet beim Abruf von
+`…/storage/packages/{name}/{commit}?path=` (Speicherpin und Probe) den Kopf
+`X-Jnpt-Bibliothekspaket: 1`, genau einmal. Ohne ihn liefert der Kern für einen
+Pin mit Verweis kein Bündel.
+
+**Antwort:**
+
+| Pin | `Content-Type` | Inhalt |
+|---|---|---|
+| ohne Verweis | `application/vnd.jnpt.gitobjects.v1` | wie bisher |
+| mit Verweis | `application/vnd.jnpt.gitobjects-paket.v2` | Hülle |
+
+**Hülle:** 8 Bytes ASCII `JNPTPKG2`, dann genau zweimal (uint32 big-endian
+Länge, unverändertes Bündel im heutigen Format): erst der Skriptordner, dann der
+Paketordner, beide am selben Commit. Danach nichts. Gesamtlänge höchstens
+128 MiB, vor dem Lesen geprüft. `package_sha256` der Pinliste ist der Hash der
+ganzen Antwort. Der Läufer weist ab, wenn `Content-Type` und Inhalt nicht
+zusammenpassen. Golden: [golden/paket-huelle](golden/paket-huelle/README.md).
+
+**Zustand:** `tools/list` ergänzt unter `_meta["januaport.ai/runner"].pins[]`
+bei einem Pin mit Verweis, sobald das Lock des Pakets gelesen ist:
+
+```json
+"package": {"name": "auswertung", "number": 3, "lock_sha256": "<64 Hex>"}
+```
+
+**Desktop-Pins** mit Verweis sind `invalid` mit
+`reason: libs_package_unsupported`; `/desktop/package` antwortet 404.
 
 ## Objekt lesen (#2067 P4a)
 

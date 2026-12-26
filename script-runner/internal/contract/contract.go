@@ -43,6 +43,9 @@ const (
 	HeaderRunID     = "X-Jnpt-Run-Id"
 	HeaderPinCommit = "X-Jnpt-Pin-Commit"
 	HeaderRunLimits = "X-Jnpt-Run-Limits"
+	// HeaderLibsPackage meldet dem Kern beim Holen eines Speicherbündels, dass
+	// der Läufer Bibliothekspakete kann (#2224): genau einmal mit Wert "1".
+	HeaderLibsPackage = "X-Jnpt-Bibliothekspaket"
 	// HeaderProbeGrant trägt die Probe-Freigabe (#1839): base64 von {manifest,sig}.
 	HeaderProbeGrant = "X-Jnpt-Probe-Grant"
 )
@@ -116,6 +119,9 @@ const (
 	ReasonLibsHashMismatch = libs.ReasonLibsHashMismatch
 	ReasonLibsPlatform     = libs.ReasonLibsPlatform
 	ReasonLibsTooLarge     = libs.ReasonLibsTooLarge
+	// ReasonLibsPackageUnsupported: ein Geräte-Pin verweist auf ein
+	// Bibliothekspaket; der Läufer liefert für Geräte noch keines (#2224).
+	ReasonLibsPackageUnsupported = "libs_package_unsupported"
 )
 
 // Eingabe bleibt unverändert. Ohne Grenz-Header gelten die Altgrenzen.
@@ -237,6 +243,17 @@ type PinStatus struct {
 	Commit string `json:"commit"`
 	State  string `json:"state"`
 	Reason string `json:"reason,omitempty"`
+	// Package steht nur bei einem Pin mit Paketverweis, sobald das Lock des
+	// Pakets gelesen ist (#2224); ein älterer Kern ignoriert es.
+	Package *PinPackage `json:"package,omitempty"`
+}
+
+// PinPackage ist das Bibliothekspaket eines Pins: Ordner
+// pakete/<name>/<number> und SHA-256 seines requirements.lock.
+type PinPackage struct {
+	Name       string `json:"name"`
+	Number     int    `json:"number"`
+	LockSHA256 string `json:"lock_sha256"`
 }
 
 // Zeitpläne (#1039, Kernvertrag docs/skript-zeitplaene.md). Zustände und
@@ -307,6 +324,7 @@ type ListedPin struct {
 	Script      *ScriptMeta
 	Description string
 	InputSchema map[string]any
+	Package     *PinPackage
 }
 
 // ToolsList baut das tools/list-Ergebnis (Vertrag §2). Werkzeuge gibt es
@@ -322,7 +340,7 @@ func ToolsList(version int, pins []ListedPin, isolation string, schedules []Sche
 			// Vertrag §5: ohne Sandbox mit Seccomp 2 ist kein lokaler Skript-Pin ready.
 			state = StatePending
 		}
-		meta.Pins = append(meta.Pins, PinStatus{Name: p.Name, Commit: p.Commit, State: state, Reason: p.Reason})
+		meta.Pins = append(meta.Pins, PinStatus{Name: p.Name, Commit: p.Commit, State: state, Reason: p.Reason, Package: p.Package})
 		if state != StateReady || p.Script == nil {
 			continue
 		}

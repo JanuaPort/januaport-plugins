@@ -87,6 +87,10 @@ func (f *fixture) stallBlob(path string) (restore func()) {
 		f.t.Fatal(err)
 	}
 	if err := syscall.Mkfifo(obj, 0o644); err != nil {
+		// In der CI darf der Nachweis nicht unbemerkt ausfallen.
+		if os.Getenv("CI") != "" {
+			f.t.Fatal("Pipes nicht verfügbar:", err)
+		}
 		f.t.Skip("Pipes nicht verfügbar:", err)
 	}
 	return func() {

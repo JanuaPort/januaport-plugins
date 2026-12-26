@@ -94,6 +94,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/mediator/pins.go` | Gleicht Pin-Dateien, Abholfreigaben, Manifestprüfung und Zustands-Caches ab. |
 | `internal/mediator/desktop.go` | Liefert Desktop-Metadaten und prüft Paketabrufe über `authorizedDesktop` gegen Commit und Pfad aktueller Desktop-Pins. |
 | `internal/mediator/libs.go` | Verbindet Pin-Prüfung und Lauf mit Bibliotheksvorbereitung und Cache-Pflege. |
+| `internal/huelle/huelle.go`, `internal/store/paket.go`, `contract/golden/paket-huelle/` | Geteilte Bibliothekspakete (#2224): Hülle `JNPTPKG2` streng öffnen, Paketordner lesen, Golden. Details und Invarianten: [doc/bibliothekspakete.md](doc/bibliothekspakete.md). |
 | `internal/mediator/storage.go`, `internal/store/storage.go` | Binden Speicherpins an Freigabeprüfung und Paket-Senke an. |
 | `internal/mediator/storage_fetch.go` | Holt Speicherlisten und Pakete vom Gateway in die Inbox; `fetchProbePackage` holt das Probe-Paket mit dem Lauf-Token nur in den Speicher (#1839). |
 | `internal/mediator/probe.go`, `internal/probegrant/probegrant.go` | Probelauf (#1839): Zweig vor `findPin` für `probe_`, Prüfung und Bindungen der Probe-Freigabe, Einmal-Liste im RAM (Abschnitt „Probelauf“). |
@@ -268,7 +269,7 @@ Belege: `TestParseRunLimits`, `TestRunHeadersGoldenV1AndV2`,
 | `tools` | ja (darf leer sein) | qualifizierte Werkzeugnamen `^[a-z][a-z0-9_-]{0,127}$`, keine Dopplung, nie `etl_objekt_url` (auch mit Bindestrichen), `script_*`/`admin_*` (Vertrag F4: das Gateway registriert `script_<name>`); Basis-Werkzeuge (`catalog`, `memory_*` …) sind zulässig und müssen deklariert sein |
 | `timeout_s` | nein | Vorschlag in 1–86400 ganzen Sekunden; fehlt er, entscheidet die Kopfzeile (ohne Kopfzeile 25 s) |
 | `title`, `use_case` | nein (JanuaPort/januaport#1826, #1661) | Text; Beschreibung für den Kern (Skript-Verlauf, Use Case). Der Läufer nimmt sie an und verwirft sie: keine Wirkung auf Lauf, Pinprüfung, `tools/list` oder Draht. Ab script-runner 1.1.0; ein älterer Läufer weist sie als unbekannt ab (`manifest_invalid`). Nur `jnpt-script.yaml`: `jnpt-desktop.yaml` (`ParseDesktop`) bleibt ohne diese Felder streng |
-| `requirements` | nein (#1041) | nur der Wert `requirements.lock`: der Pin-Ordner bringt dann Lock und `wheels/*.whl` mit (siehe „Python-Bibliotheken“). Ein anderer Inhalt (auch leer, `null`, Liste) ist `manifest_invalid`; ohne das Feld verhält sich der Pin byte-gleich wie bisher. Ein alter Läufer weist das Feld als unbekannt ab (`manifest_invalid`), also fail-closed |
+| `requirements` | nein (#1041, #2224) | `requirements.lock` (der Pin-Ordner bringt dann Lock und `wheels/*.whl` mit, siehe „Python-Bibliotheken“) oder ein Paketverweis `pakete/<name>/<nummer>/requirements.lock` ([geteilte Pakete](doc/bibliothekspakete.md)). Ein anderer Inhalt (auch leer, `null`, Liste) ist `manifest_invalid`; ohne das Feld verhält sich der Pin byte-gleich wie bisher. Ein alter Läufer weist das Feld als unbekannt ab (`manifest_invalid`), also fail-closed |
 
 Unbekannte Felder machen das Manifest ungültig (`manifest_invalid`). Ob ein
 deklariertes Werkzeug existiert, prüft nur das Gateway (§2c); der vermittler
@@ -279,7 +280,8 @@ Werkzeuge durch (M1, zweite Linie).
 Ausgabe auf stdout, Werkzeuge per `januaport.call(name, arguments)` → dict
 (`CallToolResult`), `januaport.ToolError` bei `isError`. `sys.path` = Pin-Ordner
 und `vendor/` darin (reines Python, R12), dazu — mit `requirements` — hinten
-angehängt `/libs/<lockhash>` (Wheels, auch native; nur lesend).
+angehängt `/libs/<lockhash>` (Wheels, auch native; nur lesend; mit Paketverweis
+stammen sie aus dem Paketordner desselben Commits).
 
 ## Speicherpins (#1277 S4b)
 
@@ -314,7 +316,8 @@ Pflichtfelder, Signatur, sortierte eindeutige Pins mit SHA-256-Commit und
 `issued_at` verlängern. Die Frist ist konstant 10 Minuten, die Zukunftstoleranz
 2 Minuten. Eine unveränderte Pinmenge kann durch frisches `issued_at` weiterleben;
 ein Replay derselben Liste verlängert nichts. Transportfehler werden nicht
-zu Freigaben. Paketstruktur und Hashfehler sind `invalid/hash_mismatch`,
+zu Freigaben. Mit Paketverweis ist das Speicherbündel eine Hülle aus Skript- und
+Paketordner ([doc/bibliothekspakete.md](doc/bibliothekspakete.md)). Paketstruktur und Hashfehler sind `invalid/hash_mismatch`,
 Liste/Schlüssel/Transport `invalid/fetch_failed`; bis zur Senkenprüfung gilt
 für freigegebene neue Pins `pending`, niemals allein deshalb `ready`.
 
@@ -510,7 +513,8 @@ kein Git-Pin, kein Zeitplan und kein Desktop-Pin darf so heißen.
 3. Bindung an den Aufruf (L4): `name`, `run_id`, SHA-256 des Lauf-Tokens und `X-Jnpt-Pin-Commit` gleich
    der Freigabe → sonst `refused/pin`.
 4. Basis-Pin `base_name` bekannt, `ready`, jetzt noch freigegeben, und `path`, `manifest_sha256` und
-   `libs` gleich der Basis → sonst `refused/state`. Der Commit der Probe unterscheidet sich von der
+   `libs` gleich der Basis (mit Paketverweis zusätzlich die Baum-ID des
+   Paketordners) → sonst `refused/state`. Der Commit der Probe unterscheidet sich von der
    Basis absichtlich (es ist die neue Fassung).
 5. Höchstens eine Probe zugleich (`probeBusy`, sonst `busy`), dann das Paket über den Boten-Client
    (`fetchProbePackage`) mit dem **Lauf-Token** als Bearer an
@@ -999,10 +1003,12 @@ SEC-Auflagen B1–B7 (6176765349) und die PO-Entscheide vom 15.10.2026
 (6191014884). **Variante A:** Die Wheels liegen im Skript-Repo des Betreibers;
 beim Pin wird nichts aus dem Internet geladen, im Image gibt es kein pip. Ein
 Mensch pinnt den Commit, damit sind die Wheels über die Git-Hashes gesichert.
+Seit #2224 dürfen Lock und Wheels auch in einem geteilten Paketordner desselben
+Commits liegen: [doc/bibliothekspakete.md](doc/bibliothekspakete.md).
 
 **Pin-Ordner:** `requirements.lock` (pip-Format, nur `name==version` mit
 `--hash=sha256:`), `wheels/*.whl` (nur Wheels, flach) und im Manifest
-`requirements: requirements.lock` (nur dieser Wert; ein anderer ist
+`requirements: requirements.lock` (oder ein Paketverweis; jeder andere Wert ist
 `manifest_invalid`). Ohne das Feld verhält sich der Pin byte-gleich wie
 vorher — auch ein Ordner `wheels/` bleibt dann Teil des gepinnten Baums.
 

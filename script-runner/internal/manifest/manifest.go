@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
+	"strconv"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -19,10 +21,21 @@ import (
 // FileName ist der feste Name des Manifests im Skriptordner.
 const FileName = "jnpt-script.yaml"
 
-// RequirementsFile ist der feste Name des Locks im Skriptordner (#1041). Das
-// optionale Manifest-Feld `requirements` darf nur diesen Wert tragen; die
-// Wheels liegen in `wheels/` daneben.
+// RequirementsFile ist der feste Name des Locks (#1041). Das optionale
+// Manifest-Feld `requirements` trägt entweder diesen Wert (Lock und `wheels/`
+// im Skriptordner) oder den Verweis auf einen Paketordner (#2224).
 const RequirementsFile = "requirements.lock"
+
+// packageRefRe ist die einzige Verweisform (#2224, A1): kleingeschrieben, die
+// Nummer ohne führende Null.
+var packageRefRe = regexp.MustCompile(`^(pakete/([a-z0-9][a-z0-9_-]{0,62})/([1-9][0-9]{0,5}))/requirements\.lock$`)
+
+// PackageRef ist der Verweis auf ein Bibliothekspaket im selben Commit.
+type PackageRef struct {
+	Dir    string // pakete/<name>/<nummer>
+	Name   string
+	Number int
+}
 
 // MaxTimeoutS ist die technische Wandzeitdecke (#1040 Schritt L).
 const MaxTimeoutS = contract.MaxWallS
@@ -125,7 +138,7 @@ func checkWithTimeout(m Manifest, pinName string, maxTimeout int) error {
 	case m.InputSchema == nil || m.InputSchema["type"] != "object":
 		return invalid("input_schema ist kein Objekt-Schema")
 	case !validRequirements(m.Requirements):
-		return invalid("requirements ist nicht \"" + RequirementsFile + "\"")
+		return invalid("requirements ist weder \"" + RequirementsFile + "\" noch ein Paketverweis")
 	case m.TimeoutS < 1 || m.TimeoutS > maxTimeout:
 		return invalid(fmt.Sprintf("timeout_s nicht in 1..%d", maxTimeout))
 	}
@@ -153,11 +166,25 @@ func invalid(msg string) error {
 // UsesLibs sagt, ob das Manifest Python-Bibliotheken verlangt (#1041).
 func (m Manifest) UsesLibs() bool { return m.Requirements.Kind != 0 }
 
+// Package liefert den Paketordner aus `requirements`; ok=false ohne Verweis.
+// Der Paketpfad entsteht nur hier, aus dem geprüften Manifest.
+func (m Manifest) Package() (PackageRef, bool) {
+	g := packageRefRe.FindStringSubmatch(m.Requirements.Value)
+	if g == nil || !validRequirements(m.Requirements) {
+		return PackageRef{}, false
+	}
+	n, err := strconv.Atoi(g[3])
+	if err != nil {
+		return PackageRef{}, false
+	}
+	return PackageRef{Dir: g[1], Name: g[2], Number: n}, true
+}
+
 // validRequirements: fehlt das Feld, ist alles wie bisher; sonst muss es
-// genau die Zeichenkette requirements.lock sein.
+// genau requirements.lock oder ein Paketverweis sein.
 func validRequirements(n yaml.Node) bool {
 	if n.Kind == 0 {
 		return true
 	}
-	return n.Kind == yaml.ScalarNode && n.Tag == "!!str" && n.Value == RequirementsFile
+	return n.Kind == yaml.ScalarNode && n.Tag == "!!str" && (n.Value == RequirementsFile || packageRefRe.MatchString(n.Value))
 }
