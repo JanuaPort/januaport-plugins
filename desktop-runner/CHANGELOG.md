@@ -1,6 +1,10 @@
 # Changelog
 
-## Unveröffentlicht
+## 1.2.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179)
+
+**Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für
+Pins aus Git zusätzlich den Skript-Läufer ab 1.6.0. Beide vor den Geräten aktualisieren.
+**Noch offen:** Geteilte Bibliothekspakete sind durch Tests belegt, noch nicht auf einem echten Windows-Gerät.
 
 - **Geteilte Bibliothekspakete** (JanuaPort/januaport#2224): `jnpt-desktop.yaml` darf mit
   `requirements: pakete/<name>/<nummer>/requirements.lock` auf Lock und `wheels/` eines Paketordners
