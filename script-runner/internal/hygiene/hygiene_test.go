@@ -29,6 +29,20 @@ func TestShippedComposeIsClean(t *testing.T) {
 	}
 }
 
+// Wer Pakete bis 128 MiB prüft, räumt auf, bevor der Behälter an seine Grenze kommt.
+func TestPaketpruefungHatSpeicherziel(t *testing.T) {
+	var c compose
+	if err := yaml.Unmarshal([]byte(readCompose(t)), &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{mediator, fetcher} {
+		s := c.Services[name]
+		if s.Environment["GOMEMLIMIT"] != "400MiB" || s.MemLimit != "512m" {
+			t.Errorf("%s: GOMEMLIMIT %q bei mem_limit %q", name, s.Environment["GOMEMLIMIT"], s.MemLimit)
+		}
+	}
+}
+
 // Negativproben: jede Mutation muss mindestens einen Verstoß ergeben. Jede
 // Regel hat so einen Beleg, dass sie greift.
 func TestComposeMutationsAreCaught(t *testing.T) {
