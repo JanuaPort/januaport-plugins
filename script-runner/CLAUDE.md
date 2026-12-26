@@ -883,7 +883,9 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
    `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
    vermittler 512m/256, abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
-   unverändert 512m/128 (Höhe prüft `checkSandbox`). Die Box- und die EBICS-Compose
+   unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
+   dazu `GOMEMLIMIT: 400MiB` (#2179, `TestPaketpruefungHatSpeicherziel`): Beide
+   öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie. Die Box- und die EBICS-Compose
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
    Wer der Compose einen
    neuen Schlüssel gibt, nimmt ihn bewusst ins Struct auf — das ist eine

@@ -6,6 +6,10 @@
   Ordnerlisten dürfen zusammen höchstens 4 MiB groß sein, wie schon bei Paketen
   aus Git. Ein aktueller Kern liefert solche Pakete gar nicht erst aus.
 
+- **JanuaPort/januaport#2179** — Große Pakete brauchen beim Prüfen weniger
+  Arbeitsspeicher. Dazu setzt die neue `docker-compose.yml` bei vermittler und
+  abholer `GOMEMLIMIT: 400MiB`; bitte die Datei beim Aktualisieren mitnehmen.
+
 ## 1.5.0 — 2026-12-26 (JanuaPort/januaport#2224, #2165, #2166, #2067)
 
 - **JanuaPort/januaport#2224** — Mehrere Skripte können ein Bibliothekspaket
