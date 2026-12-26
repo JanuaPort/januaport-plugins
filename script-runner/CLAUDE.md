@@ -890,7 +890,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
    `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
    vermittler 512m/256, abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
-   unverändert 512m/128 (Höhe prüft `checkSandbox`). Die Box- und die EBICS-Compose
+   unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
+   dazu `GOMEMLIMIT: 400MiB` (#2179, `TestPaketpruefungHatSpeicherziel`): Beide
+   öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie.
+   Der apphost trägt `GOMEMLIMIT: 200MiB` (#2245). Die Box- und die EBICS-Compose
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
    Wer der Compose einen
    neuen Schlüssel gibt, nimmt ihn bewusst ins Struct auf — das ist eine
@@ -1574,7 +1577,10 @@ Ausschnitt, keinen Offset. Integritätsfehler (`gitobjects.Objects`/`Verify`, fr
 ETag und jeder Status außer 200 sind **kein** `RejectedError`. In `fetchPackage` gilt (A3): Nur bei
 `RejectedError` und vorhandener alter Version (`old.files != nil`) liefert der Host die alte Version weiter aus
 (200) und fragt beim nächsten Abruf (frühestens nach fünf Sekunden) erneut an; ohne alte Version und bei allen
-anderen Fehlern bleibt es bei 503. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
+anderen Fehlern bleibt es bei 503. Ein Paket über `maxPackageBytes` (20 MiB, #2245) gilt als inhaltliche
+Abweisung mit der Regel `package_bytes` und leerem `file`: Es wird nicht geprüft, weil der Behälter nur 256 MB hat. Aus demselben Grund
+lesen und prüfen höchstens `maxLoads` (2) Abrufe zugleich; weitere warten innerhalb von `packageFlightTimeout`, danach
+503 wie bei jedem Abruffehler. Der Abruf selbst (Anfrage, 304, 404) wartet nicht. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
 Log (A4): `app_package_rejected app= file= rule= serving=<alter Commit> wanted=<neuer Commit>`, nie der Wert;
 je App und abgewiesenem Commit höchstens einmal je `rejectLogWindow` (eine Stunde), `Host.rejected` hält je App
 den letzten geloggten Commit und wird bei erfolgreichem Laden geleert. Integritätsfehler loggen
@@ -1584,6 +1590,8 @@ Live-Zeiger des Kerns, bis jemand handelt; der Kern prüft deshalb früh (andere
 | Invariante | Adaptertest |
 |---|---|
 | Geheimnisregeln: Tabellen „trifft nicht“/„trifft“, Mindestlängen, Wortgrenze, A2, Golden-Vektoren (#1942) | `TestSecretRulesIgnoreOrdinaryNames`, `TestSecretRulesNeedDigitOrUppercaseForNamedPrefixes`, `TestSecretRulesBoundaryInFront`, `TestSecretRulesMatchRealShapesInEveryContext`, `TestSecretRulesMinimumLengths`, `TestSecretRulesRejectedCandidateDoesNotHideRealOne`, `TestSecretRulesGoldenVectors` |
+| Paket über 20 MiB wird ungeprüft abgewiesen, die alte Version läuft weiter (#2245) | `TestOversizedPackageKeepsServingOldVersion`, `TestOversizedPackageWithoutOldVersionStays503`, `TestPackageLimitIsExact` |
+| Höchstens zwei Pakete werden zugleich gelesen und geprüft, Wartende kommen danach dran oder enden mit der Frist (#2245) | `TestAtMostTwoPackagesLoadAtOnce`, `TestWaitingForLoadSlotEndsWithDeadline`, `TestLoadSlotCoversVerification` |
 | Typisierte Abweisung ohne Wert, auch für `jnpt.app.json` (A5); Integritätsfehler ist ein anderer Fehler | `TestLoadPackageRejectionIsTypedAndCarriesNoValue`, `TestLoadPackageIntegrityFailureIsNotAContentRejection` |
 | Alte Version bei inhaltlicher Abweisung, 503 bei Integrität und Abruf, 404 nie alt, Log ohne Wert und gedrosselt (A3, A4) | `TestContentRejectionKeepsServingOldVersionAndRetries`, `TestRejectionLogNeverContainsTheValue`, `TestRejectionWithoutOldVersionStays503`, `TestIntegrityAndFetchErrorsNeverServeOldVersion`, `TestStoppedAppNeverGetsTheOldVersion`, `TestRejectionLogIsThrottledPerAppAndCommit` |
 | Hash und Pfad | `TestInvariant1VerifiedPackageAtHTTP` |
