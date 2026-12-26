@@ -3,6 +3,7 @@ package setupwin
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,11 @@ func TestWindowsBaumMitLaufenderKopie(t *testing.T) {
 	}
 	if _, err := os.Lstat(baum); !os.IsNotExist(err) {
 		t.Fatal("Baum übrig", err)
+	}
+	// Die ausgelagerte Kopie arbeitet im Systemordner.
+	system, err := Arbeitsordner()
+	if jetzt, _ := os.Getwd(); err != nil || !strings.EqualFold(jetzt, system) {
+		t.Error("Arbeitsverzeichnis", jetzt, err)
 	}
 	if _, err := os.Stat(filepath.Join(fremd, "bleibt")); err != nil {
 		t.Error("Ziel eines Verweises berührt", err)
