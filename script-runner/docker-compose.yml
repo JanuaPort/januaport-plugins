@@ -36,6 +36,8 @@ services:
     environment:
       JNPT_GATEWAY_URL: ${JNPT_GATEWAY_URL:-http://jnpt:8484}
       JNPT_SCRIPT_RUNNER_MAX_WALL_S: ${JNPT_SCRIPT_RUNNER_MAX_WALL_S:-86400}
+      # Räumt vor mem_limit auf; große Pakete brauchen das (JanuaPort/januaport#2179).
+      GOMEMLIMIT: 400MiB
     volumes:
       # runtime-key, pins.json und der öffentliche Prüfschlüssel der
       # Probe-Freigabe (probe-grant.pub, #2110); ein ORDNER-Mount, damit eine
@@ -136,6 +138,8 @@ services:
     environment:
       # Grenze des Git-Stores in MB (JanuaPort/januaport#2166).
       JNPT_SCRIPT_RUNNER_STORE_MAX_MB: ${JNPT_SCRIPT_RUNNER_STORE_MAX_MB:-4096}
+      # Wie beim vermittler: Der abholer prüft dieselben Pakete.
+      GOMEMLIMIT: 400MiB
     tmpfs:
       - /tmp:size=1m,noexec,nosuid,nodev,uid=65532,gid=65532,mode=0700
     volumes:
@@ -178,6 +182,8 @@ services:
     networks: [jnpt_apps]
     environment:
       GODEBUG: multipathtcp=0
+      # Räumt vor mem_limit auf, wie beim vermittler (JanuaPort/januaport#2245).
+      GOMEMLIMIT: 200MiB
       JNPT_APPS_DOMAIN: ${JNPT_APPS_DOMAIN:-}
       JNPT_APPS_GATEWAY_URL: ${JNPT_APPS_GATEWAY_URL:-}
       JNPT_GATEWAY_PUBLIC_URL: ${JNPT_GATEWAY_PUBLIC_URL:-}

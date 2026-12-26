@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -75,6 +76,19 @@ func (t DesktopTree) File(path string) *File {
 		}
 	}
 	return nil
+}
+
+// Has sagt, ob der Pin-Ordner selbst einen Eintrag name hat, gleich welcher Art.
+func (t DesktopTree) Has(name string) bool {
+	o, ok := t.objects[t.root]
+	if !ok {
+		return false
+	}
+	entries, err := parseTree(o.data, t.hashLen)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e treeEntry) bool { return e.name == name })
 }
 
 // DesktopPackage is the desktop M5/R6 sink. It returns only a completely

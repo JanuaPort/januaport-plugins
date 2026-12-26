@@ -8,6 +8,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -197,5 +198,22 @@ func TestOpenLimitsTheTotalLength(t *testing.T) {
 	big := Write(r.Bundle(huelletest.DemoPath), make([]byte, MaxBytes))
 	if _, err := Open(big, "demo", r.Commit, huelletest.DemoPath); err == nil {
 		t.Fatal("angenommen")
+	}
+}
+
+// Beim Öffnen kopiert nur die Prüfung eine große Datei (Rahmen und Hash). Jede
+// weitere Kopie hebt den Spitzenspeicher über die Grenze des Behälters.
+func TestOpenLegtNachDerPruefungKeineKopieAn(t *testing.T) {
+	const size = 32 << 20
+	r := huelletest.New(map[string]string{"apps/a/gross.bin": strings.Repeat("x", size)})
+	b := r.Bundle("apps/a")
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if _, err := Open(b, "a", r.Commit, "apps/a"); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got > 5*size/2 {
+		t.Fatalf("Open legt %d MiB an, höchstens %d MiB erwartet", got>>20, 5*size/2>>20)
 	}
 }

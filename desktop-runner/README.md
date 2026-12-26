@@ -848,6 +848,16 @@ Reine Wheels: Python-Tag nur `py2`/`py3` mit `py3`, ABI genau `none`, Plattform 
 auch `cp312`-/`cp313`-Wheels mit passendem Interpreter-Tag und ABI `none` dürfen Plattform `any` tragen.
 Alle Varianten brauchen ihren SHA-256 im Lock.
 
+**Geteilte Bibliothekspakete** (auch Linux-Server): Statt eines eigenen Locks
+nennt <code>requirements</code> einen Paketordner desselben Repositorys,
+<code>pakete/&lt;name&gt;/&lt;nummer&gt;/requirements.lock</code> (Name
+<code>[a-z0-9][a-z0-9_-]{0,62}</code>, Nummer <code>[1-9][0-9]{0,5}</code>). Darin liegen nur
+<code>requirements.lock</code> und <code>wheels/*.whl</code>; der Skriptordner hat dann
+weder eigenes Lock noch <code>wheels/</code>. Skript und Paket kommen aus demselben
+gepinnten Commit und zusammen in einer Antwort, höchstens 128 MiB. Unter Windows
+wandern Lock und Wheels nur in die Umgebung, nicht in den Skriptordner. Es braucht
+ein Gateway mit Paketunterstützung für Geräte.
+
 Umgebungen: <code>envs\&lt;commit&gt;-&lt;SHA256-des-Pfads&gt;\</code>.
 Die ._pth aktiviert site nicht; .pth-Hooks laufen nicht automatisch.
 <code>python.exe -I -B bootstrap.py</code> wird suspendiert erzeugt,
@@ -1474,6 +1484,10 @@ und [BOX-Probe](probe/strom.md).
 
 Legen Sie `requirements.lock` und die passenden `wheels/*.whl` neben das Skript.
 Setzen Sie in `jnpt-desktop.yaml` das Feld `requirements: requirements.lock`.
+Mehrere Skripte können stattdessen ein Paket desselben Commits nutzen:
+`requirements: pakete/<name>/<nummer>/requirements.lock`, mit `requirements.lock`
+und `wheels/*.whl` in diesem Ordner und ohne beides neben dem Skript. Gleiches
+Lock heißt gleicher Bibliotheksbaum unter `libs_dir`.
 Jeder Eintrag enthält `name==version --hash=sha256:<64 kleine Hexzeichen>`.
 Pro Eintrag braucht es genau ein Wheel für Python 3.12 auf manylinux x86_64
 (bis glibc 2.41, kompatible abi3- und reine Python-Wheels sind möglich).

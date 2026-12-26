@@ -119,9 +119,6 @@ const (
 	ReasonLibsHashMismatch = libs.ReasonLibsHashMismatch
 	ReasonLibsPlatform     = libs.ReasonLibsPlatform
 	ReasonLibsTooLarge     = libs.ReasonLibsTooLarge
-	// ReasonLibsPackageUnsupported: ein Geräte-Pin verweist auf ein
-	// Bibliothekspaket; der Läufer liefert für Geräte noch keines (#2224).
-	ReasonLibsPackageUnsupported = "libs_package_unsupported"
 )
 
 // Eingabe bleibt unverändert. Ohne Grenz-Header gelten die Altgrenzen.
@@ -312,6 +309,8 @@ type DesktopPinStatus struct {
 	TimeoutS      int            `json:"timeout_s"`
 	InputSchema   map[string]any `json:"input_schema"`
 	Description   string         `json:"description"`
+	// Package wie in PinStatus: nur mit Paketverweis, sobald das Lock gelesen ist.
+	Package *PinPackage `json:"package,omitempty"`
 }
 
 // ListedPin ist ein Pin, wie ihn tools/list braucht. Script, Description

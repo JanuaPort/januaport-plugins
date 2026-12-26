@@ -144,6 +144,11 @@ func pureWheel(tags []string) bool {
 	return py3
 }
 
+// validRequirements: nur das eigene Lock oder die feste Verweisform (#2224).
+func validRequirements(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Tag == "!!str" && (n.Value == libsLockFile || packageDir(n.Value) != "")
+}
+
 func readPackageManifest(files map[string][]byte, p Pin) (PackageManifest, error) {
 	var m PackageManifest
 	b, ok := files["jnpt-desktop.yaml"]
@@ -162,7 +167,7 @@ func readPackageManifest(files map[string][]byte, p Pin) (PackageManifest, error
 			return m, ErrManifest
 		}
 		fields[key] = true
-		if key == "requirements" && nodes[i+1].Value != "requirements.lock" {
+		if key == "requirements" && !validRequirements(nodes[i+1]) {
 			return m, ErrManifest
 		}
 	}
@@ -180,7 +185,7 @@ func readPackageManifest(files map[string][]byte, p Pin) (PackageManifest, error
 	if d.Decode(&extra) != io.EOF {
 		return m, ErrManifest
 	}
-	if m.Name != p.Pin || m.Description == "" || !safePath(m.Entry) || !strings.HasSuffix(m.Entry, ".py") || m.InputSchema == nil || m.Tools == nil || m.Timeout < 1 || m.Timeout > 86400 || !safePath(m.Python) || (m.Requirements != "" && m.Requirements != "requirements.lock") {
+	if m.Name != p.Pin || m.Description == "" || !safePath(m.Entry) || !strings.HasSuffix(m.Entry, ".py") || m.InputSchema == nil || m.Tools == nil || m.Timeout < 1 || m.Timeout > 86400 || !safePath(m.Python) || (m.Requirements != "" && m.Requirements != libsLockFile && packageDir(m.Requirements) == "") {
 		return m, ErrManifest
 	}
 	if _, ok := files[m.Entry]; !ok {
@@ -333,20 +338,19 @@ func Prepare(root string, raw []byte, p Pin) (Environment, error) {
 // eigenen Laufs (#1425), dem nie vertraut wird; er wird erst nach der vollständigen Paketprüfung entfernt.
 func prepare(root string, raw []byte, p Pin, ersetzeUnfertiges bool) (Environment, error) {
 	var env Environment
-	files, e := PackageFiles(raw, p)
+	d, e := openDelivery(raw, p)
 	if e != nil {
 		return env, e
 	}
-	m, e := readPackageManifest(files, p)
-	if e != nil {
-		return env, e
-	}
+	files, m := d.files, d.manifest
 	py, e := CheckPython(path.Base(m.Python), files[m.Python])
 	if e != nil {
 		return env, e
 	}
 	wheels := map[string][]byte{}
-	for k, b := range files {
+	// Mit Verweis stammen Lock und Wheels aus dem Paketordner; sie kommen nach
+	// libs, nie in den Ordner pin.
+	for k, b := range d.libs {
 		if strings.HasPrefix(k, "wheels/") {
 			if strings.Contains(strings.TrimPrefix(k, "wheels/"), "/") {
 				return env, ErrHash
@@ -355,7 +359,7 @@ func prepare(root string, raw []byte, p Pin, ersetzeUnfertiges bool) (Environmen
 		}
 	}
 	if m.Requirements != "" {
-		if e = CheckWheels(files[m.Requirements], wheels, py); e != nil {
+		if e = CheckWheels(d.libs[libsLockFile], wheels, py); e != nil {
 			return env, e
 		}
 	} else if len(wheels) != 0 {

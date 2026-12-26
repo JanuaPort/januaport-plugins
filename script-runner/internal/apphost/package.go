@@ -25,6 +25,10 @@ var mimeTypes = map[string]string{
 	".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json",
 }
 
+// maxPackageBytes reicht für 4 MiB Inhalt, 4 MiB Ordnerlisten der App und die Listen auf
+// dem Weg dorthin. Mehr würde die Prüfung im Behälter mit 256 MB nicht tragen (JanuaPort/januaport#2245).
+const maxPackageBytes = 20 << 20
+
 func loadPackage(b []byte, commit, app string) (map[string]asset, error) {
 	objects, err := gitobjects.Objects(b, commit, "apps/"+app) // Objects calls Verify before exposing bytes.
 	if err != nil {

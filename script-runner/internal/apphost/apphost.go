@@ -26,6 +26,10 @@ const csp = "default-src 'self'; script-src 'self'; connect-src 'self'; frame-an
 
 const packageFlightTimeout = 30 * time.Second
 
+// maxLoads begrenzt, wie viele Pakete zugleich gelesen und geprüft werden: Eines an der
+// Grenze braucht bis zu 95 MiB, der Behälter hat 256 MB (JanuaPort/januaport#2245).
+const maxLoads = 2
+
 // rejectLogWindow drosselt app_package_rejected: je App und abgewiesenem Commit
 // höchstens eine Zeile je Zeitfenster, solange derselbe Zustand besteht.
 const rejectLogWindow = time.Hour
@@ -76,6 +80,7 @@ type Host struct {
 	flights      map[string]*packageFlight
 	sessions     map[string]binding
 	rejected     map[string]rejection // zuletzt geloggte Abweisung je App
+	loads        chan struct{}        // je Eintrag ein Paket, das gerade gelesen und geprüft wird
 }
 
 var label = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -115,7 +120,7 @@ func New(c Config) (*Host, error) {
 	}
 	noRedirect := func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	proxyClient := &http.Client{Transport: newProxyTransport(c.ProxyTimeout), CheckRedirect: noRedirect}
-	h := &Host{c: c, proxyClient: proxyClient, proxyTimeout: c.ProxyTimeout, client: &http.Client{Timeout: 30 * time.Second, Transport: newTransport(), CheckRedirect: noRedirect}, cache: map[string]cached{}, flights: map[string]*packageFlight{}, sessions: map[string]binding{}, rejected: map[string]rejection{}}
+	h := &Host{c: c, proxyClient: proxyClient, proxyTimeout: c.ProxyTimeout, client: &http.Client{Timeout: 30 * time.Second, Transport: newTransport(), CheckRedirect: noRedirect}, cache: map[string]cached{}, flights: map[string]*packageFlight{}, sessions: map[string]binding{}, rejected: map[string]rejection{}, loads: make(chan struct{}, maxLoads)}
 	return h, nil
 }
 func (h *Host) key() (string, error) {
@@ -318,15 +323,24 @@ func (h *Host) fetchPackage(ctx context.Context, app, key string, old cached) ca
 	if resp.StatusCode != 200 {
 		return next
 	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, (128<<20)+1))
-	if e != nil || len(b) > 128<<20 {
-		return next
-	}
 	etag := resp.Header.Get("ETag")
 	if len(etag) != 66 || etag[0] != '"' || etag[65] != '"' {
 		return next
 	}
 	commit := etag[1:65]
+	select {
+	case h.loads <- struct{}{}:
+		defer func() { <-h.loads }()
+	case <-ctx.Done():
+		return next
+	}
+	b, e := io.ReadAll(io.LimitReader(resp.Body, maxPackageBytes+1))
+	if e != nil {
+		return next
+	}
+	if len(b) > maxPackageBytes {
+		return h.afterLoadError(&RejectedError{"", "package_bytes"}, app, commit, old, next)
+	}
 	files, e := loadPackage(b, commit, app)
 	if e != nil {
 		return h.afterLoadError(e, app, commit, old, next)
