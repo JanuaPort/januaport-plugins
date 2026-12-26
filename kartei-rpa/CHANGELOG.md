@@ -12,7 +12,8 @@
   mit `cmdkey … /pass` ohne Wert abgelegt. **Betreiber bestehender Flows:** Die
   Umstellung ist empfohlen; die Skripttexte liegen im Flow, das Paket allein zu
   aktualisieren genügt nicht (README, Abschnitt „Bestehende Flows umstellen").
-  Ein Endpunkt mit `http://` wird sofort abgewiesen.
+  Ein Endpunkt mit `http://` wird sofort abgewiesen. Weiterleitungen werden als
+  Fehler gemeldet: Tragen Sie die endgültige Adresse der Anlage ein.
 
 - **PAD-Schritt 2 meldet einen vergebenen Satz (JanuaPort/januaport#1545).**
   `pad/2-satz-sperren.ps1` gibt, wenn `Lock-JnptSatz` `$null` liefert (ein
