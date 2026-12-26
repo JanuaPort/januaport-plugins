@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -21,6 +24,9 @@ import (
 func TestMain(m *testing.M) {
 	if os.Getenv("SETUP_HELFER") == "dll" {
 		os.Exit(dllHelfer())
+	}
+	if os.Getenv("SETUP_HELFER") == "uia" {
+		os.Exit(uiaHelfer())
 	}
 	os.Exit(m.Run())
 }
@@ -138,11 +144,31 @@ func fragen(t *testing.T, d setup.Dialog, handeln func(windows.HWND, uint32)) se
 	return a
 }
 
-// kontrollkaestchen liest den Namen des Häkchens über UI Automation; Windows zeichnet seinen Text selbst.
+// kontrollkaestchen liest den Namen des Häkchens über UI Automation; Windows zeichnet seinen Text selbst. Ein zweiter
+// Prozess liest, weil der Fensterleser das eigene Fenster nie liest.
 func kontrollkaestchen(h windows.HWND) string {
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), "SETUP_HELFER=uia", "SETUP_FENSTER="+strconv.FormatUint(uint64(h), 10))
+	ausgabe, err := cmd.Output()
+	if err != nil {
+		return err.Error()
+	}
+	return string(ausgabe)
+}
+
+func uiaHelfer() int {
+	h, err := strconv.ParseUint(os.Getenv("SETUP_FENSTER"), 10, 64)
+	if err != nil {
+		return 1
+	}
+	fmt.Print(haekchenName(h))
+	return 0
+}
+
+func haekchenName(h uint64) string {
 	ctx, ende := context.WithTimeout(context.Background(), 10*time.Second)
 	defer ende()
-	l, err := platform.LiesFenster(ctx, uint64(h))
+	l, err := platform.LiesFenster(ctx, h)
 	if err != nil {
 		return err.Error()
 	}
