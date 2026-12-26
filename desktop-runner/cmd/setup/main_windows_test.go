@@ -41,14 +41,14 @@ func TestWindowsZusammensetzen(t *testing.T) {
 
 // Unbekannte Argumente ändern nichts; ohne Nutzlast endet auch der stille Lauf ohne Änderung (erhöht schon davor).
 func TestWindowsLaufOhneAenderung(t *testing.T) {
-	if code := lauf([]string{"quatsch"}); code != setup.CodeZurueck {
-		t.Error("unbekannt", code)
-	}
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(wd) // lauf wechselt in den Systemordner
+	t.Chdir(wd) // lauf wechselt in den Systemordner; danach wieder zurück
+	if code := lauf([]string{"quatsch"}); code != setup.CodeZurueck {
+		t.Error("unbekannt", code)
+	}
 	want := setup.CodeZurueck
 	if erhoeht() {
 		want = setup.CodeErhoeht

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"os"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -11,6 +13,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/oberflaeche"
+	"github.com/januaport/januaport-plugins/desktop-runner/internal/platform"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/setup"
 )
 
@@ -134,6 +138,22 @@ func fragen(t *testing.T, d setup.Dialog, handeln func(windows.HWND, uint32)) se
 	return a
 }
 
+// kontrollkaestchen liest den Namen des Häkchens über UI Automation; Windows zeichnet seinen Text selbst.
+func kontrollkaestchen(h windows.HWND) string {
+	ctx, ende := context.WithTimeout(context.Background(), 10*time.Second)
+	defer ende()
+	l, err := platform.LiesFenster(ctx, uint64(h))
+	if err != nil {
+		return err.Error()
+	}
+	for _, k := range l.Knoten {
+		if k.Typ == oberflaeche.TypKontrollkaestchen {
+			return k.Name
+		}
+	}
+	return "kein Häkchen"
+}
+
 func TestWindowsDialogTitelKnoepfeUndVorbelegung(t *testing.T) {
 	var titel string
 	var texte []string
@@ -161,14 +181,15 @@ func TestWindowsDialogEscUndKreuz(t *testing.T) {
 func TestWindowsDialogHaekchen(t *testing.T) {
 	d := frage()
 	d.Haekchen = &setup.Haekchen{Text: "Haken", Hinweis: "Hinweis darunter"}
-	var texte []string
+	var kaestchen string
 	a := fragen(t, d, func(h windows.HWND, _ uint32) {
-		texte, _ = knoepfe(h)
+		kaestchen = kontrollkaestchen(h)
 		post(h, tdmClickVerification, 1, 0)
 		post(h, tdmClickButton, knopfBasis, 0)
 	})
-	if a.Knopf != 0 || !a.Haekchen || !slices.Contains(texte, "Haken\nHinweis darunter") {
-		t.Errorf("%+v %q", a, texte)
+	// Text und Hinweis stehen am Häkchen selbst.
+	if a.Knopf != 0 || !a.Haekchen || !strings.Contains(kaestchen, "Haken") || !strings.Contains(kaestchen, "Hinweis darunter") {
+		t.Errorf("%+v %q", a, kaestchen)
 	}
 	d.Haekchen.Gesetzt = true
 	if a := fragen(t, d, func(h windows.HWND, _ uint32) { post(h, tdmClickButton, knopfBasis+1, 0) }); a.Knopf != 1 || !a.Haekchen {
