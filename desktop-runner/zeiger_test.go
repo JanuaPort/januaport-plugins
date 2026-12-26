@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ type quellen struct {
 }
 
 func TestWindowsZeigerBleibenAmOrt(t *testing.T) {
-	q := windowsQuellen(t)
+	q := windowsQuellen(t, ".")
 	umwandlungen, syscallHuellen := 0, 0
 	for pfad, datei := range q.dateien {
 		ordner := filepath.Dir(pfad)
@@ -67,7 +68,7 @@ func TestWindowsZeigerBleibenAmOrt(t *testing.T) {
 	}
 }
 
-func windowsQuellen(t *testing.T) quellen {
+func windowsQuellen(t *testing.T, wurzel string) quellen {
 	t.Helper()
 	q := quellen{fset: token.NewFileSet(), dateien: map[string]*ast.File{}, procs: map[string]bool{}, huellen: map[string]bool{}}
 	err := filepath.WalkDir(".", func(pfad string, d fs.DirEntry, err error) error {
@@ -214,4 +215,22 @@ func direktive(fn *ast.FuncDecl) bool {
 		}
 	}
 	return false
+}
+
+// Wie der Go-Befehl: Ordner mit „.“ oder „_“ am Anfang gehören nicht zum Quellbaum. Tests legen dort Wegwerfordner an
+// und löschen sie, während dieser Wächter liest.
+func TestWaechterUeberspringtVersteckteOrdner(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []string{"a/x_windows.go", ".probe/y_windows.go", "a/.jnpt-l6-1/z_windows.go", "_alt/w_windows.go"} {
+		pfad := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(pfad), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(pfad, []byte("package p\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q := windowsQuellen(t, root); len(q.dateien) != 1 {
+		t.Fatal("gelesen", len(q.dateien))
+	}
 }

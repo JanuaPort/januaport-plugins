@@ -54,6 +54,10 @@ func TestWindowsL6TempIgnoriertGeerbtePfade(t *testing.T) {
 	var dir string
 	t.Run("workdir", func(t *testing.T) {
 		dir = l6WorkDirTemp(t)
+		// Ein Punkt am Anfang: Die Wächter und der Go-Befehl lesen den Quellbaum, während dieser Ordner kommt und geht.
+		if !strings.HasPrefix(filepath.Base(dir), ".") {
+			t.Fatal("Testverzeichnis gehört zum Quellbaum")
+		}
 		if !strings.EqualFold(filepath.Dir(dir), filepath.Clean(base)) {
 			t.Fatal("Testverzeichnis liegt nicht im Arbeitsverzeichnis")
 		}
