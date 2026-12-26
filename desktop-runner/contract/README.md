@@ -627,6 +627,9 @@ Algorithmus 20 oder 32 rohe ID-Bytes, keine Hex-Zeichen.
    `40000`, `100644`, `100755`, unzulässige Namen oder überschrittene Grenzen.
    Höchstens 128 MiB einschließlich Kopf und Rahmen; höchstens 256
    Baumkanten von der Wurzel zu einem Ziel. Längen vor Allokation prüfen.
+   Ordnerlisten höchstens 4 MiB: im Pin-Ordner samt Unterordnern zusammen,
+   jede Liste auf dem Weg dorthin für sich. Ein mehrfach verwendeter
+   Unterordner zählt bei jedem Vorkommen (JanuaPort/januaport#2179).
 4. Unzulässige Namen: nicht UTF-8, leer, `.`/`..`, Steuerzeichen/NUL,
    `/`, `\`, `<`, `>`, `:`, `"`, `|`, `?`, `*`, abschließender Punkt oder
    Leerzeichen sowie Windows-Gerätenamen `CON`, `PRN`, `AUX`, `NUL`,
