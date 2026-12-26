@@ -82,7 +82,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/platform/vorgabe*.go` | Vorgabe der IT für die Adresse der Anlage (Registry) |
 | `internal/fenster/speicher.go`, `internal/fensterio/inhalt_windows.go`, `haupt.go`, `haupt_windows.go` | Seite nur aus dem Arbeitsspeicher, Hauptfenster unter Windows, Verbindung zur Anlage und zur Pipe |
 | `cmd/bedienfeld/haupt_windows.go`, `zeigen_windows.go`, `internal/panel/start.go` | Hauptfenster im Bedienfeld und Signal „zeigen“ (Invariante 16) |
-| `internal/setup/` | Setup (#2136 Paket B): Ablauf von Installieren, Aktualisieren und Entfernen mit Nähten, noch ohne Windows-Adapter und EXE ([CLAUDE.md](internal/setup/CLAUDE.md)) |
+| `internal/setup/` | Setup (#2136 Paket B): Ablauf von Installieren, Aktualisieren und Entfernen mit Nähten ([CLAUDE.md](internal/setup/CLAUDE.md)); Windows-Adapter in `internal/setupwin`, Programm in `cmd/setup` ([CLAUDE.md](cmd/setup/CLAUDE.md)) |
 
 ## Invarianten
 
@@ -486,9 +486,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Install/Update/Uninstall öffnen keinen DPAPI-Zustand: Halt, Credential und
     unbestätigte Ergebnisse bleiben erhalten. Kein Start der Exe bei Installation.
     **Startmenü-Eintrag (#1653):** `install` legt nach beiden Autostartwegen für den Benutzer
-    `<Programs>\JanuaPort\JanuaPort Bedienfeld.lnk` an (`<Programs>` = `FOLDERID_Programs`, also
-    `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, auch umgeleitet; kein Admin). Ziel ist `jnpt-bedienfeld.exe` aus dem Ordner der Installation, Arbeitsordner dieser
-    Ordner, **Argument `zeigen`** (#2136, Invariante 16); ein vorhandener Eintrag wird überschrieben. Der Eintrag hängt nicht am Autostartweg (auch beim HKCU-Run-Rückfall).
+    `<Programs>\JanuaPort\JanuaPort.lnk` an (der frühere Name `JanuaPort Bedienfeld.lnk` wird entfernt; `<Programs>` = `FOLDERID_Programs`, also
+    `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, auch umgeleitet; kein Admin). Ziel ist `jnpt-bedienfeld.exe` aus dem Ordner der Installation, Arbeitsordner
+    `%SystemRoot%\System32` wie bei beiden Aufgaben (#2136, `platform.Systemordner`), **Argument `zeigen`** (#2136, Invariante 16); ein vorhandener Eintrag wird überschrieben. Der Eintrag hängt nicht am Autostartweg (auch beim HKCU-Run-Rückfall).
     Reihenfolge in `installPair`: Bedienfeld-Datei prüfen (E1, vor jeder Änderung) → Snapshots von Läufer, Bedienfeld **und Startmenü** (ein Fehler ändert nichts) →
     Läufer → Bedienfeld → Eintrag; jeder Fehler stellt Startmenü, Bedienfeld und Läufer in dieser Reihenfolge wieder her und meldet Rücknahmefehler mit
     (`errors.Join`). Die Rücknahme stellt die vorherige Verknüpfung byte-genau wieder her oder entfernt eine halb geschriebene und den dafür angelegten Ordner;

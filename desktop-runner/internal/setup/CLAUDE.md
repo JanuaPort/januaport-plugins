@@ -3,8 +3,9 @@
 ## Verantwortung
 
 Der Ablauf von Installieren, Aktualisieren und Entfernen je Windows-Konto (JanuaPort/januaport#2136, Paket B).
-Reine Fachlogik: kein Windows-Code, kein Netz, keine Pakete des Läufers (`importe_test.go`). **Noch nicht
-angeschlossen:** Adapter, Dialoge und die EXE kommen in B-2, der Release-Weg in B-3.
+Reine Fachlogik: kein Windows-Code, kein Netz, keine Pakete des Läufers (`importe_test.go`). Angeschlossen in
+`internal/setupwin` (Adapter) und `cmd/setup` (Dialoge, Nutzlast, Aufruf; [CLAUDE.md](../../cmd/setup/CLAUDE.md)).
+Der Release-Weg kommt in B-3.
 
 Einstieg: `Setup.Run(Eingabe) Ergebnis`. Eingabe: Modus (`Sichtbar`, `Still`, `Entfernen`, `EntfernenStill`,
 `EntfernenStillKopplung`), Version, Nutzlast (zwei EXE mit SHA-256, Kopie des Setups), erhöht, WebView2 da.
@@ -12,11 +13,11 @@ Ergebnis: Rückgabewert (0 fertig, 2 Skript läuft, 3 neuere Version, 4 erhöht,
 wiederhergestellt, 6 Fehler und alter Stand läuft nicht bzw. nicht belegbar, 7 ein anderes Setup läuft) und fester Code `S-01` bis `S-16`.
 Texte nur in `texte.go`; `TestWortlaut` hält den abgestimmten Wortlaut fest.
 
-## Nähte (`naehte.go`) und was B-2 dabei einhalten muss
+## Nähte (`naehte.go`) und ihre Verträge
 
 | Naht | Vertrag |
 |---|---|
-| `Dateien` | `OSDateien` erfüllt sie hier schon, bis auf `Aufloesen`: Kurznamen und Junctions muss B-2 nativ auflösen (Name am geöffneten Ordner) und belegen. |
+| `Dateien` | `OSDateien` erfüllt sie hier schon, bis auf `Aufloesen`: `setupwin.Dateien` löst Kurznamen und Junctions über den Namen am geöffneten Ordner auf. |
 | `Baum` | Löscht nie durch Verweise (`removeTree`, nie `os.RemoveAll`). Liegt die laufende Setup-Kopie im Baum, vorher auslagern. |
 | `Prozesse`, `Prozess` | Geöffnetes Objekt statt Nummer. Lässt sich ein Prozess dieses Namens in der eigenen Sitzung nicht öffnen (etwa erhöht gestartet), ist das ein Fehler; aus anderen Sitzungen darf er fehlen. `Beenden` mit Code 0, wartet auf das Ende, ein beendeter ist kein Fehler. |
 | `Laeufer` | `EreignisFehlt` nur, wenn das Ereignis wirklich fehlt (erlaubt den Altweg); es muss auch neben einem Fehler stimmen. `Sperren` ist `instance.lock`. `Starten` mit `Ordner` als Arbeitsverzeichnis. |
@@ -58,7 +59,10 @@ immer die Prozesse aus dem Autostart-Pfad prüfen.
   erscheint nie „JanuaPort ist entfernt.“.
 - **W6:** Ordnerbäume nur über `Baum`; ein Ziel-, Neben- oder Profilordner als Verweis bricht ohne Löschen ab.
 - **W7:** Aus einem fremden alten Ordner nur die zwei EXE, nur mit unserer Signatur und lokal.
-- **W8:** Jeder Start bekommt den Ordner seiner EXE als Arbeitsverzeichnis.
+- **W8:** Jeder Start, die Startmenü-Verknüpfung, beide Aufgaben und die ausgelagerte Setup-Kopie arbeiten in
+  `%SystemRoot%\System32` (`Setup.Arbeitsordner`, über die Windows-API), nie im Programmordner: Ein
+  Arbeitsverzeichnis sperrt seinen Ordner. Lässt er sich nicht ermitteln, startet nichts; einen Ersatz gibt es nicht
+  (`platform.Systemordner`). Der Autostart-Rückfall über den HKCU-Run-Wert kann kein Verzeichnis vorgeben.
 - Pfade werden erst nach dem Auflösen verglichen (`aufgeloest`): Autostart-Pfad und alles über dem Programmordner. Sonst hält das Aufräumen den eigenen Ordner für einen fremden.
 - Was sich nicht prüfen lässt, gilt weder als beendet noch als laufend.
 - Ein neuer Läufer, in dem schon ein Skript läuft, wird auch für den Rückweg nicht beendet: Er bleibt, Ergebnis 6.
@@ -81,6 +85,13 @@ nach dem Erfolg.
 - Im Zielordner zählt nur unser Inhalt: Er wird als Ganzes ersetzt, auch wenn er früher von Hand gefüllt wurde.
 - Umbenennen wird bis zu 10 s wiederholt (Virenscanner). Hält etwas die Dateien länger, scheitert der Tausch und alles bleibt beim Alten.
 - Kein Selbst-Update, kein Netz, keine Installation für alle Benutzer, kein Nachladen von WebView2.
+
+## Adapter unter Windows (`internal/setupwin`)
+
+`Prozesse` öffnet jeden Prozess einmal und prüft und beendet auf demselben Handle. `Einzeln` sperrt eine Datei im
+privaten Ordner des Kontos (kein globaler Name). `Baum` lagert die laufende EXE nach `%TEMP%` aus und löscht mit
+`client.RemoveTree`; liegt `%TEMP%` auf einem anderen Laufwerk, scheitert das Entfernen. `Zustand` liest nur über den
+Reader und widerruft über `client.Widerrufen`. `Herkunft` prüft Authenticode ohne Netzabruf.
 
 ## Prüfen
 
