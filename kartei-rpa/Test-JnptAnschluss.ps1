@@ -103,21 +103,30 @@ if (-not (Test-Uebersprungen)) {
 # "die zugrunde liegende Verbindung wurde geschlossen".
 Write-Stufe 3 'TLS-Vertrauen'
 if (-not (Test-Uebersprungen)) {
+    $code = 0
+    $meldung = $null
     try {
-        Invoke-WebRequest -Uri $Endpoint -Method Post -TimeoutSec 10 -UseBasicParsing `
+        $antwort = Invoke-WebRequest -Uri $Endpoint -Method Post -TimeoutSec 10 -UseBasicParsing `
+            -MaximumRedirection 0 -ErrorAction SilentlyContinue `
             -Headers @{ 'Accept' = 'application/json, text/event-stream' } -ContentType 'application/json' `
-            -Body '{"jsonrpc":"2.0","id":1,"method":"ping"}' | Out-Null
-        Write-Gruen 'TLS akzeptiert (die Anlage hat ohne Ausweis geantwortet - ungewoehnlich)'
+            -Body '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+        $code = [int]$antwort.StatusCode
     } catch {
-        $antwort = $_.Exception.Response
-        if ($antwort) {
-            $code = [int]$antwort.StatusCode
-            if ($code -eq 401) { Write-Gruen 'TLS akzeptiert, Anlage antwortet mit 401 - richtig so' }
-            else { Write-Gruen "TLS akzeptiert (HTTP $code)" }
-        } else {
-            Write-Rot "Keine TLS-Verbindung: $($_.Exception.Message.Split([char]10)[0])" `
-                'Die Wurzel der Anlage in den COMPUTER-Zertifikatspeicher importieren: certlm.msc -> Vertrauenswuerdige Stammzertifizierungsstellen.'
-        }
+        $meldung = $_.Exception.Message.Split([char]10)[0]
+        $code = [int]$_.Exception.Response.StatusCode
+    }
+    if ($code -eq 0) {
+        Write-Rot "Keine TLS-Verbindung: $meldung" `
+            'Die Wurzel der Anlage in den COMPUTER-Zertifikatspeicher importieren: certlm.msc -> Vertrauenswuerdige Stammzertifizierungsstellen.'
+    } elseif ($code -ge 300 -and $code -lt 400) {
+        Write-Rot "Die Adresse leitet weiter (HTTP $code)." `
+            'Als Endpoint die endgueltige Adresse eintragen, unter der die Anlage selbst antwortet. Weiterleitungen werden nicht verfolgt.'
+    } elseif ($code -eq 401) {
+        Write-Gruen 'TLS akzeptiert, Anlage antwortet mit 401 - richtig so'
+    } elseif ($code -lt 300) {
+        Write-Gruen 'TLS akzeptiert (die Anlage hat ohne Ausweis geantwortet - ungewoehnlich)'
+    } else {
+        Write-Gruen "TLS akzeptiert (HTTP $code)"
     }
 }
 

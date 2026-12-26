@@ -84,6 +84,8 @@ Regeln:
 - Eine Kartei-Satzart mit den Feldern oben, auf der Anlage eingerichtet.
 - Die Anlage ist über **https** erreichbar. Modul und Anschluss-Prüfung weisen
   jede andere Adresse ab, bevor ein Token gelesen wird, auch `localhost`.
+  Tragen Sie die endgültige Adresse ein: Weiterleitungen werden als Fehler
+  gemeldet.
 - Ein **Token** für den Roboter mit genau zwei Scopes — die Satzart lesen und
   **ein** werkzeug-genaues Schreibrecht:
 
@@ -121,6 +123,10 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # falls Restricted oder Al
 **4. Token ablegen.** Der Wert erscheint bei `token create` genau einmal.
 `/pass` steht ohne Wert: `cmdkey` fragt danach, der Token landet so nicht in
 der Befehlszeile und ihrem Verlauf.
+
+Jedes Programm, das unter diesem Windows-Konto läuft, kann den Token lesen.
+Nutzen Sie für den Roboter ein eigenes Konto, in dem niemand surft oder Mails
+liest, und geben Sie dem Token nur die Rechte, die der Ablauf braucht.
 
 ```powershell
 cmdkey /generic:jnpt-roboter /user:roboter /pass

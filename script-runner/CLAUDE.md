@@ -81,7 +81,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
 | `internal/apphost/apphost.go`, `internal/apphost/package.go`, `internal/apphost/network.go` | Browser-Listener, tls-ask-Relay, verifizierte statische Apps und Browser-Anmeldung; eigener Gatewayadapter ohne Proxy-Umgebung oder Redirects |
 | `internal/apphost/secretrules.go`, `contract/golden/app_geheimnisregeln.json` | Benannte Geheimnisregeln des Apphost mit Wortgrenze und Mindestlängen, `RejectedError{Datei, Regel}`; Golden-Vektoren, die der Kern bytegleich übernimmt (#1942) |
-| `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf |
+| `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf, Ordnerlisten höchstens 4 MiB (#2179) |
 | `internal/storagepins/pins.go`, `internal/storagepins/state.go`, `internal/storagepins/reader.go`, `internal/storagepins/io_linux.go`, `internal/storagepins/io_other.go` | signierte Speicherliste, gehärteter Dateiadapter, atomarer Höchststand und Speicherfreigaben |
 | `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen. |
 | `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `objekt_lesen`, `ObjektFehler`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |

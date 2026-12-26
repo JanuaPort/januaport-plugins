@@ -7,6 +7,9 @@
   desselben Commits verweisen. Dafür braucht es ein Gateway mit Paketunterstützung für Geräte.
   Umgebungen, Siegel und der Lauf ohne Netz bleiben wie bisher.
 
+- **JanuaPort/januaport#2179** — Pakete von der Anlage: Die Ordnerlisten
+  dürfen zusammen höchstens 4 MiB groß sein. Ein aktueller Kern liefert solche Pakete gar nicht erst aus.
+
 ## 1.1.0 — 2026-12-27 (JanuaPort/januaport#1919, #2119, #1780, #2157, #2163)
 
 **Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Das Signal `element_fehlt`, der Fensteraufbau und das Anhalten
