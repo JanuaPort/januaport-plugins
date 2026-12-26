@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Autostart is the seam used by Linux CI; the Windows implementation uses COM
@@ -82,7 +84,10 @@ func uninstallPair(runner, panel Autostart, menu StartMenu) error {
 }
 
 func escape(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
-func taskDefinition(exe, account string, panel ...bool) string {
+
+// taskDefinition: Die Aufgabe arbeitet im Ordner arbeitsordner (Systemordner). Ohne Angabe wäre es ebenfalls ein
+// Systemordner; ausdrücklich gesetzt bleibt er auch dann fest (#2136).
+func taskDefinition(exe, account, arbeitsordner string, panel ...bool) string {
 	arguments := "<Arguments>run</Arguments>"
 	if len(panel) > 0 && panel[0] {
 		arguments = ""
@@ -93,5 +98,37 @@ func taskDefinition(exe, account string, panel ...bool) string {
 <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>` + escape(account) + `</UserId></LogonTrigger></Triggers>
 <Principals><Principal id="User"><UserId>` + escape(account) + `</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><RunOnlyIfIdle>false</RunOnlyIfIdle><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings>
-<Actions Context="User"><Exec><Command>` + escape(exe) + `</Command>` + arguments + `</Exec></Actions></Task>`
+<Actions Context="User"><Exec><Command>` + escape(exe) + `</Command>` + arguments + `<WorkingDirectory>` + escape(arbeitsordner) + `</WorkingDirectory></Exec></Actions></Task>`
+}
+
+// befehlAusAufgabe liest das Programm aus einer Aufgabendefinition. Der Taskplaner nennt im XML „UTF-16“, die
+// Zeichenkette ist schon dekodiert.
+func befehlAusAufgabe(definition string) (string, bool) {
+	d := xml.NewDecoder(strings.NewReader(definition))
+	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
+	var task struct {
+		Actions struct {
+			Exec struct{ Command string }
+		}
+	}
+	if d.Decode(&task) != nil {
+		return "", false
+	}
+	exe := strings.Trim(strings.TrimSpace(task.Actions.Exec.Command), `"`)
+	return exe, exe != ""
+}
+
+// befehlAusRun liest das Programm aus einem Run-Eintrag, wie ihn commandLine schreibt.
+func befehlAusRun(wert string) (string, bool) {
+	wert = strings.TrimSpace(wert)
+	var exe string
+	if rest, quoted := strings.CutPrefix(wert, `"`); quoted {
+		var zu bool
+		if exe, _, zu = strings.Cut(rest, `"`); !zu {
+			return "", false
+		}
+	} else {
+		exe, _, _ = strings.Cut(wert, " ")
+	}
+	return exe, exe != ""
 }

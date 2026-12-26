@@ -326,21 +326,21 @@ func (l *lauf) tauschen(z *rueckweg) Fehler {
 	return ""
 }
 
-func startVon(exe string, ueberAufgabe bool, argumente ...string) Start {
-	return Start{Exe: exe, Argumente: argumente, Ordner: filepath.Dir(exe), UeberAufgabe: ueberAufgabe}
+func (s *Setup) startVon(exe string, ueberAufgabe bool, argumente ...string) Start {
+	return Start{Exe: exe, Argumente: argumente, Ordner: s.Arbeitsordner, UeberAufgabe: ueberAufgabe}
 }
 
 // starten: zuerst der Läufer über seine Aufgabe, dann das Bedienfeld, ohne „zeigen“.
 func (l *lauf) starten() Fehler {
 	exe := filepath.Join(l.ziel(), LaeuferExe)
 	l.neuGestartet = true
-	if l.s.Laeufer.Starten(startVon(exe, !l.runRueckfall, argumentRun)) != nil {
+	if l.s.Laeufer.Starten(l.s.startVon(exe, !l.runRueckfall, argumentRun)) != nil {
 		return FehlerStart
 	}
 	if !l.s.bis(startFrist, func() bool { return l.s.laeuft(exe) }) {
 		return FehlerStart
 	}
-	if l.s.Laeufer.Starten(startVon(filepath.Join(l.ziel(), BedienfeldExe), false)) != nil {
+	if l.s.Laeufer.Starten(l.s.startVon(filepath.Join(l.ziel(), BedienfeldExe), false)) != nil {
 		return FehlerStart
 	}
 	return ""
@@ -392,11 +392,11 @@ func (l *lauf) weiterlaufen() bool {
 	exe := l.autostart.Laeufer
 	if l.liefLaeufer && l.s.weg(exe) {
 		// Ob der Start wirkt, zeigt die Prüfung danach.
-		_ = l.s.Laeufer.Starten(startVon(exe, l.autostart.UeberAufgabe, argumentRun))
+		_ = l.s.Laeufer.Starten(l.s.startVon(exe, l.autostart.UeberAufgabe, argumentRun))
 	}
 	laeuft := l.liefLaeufer && l.s.bis(startFrist, func() bool { return l.s.laeuft(exe) })
 	if l.liefPanel && l.s.weg(panelNeben(exe)) {
-		_ = l.s.Laeufer.Starten(startVon(panelNeben(exe), false))
+		_ = l.s.Laeufer.Starten(l.s.startVon(panelNeben(exe), false))
 	}
 	return laeuft
 }
@@ -482,7 +482,7 @@ func (l *lauf) abschluss(a art) Ergebnis {
 		antwort, err := l.s.Dialoge.Fragen(dialogNeuFertig())
 		if err == nil && antwort.Knopf == 0 {
 			// Die Installation steht; öffnet das Fenster nicht, bleibt das Symbol im Infobereich.
-			_ = l.s.Laeufer.Starten(startVon(filepath.Join(l.ziel(), BedienfeldExe), false, argumentZeigen))
+			_ = l.s.Laeufer.Starten(l.s.startVon(filepath.Join(l.ziel(), BedienfeldExe), false, argumentZeigen))
 		}
 	default:
 		l.melden(dialogUpdateFertig(l.e.Version))

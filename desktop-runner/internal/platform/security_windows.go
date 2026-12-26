@@ -178,6 +178,9 @@ func Lock() (func(), error) {
 	return lockIn(root)
 }
 
+// SperreIn ist dieselbe Sperre in einem anderen privaten Ordner (#2136: ein Setup je Windows-Konto).
+func SperreIn(dir string) (func(), error) { return lockIn(dir) }
+
 // lockIn sichert root zuerst ab (SecureRoot ist wiederholbar, main ruft es danach noch einmal) und sperrt dann die
 // Datei darin. Die Datei wird mit FILE_SHARE_DELETE geöffnet: Ein Widerruf löscht die Wurzel samt Sperrdatei, auch
 // während dieser Prozess sie noch hält (State.Revoke). Die Sperre hängt am Handle und endet mit dem Prozess.

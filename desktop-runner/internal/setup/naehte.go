@@ -57,7 +57,7 @@ type BeendenBefund struct {
 	EreignisFehlt bool // wahr nur, wenn in dieser Sitzung kein Läufer auf „beenden“ hört; erlaubt den Altweg
 }
 
-// Start eines Programms. Ordner ist das Arbeitsverzeichnis, immer der Ordner der EXE.
+// Start eines Programms. Ordner ist das Arbeitsverzeichnis (Setup.Arbeitsordner, der Systemordner).
 type Start struct {
 	Exe          string
 	Argumente    []string

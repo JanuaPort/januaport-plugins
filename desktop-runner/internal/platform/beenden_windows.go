@@ -93,19 +93,30 @@ func oeffneEreignis(name string) (windows.Handle, error) {
 
 // Beenden beendet Läufer und Bedienfeld dieses Windows-Kontos. laeuft: Ein Skript läuft, nichts wurde beendet.
 func Beenden() (bool, error) {
-	sid, err := userSID()
-	if err != nil {
-		return false, err
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return false, err
 	}
-	laeuft, err := beendeLaeufer(sid.String(), sperreFrei, beendenFrist)
+	laeuft, _, err := LaeuferBeenden()
 	if laeuft || err != nil {
 		return laeuft, err
 	}
+	sid, err := userSID()
+	if err != nil {
+		return false, err
+	}
 	return false, beendeBedienfeld(sid.String(), filepath.Join(filepath.Dir(exe), "jnpt-bedienfeld.exe"))
+}
+
+// LaeuferBeenden bittet nur den Läufer dieses Kontos in dieser Sitzung zu enden. skript: Ein Skript läuft, nichts
+// wurde beendet. ereignisFehlt: In dieser Sitzung hört kein Läufer auf „beenden“ (das Ereignis gibt es nicht), auch
+// wenn ein Fehler danebensteht.
+func LaeuferBeenden() (skript, ereignisFehlt bool, err error) {
+	sid, err := userSID()
+	if err != nil {
+		return false, false, err
+	}
+	return beendeLaeufer(sid.String(), sperreFrei, beendenFrist)
 }
 
 // sperreFrei: Kein Läufer hält die Instanzsperre.
@@ -118,39 +129,58 @@ func sperreFrei() bool {
 	return true
 }
 
-func beendeLaeufer(sid string, frei func() bool, frist time.Duration) (bool, error) {
+func beendeLaeufer(sid string, frei func() bool, frist time.Duration) (skript, ereignisFehlt bool, err error) {
 	frage, err := oeffneEreignis(panel.LaeuferBeendenName(sid))
 	if err != nil {
+		// Nur „gibt es nicht“ belegt, dass keiner hört; etwa ein verweigerter Zugriff belegt nichts.
+		ereignisFehlt = errors.Is(err, windows.ERROR_FILE_NOT_FOUND)
 		if frei() {
-			return false, nil // es läuft keiner
+			return false, ereignisFehlt, nil // es läuft keiner
 		}
-		return false, errors.New("laeufer_ohne_beenden")
+		return false, ereignisFehlt, errors.New("laeufer_ohne_beenden")
 	}
 	defer windows.CloseHandle(frage)
 	antwort, err := oeffneEreignis(panel.SkriptLaeuftName(sid))
 	if err != nil {
-		return false, winError("OpenEvent", err)
+		return false, false, winError("OpenEvent", err)
 	}
 	defer windows.CloseHandle(antwort)
 	if err = windows.ResetEvent(antwort); err != nil {
-		return false, winError("ResetEvent", err)
+		return false, false, winError("ResetEvent", err)
 	}
 	if err = windows.SetEvent(frage); err != nil {
-		return false, winError("SetEvent", err)
+		return false, false, winError("SetEvent", err)
 	}
 	for ende := time.Now().Add(frist); time.Now().Before(ende); {
 		if n, err := windows.WaitForSingleObject(antwort, 100); err == nil && n == windows.WAIT_OBJECT_0 {
-			return true, nil
+			return true, false, nil
 		}
 		if frei() {
-			return false, nil
+			return false, false, nil
 		}
 	}
-	return false, errors.New("laeufer_endet_nicht")
+	return false, false, errors.New("laeufer_endet_nicht")
 }
 
 // beendeBedienfeld bittet das Bedienfeld, sich wie über sein Menü zu schließen, und beendet es notfalls.
 func beendeBedienfeld(sid, exe string) error {
+	if err := bitteBedienfeld(sid); err != nil {
+		return err
+	}
+	return stopPanel(exe)
+}
+
+// BedienfeldBitten bittet das Bedienfeld dieser Sitzung, sich wie über sein Menü zu schließen, und wartet kurz darauf.
+// Hört keines, geschieht nichts.
+func BedienfeldBitten() error {
+	sid, err := userSID()
+	if err != nil {
+		return err
+	}
+	return bitteBedienfeld(sid.String())
+}
+
+func bitteBedienfeld(sid string) error {
 	if h, err := oeffneEreignis(panel.BeendenName(sid)); err == nil {
 		_ = windows.SetEvent(h)
 		windows.CloseHandle(h)
@@ -166,5 +196,5 @@ func beendeBedienfeld(sid, exe string) error {
 			windows.CloseHandle(m)
 		}
 	}
-	return stopPanel(exe)
+	return nil
 }

@@ -106,7 +106,10 @@ type Pfade struct {
 // Setup verbindet den Ablauf mit seinen Nähten. Alle Felder sind Pflicht.
 type Setup struct {
 	Pfade Pfade
-	Frist time.Duration // so lange wartet ein stiller Lauf höchstens auf ein laufendes Skript
+	// Arbeitsordner ist das Arbeitsverzeichnis jedes Starts: der Systemordner, nie der Programmordner. Ein
+	// Arbeitsverzeichnis sperrt seinen Ordner gegen Umbenennen und Löschen.
+	Arbeitsordner string
+	Frist         time.Duration // so lange wartet ein stiller Lauf höchstens auf ein laufendes Skript
 
 	Dateien   Dateien
 	Baum      Baum
@@ -126,7 +129,7 @@ func (s *Setup) Run(e Eingabe) Ergebnis {
 	sichtbar := e.Modus == Sichtbar || e.Modus == Entfernen
 	switch {
 	case e.Modus < Sichtbar || e.Modus > EntfernenStillKopplung,
-		!filepath.IsAbs(s.Pfade.Ziel), !filepath.IsAbs(s.Pfade.Fenster):
+		!filepath.IsAbs(s.Pfade.Ziel), !filepath.IsAbs(s.Pfade.Fenster), !filepath.IsAbs(s.Arbeitsordner):
 		return Ergebnis{CodeZurueck, FehlerEingabe}
 	case e.Erhoeht:
 		if sichtbar {
