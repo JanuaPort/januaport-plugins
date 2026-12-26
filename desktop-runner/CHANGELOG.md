@@ -24,6 +24,8 @@
   `desktop-runner beenden` für Updates. Noch nicht am Gerät belegt.
   Auch auf gekoppelten Geräten ändern sich zwei Dinge: App-Fenster werden höchstens so groß wie der Arbeitsbereich des
   Bildschirms, und die Seite nach der App-Anmeldung sowie der Dialog „App ist nicht verfügbar“ sind neu formuliert.
+- **JanuaPort/januaport#2179** — Pakete von der Anlage: Die Ordnerlisten
+  dürfen zusammen höchstens 4 MiB groß sein. Ein aktueller Kern liefert solche Pakete gar nicht erst aus.
 
 ## 1.1.0 — 2026-12-27 (JanuaPort/januaport#1919, #2119, #1780, #2157, #2163)
 

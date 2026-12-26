@@ -142,6 +142,54 @@ Describe 'JanuaPort.Kartei' {
         }
     }
 
+    Context 'Keine Weiterleitungen (#2155)' {
+
+        It 'bricht bei HTTP <_> mit leerem Rumpf ab, statt $null zu liefern' -ForEach @(301, 302, 307, 308, 204) {
+            $global:JnptTest.Antworten.Add((New-TestAntwort -StatusCode $_ -ContentType 'text/plain')) | Out-Null
+            $meldung = $null
+            try {
+                Invoke-JnptRpc -Endpoint 'https://example.com/mcp' -Token 'test-token' `
+                    -Message @{ jsonrpc = '2.0'; id = 1; method = 'tools/call' }
+            } catch { $meldung = [string]$_ }
+
+            $meldung | Should -BeLike "*HTTP $_*"
+            $meldung | Should -Not -BeLike '*test-token*'
+            $global:JnptTest.Aufrufe.Count | Should -Be 1
+        }
+
+        It 'meldet ein Schreiben mit HTTP <_> nicht als gelungen' -ForEach @(302, 307) {
+            Add-TestGet (New-TestSatz)
+            $global:JnptTest.Antworten.Add((New-TestAntwort -StatusCode $_ -ContentType 'text/plain')) | Out-Null
+
+            { Lock-JnptSatz -Session (New-TestSitzung) -Id 'a1b2c3d4' -Lauf 'L1' } | Should -Throw "*HTTP $_*"
+            $global:JnptTest.Aufrufe[-1].Body.params.name | Should -BeLike '*_update'
+        }
+
+        It 'Test-JnptAnschluss zeigt HTTP <Status> in Stufe 3 rot (<Art>)' -ForEach @(
+            @{ Status = 302; Art = 'Antwort' }, @{ Status = 307; Art = 'Antwort' }, @{ Status = 307; Art = 'Ausnahme' }
+        ) {
+            function Test-NetConnection { param($ComputerName, $Port) [pscustomobject]@{ TcpTestSucceeded = $true } }
+            Mock -CommandName Import-Module -MockWith { }
+            Mock -CommandName Get-JnptTokenFromCredentialManager -MockWith { 'test-token' }
+            $global:JnptTest.Umleitung = @{ Status = $Status; Art = $Art }
+            Mock -CommandName Invoke-WebRequest -MockWith {
+                $u = $global:JnptTest.Umleitung
+                $antwort = [pscustomobject]@{ StatusCode = $u.Status }
+                if ($u.Art -eq 'Antwort') { return $antwort }
+                throw (New-Object System.Exception 'umgeleitet' |
+                    Add-Member -NotePropertyName Response -NotePropertyValue $antwort -PassThru)
+            }
+            $skript = Join-Path $script:Wurzel 'Test-JnptAnschluss.ps1'
+
+            $aus = (& $skript -Endpoint 'https://localhost/mcp' *>&1 | Out-String)
+
+            $LASTEXITCODE | Should -Be 1
+            $aus | Should -BeLike "*HTTP $Status*"
+            $aus | Should -BeLike '*endgueltige Adresse*'
+            Should -Invoke -CommandName Get-JnptTokenFromCredentialManager -Times 0 -Exactly
+        }
+    }
+
     Context 'Sitzung und Lauf' {
 
         It 'macht den Handschlag und liefert die ausgehandelte Fassung' {
@@ -651,5 +699,87 @@ Describe 'JanuaPort.Kartei' {
             @($a.Keys) | Should -Be @('id', 'betrag', 'waehrung')
             $a.waehrung | Should -Be 'EUR'
         }
+    }
+}
+
+# Ohne Mock vor dem Transport: Wie Invoke-WebRequest eine Weiterleitung meldet,
+# haengt von der PowerShell-Fassung ab. Nur dieser Rechner; die https-Pruefung ist
+# fuer diese Faelle ausgesetzt, weil der Lauscher kein Zertifikat hat.
+Describe 'Transport gegen einen echten Lauscher (#2155)' {
+
+    BeforeAll {
+        function New-Lauscher {
+            $l = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 0)
+            $l.Start()
+            return $l
+        }
+        function Start-Antwort {
+            # Nimmt genau eine Anfrage vollstaendig an und antwortet mit $Text.
+            param($Lauscher, [string]$Text)
+            $ps = [powershell]::Create()
+            $ps.AddScript({
+                param($Lauscher, $Text)
+                $c = $Lauscher.AcceptTcpClient()
+                $s = $c.GetStream()
+                $s.ReadTimeout = 5000
+                $puffer = New-Object byte[] 65536
+                $roh = ''
+                do {
+                    $n = $s.Read($puffer, 0, $puffer.Length)
+                    $roh += [Text.Encoding]::ASCII.GetString($puffer, 0, $n)
+                    if ($roh -match '(?i)Expect: 100-continue' -and $roh.EndsWith("`r`n`r`n")) {
+                        $weiter = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 100 Continue`r`n`r`n")
+                        $s.Write($weiter, 0, $weiter.Length)
+                    }
+                } until ($n -eq 0 -or $roh.EndsWith('}'))
+                $b = [Text.Encoding]::ASCII.GetBytes($Text)
+                $s.Write($b, 0, $b.Length)
+                $c.Close()
+            }).AddArgument($Lauscher).AddArgument($Text) | Out-Null
+            $ps.BeginInvoke() | Out-Null
+        }
+        Mock -ModuleName JanuaPort.Kartei -CommandName Assert-JnptHttps -MockWith { }
+        $script:Nachricht = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call' }
+    }
+
+    BeforeEach {
+        $script:A = New-Lauscher
+        $script:B = New-Lauscher
+        $script:AdresseA = "http://localhost:$($script:A.LocalEndpoint.Port)/mcp"
+        $script:AdresseB = "http://localhost:$($script:B.LocalEndpoint.Port)/mcp"
+    }
+
+    AfterEach { $script:A.Stop(); $script:B.Stop() }
+
+    It 'folgt HTTP <_> nicht: das Ziel bekommt keine Verbindung' -ForEach @(301, 302, 307, 308) {
+        Start-Antwort $script:A "HTTP/1.1 $_ Umleitung`r`nLocation: $($script:AdresseB)`r`nContent-Length: 0`r`nConnection: close`r`n`r`n"
+        $meldung = $null
+        try {
+            Invoke-JnptRpc -Endpoint $script:AdresseA -Token 'test-token' -Message $script:Nachricht -TimeoutSec 3
+        } catch { $meldung = [string]$_ }
+
+        $script:B.Pending() | Should -BeFalse
+        $meldung | Should -BeLike "*HTTP $_*"
+        $meldung | Should -Not -BeLike '*test-token*'
+        $meldung | Should -Not -BeLike "*$($script:B.LocalEndpoint.Port)*"
+    }
+
+    It 'liest eine echte Antwort mit HTTP 200' {
+        $rumpf = '{"jsonrpc":"2.0","id":1,"result":{"echo":"durchstich"}}'
+        Start-Antwort $script:A "HTTP/1.1 200 OK`r`nContent-Type: application/json`r`nContent-Length: $($rumpf.Length)`r`nConnection: close`r`n`r`n$rumpf"
+        (Invoke-JnptRpc -Endpoint $script:AdresseA -Token 'test-token' -Message $script:Nachricht -TimeoutSec 5).echo |
+            Should -Be 'durchstich'
+    }
+
+    It 'bricht bei HTTP <_> weiterhin ab' -ForEach @(401, 500) {
+        Start-Antwort $script:A "HTTP/1.1 $_ Fehler`r`nContent-Length: 0`r`nConnection: close`r`n`r`n"
+        { Invoke-JnptRpc -Endpoint $script:AdresseA -Token 'test-token' -Message $script:Nachricht -TimeoutSec 5 } |
+            Should -Throw "*$_*"
+    }
+
+    It 'bricht ab, wenn niemand antwortet' {
+        $script:A.Stop()
+        { Invoke-JnptRpc -Endpoint $script:AdresseA -Token 'test-token' -Message $script:Nachricht -TimeoutSec 5 } |
+            Should -Throw
     }
 }

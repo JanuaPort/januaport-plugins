@@ -470,6 +470,11 @@ Paketordner, beide am selben Commit. Danach nichts. Gesamtlänge höchstens
 ganzen Antwort. Der Läufer weist ab, wenn `Content-Type` und Inhalt nicht
 zusammenpassen. Golden: [golden/paket-huelle](golden/paket-huelle/README.md).
 
+**Ordnerlisten (JanuaPort/januaport#2179):** Der Läufer weist ein Bündel ab, dessen
+Ordnerlisten über 4 MiB liegen: im Pin-Ordner samt Unterordnern zusammen (je
+Vorkommen gezählt), jede Liste auf dem Weg dorthin für sich. In der Hülle gilt
+das je Bündel.
+
 **Zustand:** `tools/list` ergänzt unter `_meta["januaport.ai/runner"].pins[]`
 bei einem Pin mit Verweis, sobald das Lock des Pakets gelesen ist:
 

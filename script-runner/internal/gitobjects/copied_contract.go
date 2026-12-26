@@ -159,6 +159,7 @@ func decodePackage(b []byte, algo, commit, pinPath string) error {
 		return fmt.Errorf("Baum-ID")
 	}
 	parts := strings.Split(pinPath, "/")
+	listed := 0
 	// D4 addition: bound repeated DAG expansion as well as depth.
 	visits := 0
 	var walk func(string, []string, int) error
@@ -170,6 +171,15 @@ func decodePackage(b []byte, algo, commit, pinPath string) error {
 		o, err := get(id, 't')
 		if err != nil {
 			return err
+		}
+		// Ordnerlisten höchstens 4 MiB: im Pin-Ordner je Besuch zusammen, auf dem Weg dorthin je Liste.
+		size := len(o.data)
+		if len(remaining) == 0 {
+			listed += size
+			size = listed
+		}
+		if size > 4<<20 {
+			return fmt.Errorf("Ordnerlisten")
 		}
 		data := o.data
 		names := map[string]bool{}

@@ -6,6 +6,9 @@
   nur noch bis zusammen 16 KiB. Größere Angaben fehlen (`""` und `null`); der Pin bleibt bereit. Der Kern zeigt
   daraus im Fenster Anzeigename, Beschreibung und Eingabefelder. Wirkung beim Betreiber: keine; ein Manifest mit
   sehr großem Schema startet im Fenster ohne Eingabefelder wie bisher.
+- **JanuaPort/januaport#2179** — Pakete aus dem Speicher in JanuaPort: Die
+  Ordnerlisten dürfen zusammen höchstens 4 MiB groß sein, wie schon bei Paketen
+  aus Git. Ein aktueller Kern liefert solche Pakete gar nicht erst aus.
 
 ## 1.5.0 — 2026-12-26 (JanuaPort/januaport#2224, #2165, #2166, #2067)
 
