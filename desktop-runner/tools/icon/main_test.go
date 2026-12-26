@@ -175,3 +175,28 @@ func TestEingechecktesSysoEntsprichtDerQuelle(t *testing.T) {
 		t.Fatal("eingechecktes .syso weicht vom Erzeugnis ab")
 	}
 }
+
+// Das Setup bekommt zum Zeichen ein Manifest: ohne Erhöhung, Common Controls 6, DPI je Monitor (#2136).
+func TestSetupObjektTraegtSymbolUndManifest(t *testing.T) {
+	img := testBild(300, 300, image.Rect(10, 10, 290, 290))
+	a, err := SetupObjekt(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := SetupObjekt(img)
+	if err != nil || !bytes.Equal(a, b) {
+		t.Fatal("nicht deterministisch", err)
+	}
+	for _, teil := range []string{`level="asInvoker"`, `uiAccess="false"`, `Microsoft.Windows.Common-Controls`, `permonitorv2`, "\x89PNG"} {
+		if !bytes.Contains(a, []byte(teil)) {
+			t.Errorf("fehlt: %q", teil)
+		}
+	}
+	ohne, err := Objekt(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(ohne, []byte("asInvoker")) {
+		t.Error("die Ressource der beiden EXE bekam ein Manifest")
+	}
+}
