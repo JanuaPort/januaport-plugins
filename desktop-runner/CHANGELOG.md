@@ -14,6 +14,7 @@ von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kern
 - **Geräteproben (BOX, 26.12., Kopf f01cb6d, Windows 11 26H2, WebView2 159.0.4402.78):** WebRTC-Probe 4/4 und Kontrolle 4/4; native G-L3/L4 PASS,
   `TestWindowsPipeFremdesKonto` im erhöhten Lauf; 17 von 17 nativen Mutanten rot (Liste von 1.0.0). Ein Skript aus dem Autostart bedient ein
   fremdes Programm mit dem gefilterten Token bis zum Ende. Nicht gelaufen: `TestWindowsAufgabeOhneAdmin` (eigener Opt-in-Test).
+  Betrieb in einer RDP-Sitzung ist noch nicht gemessen.
 
 - **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
   blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
