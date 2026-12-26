@@ -24,6 +24,21 @@
   `desktop-runner beenden` für Updates. Noch nicht am Gerät belegt.
   Auch auf gekoppelten Geräten ändern sich zwei Dinge: App-Fenster werden höchstens so groß wie der Arbeitsbereich des
   Bildschirms, und die Seite nach der App-Anmeldung sowie der Dialog „App ist nicht verfügbar“ sind neu formuliert.
+
+## 1.1.0 — 2026-12-27 (JanuaPort/januaport#1919, #2119, #1780, #2157, #2163)
+
+**Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Das Signal `element_fehlt`, der Fensteraufbau und das Anhalten
+von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kernen bleibt das Verhalten wie bei 1.0.1.
+**Rückweg:** Ein älterer Läufer startet mit dem gespeicherten Abgleich dieser Fassung nicht (aus dem Code gelesen, nicht ausprobiert).
+
+- **Release-Punkte (BOX, 22.12.):** `wailsapp/go-webview2` v1.0.19 = 11c6e567 (Herkunft per `upstream-diff.sh` bestätigt), Upstream weiter
+  v1.0.23 vom 13.11.2025, nichts relevant; govulncheck für Windows 0 Treffer. Python-Allowlist unverändert (3.12.10, 3.13.9): Für 3.12 gibt es bei
+  python.org kein neueres Embeddable-ZIP, für 3.13 gibt es 3.13.10 bis 3.13.17; das Anheben ist ein eigener Schritt.
+- **Geräteproben (BOX, 26.12., Kopf f01cb6d, Windows 11 26H2, WebView2 159.0.4402.78):** WebRTC-Probe 4/4 und Kontrolle 4/4; native G-L3/L4 PASS,
+  `TestWindowsPipeFremdesKonto` im erhöhten Lauf; 17 von 17 nativen Mutanten rot (Liste von 1.0.0). Ein Skript aus dem Autostart bedient ein
+  fremdes Programm mit dem gefilterten Token bis zum Ende. Nicht gelaufen: `TestWindowsAufgabeOhneAdmin` (eigener Opt-in-Test).
+  Betrieb in einer RDP-Sitzung ist noch nicht gemessen.
+
 - **Vertragstext zum Kopplungscode** (JanuaPort/januaport#1777): `contract/README.md` sagte, verbrauchte und verbrannte Codes
   blieben bis zum Ablauf vermerkt. Die Anlage löscht sie. Nur Text, das Verhalten ist unverändert.
 - **Skripte unter Windows** (JanuaPort/januaport#1780, Teil 1): Skripte starten mit gefiltertem Token (LOCAL nur
@@ -38,7 +53,7 @@
   erscheint 2 s lang keine neue Linkfrage.
 - **Zeiger bleiben während des Aufrufs am Ort** (JanuaPort/januaport#2157): Die Aufrufhüllen für Windows in App-Fenster,
   Bedienfeld, DPI, Startmenü-Eintrag und Job-Grenzen tragen die nötige Compiler-Anweisung oder sind selbst eine solche
-  Hülle. Verhalten sonst unverändert. Auf echtem Windows noch nicht belegt.
+  Hülle. Verhalten sonst unverändert. Die nativen Proben sind am Gerät grün; eine Lastprobe steht noch aus.
 - **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
   `oberflaeche.json` bleibt immer, auch wenn sie dem Fensterhandle gleicht. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
   eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht, auch ohne Akzente und ab fünf Zeichen als Teil der Kennung.
@@ -50,7 +65,8 @@
   ab Werk ist er aus, ein älterer Kern bekommt nichts Neues. Neu am Draht: nach einem Fehlgriff eine Anfrage `GET config` mit
   `X-Jnpt-Desktop-Oberflaeche: 1`. Unabhängig vom Schalter meldet er das fehlende Element als `element_fehlt` am Ergebnis
   (nur der Name aus der Tabelle), wenn der Kern das kann; der Kern hält dann die Zeitpläne des Skripts an. Vor dem Update vorbereitete
-  Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Noch nicht am Gerät belegt.
+  Python-Umgebungen kennen den Helfer erst nach einem neuen Commit des Pins. Suche und Fehlgriff sind am Gerät gegen einen Prüfkern belegt;
+  der Heilungsvorschlag mit echtem Kern noch nicht.
 - **Linux-Server** (JanuaPort/januaport#2064): Bei unzulässigen Rechten im Elternordner des Zustands nennt der Läufer dort liegende Konfiguration und Zustand mit Pfad. `pair` erklärt Kopplungs-, Zeit-, Netzwerk- und TLS-Fehler, ohne Geheimnisse auszugeben.
 
 - **Abhängigkeiten:** `github.com/pjbgf/sha1cd` v0.7.0 → v0.8.0 (JanuaPort/januaport#1883), `golang.org/x/net` v0.64.0 → v0.65.0

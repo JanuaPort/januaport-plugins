@@ -61,11 +61,16 @@ func (s *Store) ListWheels(ctx context.Context, commit, path string) ([]WheelRef
 	if wheelsID == "" {
 		return nil, nil
 	}
-	data, err = w.read(wheelsID, "tree", MaxListingBytes)
+	return w.wheels(wheelsID)
+}
+
+// wheels liest die Liste eines Ordners wheels/: nur reguläre .whl-Dateien.
+func (w *walker) wheels(treeID string) ([]WheelRef, error) {
+	data, err := w.read(treeID, "tree", MaxListingBytes)
 	if err != nil {
 		return nil, err
 	}
-	entries, err = parseTree(data, w.hashLen)
+	entries, err := parseTree(data, w.hashLen)
 	if err != nil {
 		return nil, err
 	}

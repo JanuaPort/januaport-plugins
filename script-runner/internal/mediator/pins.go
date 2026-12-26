@@ -40,12 +40,16 @@ type verdict struct {
 	libs      string
 	verified  bool
 	transient bool
+	// pkg und pkgTree stehen nur bei einem Paketverweis (#2224): die
+	// Zustandsmeldung und die Baum-ID des Paketordners (Probe).
+	pkg     *contract.PinPackage
+	pkgTree string
 }
 
 type cacheKey struct{ name, path, commit string }
 
 func (p pinState) listed() contract.ListedPin {
-	lp := contract.ListedPin{Name: p.pin.Name, Commit: p.pin.Commit, State: p.state, Reason: p.reason}
+	lp := contract.ListedPin{Name: p.pin.Name, Commit: p.pin.Commit, State: p.state, Reason: p.reason, Package: p.pkg}
 	if p.state == contract.StateReady && p.manifest != nil {
 		lp.Description = p.manifest.Description
 		lp.InputSchema = p.manifest.InputSchema
