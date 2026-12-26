@@ -1,6 +1,15 @@
 # Changelog — script-runner
 
-## Unveröffentlicht
+## 1.6.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179, #2245)
+
+**Beim Update: Die neue `docker-compose.yml` muss mit ausgerollt werden, ein
+neues Image allein genügt nicht.** Sie setzt `GOMEMLIMIT` für Vermittler,
+Abholer (je 400 MiB) und App-Dienst (200 MiB). Ohne diese Werte kann ein
+Container bei großen Paketen an seine Speichergrenze stoßen und beendet werden.
+
+**Reihenfolge für Bibliothekspakete auf Geräten:** zuerst das Gateway (ab
+1.22.0), dann diesen Skript-Läufer, danach die Geräte (desktop-runner ab 1.2.0,
+linux-runner ab 0.3.0). Erst dann einen Desktop-Pin mit Paketverweis anlegen.
 
 - **JanuaPort/januaport#2224** — Bibliothekspakete gehen auch für Desktop-Pins:
   `/desktop/package` liefert auf den Kopf `X-Jnpt-Bibliothekspaket: 1` Skript-
