@@ -29,16 +29,16 @@ func TestShippedComposeIsClean(t *testing.T) {
 	}
 }
 
-// Wer Pakete bis 128 MiB prüft, räumt auf, bevor der Behälter an seine Grenze kommt.
+// Wer Pakete prüft, räumt auf, bevor der Behälter an seine Grenze kommt.
 func TestPaketpruefungHatSpeicherziel(t *testing.T) {
 	var c compose
 	if err := yaml.Unmarshal([]byte(readCompose(t)), &c); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{mediator, fetcher} {
+	for name, want := range map[string][2]string{mediator: {"400MiB", "512m"}, fetcher: {"400MiB", "512m"}, apphost: {"200MiB", "256m"}} {
 		s := c.Services[name]
-		if s.Environment["GOMEMLIMIT"] != "400MiB" || s.MemLimit != "512m" {
-			t.Errorf("%s: GOMEMLIMIT %q bei mem_limit %q", name, s.Environment["GOMEMLIMIT"], s.MemLimit)
+		if got := [2]string{s.Environment["GOMEMLIMIT"], s.MemLimit}; got != want {
+			t.Errorf("%s: GOMEMLIMIT und mem_limit %q, erwartet %q", name, got, want)
 		}
 	}
 }
