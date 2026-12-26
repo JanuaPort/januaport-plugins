@@ -10,6 +10,11 @@
   Arbeitsspeicher. Dazu setzt die neue `docker-compose.yml` bei vermittler und
   abholer `GOMEMLIMIT: 400MiB`; bitte die Datei beim Aktualisieren mitnehmen.
 
+- **JanuaPort/januaport#2245** — App-Dienst: Pakete über 20 MiB werden sofort
+  abgewiesen, die bisherige Version läuft weiter. Im Log steht dann
+  `app_package_rejected` mit `rule=package_bytes`. Die Grenze von 4 MiB je App
+  bleibt unverändert.
+
 ## 1.5.0 — 2026-12-26 (JanuaPort/januaport#2224, #2165, #2166, #2067)
 
 - **JanuaPort/januaport#2224** — Mehrere Skripte können ein Bibliothekspaket

@@ -1569,7 +1569,8 @@ Ausschnitt, keinen Offset. Integritätsfehler (`gitobjects.Objects`/`Verify`, fr
 ETag und jeder Status außer 200 sind **kein** `RejectedError`. In `fetchPackage` gilt (A3): Nur bei
 `RejectedError` und vorhandener alter Version (`old.files != nil`) liefert der Host die alte Version weiter aus
 (200) und fragt beim nächsten Abruf (frühestens nach fünf Sekunden) erneut an; ohne alte Version und bei allen
-anderen Fehlern bleibt es bei 503. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
+anderen Fehlern bleibt es bei 503. Ein Paket über `maxPackageBytes` (20 MiB, #2245) gilt als inhaltliche
+Abweisung mit der Regel `package_bytes` und leerem `file`: Es wird nicht geprüft, weil der Behälter nur 256 MB hat. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
 Log (A4): `app_package_rejected app= file= rule= serving=<alter Commit> wanted=<neuer Commit>`, nie der Wert;
 je App und abgewiesenem Commit höchstens einmal je `rejectLogWindow` (eine Stunde), `Host.rejected` hält je App
 den letzten geloggten Commit und wird bei erfolgreichem Laden geleert. Integritätsfehler loggen
@@ -1579,6 +1580,7 @@ Live-Zeiger des Kerns, bis jemand handelt; der Kern prüft deshalb früh (andere
 | Invariante | Adaptertest |
 |---|---|
 | Geheimnisregeln: Tabellen „trifft nicht“/„trifft“, Mindestlängen, Wortgrenze, A2, Golden-Vektoren (#1942) | `TestSecretRulesIgnoreOrdinaryNames`, `TestSecretRulesNeedDigitOrUppercaseForNamedPrefixes`, `TestSecretRulesBoundaryInFront`, `TestSecretRulesMatchRealShapesInEveryContext`, `TestSecretRulesMinimumLengths`, `TestSecretRulesRejectedCandidateDoesNotHideRealOne`, `TestSecretRulesGoldenVectors` |
+| Paket über 20 MiB wird ungeprüft abgewiesen, die alte Version läuft weiter (#2245) | `TestOversizedPackageKeepsServingOldVersion`, `TestOversizedPackageWithoutOldVersionStays503`, `TestPackageLimitIsExact` |
 | Typisierte Abweisung ohne Wert, auch für `jnpt.app.json` (A5); Integritätsfehler ist ein anderer Fehler | `TestLoadPackageRejectionIsTypedAndCarriesNoValue`, `TestLoadPackageIntegrityFailureIsNotAContentRejection` |
 | Alte Version bei inhaltlicher Abweisung, 503 bei Integrität und Abruf, 404 nie alt, Log ohne Wert und gedrosselt (A3, A4) | `TestContentRejectionKeepsServingOldVersionAndRetries`, `TestRejectionLogNeverContainsTheValue`, `TestRejectionWithoutOldVersionStays503`, `TestIntegrityAndFetchErrorsNeverServeOldVersion`, `TestStoppedAppNeverGetsTheOldVersion`, `TestRejectionLogIsThrottledPerAppAndCommit` |
 | Hash und Pfad | `TestInvariant1VerifiedPackageAtHTTP` |

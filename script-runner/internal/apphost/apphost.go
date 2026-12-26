@@ -318,15 +318,18 @@ func (h *Host) fetchPackage(ctx context.Context, app, key string, old cached) ca
 	if resp.StatusCode != 200 {
 		return next
 	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, (128<<20)+1))
-	if e != nil || len(b) > 128<<20 {
-		return next
-	}
 	etag := resp.Header.Get("ETag")
 	if len(etag) != 66 || etag[0] != '"' || etag[65] != '"' {
 		return next
 	}
 	commit := etag[1:65]
+	b, e := io.ReadAll(io.LimitReader(resp.Body, maxPackageBytes+1))
+	if e != nil {
+		return next
+	}
+	if len(b) > maxPackageBytes {
+		return h.afterLoadError(&RejectedError{"", "package_bytes"}, app, commit, old, next)
+	}
 	files, e := loadPackage(b, commit, app)
 	if e != nil {
 		return h.afterLoadError(e, app, commit, old, next)
