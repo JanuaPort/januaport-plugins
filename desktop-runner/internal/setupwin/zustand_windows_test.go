@@ -40,7 +40,9 @@ func TestWindowsX3Rechner(t *testing.T) {
 		}
 	}
 	pruefe("ohne Datei", setup.Persoenlich)
-	cred := client.Credential{DeviceID: "d", Token: "jnpt_synthetisch"}
+	// Wie nach Kopplung oder Anmeldung: Ohne Schlüssel der Anlage gilt die Datei als unlesbar.
+	cred := client.Credential{Trust: client.Trust{URL: "https://anlage.example"}, DeviceID: "d", Token: "jnpt_synthetisch",
+		Pubkey: make([]byte, 32)}
 	if err := st.Save("credential", cred); err != nil {
 		t.Fatal(err)
 	}

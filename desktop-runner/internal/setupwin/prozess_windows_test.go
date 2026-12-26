@@ -66,6 +66,7 @@ func TestWindowsProzessKinder(t *testing.T) {
 	meldung := filepath.Join(dir, "meldung")
 	starte(t, exe, "kind", "SETUPWIN_MELDUNG="+meldung)
 	warteAuf(t, meldung)
+	beendeKind(t, meldung)
 	for _, p := range offen(t, "jnpt-kinder.exe") {
 		if b := befund(t, p); b.Kinder {
 			return // der Elternprozess: genau er hat ein Kind
@@ -96,6 +97,7 @@ func TestWindowsProzessPfadUeberJunction(t *testing.T) {
 
 // X2: Ein Prozess dieses Namens in der eigenen Sitzung, der sich nicht öffnen lässt, ist ein Fehler.
 func TestWindowsX2NichtOeffenbarInEigenerSitzung(t *testing.T) {
+	ohneDebugRecht(t)
 	exe := kopie(t, t.TempDir(), "jnpt-verschlossen.exe")
 	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;SY)")
 	if err != nil {
