@@ -30,7 +30,8 @@ von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kern
   erscheint 2 s lang keine neue Linkfrage.
 - **Zeiger bleiben während des Aufrufs am Ort** (JanuaPort/januaport#2157): Die Aufrufhüllen für Windows in App-Fenster,
   Bedienfeld, DPI, Startmenü-Eintrag und Job-Grenzen tragen die nötige Compiler-Anweisung oder sind selbst eine solche
-  Hülle. Verhalten sonst unverändert. Die nativen Proben sind am Gerät grün; eine Lastprobe steht noch aus.
+  Hülle. Verhalten sonst unverändert. Die nativen Proben sind am Gerät grün. Die Lastprobe lief
+  fehlerfrei. Sie belegt die Stabilität, nicht die Wirkung der Änderung.
 - **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
   `oberflaeche.json` bleibt immer, auch wenn sie dem Fensterhandle gleicht. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
   eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht, auch ohne Akzente und ab fünf Zeichen als Teil der Kennung.
