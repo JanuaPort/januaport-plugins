@@ -4,8 +4,9 @@
 
 **Kompatibilität:** Vertrag 7 gilt an einem Kern ab 1.18.0; an einem Kern mit
 Vertrag 6 läuft der Läufer ohne `etl_stream` und `etl_objekt_url` weiter.
-Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für Pins aus Git
-zusätzlich den Skript-Läufer ab 1.6.0. Beide vor dem Linux-Läufer aktualisieren.
+Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0; ihn zuerst
+aktualisieren. Sandbox-Pins kommen aus dem Skript-Speicher, ein Skript-Läufer
+ist dafür nicht nötig.
 Das Basis-Image dieses Release ist script-runner 1.6.0.
 
 - #2066 Vertrag 7 für Kopplung, Heartbeat, Manifest, Claims und Berichte. Sandbox-Pins mit signiertem `etl_stream` lesen eine freigegebene Abfrage stückweise. Der Bericht enthält Status, Bytes und Zeilenzahl. Bei Rückfall auf Vertrag 6 entfällt der Strom. Container-Pins behalten ihren Startweg.
