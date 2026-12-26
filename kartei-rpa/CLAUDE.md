@@ -179,6 +179,11 @@ verschiedene Satzarten tragen kann.
 14. **Nur https.** `Assert-JnptHttps` läuft in `Connect-JnptKartei` vor dem Token
     und in `Invoke-JnptRpc` vor dem Senden; `Test-JnptAnschluss.ps1` bricht vor
     Stufe 1 ab. Keine Ausnahme für `localhost`.
+15. **Keine Weiterleitung, kein stiller Status.** `Invoke-JnptRpc` folgt keiner
+    Weiterleitung und nimmt nur `200` und `202` an; sonst sähe ein Schreiben mit
+    leerer Antwort aus wie gelungen. Je nach PowerShell-Fassung kommt eine 3xx
+    als Antwort oder als Ausnahme, deshalb prüft das Modul beide Wege. Die
+    Meldung nennt den Status, nie Token oder Zieladresse.
 
 Die Tests in `tests/Quelltext.Tests.ps1` erzwingen 10; 11 belegt der „Kern im
 Speicher" (`New-TestKern` in `tests/TestHelfer.ps1`), der `erwartet` wirklich
