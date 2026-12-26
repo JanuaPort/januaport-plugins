@@ -2,16 +2,21 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2224** — Bibliothekspakete gehen auch für Desktop-Pins:
+  `/desktop/package` liefert auf den Kopf `X-Jnpt-Bibliothekspaket: 1` Skript-
+  und Paketordner in einer Antwort. Das braucht ein Gateway und einen
+  Desktop-Läufer mit Paketunterstützung. Auch die Liste der Desktop-Pins nennt
+  Paketname, Nummer und SHA-256 des Locks.
+
+## 1.5.0 — 2026-12-26 (JanuaPort/januaport#2224, #2165, #2166, #2067)
+
 - **JanuaPort/januaport#2224** — Mehrere Skripte können ein Bibliothekspaket
   teilen: `requirements: pakete/<name>/<nummer>/requirements.lock` verweist auf
   einen Paketordner desselben Commits mit Lock und `wheels/`. Speicher-Pins
   kommen dafür als ein Bündel aus Skript- und Paketordner; das braucht ein
   Gateway mit Paketunterstützung (erst das Gateway aktualisieren, dann den Pin
   anlegen). Die Pin-Liste nennt Paketname, Nummer und SHA-256 des Locks.
-  Desktop-Pins gehen ebenso: `/desktop/package` liefert auf den Kopf
-  `X-Jnpt-Bibliothekspaket: 1` Skript- und Paketordner in einer Antwort; das
-  braucht ein Gateway und einen Desktop-Läufer mit Paketunterstützung. Auch
-  die Liste der Desktop-Pins nennt Paketname, Nummer und SHA-256 des Locks.
+  Desktop-Pins mit Verweis werden mit `libs_package_unsupported` abgewiesen.
   Pins ohne Verweis bleiben unverändert.
 
 - **JanuaPort/januaport#2166** — Der Git-Speicher des Abholers wächst nicht mehr
@@ -36,6 +41,16 @@
   Pin `invalid` (`manifest_invalid`). Ganze Zahlen und Datumswerte als
   Schlüssel laufen wie bisher. Die Grenze der Verschachtelung gilt ebenso für
   `jnpt-desktop.yaml`.
+
+- **JanuaPort/januaport#2067** — Das SDK im Sandbox-Image kennt
+  `januaport.objekt_lesen(ablage, schluessel, ziel)` für Läufe auf dem
+  Linux-Läufer mit Go-Wächter. Im zentralen Skript-Läufer meldet der Aufruf
+  `nicht_verfuegbar`, ebenso beim Rust-Wächter.
+
+**Beim Update:** Zuerst das Gateway aktualisieren (für Bibliothekspakete ab
+1.22.0), dann den Skript-Läufer. Die neue `docker-compose.yml` mit übernehmen:
+Ohne sie erreicht ein eigener Wert für `JNPT_SCRIPT_RUNNER_STORE_MAX_MB` den
+Abholer nicht, es gilt der Standard 4096.
 
 ## 1.4.2 — 2026-12-22 (JanuaPort/januaport#2109, #2110)
 
