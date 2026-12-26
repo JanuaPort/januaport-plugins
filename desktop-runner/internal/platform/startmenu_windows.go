@@ -62,7 +62,7 @@ func writeShellLink(path, target string) error {
 	if err != nil {
 		return err
 	}
-	system, err := windows.GetSystemDirectory()
+	system, err := Systemordner()
 	if err != nil {
 		return fmt.Errorf("startmenu system folder: %w", err)
 	}

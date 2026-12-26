@@ -22,10 +22,22 @@ func init() { _ = windows.SetDefaultDllDirectories(windows.LOAD_LIBRARY_SEARCH_S
 
 func main() { os.Exit(lauf(os.Args[1:])) }
 
+// arbeitsordner ist nur für Tests ersetzbar.
+var arbeitsordner = setupwin.Arbeitsordner
+
+// imSystemordner: Auch das Setup selbst hält keinen anderen Ordner fest.
+func imSystemordner() error {
+	system, err := arbeitsordner()
+	if err != nil {
+		return err
+	}
+	return os.Chdir(system)
+}
+
 func lauf(args []string) int {
-	// Auch das Setup selbst hält keinen Ordner fest.
-	if system, err := setupwin.Arbeitsordner(); err == nil {
-		_ = os.Chdir(system)
+	if imSystemordner() != nil {
+		fmt.Fprintln(os.Stderr, "Systemordner nicht verfügbar.")
+		return setup.CodeZurueck
 	}
 	modus, ok := aufruf(args)
 	if !ok {
@@ -51,7 +63,7 @@ func erhoeht() bool {
 
 func zusammensetzen(modus setup.Modus) (setup.Setup, setup.Eingabe, error) {
 	var leer setup.Setup
-	system, err := setupwin.Arbeitsordner()
+	system, err := arbeitsordner()
 	if err != nil {
 		return leer, setup.Eingabe{}, err
 	}

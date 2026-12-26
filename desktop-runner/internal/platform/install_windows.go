@@ -63,9 +63,9 @@ func registerAutostartTask(name, exe string, panel bool) error {
 	if e != nil {
 		return e
 	}
-	system, e := windows.GetSystemDirectory()
+	system, e := Systemordner()
 	if e != nil {
-		return winError("GetSystemDirectory", e)
+		return e
 	}
 	return registerTaskXML(name, taskDefinition(exe, sid.String(), system, panel), sid.String())
 }

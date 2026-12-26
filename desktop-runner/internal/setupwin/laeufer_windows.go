@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/windows"
-
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/platform"
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/setup"
 )
@@ -15,7 +13,10 @@ import (
 // Arbeitsordner ist der Systemordner, erfragt über die Windows-API und nicht über die Umgebung. Dort arbeitet jeder
 // Prozess, den das Setup startet, und das Setup selbst: Ein Arbeitsverzeichnis sperrt seinen Ordner gegen Umbenennen
 // und Löschen.
-func Arbeitsordner() (string, error) { return windows.GetSystemDirectory() }
+func Arbeitsordner() (string, error) { return systemordner() }
+
+// systemordner ist nur für Tests ersetzbar.
+var systemordner = platform.Systemordner
 
 // Laeufer steuert die laufenden Programme.
 type Laeufer struct{}
@@ -86,6 +87,10 @@ func (Laeufer) Starten(s setup.Start) error {
 			return err
 		}
 		return w.Starten()
+	}
+	// Ein leerer oder relativer Ordner würde den eigenen vererben.
+	if !filepath.IsAbs(s.Ordner) {
+		return errPfad
 	}
 	cmd := exec.Command(s.Exe, s.Argumente...)
 	cmd.Dir = s.Ordner
