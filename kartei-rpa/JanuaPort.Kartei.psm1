@@ -67,10 +67,23 @@ function Invoke-JnptRpc {
         'Accept'        = 'application/json, text/event-stream'
     }
     $body = ConvertTo-Json $Message -Depth 12 -Compress
-    $resp = Invoke-WebRequest -Uri $Endpoint -Method Post -Headers $headers `
-                -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) `
-                -TimeoutSec $TimeoutSec -UseBasicParsing
-    if ($resp.StatusCode -eq 202) { return $null }   # Notification: kein Rumpf
+    # Einer Weiterleitung folgt der Aufruf nicht, sie ist ein Fehler. Je nach
+    # PowerShell-Fassung kommt sie als Antwort oder als Ausnahme zurueck.
+    try {
+        $resp = Invoke-WebRequest -Uri $Endpoint -Method Post -Headers $headers `
+                    -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) `
+                    -TimeoutSec $TimeoutSec -UseBasicParsing `
+                    -MaximumRedirection 0 -ErrorAction SilentlyContinue
+        $status = [int]$resp.StatusCode
+    } catch {
+        $status = [int]$_.Exception.Response.StatusCode
+        if ($status -lt 300 -or $status -ge 400) { throw }
+    }
+    if ($status -ge 300 -and $status -lt 400) {
+        throw "Die Adresse leitet weiter (HTTP $status), Weiterleitungen werden nicht verfolgt. Als Endpoint die endgueltige Adresse der Anlage eintragen."
+    }
+    if ($status -eq 202) { return $null }   # Notification: kein Rumpf
+    if ($status -ne 200) { throw "Unerwartete Antwort der Anlage: HTTP $status." }
     $text = [Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
     if ($resp.Headers['Content-Type'] -match 'text/event-stream') {
         $text = (($text -split "`n") | Where-Object { $_.StartsWith('data:') } |
