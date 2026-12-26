@@ -29,7 +29,9 @@ func l6WorkDirTemp(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp(base, "jnpt-l6-")
+	// Mit Punkt: Go-Befehl und Wächter lassen solche Ordner beim Lesen des Quellbaums aus. Ohne ihn brachen sie ab,
+	// wenn der Ordner während ihres Gangs verschwand.
+	dir, err := os.MkdirTemp(base, ".jnpt-l6-")
 	if err != nil {
 		t.Fatal(err)
 	}

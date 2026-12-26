@@ -71,7 +71,10 @@ func TestWindowsZeigerBleibenAmOrt(t *testing.T) {
 func windowsQuellen(t *testing.T, wurzel string) quellen {
 	t.Helper()
 	q := quellen{fset: token.NewFileSet(), dateien: map[string]*ast.File{}, procs: map[string]bool{}, huellen: map[string]bool{}}
-	err := filepath.WalkDir(".", func(pfad string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(wurzel, func(pfad string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && pfad != wurzel && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
+			return fs.SkipDir
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(pfad, "_windows.go") {
 			return err
 		}
