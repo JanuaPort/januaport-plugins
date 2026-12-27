@@ -164,8 +164,8 @@ func TestPromoteWorkflow(t *testing.T) {
 	}
 	// JanuaPort/januaport#2163: vor dem Heben die Dateien laden, Summen und Herkunft prüfen; danach vergleichen.
 	heben := strings.Index(runs, "make_latest=true")
-	for _, v := range []string{"gh release download", "-p desktop-runner.exe", "-p jnpt-bedienfeld.exe", "-p SHA256SUMS", "-p provenance.jsonl",
-		"release-promote-check.sh summen", "for name in desktop-runner.exe jnpt-bedienfeld.exe", "gh attestation verify",
+	for _, v := range []string{"gh release download", "-p desktop-runner.exe", "-p jnpt-bedienfeld.exe", "-p JanuaPort-Setup.exe", "-p SHA256SUMS", "-p provenance.jsonl",
+		"release-promote-check.sh summen", "release-promote-check.sh exe", "for name in $exe", "gh attestation verify",
 		"--repo JanuaPort/januaport-plugins", "--signer-workflow JanuaPort/januaport-plugins/.github/workflows/desktop-runner-release.yml",
 		`--source-ref "refs/tags/$tag"`} {
 		if i := strings.Index(runs, v); i < 0 || i > heben {

@@ -20,7 +20,11 @@ func TestReleaseUndWindowsCI(t *testing.T) {
 	jobs := w["jobs"].(map[string]any)
 	stepText := func(job, marker string) string {
 		t.Helper()
-		for _, raw := range jobs[job].(map[string]any)["steps"].([]any) {
+		j, ok := jobs[job].(map[string]any)
+		if !ok {
+			t.Fatal("Release-Job fehlt", job)
+		}
+		for _, raw := range j["steps"].([]any) {
 			s := raw.(map[string]any)
 			name, _ := s["name"].(string)
 			if strings.Contains(name, marker) {
@@ -39,14 +43,25 @@ func TestReleaseUndWindowsCI(t *testing.T) {
 		if !strings.Contains(buildText, "-o out/"+exe) {
 			t.Fatal("Exe nicht gebaut", exe)
 		}
-		for _, required := range []string{"Test-Path -LiteralPath release/" + exe, "verify /pa release/" + exe, "Get-FileHash release/" + exe, "*" + exe + "`n"} {
+		for _, required := range []string{"Test-Path -LiteralPath release/" + exe, "verify /pa release/" + exe} {
 			if !strings.Contains(verifyText, required) {
-				t.Fatal("Existenz/Signatur/Summen", exe, required)
+				t.Fatal("Existenz/Signatur", exe, required)
 			}
 		}
 		if !regexp.MustCompile(`verify /pa release/` + regexp.QuoteMeta(exe) + `\s+if \(\$LASTEXITCODE -ne 0\) \{ throw '[a-z_]+invalid' \}`).MatchString(verifyText) {
 			t.Fatal("Signaturfehler wird nicht abgewiesen", exe)
 		}
+	}
+	// #2136: Die Summen über alle drei Dateien schreibt erst setup-sign, nach der Signatur des Setups.
+	setupText := stepText("setup-sign", "Signatursonde")
+	for _, required := range []string{"Test-Path -LiteralPath setup/JanuaPort-Setup.exe", "'desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe'",
+		`Get-FileHash -LiteralPath "release/$name"`, "*$name`n", "release/SHA256SUMS"} {
+		if !strings.Contains(setupText, required) {
+			t.Fatal("Existenz/Signatur/Summen des Setups", required)
+		}
+	}
+	if !regexp.MustCompile(`verify /pa setup/JanuaPort-Setup\.exe\s+if \(\$LASTEXITCODE -ne 0\) \{ throw '[a-z_]+invalid' \}`).MatchString(setupText) {
+		t.Fatal("Signaturfehler des Setups wird nicht abgewiesen")
 	}
 	if !strings.Contains(buildText, "./cmd/bedienfeld") {
 		t.Fatal("Bedienfeld-Build fehlt")
@@ -79,7 +94,11 @@ func TestReleaseUndWindowsCI(t *testing.T) {
 					key = "subject-path"
 				}
 				v := s["with"].(map[string]any)[key].(string)
-				for _, exe := range []string{"desktop-runner.exe", "jnpt-bedienfeld.exe"} {
+				names := []string{"desktop-runner.exe", "jnpt-bedienfeld.exe"}
+				if job == "publish" {
+					names = append(names, "JanuaPort-Setup.exe")
+				}
+				for _, exe := range names {
 					if !strings.Contains(v, exe) {
 						t.Fatal(job, "Artefakt/Provenance fehlt", exe)
 					}
@@ -91,27 +110,32 @@ func TestReleaseUndWindowsCI(t *testing.T) {
 			t.Fatal(job, "Artefakt/Provenance fehlt")
 		}
 	}
-	if !strings.Contains(stepText("publish", "Release mit Provenance"), "'jnpt-bedienfeld.exe'") {
-		t.Fatal("Bedienfeld nicht veröffentlicht")
-	}
-	sign := jobs["sign"].(map[string]any)
-	signActions := 0
-	for _, raw := range sign["steps"].([]any) {
-		step := raw.(map[string]any)
-		uses, _ := step["uses"].(string)
-		if strings.HasPrefix(uses, "azure/artifact-signing-action@") {
-			signActions++
-			with := step["with"].(map[string]any)
-			if with["files-folder"] != `${{ github.workspace }}\release` || with["files-folder-filter"] != "exe" || step["if"] != nil {
-				t.Fatal("Azure muss beide Exe verpflichtend signieren")
-			}
+	for _, exe := range []string{"'jnpt-bedienfeld.exe'", "'JanuaPort-Setup.exe'"} {
+		if !strings.Contains(stepText("publish", "Release mit Provenance"), exe) {
+			t.Fatal("nicht veröffentlicht", exe)
 		}
 	}
-	if signActions != 1 {
-		t.Fatal("Vorhandene Azure-Signatur fehlt")
-	}
-	if sign["environment"] != "release-signing" || sign["permissions"].(map[string]any)["id-token"] != "write" {
-		t.Fatal("Signierberechtigung")
+	// Zwei Signierjobs: sign die beiden EXE, setup-sign nur den Ordner des Setups (#2136).
+	for job, folder := range map[string]string{"sign": `${{ github.workspace }}\release`, "setup-sign": `${{ github.workspace }}\setup`} {
+		sign := jobs[job].(map[string]any)
+		signActions := 0
+		for _, raw := range sign["steps"].([]any) {
+			step := raw.(map[string]any)
+			uses, _ := step["uses"].(string)
+			if strings.HasPrefix(uses, "azure/artifact-signing-action@") {
+				signActions++
+				with := step["with"].(map[string]any)
+				if with["files-folder"] != folder || with["files-folder-filter"] != "exe" || step["if"] != nil {
+					t.Fatal("Azure muss die Exe verpflichtend signieren", job)
+				}
+			}
+		}
+		if signActions != 1 {
+			t.Fatal("Azure-Signatur fehlt", job)
+		}
+		if sign["environment"] != "release-signing" || sign["permissions"].(map[string]any)["id-token"] != "write" {
+			t.Fatal("Signierberechtigung", job)
+		}
 	}
 	text := string(b)
 	for _, v := range []string{"desktop-runner-v*", "^desktop-runner-v[0-9]+\\.[0-9]+\\.[0-9]+$", "GOOS: windows", "GOARCH: amd64", "CGO_ENABLED: '0'", "https://neu.codesigning.azure.net/", "signing-account-name: januaport-signing", "certificate-profile-name: ${{ env.SIGNING_PROFILE }}", "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "verify /pa", "signing_profile_missing", "Authenticode-signiert", "SHA256SUMS", "actions/attest-build-provenance@", "needs: sign"} {
