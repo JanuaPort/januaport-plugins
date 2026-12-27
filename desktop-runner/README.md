@@ -708,7 +708,7 @@ die die Anmeldung am PC eingeschaltet hat. Am Gerät noch nicht belegt.
 
 ### Anleitung für Anwender
 
-1. Öffnen Sie „JanuaPort Bedienfeld“ im Startmenü (oder klicken Sie das Symbol im Infobereich an).
+1. Öffnen Sie „JanuaPort“ im Startmenü (oder klicken Sie das Symbol im Infobereich an).
 2. Geben Sie beim ersten Mal die Adresse Ihrer Anlage ein, sofern Ihre IT sie nicht vorgegeben hat, und klicken Sie auf
    „Anmelden“. Ihr Browser öffnet sich. Bestätigen Sie dort nur, wenn dieselbe Zahl wie im Fenster erscheint. Meldet das
    Fenster, dass Sie nicht freigegeben oder gesperrt sind, und im Browser war das falsche Konto, klicken Sie auf
@@ -769,7 +769,78 @@ Bedienelemente. Beides geht nur, solange Sie angemeldet sind und JanuaPort läuf
 - **Voraussetzung:** Microsoft-Komponente WebView2 (bei Windows 11 dabei). Fehlt sie, sagt ein Hinweis das.
 - Schadprogramme im selben Windows-Konto kann die Anmeldung nicht aufhalten.
 
+## Setup unter Windows
+
+`JanuaPort-Setup.exe` installiert, aktualisiert und entfernt JanuaPort für **ein Windows-Konto** (JanuaPort/januaport#2136).
+Es enthält `desktop-runner.exe` und `jnpt-bedienfeld.exe` desselben Releases, ist wie diese von **JanuaPort GmbH** signiert
+und braucht keine Adminrechte. Releases bis 1.2.0 enthalten noch kein Setup. Noch nicht am Gerät belegt.
+
+### Anleitung für Anwender
+
+1. Laden Sie [JanuaPort-Setup.exe](https://github.com/JanuaPort/januaport-plugins/releases/latest/download/JanuaPort-Setup.exe)
+   herunter. Der Link gilt, sobald ein Release mit Setup als aktuell markiert ist.
+2. Starten Sie die Datei mit einem Doppelklick, **nicht** mit „Als Administrator ausführen“. Klicken Sie auf „Installieren“.
+3. Beim ersten Start kann Windows nachfragen (Browser-Warnung oder „Der Computer wurde durch Windows geschützt“). Fahren
+   Sie nur fort, wenn als Herausgeber **JanuaPort GmbH** angezeigt wird; sonst wenden Sie sich an Ihre IT.
+4. Danach finden Sie JanuaPort im Startmenü und als Symbol im Infobereich.
+
+**Aktualisieren:** Laden Sie das neuere Setup herunter und starten Sie es. JanuaPort wird kurz beendet und danach wieder
+gestartet; läuft gerade ein Skript, beginnt das Update danach. Mit Firmenkonto melden Sie sich danach neu an. Dieselbe
+Version lässt sich neu installieren; eine ältere ändert nichts.
+
+**Entfernen:** Windows-Einstellungen, „Installierte Apps“, „JanuaPort“, „Deinstallieren“. Ihre Anmeldung und Ihre Auswahl
+„Automatisch ausführen“ werden gelöscht. Auf einem Roboter-Rechner fragt das Setup, ob die Kopplung mit entfernt wird; Ihre
+IT muss das Gerät zusätzlich in der Verwaltung widerrufen.
+
+Nutzen mehrere Personen einen PC, braucht jede ein eigenes Windows-Konto und installiert JanuaPort dort selbst.
+
+### Anleitung für die IT
+
+Das Setup läuft im Konto der Person, die JanuaPort nutzt, auch still. Erhöht gestartet (auch aus einer
+Softwareverteilung mit Adminrechten) ändert es nichts und endet mit `4`.
+
+| Aufruf | Wirkung |
+|---|---|
+| `JanuaPort-Setup.exe` | Installieren oder Aktualisieren mit Dialogen |
+| `JanuaPort-Setup.exe still` | dasselbe ohne Dialoge |
+| `JanuaPort-Setup.exe entfernen` | Entfernen mit Rückfrage |
+| `JanuaPort-Setup.exe entfernen still` | Entfernen ohne Rückfrage; eine Kopplung bleibt |
+| `JanuaPort-Setup.exe entfernen still kopplung` | Entfernen samt Kopplung |
+
+Anmeldedaten und die Auswahl „Automatisch ausführen“ gehen beim Entfernen immer mit; „Installierte Apps“ ruft die Kopie im
+Programmordner (`%LOCALAPPDATA%\Programs\JanuaPort\Laeufer`) mit `entfernen` auf, für stille Läufe mit `entfernen still`.
+
+Rückgabewert abwarten (nicht `Start-Process -Wait`: das wartet auch auf den gestarteten Läufer):
+
+~~~powershell
+$p = Start-Process .\JanuaPort-Setup.exe -ArgumentList still -PassThru
+$null = $p.Handle
+$p.WaitForExit()
+$p.ExitCode
+~~~
+
+| Code | Bedeutung |
+|---|---|
+| `0` | fertig; im sichtbaren Lauf auch, wenn die Person abbricht |
+| `2` | ein Skript läuft noch (still nach höchstens 10 Minuten Warten, sichtbar nach Abbruch des Wartens); nichts geändert |
+| `3` | es ist schon eine neuere Version installiert; nichts geändert |
+| `4` | erhöht gestartet; nichts geändert |
+| `5` | Fehler, der vorherige Stand ist wiederhergestellt bzw. es wurde nichts geändert (auch unbekannter Aufruf) |
+| `6` | Fehler, und JanuaPort läuft nicht oder das ließ sich nicht belegen (auch unvollständiges Entfernen) |
+| `7` | ein anderes Setup läuft schon |
+
+Bei Fehlern steht ein fester Code `S-01` bis `S-16` im Dialog und auf der Fehlerausgabe.
+
+**Grenzen:** ein Setup gleichzeitig je Konto; ein stiller Lauf wartet höchstens 10 Minuten auf ein laufendes Skript. Startet
+der Autostart über den Rückfall (Registry-Eintrag statt Aufgabe), hat er kein vorgegebenes Arbeitsverzeichnis. Nach dem
+Entfernen bleibt eine Kopie des Setups im Temp-Ordner liegen. Fehlt die Microsoft-Komponente WebView2, installiert das
+Setup trotzdem und weist im sichtbaren Lauf darauf hin; das Fenster öffnet dann nicht. Das Setup aktualisiert sich nicht
+selbst, lädt nichts nach und installiert nicht für alle Benutzer.
+
 ## Einrichten unter Windows
+
+Für neue Installationen ist das [Setup](#setup-unter-windows) gedacht; der folgende Weg von Hand bleibt, etwa für
+Releases ohne Setup.
 
 `desktop-runner.exe` und `jnpt-bedienfeld.exe` aus demselben Release an einen
 dauerhaften Ort im Benutzerprofil in denselben Ordner legen. **Der Ordnername trägt keine
@@ -786,8 +857,9 @@ lokalen Halt-Zustand. Nach jedem Tausch der Exe-Dateien `install` erneut aufrufe
 damit beide Autostarteinträge und der Startmenü-Eintrag zu den neuen Dateien passen.
 Eine administrative Konsole ist nicht erforderlich.
 
-**Startmenü (#1653):** `install` legt für den Benutzer den Eintrag „JanuaPort Bedienfeld“ an
-(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\JanuaPort\JanuaPort Bedienfeld.lnk`, kein Admin nötig). Er startet
+**Startmenü (#1653):** `install` legt für den Benutzer den Eintrag „JanuaPort“ an
+(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\JanuaPort\JanuaPort.lnk`, kein Admin nötig; den früheren Eintrag
+„JanuaPort Bedienfeld“ entfernt er). Er startet
 `jnpt-bedienfeld.exe` aus dem Installationsordner mit dem Argument `zeigen`; der Autostart ruft ohne Argument und öffnet kein
 Fenster. Wer im Tray-Menü „Bedienfeld schließen“ gewählt hat, holt es damit zurück; `uninstall` entfernt den Eintrag (und den Ordner `JanuaPort` im Startmenü, wenn er leer ist), auch wenn ein
 Autostartweg beim Entfernen scheitert. **Läuft das Bedienfeld schon,** beendet sich ein zweiter Start sofort; mit `zeigen` bittet er das erste, sein Fenster nach vorn zu
@@ -1071,12 +1143,23 @@ einzeln, verlangt echte rote Tests und stellt Quellen byte-genau wieder her;
 nur bei exklusivem Zugriff ausführen. task-standard-user.ps1 erzeugt nur auf
 GitHub-Runnern ein temporäres Standardkonto.
 
-Tag desktop-runner-vX.Y.Z: beide Exe ohne CGO und mit `-H=windowsgui` bauen, dann Pflicht-Signatur beider Dateien über Azure
-OIDC/Microsoft Artifact Signing im Environment release-signing (nur für Tags
-desktop-runner-v* freigegeben), danach je Exe Existenzprüfung und
-`signtool verify /pa`. SHA256SUMS und Provenance binden beide finalen signierten
-Dateien. Fehlt eine Exe oder SIGNING_PROFILE, ist eine Signatur ungültig oder scheitert ein Schritt,
-bricht das Release ab; ein unsigniertes Release gibt es nicht.
+Tag desktop-runner-vX.Y.Z läuft als Kette (JanuaPort/januaport#2136), jeder Signierschritt über Azure OIDC/Microsoft
+Artifact Signing im Environment release-signing (nur für Tags desktop-runner-v* freigegeben):
+
+1. `build`: beide Exe ohne CGO und mit `-H=windowsgui`, ohne Signatur.
+2. `sign`: beide Exe signieren, je Exe Existenzprüfung und `signtool verify /pa`.
+3. `setup-build` (kein Environment, kein `id-token`, nur `contents: read`): `tools/signatur-pruefen.ps1` verlangt für beide
+   signierten Exe eine gültige Signatur mit Unterzeichner genau `JanuaPort GmbH`; erst dann baut `tools/setup-bauen.ps1` das
+   Setup mit diesen Dateien, ihren Prüfsummen und der Version des Tags und prüft, dass beide byte-gleich darin stehen.
+4. `setup-sign`: signiert **nur** das Setup (die Exe liegen nicht im Signierordner), prüft die Signatur und schreibt
+   `SHA256SUMS` über alle drei Dateien. Kein Checkout, kein Code aus dem Repo.
+5. `publish`: prüft `SHA256SUMS` und noch einmal, dass beide Exe byte-gleich im signierten Setup stehen; Provenance und
+   Release tragen alle drei Dateien.
+
+Fehlt eine Datei oder SIGNING_PROFILE, ist eine Signatur ungültig oder scheitert ein Schritt, bricht das Release ab; ein
+unsigniertes Release gibt es nicht. Ob Signatur und Freigabe des zweiten Signierschritts durchlaufen, zeigt erst das erste
+Release mit Setup. Der Wächter `scripts/check-release-setup.sh` hält Reihenfolge und Rechte fest (Tabellentest in
+`desktop-runner.yml`).
 
 ### Release auslösen (JanuaPort/januaport#1682)
 
@@ -1117,10 +1200,11 @@ macht nur der Workflow `desktop-runner-promote.yml` (nur Dispatch auf `main`, ke
 `po_freigabe` ist die https-URL des Threads/Kommentars mit dem PO-Ja; sie steht im Job-Summary und wird an die
 Release-Notizen angehängt („Auf Latest gehoben, PO-Freigabe: …“). `scripts/release-promote-check.sh` prüft vorher: Release
 `desktop-runner-v<version>` existiert, ist kein Draft, ist ein Pre-Release und hat `desktop-runner.exe`,
-`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`. Dann lädt der Workflow diese vier Dateien, prüft
-`SHA256SUMS` streng (genau die beiden EXE, je einmal, `sha256sum --check --strict`) und den Herkunftsnachweis beider EXE
+`jnpt-bedienfeld.exe`, `SHA256SUMS` und `provenance.jsonl`, ab Versionen nach 1.2.0 zusätzlich `JanuaPort-Setup.exe`
+(bis 1.2.0 darf kein Setup dabei sein). Dann lädt der Workflow diese Dateien, prüft `SHA256SUMS` streng (genau die EXE
+des Releases, je einmal, `sha256sum --check --strict`) und den Herkunftsnachweis jeder EXE
 (`gh attestation verify`, Aussteller `desktop-runner-release.yml`, Quelle `refs/tags/desktop-runner-v<version>`). Erst
-danach hebt er. Zum Schluss muss `releases/latest` der gehobene Tag sein, und die Digests seiner vier Dateien
+danach hebt er. Zum Schluss muss `releases/latest` der gehobene Tag sein, und die Digests seiner Dateien
 (`assets[].digest`) müssen den geprüften Dateien entsprechen (#2163). Scheitert diese letzte Prüfung, ist das Release
 **schon Latest**: Der Lauf ist rot, der Workflow nimmt nichts zurück; dann die Dateien am Release prüfen und das
 vorherige Release von Hand wieder auf Latest setzen.
@@ -1165,7 +1249,8 @@ Ab 0.4.0 prüft die Probe beide Exe zusammen; ältere Releases mit nur einer Exe
 werden abgewiesen. Im unveränderten manuellen Workflow die Version ausdrücklich
 auf das neue Release setzen (der historische Standard bleibt 0.1.0).
 Die Probe lädt beide Exe, `SHA256SUMS` und `provenance.jsonl` aus dem öffentlichen Release
-in `JanuaPort/januaport-plugins`. Vor jeder Ausführung verlangt sie SHA-256,
+in `JanuaPort/januaport-plugins`. Führt `SHA256SUMS` als dritte Zeile `JanuaPort-Setup.exe`, lädt sie auch das Setup,
+prüft nur dessen Prüfsumme und legt es daneben; ausgeführt wird es nicht. Vor jeder Ausführung verlangt sie SHA-256,
 Authenticode-Status `Valid`, den Herausgeber `JanuaPort GmbH` und
 `gh attestation verify` mit Repository, Release-Workflow und Tag als Herkunft.
 GitHub-Tokenrechte: nur `contents: read` und `attestations: read`.

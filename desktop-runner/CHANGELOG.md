@@ -5,7 +5,9 @@
 - **Setup unter Windows** (JanuaPort/januaport#2136): Programm `JanuaPort-Setup` zum Installieren, Aktualisieren und
   Entfernen je Windows-Konto ohne Adminrechte, auch still. Es ist noch nicht veröffentlicht und noch nicht am Gerät
   belegt. Autostart-Aufgaben, Startmenü-Verknüpfung und gestartete Programme arbeiten jetzt im Systemordner statt im
-  Programmordner; der Startmenü-Eintrag heißt „JanuaPort“.
+  Programmordner; der Startmenü-Eintrag heißt „JanuaPort“. Releases enthalten künftig zusätzlich die signierte
+  `JanuaPort-Setup.exe` mit genau den beiden veröffentlichten EXE; `SHA256SUMS`, Provenance, „Auf Latest heben“ und
+  Installationstest führen sie mit.
 - **Skripte mit Eingabefeldern** (JanuaPort/januaport#2202, Windows, nur mit Firmenkonto): Hat ein Skript Eingabefelder,
   öffnet „Starten“ eine Ansicht mit Titel, Beschreibung und Feldern; Fehler stehen am Feld, Eingaben werden nicht
   gespeichert. Der Titel aus dem Skript steht in Liste, Laufzeile, Rückfrage und Einwilligung, der technische Name klein

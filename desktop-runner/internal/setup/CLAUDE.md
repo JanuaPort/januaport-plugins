@@ -5,7 +5,7 @@
 Der Ablauf von Installieren, Aktualisieren und Entfernen je Windows-Konto (JanuaPort/januaport#2136, Paket B).
 Reine Fachlogik: kein Windows-Code, kein Netz, keine Pakete des Läufers (`importe_test.go`). Angeschlossen in
 `internal/setupwin` (Adapter) und `cmd/setup` (Dialoge, Nutzlast, Aufruf; [CLAUDE.md](../../cmd/setup/CLAUDE.md)).
-Der Release-Weg kommt in B-3.
+Den Release-Weg beschreibt ebenfalls `cmd/setup/CLAUDE.md`.
 
 Einstieg: `Setup.Run(Eingabe) Ergebnis`. Eingabe: Modus (`Sichtbar`, `Still`, `Entfernen`, `EntfernenStill`,
 `EntfernenStillKopplung`), Version, Nutzlast (zwei EXE mit SHA-256, Kopie des Setups), erhöht, WebView2 da.
