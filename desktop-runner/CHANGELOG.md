@@ -35,8 +35,8 @@
 
 **Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für
 Pins aus Git zusätzlich den Skript-Läufer ab 1.6.0. Beide vor den Geräten aktualisieren.
-**Noch offen:** Geteilte Bibliothekspakete sind durch Tests belegt, noch nicht auf einem echten Windows-Gerät.
-Der Betrieb in einer RDP-Sitzung ist nicht gemessen (JanuaPort/januaport#1780).
+**Belegt am 27.12.2026:** Geteilte Bibliothekspakete auf einem echten Windows-Gerät, samt Hochsetzen eines einzelnen Skripts.
+**Noch offen:** Der Betrieb in einer RDP-Sitzung ist nicht gemessen (JanuaPort/januaport#1780).
 
 - **Release-Punkte (BOX, 27.12.):** WebRTC-Probe samt Kontrolle vom 26.12. (WebView2 159.0.4402.78) gilt weiter, der Code von App-Fenster,
   Bedienfeld, Pipe und Prozessstart ist seit 1.1.0 unverändert; ebenso `wailsapp/go-webview2` v1.0.19 und die Python-Allowlist (3.12.10, 3.13.9).
