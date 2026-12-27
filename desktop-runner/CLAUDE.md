@@ -62,6 +62,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release), Heben auf Latest |
 | `../scripts/release-tag-check.sh`, `../scripts/release-promote-check.sh`, `../scripts/check-release-inputs.sh`, `../scripts/check-release-latest.sh`, `../scripts/check-release-pins.sh` (je mit `_test.sh`) | Prüflogik von Tag-Job und Promote, L1-Wächter, Latest-Regel (#1682), Pin-Wächter: jede Action auf Commit-SHA, `setup-go` in release-erreichbaren Workflows (Name, Tag-Auslöser, Ereignis `release`, Schreibrecht auch als `write-all` oder gar kein `permissions`-Block, samt aufgerufener Workflows) mit `cache: false`, weil ein vergifteter Actions-Cache sonst signierte Fremdbytes ergäbe (#1779); laufen im Workflow `release-latest` |
 | `internal/client/copied_contract.go`, `internal/client/canon_export.go`, `internal/client/package.go` | Stellen Kanonisierung, Gitobjektprüfung mit SHA-1DC und die geprüften Paketdateien bereit. Ordnerlisten höchstens 4 MiB (#2179). |
+| `internal/client/paket.go` | Öffnet die Lieferung eines Skript-Pins, mit oder ohne Bibliothekspaket (`openDelivery`, Invariante 35) |
 | `internal/client/types.go` | Definiert Drahttypen, striktes JSON und die Startregeln für Sitzung, Konto und Leerlauf. |
 | `internal/client/helpers.go`, `internal/client/questions.go`, `internal/pipe/questions.go` | Verbinden Skript-Rahmen mit Test-Ergebnissen, Bildschirmaufnahme und lokalen Rückfragen. |
 | `internal/client/element.go` | `jnpt.element` (#1919, Invariante 33): Rahmen `element`, Suche bis zur Frist, RAM-Platz für den Fensteraufbau und sein Versand |
@@ -77,7 +78,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/statefixture/statefixture.go` | Schreibt synthetische Zugangsdaten, signierte Manifeste und versiegelte App-Ablagen für paketübergreifende Tests. |
 | `internal/fensterio/CLAUDE.md` | Ordnet die weiteren Fensteradapter-Dateien ihren Aufgaben zu und beschreibt die persönliche PC-Anmeldung. |
 | `internal/hauptfenster/` | Hauptfenster der Anmeldung mit dem Firmenkonto (#2136): Zustandsmaschine, Texte, Seite ([CLAUDE.md](internal/hauptfenster/CLAUDE.md)) |
-| `internal/client/persoenlich*.go`, `anlage.go`, `pcsitzung.go` | Läufer ohne Kopplung: Warten, Abholung des Gerätetokens, Sitzungsende, Adressprüfung; HTTP-Seite der PC-Anmeldung im Fensterprozess (Invariante 35) |
+| `internal/client/persoenlich*.go`, `anlage.go`, `pcsitzung.go` | Läufer ohne Kopplung: Warten, Abholung des Gerätetokens, Sitzungsende, Adressprüfung; HTTP-Seite der PC-Anmeldung im Fensterprozess (Invariante 36) |
 | `internal/client/stilllegen.go`, `internal/platform/beenden_windows.go`, `cmd/bedienfeld/beenden_windows.go` | `beenden` für das Setup: Läufer und Bedienfeld schließen, nur ohne laufendes Skript |
 | `internal/platform/vorgabe*.go` | Vorgabe der IT für die Adresse der Anlage (Registry) |
 | `internal/fenster/speicher.go`, `internal/fensterio/inhalt_windows.go`, `haupt.go`, `haupt_windows.go` | Seite nur aus dem Arbeitsspeicher, Hauptfenster unter Windows, Verbindung zur Anlage und zur Pipe |
@@ -342,7 +343,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `DisallowUnknownFields`, keine Zusatz-/Doppelfelder, Nulls oder Folgedokumente.
     Golden: `internal/pipe/testdata/messages.json`. Keine Token-, Eingabe-, Pfad-
     oder Modusfelder; Status wird ausdrücklich projiziert, kein Bundle serialisiert. Die Zusatzfelder und Befehle
-    der PC-Anmeldung und die eine Ausnahme von „tokenfrei“ stehen in Invariante 35.
+    der PC-Anmeldung und die eine Ausnahme von „tokenfrei“ stehen in Invariante 36.
     L3-2: jeder rohe Rahmen wird am Läufer in Go geprüft. Setup nur aus erneut
     verifiziertem Windows-Manifest (v5; v4 nur als Upgrade-Cache), ohne `frei`, bei passendem Konto/Sitzung, online,
     ohne Halt/Pause und ohne belegten/reservierten Platz. Reservierung umfasst
@@ -398,7 +399,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Zugangsdaten-Lesen noch Pipe-Gespräch (`TestBedienfeldUIThreadOhneNetzUndBruecke`); `Host.Receive`
     blockiert nie, Gateway und lokaler Pfad haben getrennte Plätze (`TestHostAnhaltenBleibtBeiHaengendemGatewayBedienbar`),
     ein WebView2-Absturz (`ProcessFailed`) schließt nur das Fenster (`TestHostFailBrichtAbUndNimmtNichtsMehrAn`,
-    nativ `TestWindowsWebViewProzessabsturz`). B4: Über die Pipe gehen keine Zugangstoken (einzige Ausnahme: der Einmalschlüssel eines Klicks, Invariante 35); das Token wird erst beim
+    nativ `TestWindowsWebViewProzessabsturz`). B4: Über die Pipe gehen keine Zugangstoken (einzige Ausnahme: der Einmalschlüssel eines Klicks, Invariante 36); das Token wird erst beim
     Öffnen einer App gelesen (`TestReaderAppsDekodiertKeinToken`) und steht nie in Env, Kommandozeile,
     AdditionalBrowserArguments oder Benutzerdatenverzeichnis (`TestWindowsWebViewProzessbaumOhneTraeger`).
     Win32 via syscall/System32; x/sys/windows nur hinter Pipe und hinter der Tür.
@@ -1249,7 +1250,20 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     übergibt) und `envschutz_windows_test.go` (`TestWindowsEnvSchutz*`, `TestWindowsPythonInGeschuetzterUmgebung`),
     dazu `TestOpenStateVerdrahtetEnvSchutz`.
 
-35. Persönlicher Rechner: Anmeldung mit dem Firmenkonto (#2136, Windows). Ein Windows-Konto ist entweder gekoppelt oder persönlich (A12c).
+35. Geteilte Bibliothekspakete (JanuaPort/januaport#2224, Windows und Linux-Server). **Eine Stelle öffnet:**
+    `openDelivery` (`paket.go`), für `prepare`, `sandboxJob` und `executeReserved`. Erst die Skripthälfte gegen den Pin
+    (`packageFiles`), dann das Manifest; den Paketordner nennt **allein dessen Verweis** (feste Form, `packageRef`), nie
+    die Antwort; danach die zweite Hälfte gegen denselben Commit und diesen Ordner. Verweis ohne Hülle, Hülle ohne
+    Verweis, eigenes Lock oder `wheels` neben dem Verweis sind `ErrManifest`; falscher Ordner, anderer Commit,
+    Restbytes, fremde Dateien im Paketordner oder fehlendes Lock sind `ErrHash`. 128 MiB gelten vor dem Lesen,
+    entpackte Größe, Dateizahl und Baumbesuche zählen über beide Hälften (`packageBudget`). **Trennung:** Lock und
+    Wheels stehen nur in `delivery.libs` und gehen nur in `CheckWheels`/`libs` (Windows) bzw. `prepareWheels` (Linux),
+    nie in den Ordner `pin` oder den Job. **Fähigkeit:** `API.Package` sendet `X-Jnpt-Bibliothekspaket: 1` und verlangt,
+    dass Inhaltstyp und Inhalt passen; `API.AppPackage` sendet ihn nie und nimmt nur das Bündel. Ein PC-App-Bündel geht
+    nie durch `openDelivery`. Die Zerlegung der Hülle ist hier klein nachgebaut (eigenes Modul) und an
+    [contract/golden-paket](contract/golden-paket/README.md) festgenagelt. Tests: `paket_test.go`, `paket_linux_test.go`.
+
+36. Persönlicher Rechner: Anmeldung mit dem Firmenkonto (#2136, Windows). Ein Windows-Konto ist entweder gekoppelt oder persönlich (A12c).
     **Läufer** (`run` ohne `credential`, `client.Persoenlich`): wartet; die Anmeldung läuft im Fensterprozess. Er prüft die Adresse selbst (`PruefeAnlage`/`WaehleAnlage`:
     nur HTTPS ohne Zusätze; die Vorgabe der IT `SOFTWARE\Policies\JanuaPort\Desktop`, Wert `Anlage` (REG_SZ), HKLM vor HKCU, geht vor; unlesbar oder kaputt öffnet
     nichts) und nimmt sie nie während einer Sitzung an (A12b). Er erzeugt das Geheimnis im Arbeitsspeicher, gibt dem Fenster nur den Prüfwert (S256), holt das
@@ -1345,6 +1359,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | Fensteraufbau und `jnpt.element`, Invariante 33 (#1919) | oberflaeche: TestTabelleStreng, TestSuche, TestAufbau*, TestGolden*, FuzzTabelleLesen; client: TestElement*, TestAufbau*; `internal/client/test_bootstrap.py`; platform (Windows nativ): TestWindowsUIA*; Mutanten: probe/oberflaeche_mutations.py |
 | Anmeldeleiste #1321, mode nur a/b/leer, alte Kerne und Manifestwechsel | client: TestManifestAppModeAmHTTPAdapter, TestManifestV5GoldenRoundtrip; fensterio: TestRuntimeAppModeAusAktuellemManifest, TestRuntimeAppModeUmgehtPersonRequiredNicht, TestRuntimeWatchMeldetModuswechsel, TestAppModeNativVerdrahtet; Windows ohne GUI: TestSurfaceAnmeldeleisteNachModus, TestSurfaceModusAErzeugtKeineControls, TestSurfaceAnzeigemodusVerwirftAltenStand; BOX: TestWindowsWebViewAnmeldeleisteNachModus; Mutanten: leiste-immer, app-mode-ungueltig, anzeige-alter-stand |
 | B1: Git vor Spawn, Objektmenge/Modi/Namen | TestFalscherHashBrichtVorDemStartAb, TestPaketObjektmengeModiUndNamen, TestSHA1Collision, TestPaketMedientypAmHTTPAdapter, TestGoldenPaketeBytegenauUndManipulation |
+| Bibliothekspakete, eine Öffnungsstelle, Trennung, Fähigkeitskopf (#2224, Invariante 35) | TestPaketAblehnung, TestPaketManifestVerweisform, TestPaketPrepareAusGolden, TestPaketSandboxJobAusGolden, TestPaketKopfNurBeiSkriptPins, TestPaketContentType, TestPaketOhneVerweisUnveraendert, TestPaketAbgleichUndLaufOhneNetz, TestPaketGemeinsamerBibliothekseintrag |
 | Runtime/Lock/Umgebung | TestPythonAllowlistUndWheel, TestUmgebungVorJedemStart, TestUmgebungFehlendeZusaetzlicheDateien, TestWheelTagsLockUndManifestVerbote, TestWindowsPythonEchterStartUndManipulation |
 | Reine Wheels, `._pth` festgepinnt (#1392, W1–W3) | TestReineWheelsTagTabelle, TestReinesWheelBrauchtHashImLock, TestUiaProbeWheelNamen, TestReinesWheelEntpacktNurUnterLibs, TestPthDateiIstFestgepinnt; nativ: TestWindowsPthImWheelBleibtWirkungslos |
 | Unfertige Umgebung ohne Siegel wird ersetzt, Manipulation mit Siegel bleibt ErrHash (#1425) | TestAbbruchVorSiegelDerNaechsteAbgleichMachtDenPinBereit, TestAbbruchVorSiegelKaputtesPaketMachtKeineUmgebung, TestAbbruchVorSiegelEntferntVerweisNichtDessenZiel, TestManipulationMitSiegelBleibtErrHashUndWirdNichtRepariert |

@@ -46,7 +46,7 @@ Die Brücke kennt `folgelauf {pin}`; die Entscheidung, ob ein Mensch es eben aus
   `NewLogin` und Control-Anlage nutzen `anmeldung.Message("start")`; nach Abmelden bleibt „Abgemeldet.“.
 - `Login.Start` startet nur Hintergrundarbeit. `login_windows.go` ruft den Gerätekanal
   und den Systembrowser auf. `Surface`/`Login.Pump` führen nur native UI-Arbeit aus.
-  App-JavaScript kennt keinen Anmelde- oder Abmeldebefehl. Über die Pipe gehen keine Zugangstoken (einzige Ausnahme: der Einmalschlüssel eines Klicks, Invariante 35).
+  App-JavaScript kennt keinen Anmelde- oder Abmeldebefehl. Über die Pipe gehen keine Zugangstoken (einzige Ausnahme: der Einmalschlüssel eines Klicks, Invariante 36).
 - `loopback_windows.go` ist die einzige Listener-Ausnahme: genau einmal
   `net.Listen("tcp4", "127.0.0.1:0")`, nur vom Knopfdruck bis zum ersten passenden
   Rückruf oder höchstens fünf Minuten. `net/http` ist dort ausschließlich Server,

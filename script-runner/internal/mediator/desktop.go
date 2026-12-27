@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
+	"github.com/januaport/januaport-plugins/script-runner/internal/huelle"
 	"github.com/januaport/januaport-plugins/script-runner/internal/manifest"
 	"github.com/januaport/januaport-plugins/script-runner/internal/pins"
 	"github.com/januaport/januaport-plugins/script-runner/internal/store"
@@ -25,7 +26,7 @@ func (p desktopState) listed() contract.DesktopPinStatus {
 	// manifest declarations. Reusing a name must retain the new commit/path.
 	s := contract.DesktopPinStatus{
 		Name: p.pin.Name, Commit: p.pin.Commit, Path: p.pin.Path, Algo: p.pin.Algo,
-		State: p.state, Reason: p.reason, DeclaredTools: []string{},
+		State: p.state, Reason: p.reason, DeclaredTools: []string{}, Package: p.pkg,
 	}
 	if p.state == contract.StateReady && p.manifest != nil {
 		s.DeclaredTools = p.manifest.Tools
@@ -80,20 +81,76 @@ func (m *Mediator) evaluateDesktop(ctx context.Context, p pins.DesktopPin, cache
 	if hit {
 		return v
 	}
-	_, tree, err := m.store.DesktopPackage(ctx, p.Commit, p.Path, p.Algo)
-	if errors.Is(err, store.ErrDesktopTooLarge) {
-		v = verdict{state: contract.StateInvalid, reason: contract.ReasonManifestInvalid}
-	} else if err != nil {
-		v = invalidVerdict(err)
-	} else {
-		v = verifyDesktopManifest(tree, p.Name)
-	}
+	v = m.loadDesktop(ctx, p).verdict
 	if ctx.Err() == nil && v.state != contract.StatePending {
 		m.mu.Lock()
 		cache[k] = v
 		m.mu.Unlock()
 	}
 	return v
+}
+
+// desktopParts ist die bewertete Lieferung eines Geräte-Pins: das Bündel des
+// Skriptordners und, mit Verweis, das des Paketordners desselben Commits.
+type desktopParts struct {
+	verdict
+	script, libs []byte // libs nur mit Verweis
+	tooLarge     bool
+}
+
+// loadDesktop liest und bewertet einen Geräte-Pin. Bewertung und Paketroute
+// gehen denselben Weg.
+func (m *Mediator) loadDesktop(ctx context.Context, p pins.DesktopPin) desktopParts {
+	script, tree, err := m.store.DesktopPackage(ctx, p.Commit, p.Path, p.Algo)
+	if errors.Is(err, store.ErrDesktopTooLarge) {
+		return desktopParts{verdict: verdict{state: contract.StateInvalid, reason: contract.ReasonManifestInvalid}, tooLarge: true}
+	}
+	if err != nil {
+		return desktopParts{verdict: invalidVerdict(err)}
+	}
+	d := desktopParts{verdict: verifyDesktopManifest(tree, p.Name), script: script}
+	if d.state != contract.StateReady {
+		return d
+	}
+	if ref, shared := d.manifest.Package(); shared {
+		return m.addDesktopLibs(ctx, p, tree, ref, d)
+	}
+	return d
+}
+
+// addDesktopLibs prüft den Skriptordner neben dem Verweis und hängt das Bündel
+// des Paketordners an (#2224). Den Ordner nennt allein das geprüfte Manifest.
+// Lock und Wheels bleiben undurchsichtig: Geprüft wird nur die Form.
+func (m *Mediator) addDesktopLibs(ctx context.Context, p pins.DesktopPin, tree store.DesktopTree, ref manifest.PackageRef, d desktopParts) desktopParts {
+	// d.pkg steht, sobald das Lock gelesen ist; dann nennt es jede Bewertung.
+	invalid := func(v verdict) desktopParts {
+		v.pkg = d.pkg
+		return desktopParts{verdict: v}
+	}
+	tooLarge := func() desktopParts {
+		out := invalid(verdict{state: contract.StateInvalid, reason: contract.ReasonLibsTooLarge})
+		out.tooLarge = true
+		return out
+	}
+	if overlaps(p.Path, ref.Dir) || tree.Has(manifest.RequirementsFile) || tree.Has(store.WheelsDir) {
+		return invalid(verdict{state: contract.StateInvalid, reason: contract.ReasonLibsInvalid})
+	}
+	pkg, err := m.store.LoadLibsPackage(ctx, p.Commit, ref.Dir)
+	if err != nil {
+		return invalid(invalidVerdict(err))
+	}
+	d.pkg = &contract.PinPackage{Name: ref.Name, Number: ref.Number, LockSHA256: lockSHA256(pkg.Lock)}
+	libs, _, err := m.store.DesktopPackage(ctx, p.Commit, ref.Dir, p.Algo)
+	switch {
+	case errors.Is(err, store.ErrDesktopTooLarge):
+		return tooLarge()
+	case err != nil:
+		return invalid(invalidVerdict(err))
+	case !huelle.Fits(d.script, libs):
+		return tooLarge()
+	}
+	d.libs = libs
+	return d
 }
 
 func verifyDesktopManifest(tree store.DesktopTree, name string) verdict {
@@ -105,11 +162,9 @@ func verifyDesktopManifest(tree store.DesktopTree, name string) verdict {
 	if err != nil {
 		return invalidVerdict(err)
 	}
-	// Für Geräte gibt es noch keine Hülle: nie ein Bündel ohne Bibliotheken (#2224).
-	if _, shared := man.Package(); shared {
-		return verdict{state: contract.StateInvalid, reason: contract.ReasonLibsPackageUnsupported}
-	}
-	if tree.File(man.Entry) == nil || tree.File(man.Python) == nil || man.UsesLibs() && tree.File(manifest.RequirementsFile) == nil {
+	// Mit Verweis liegt das Lock im Paketordner, sonst im Skriptordner.
+	_, shared := man.Package()
+	if tree.File(man.Entry) == nil || tree.File(man.Python) == nil || man.UsesLibs() && !shared && tree.File(manifest.RequirementsFile) == nil {
 		return verdict{state: contract.StateInvalid, reason: contract.ReasonManifestInvalid}
 	}
 	// No call to the Linux libs adapter: wheel/runtime bytes remain opaque.
@@ -149,12 +204,13 @@ func (m *Mediator) desktopPackage(w http.ResponseWriter, r *http.Request) {
 		desktopError(w, 404)
 		return
 	}
-	b, tree, err := m.store.DesktopPackage(r.Context(), p.Commit, p.Path, p.Algo)
-	if errors.Is(err, store.ErrDesktopTooLarge) {
+	d := m.loadDesktop(r.Context(), p)
+	if d.tooLarge {
 		desktopError(w, 413)
 		return
 	}
-	if err != nil || verifyDesktopManifest(tree, p.Name).state != contract.StateReady {
+	// Ein Verweis ohne gemeldete Fähigkeit: nie ein Bündel ohne Bibliotheken.
+	if d.state != contract.StateReady || d.libs != nil && !libsCapable(r) {
 		desktopError(w, 404)
 		return
 	}
@@ -164,8 +220,19 @@ func (m *Mediator) desktopPackage(w http.ResponseWriter, r *http.Request) {
 		desktopError(w, 404)
 		return
 	}
-	w.Header().Set("Content-Type", "application/vnd.jnpt.gitobjects.v1")
-	_, _ = w.Write(b)
+	body, contentType := d.script, "application/vnd.jnpt.gitobjects.v1"
+	if d.libs != nil {
+		body, contentType = huelle.Write(d.script, d.libs), huelle.ContentType
+	}
+	w.Header().Set("Content-Type", contentType)
+	_, _ = w.Write(body)
+}
+
+// libsCapable: Der Kern hat die Fähigkeit „Bibliothekspaket“ gemeldet, genau
+// einmal mit genau diesem Wert (#2224).
+func libsCapable(r *http.Request) bool {
+	v := r.Header.Values(contract.HeaderLibsPackage)
+	return len(v) == 1 && v[0] == "1"
 }
 
 func parseDesktopQuery(r *http.Request) ([2]string, error) {

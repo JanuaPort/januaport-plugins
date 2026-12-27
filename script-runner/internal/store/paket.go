@@ -52,7 +52,7 @@ func (s *Store) LoadLibsPackage(ctx context.Context, commit, dir string) (LibsPa
 				return fail(err)
 			}
 			locked = true
-		case e.name == wheelsDir && e.mode == "40000":
+		case e.name == WheelsDir && e.mode == "40000":
 			if p.Wheels, err = w.wheels(e.id); err != nil {
 				return fail(err)
 			}

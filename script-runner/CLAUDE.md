@@ -670,7 +670,7 @@ Der gemeinsame `wanted/`-Satz ist die Vereinigung beider Listen, nicht der
 zuletzt gelesenen Liste. Vor seiner Veröffentlichung steht `repo_url` atomar
 bereit. Zwei verschiedene Repository-URLs ergeben keine Desktop-Freigabe.
 `internal/manifest.ParseDesktop` prüft die sechs Basisfelder plus `python`,
-Timeout 1–86400, optional ausschließlich `requirements.lock`, relative
+Timeout 1–86400, optional `requirements.lock` oder ein Paketverweis, relative
 Windows-kompatible Pfade, unbekannte Felder und weitere YAML-Dokumente.
 YAML-Typen werden ausdrücklich geprüft: Text und Werkzeugnamen als Strings,
 Timeout als Ganzzahl, ohne Bool-/Bruchzahl-Konvertierung durch yaml.v3.
@@ -706,6 +706,12 @@ gelesen wird. Das interne `DesktopTree` hält einen Objektgraphen und löst
 Dateien darin auf; geteilte Bäume werden nicht exponentiell in Pfadlisten
 expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 
+Mit Paketverweis (JanuaPort/januaport#2224) baut `mediator.loadDesktop` die Hülle
+aus Skript- und Paketordner desselben Commits; Bewertung und Paketroute gehen
+denselben Weg, die Abrufberechtigung wird weiter nach dem Lesen neu geprüft.
+`desktop_pins[].package` steht wie bei Skript-Pins, sobald das Lock gelesen ist.
+Regeln: [doc/bibliothekspakete.md](doc/bibliothekspakete.md).
+
 | Invariante / zweiter Berechtigungsweg | Test am echten Adapter |
 |---|---|
 | Desktop-Meta trägt immer Name/Commit/Pfad/Algorithmus aus der Pin-Datei; Deklarationen nur mit Freigabe; Neuanlage übernimmt keine alte Identität oder Paketberechtigung | `TestDesktopPinIdentityAndApprovalAtMCP`, `TestDesktopPinRecreatedIdentityAtMCP`, `TestDesktopSHA256AtHTTP`; Pflichtfelder auch leer: `TestDesktopPinStatusRequiredIdentity` |
@@ -716,6 +722,7 @@ expandiert. Die Paketreihenfolge ist deterministisch (siehe Vertrag).
 | Symlink/Gitlink/falscher Modus, unsichere Windows-Namen, Faltungskollision und mehr als 256 Kanten werden abgewiesen | `TestDesktopPackageNoSymlinkAtHTTP`, `TestDesktopPackageRejectsUnsafeObjects`, `TestDesktopPackageCaseCollisionAndDepth`, `TestDesktopPackageUnicodeCollision` |
 | ≤ 128 MiB einschließlich Kopf/Rahmen, darüber 413, vor Allokation prüfen | `TestDesktopPackageLimitAtHTTP`, `TestDesktopPackageLimitIncludesFraming` (exakt Grenze und Grenze + 1), `TestDesktopPackageSizeCheckedBeforeAllocation` (Allokationszähler) |
 | Ungültiges Manifest/fehlende Pflichtdatei öffnet keinen Paketweg; Fehler ohne Echo; Namensabweichung meldet `manifest_name` (#1555) | `TestDesktopInvalidManifestAtHTTP`, `TestDesktopMissingRequiredFilesAtHTTP` |
+| Paketverweis nur mit gültigem Paketordner und ohne eigenes Lock; Hülle nur auf genau einen Fähigkeitskopf, sonst 404; ohne Verweis bytegleich; 128 MiB samt Rahmen; Wheels bleiben undurchsichtig | `internal/mediator/paket_geraet_test.go` (`TestDevice*`) |
 | Desktop-Pins sind keine MCP-Werkzeuge und senden keinen Sandbox-Job; auch ein gleichnamiger lokaler Pin öffnet keinen Weg | `TestDesktopMetadataAndNoSandboxOrWheelExtraction` (zählender Unix-Adapter: 0 Jobs) |
 | Kein Aufruf des Bibliotheksadapters und kein Entpacken, auch nicht für Windows-Wheels | `TestDesktopWheelPreparationSeamZero` (Windows und `any`, 0 Vorbereitungen, leere Ready-/Staging-Ordner) |
 | HTTP-Clients nur für MCP, Taktgeber, Speicherboten, den ETL-Strom (`internal/mediator/etl.go`) und den privaten Apphost-Gatewayadapter; kein Paketindex | `TestNoDownloadClientInSource` |
@@ -886,7 +893,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
    `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
    vermittler 512m/256, abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
-   unverändert 512m/128 (Höhe prüft `checkSandbox`). Die Box- und die EBICS-Compose
+   unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
+   dazu `GOMEMLIMIT: 400MiB` (#2179, `TestPaketpruefungHatSpeicherziel`): Beide
+   öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie.
+   Der apphost trägt `GOMEMLIMIT: 200MiB` (#2245). Die Box- und die EBICS-Compose
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
    Wer der Compose einen
    neuen Schlüssel gibt, nimmt ihn bewusst ins Struct auf — das ist eine
@@ -1570,7 +1580,10 @@ Ausschnitt, keinen Offset. Integritätsfehler (`gitobjects.Objects`/`Verify`, fr
 ETag und jeder Status außer 200 sind **kein** `RejectedError`. In `fetchPackage` gilt (A3): Nur bei
 `RejectedError` und vorhandener alter Version (`old.files != nil`) liefert der Host die alte Version weiter aus
 (200) und fragt beim nächsten Abruf (frühestens nach fünf Sekunden) erneut an; ohne alte Version und bei allen
-anderen Fehlern bleibt es bei 503. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
+anderen Fehlern bleibt es bei 503. Ein Paket über `maxPackageBytes` (20 MiB, #2245) gilt als inhaltliche
+Abweisung mit der Regel `package_bytes` und leerem `file`: Es wird nicht geprüft, weil der Behälter nur 256 MB hat. Aus demselben Grund
+lesen und prüfen höchstens `maxLoads` (2) Abrufe zugleich; weitere warten innerhalb von `packageFlightTimeout`, danach
+503 wie bei jedem Abruffehler. Der Abruf selbst (Anfrage, 304, 404) wartet nicht. Eine gestoppte App (404) verliert ihre alte Version und bekommt sie nie zurück.
 Log (A4): `app_package_rejected app= file= rule= serving=<alter Commit> wanted=<neuer Commit>`, nie der Wert;
 je App und abgewiesenem Commit höchstens einmal je `rejectLogWindow` (eine Stunde), `Host.rejected` hält je App
 den letzten geloggten Commit und wird bei erfolgreichem Laden geleert. Integritätsfehler loggen
@@ -1580,6 +1593,8 @@ Live-Zeiger des Kerns, bis jemand handelt; der Kern prüft deshalb früh (andere
 | Invariante | Adaptertest |
 |---|---|
 | Geheimnisregeln: Tabellen „trifft nicht“/„trifft“, Mindestlängen, Wortgrenze, A2, Golden-Vektoren (#1942) | `TestSecretRulesIgnoreOrdinaryNames`, `TestSecretRulesNeedDigitOrUppercaseForNamedPrefixes`, `TestSecretRulesBoundaryInFront`, `TestSecretRulesMatchRealShapesInEveryContext`, `TestSecretRulesMinimumLengths`, `TestSecretRulesRejectedCandidateDoesNotHideRealOne`, `TestSecretRulesGoldenVectors` |
+| Paket über 20 MiB wird ungeprüft abgewiesen, die alte Version läuft weiter (#2245) | `TestOversizedPackageKeepsServingOldVersion`, `TestOversizedPackageWithoutOldVersionStays503`, `TestPackageLimitIsExact` |
+| Höchstens zwei Pakete werden zugleich gelesen und geprüft, Wartende kommen danach dran oder enden mit der Frist (#2245) | `TestAtMostTwoPackagesLoadAtOnce`, `TestWaitingForLoadSlotEndsWithDeadline`, `TestLoadSlotCoversVerification` |
 | Typisierte Abweisung ohne Wert, auch für `jnpt.app.json` (A5); Integritätsfehler ist ein anderer Fehler | `TestLoadPackageRejectionIsTypedAndCarriesNoValue`, `TestLoadPackageIntegrityFailureIsNotAContentRejection` |
 | Alte Version bei inhaltlicher Abweisung, 503 bei Integrität und Abruf, 404 nie alt, Log ohne Wert und gedrosselt (A3, A4) | `TestContentRejectionKeepsServingOldVersionAndRetries`, `TestRejectionLogNeverContainsTheValue`, `TestRejectionWithoutOldVersionStays503`, `TestIntegrityAndFetchErrorsNeverServeOldVersion`, `TestStoppedAppNeverGetsTheOldVersion`, `TestRejectionLogIsThrottledPerAppAndCommit` |
 | Hash und Pfad | `TestInvariant1VerifiedPackageAtHTTP` |

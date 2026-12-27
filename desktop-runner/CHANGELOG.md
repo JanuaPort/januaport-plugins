@@ -24,6 +24,23 @@
   `desktop-runner beenden` für Updates. Noch nicht am Gerät belegt.
   Auch auf gekoppelten Geräten ändern sich zwei Dinge: App-Fenster werden höchstens so groß wie der Arbeitsbereich des
   Bildschirms, und die Seite nach der App-Anmeldung sowie der Dialog „App ist nicht verfügbar“ sind neu formuliert.
+
+## 1.2.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179)
+
+**Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für
+Pins aus Git zusätzlich den Skript-Läufer ab 1.6.0. Beide vor den Geräten aktualisieren.
+**Noch offen:** Geteilte Bibliothekspakete sind durch Tests belegt, noch nicht auf einem echten Windows-Gerät.
+Der Betrieb in einer RDP-Sitzung ist nicht gemessen (JanuaPort/januaport#1780).
+
+- **Release-Punkte (BOX, 27.12.):** WebRTC-Probe samt Kontrolle vom 26.12. (WebView2 159.0.4402.78) gilt weiter, der Code von App-Fenster,
+  Bedienfeld, Pipe und Prozessstart ist seit 1.1.0 unverändert; ebenso `wailsapp/go-webview2` v1.0.19 und die Python-Allowlist (3.12.10, 3.13.9).
+  govulncheck für Windows: 0 Treffer.
+
+- **Geteilte Bibliothekspakete** (JanuaPort/januaport#2224): `jnpt-desktop.yaml` darf mit
+  `requirements: pakete/<name>/<nummer>/requirements.lock` auf Lock und `wheels/` eines Paketordners
+  desselben Commits verweisen. Dafür braucht es ein Gateway mit Paketunterstützung für Geräte.
+  Umgebungen, Siegel und der Lauf ohne Netz bleiben wie bisher.
+
 - **JanuaPort/januaport#2179** — Pakete von der Anlage: Die Ordnerlisten
   dürfen zusammen höchstens 4 MiB groß sein. Ein aktueller Kern liefert solche Pakete gar nicht erst aus.
 
@@ -55,7 +72,8 @@ von Zeitplänen und Ketten wirken erst an einem Kern ab 1.18.0; an älteren Kern
   erscheint 2 s lang keine neue Linkfrage.
 - **Zeiger bleiben während des Aufrufs am Ort** (JanuaPort/januaport#2157): Die Aufrufhüllen für Windows in App-Fenster,
   Bedienfeld, DPI, Startmenü-Eintrag und Job-Grenzen tragen die nötige Compiler-Anweisung oder sind selbst eine solche
-  Hülle. Verhalten sonst unverändert. Die nativen Proben sind am Gerät grün; eine Lastprobe steht noch aus.
+  Hülle. Verhalten sonst unverändert. Die nativen Proben sind am Gerät grün. Die Lastprobe lief
+  fehlerfrei. Sie belegt die Stabilität, nicht die Wirkung der Änderung.
 - **Fensteraufbau: Kennungen werden wie Beschriftungen gefiltert** (JanuaPort/januaport#2163). Eine Kennung aus
   `oberflaeche.json` bleibt immer, auch wenn sie dem Fensterhandle gleicht. Andere Kennungen erscheinen als `[variabel]`, wenn der Vergleich unvollständig ist, wenn sie
   eine längere Nummer enthalten (außer Win32-Steuerelementnummern) oder wenn eines ihrer Wörter im Abgleich steht, auch ohne Akzente und ab fünf Zeichen als Teil der Kennung.

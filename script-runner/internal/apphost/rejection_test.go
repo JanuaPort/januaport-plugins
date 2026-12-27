@@ -131,6 +131,55 @@ func TestContentRejectionKeepsServingOldVersionAndRetries(t *testing.T) {
 	}
 }
 
+// Ein zu großes Paket wird nicht ganz gelesen und nicht geprüft: Der Dienst hat 256 MB (JanuaPort/januaport#2245).
+func TestOversizedPackageKeepsServingOldVersion(t *testing.T) {
+	f := setup(t)
+	oldCommit := f.commit
+	requireStatus(t, f.get("/"), 200)
+	newCommit := f.publish(t, fileSpec{"index.html", "<h1>neu</h1>", ""}, fileSpec{"gross.txt", strings.Repeat("x", 32<<20), ""})
+	got := f.cycle(t)
+	if got.status != 200 || !strings.Contains(got.body, "<h1>app</h1>") {
+		t.Fatalf("%d %q, erwartet die alte Version", got.status, got.body)
+	}
+	lines := rejectedLines(f)
+	if len(lines) != 1 {
+		t.Fatalf("Logzeilen: %v", lines)
+	}
+	for _, want := range []string{"rule=package_bytes", "serving=" + oldCommit, "wanted=" + newCommit} {
+		if !strings.Contains(lines[0], want) {
+			t.Errorf("Logzeile ohne %q: %s", want, lines[0])
+		}
+	}
+}
+
+func TestOversizedPackageWithoutOldVersionStays503(t *testing.T) {
+	f := setup(t, fileSpec{"index.html", "x", ""}, fileSpec{"gross.txt", strings.Repeat("x", 32<<20), ""})
+	if got := f.cycle(t); got.status != 503 {
+		t.Fatalf("Status %d, erwartet 503", got.status)
+	}
+	if lines := rejectedLines(f); len(lines) != 1 || !strings.Contains(lines[0], "rule=package_bytes") {
+		t.Fatalf("Logzeilen: %v", lines)
+	}
+}
+
+// Genau an der Grenze liest der Dienst noch, ein Byte darüber nicht mehr. Der Inhalt ist
+// kein gültiges Paket, deshalb trennt die Logzeile die beiden Fälle.
+func TestPackageLimitIsExact(t *testing.T) {
+	for _, tc := range []struct {
+		size int
+		log  string
+	}{{20 << 20, "app_package_integrity"}, {20<<20 + 1, "app_package_rejected"}} {
+		f := setup(t)
+		f.mu.Lock()
+		f.data, f.commit = make([]byte, tc.size), strings.Repeat("f", 64)
+		f.mu.Unlock()
+		f.cycle(t)
+		if !strings.Contains(f.logs.String(), tc.log) {
+			t.Errorf("%d Byte: %s fehlt im Log", tc.size, tc.log)
+		}
+	}
+}
+
 func TestRejectionLogNeverContainsTheValue(t *testing.T) {
 	f := setup(t)
 	f.publish(t, fileSpec{"index.html", "x=" + openaiValue() + "\n", ""})
