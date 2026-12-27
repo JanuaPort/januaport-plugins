@@ -74,7 +74,6 @@ try {
             Assert-Rejected { Invoke-MitSignaturen @{ 'desktop-runner.exe' = $gut } @($a, (Join-Path $root 'fehlt.exe')) } 'signature_file_missing'
         }
         signatur_echt_unsigniert = {
-            if (-not $IsWindows) { Write-Host 'SKIP echte Authenticode-Fälle nur unter Windows'; return }
             $quelle = Join-Path $root 'leer.go'
             Set-Content -LiteralPath $quelle -Value "package main`n`nfunc main() {}"
             $unsigniert = Join-Path $root 'unsigniert.exe'
@@ -83,7 +82,6 @@ try {
             Assert-Rejected { & $pruefen -Datei $unsigniert } 'signature_invalid'
         }
         signatur_echt_fremd = {
-            if (-not $IsWindows) { Write-Host 'SKIP echte Authenticode-Fälle nur unter Windows'; return }
             # Gültig signiert, aber von Microsoft.
             Assert-Rejected { & $pruefen -Datei (Join-Path $PSHOME 'pwsh.exe') } 'publisher_invalid'
         }
@@ -122,6 +120,7 @@ try {
 
     foreach ($name in $tests.Keys) {
         if ($name -notlike $Only) { continue }
+        if ($name -like 'signatur_echt_*' -and -not $IsWindows) { Write-Host "SKIP $name (echtes Authenticode nur unter Windows)"; continue }
         try { & $tests[$name] | Out-Null } catch { Write-Host "FAIL $name"; throw }
         Write-Host "PASS $name"
     }
