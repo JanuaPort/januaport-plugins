@@ -51,6 +51,7 @@ type Engine struct {
 	activeCancel    context.CancelFunc
 	activeDone      chan struct{}
 	cancel          context.CancelFunc
+	widerrufe       []chan struct{} // guarded by mu; begonnene Widerrufe, auf die Run vor seinem Ende wartet
 	syncErr         error
 	envPruneFault   bool       // guarded by mu; wie pruneFault, für das Abräumen der Umgebungen (#1537)
 	envSchutzFault  bool       // guarded by mu; wie pruneFault, für das Nachholen der Rechte beim Start (#1780)
@@ -91,7 +92,10 @@ type Engine struct {
 func envKey(p Pin) string      { return p.Commit + "-" + sum([]byte(p.Path)) }
 func (e *Engine) view() Bundle { e.mu.Lock(); defer e.mu.Unlock(); return e.bundle }
 func (e *Engine) Revoke() error {
+	fertig := make(chan struct{})
+	defer close(fertig)
 	e.mu.Lock()
+	e.widerrufe = append(e.widerrufe, fertig) // vor cancel: Run sieht den Widerruf, bevor er endet
 	e.folge = nil
 	e.leereAufbauLocked()
 	if e.cancel != nil {
@@ -118,6 +122,18 @@ func (e *Engine) Revoke() error {
 		err = errors.Join(err, cache.PruneLibs())
 	}
 	return err
+}
+
+// warteAufWiderrufe hält Run auf, bis begonnene Widerrufe fertig sind: Mit Run endet der Prozess, ein halb gelöschter
+// Zustandsordner bliebe sonst liegen (JanuaPort/januaport#2130 P6).
+func (e *Engine) warteAufWiderrufe() {
+	e.mu.Lock()
+	offen := e.widerrufe
+	e.widerrufe = nil
+	e.mu.Unlock()
+	for _, fertig := range offen {
+		<-fertig
+	}
 }
 
 // Sync holt Konfiguration und Manifest, prüft sie und bereitet die Umgebungen der Pins vor. Fehler auf
@@ -1079,6 +1095,7 @@ func findJobPin(m Manifest, j Job) *Pin {
 	return nil
 }
 func (e *Engine) Run(ctx context.Context) error {
+	defer e.warteAufWiderrufe()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	e.mu.Lock()
@@ -1146,7 +1163,10 @@ func (e *Engine) Run(ctx context.Context) error {
 		}
 	}
 	syncNeeded := make(chan struct{}, 1)
+	herzschlag := make(chan struct{})
+	defer func() { cancel(); <-herzschlag }()
 	go func() {
+		defer close(herzschlag)
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
 		// Der Server hat seinen ersten Heartbeat bereits gesendet.

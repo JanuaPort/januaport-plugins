@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Widerruf räumt vollständig auf** (JanuaPort/januaport#2130): Wurde ein Gerät widerrufen, während der Läufer lief, blieb
+  der Zustandsordner teilweise liegen, weil der Prozess vor dem Ende des Löschens endete. Der Läufer wartet jetzt darauf
+  und wiederholt das Löschen bis zu 3 Sekunden lang, wenn eine Datei kurz gesperrt ist. Noch nicht am Gerät belegt.
 - **Setup unter Windows** (JanuaPort/januaport#2136): Programm `JanuaPort-Setup` zum Installieren, Aktualisieren und
   Entfernen je Windows-Konto ohne Adminrechte, auch still. Es ist noch nicht veröffentlicht und noch nicht am Gerät
   belegt. Autostart-Aufgaben, Startmenü-Verknüpfung und gestartete Programme arbeiten jetzt im Systemordner statt im
@@ -35,8 +38,8 @@
 
 **Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für
 Pins aus Git zusätzlich den Skript-Läufer ab 1.6.0. Beide vor den Geräten aktualisieren.
-**Noch offen:** Geteilte Bibliothekspakete sind durch Tests belegt, noch nicht auf einem echten Windows-Gerät.
-Der Betrieb in einer RDP-Sitzung ist nicht gemessen (JanuaPort/januaport#1780).
+**Belegt am 27.12.2026:** Geteilte Bibliothekspakete auf einem echten Windows-Gerät, samt Hochsetzen eines einzelnen Skripts.
+**Noch offen:** Der Betrieb in einer RDP-Sitzung ist nicht gemessen (JanuaPort/januaport#1780).
 
 - **Release-Punkte (BOX, 27.12.):** WebRTC-Probe samt Kontrolle vom 26.12. (WebView2 159.0.4402.78) gilt weiter, der Code von App-Fenster,
   Bedienfeld, Pipe und Prozessstart ist seit 1.1.0 unverändert; ebenso `wailsapp/go-webview2` v1.0.19 und die Python-Allowlist (3.12.10, 3.13.9).
