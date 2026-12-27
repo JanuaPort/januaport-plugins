@@ -37,7 +37,7 @@ try {
 # Attrappen neben der EXE, wie in einem Download-Ordner: Sie dürfen nicht geladen werden.
 foreach ($n in 'version.dll', 'comctl32.dll', 'uxtheme.dll', 'dwmapi.dll') { Set-Content -LiteralPath "$dir\konto\$n" -Value 'keine Bibliothek' }
 Set-Content -LiteralPath "$dir\konto\summen.txt" -Value @((Summe "$dir\laeufer-1.exe"), (Summe "$dir\laeufer-2.exe"))
-Copy-Item probe\setup-durchlauf-konto.ps1, probe\setup-aufgabe-probe.ps1 "$dir\konto\"
+Copy-Item probe\setup-durchlauf-konto.ps1, probe\setup-aufgabe-probe.ps1, probe\setup-rechte-probe.ps1 "$dir\konto\"
 
 $name = 'JnptSetup' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $kennwort = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + '!Aa1') -AsPlainText -Force
@@ -68,8 +68,15 @@ try {
         $dienst.Connect()
         $wurzel = $dienst.GetFolder('\')
         $rechte = $wurzel.GetSecurityDescriptor(4)
-        $verweigert = [regex]::new('D:[A-Z]*').Replace($rechte, "`$0(D;;0x6;;;$($konto.SID.Value))", 1)
-        $wurzel.SetSecurityDescriptor($verweigert, 0)
+        Write-Host "      Rechte des Aufgabenordners: $rechte"
+        # Die erste Maske, mit der Lesen geht und Anlegen verweigert ist, gilt.
+        $hergestellt = $false
+        foreach ($maske in '0x2', '0x6', '0x116', '0x10116') {
+            $wurzel.SetSecurityDescriptor([regex]::new('D:[A-Z]*').Replace($rechte, "`$0(D;;$maske;;;$($konto.SID.Value))", 1), 0)
+            Write-Host "      verweigert: $maske"
+            if ((AlsKonto 'setup-rechte-probe.ps1' 120000) -eq 0) { $hergestellt = $true; break }
+        }
+        if (-not $hergestellt) { throw 'rueckfall_nicht_herstellbar' }
     }
     Write-Host "Autostart-Weg der Probe: $weg"
     Set-Content -LiteralPath "$ordner\weg.txt" -Value $weg
