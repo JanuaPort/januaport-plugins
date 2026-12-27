@@ -9,7 +9,8 @@ $original = [IO.File]::ReadAllBytes($sourcePath)
 $source = [Text.Encoding]::UTF8.GetString($original)
 & $testPath -ReleaseDirectory $ReleaseDirectory -ReleaseVersion $ReleaseVersion
 $mutations = @(
-    @('panel_checksum_missing', "if (`$sums.Count -ne 2) { throw 'checksum_format' }", "if (`$sums.Count -gt 2) { throw 'checksum_format' }; if (`$sums.Count -eq 1) { return }"),
+    @('panel_checksum_missing', "if (`$lines.Count -lt 2 -or `$lines.Count -gt 3) { throw 'checksum_format' }", "if (`$lines.Count -gt 3) { throw 'checksum_format' }; if (`$lines.Count -eq 1) { return }"),
+    @('checksum_setup', "[regex]::Escape(`$names[`$i])", "'(?:desktop-runner\.exe|jnpt-bedienfeld\.exe|JanuaPort-Setup\.exe)'"),
     @('panel_arguments', "if (`$Panel -and `$arguments -ne '') { throw 'panel_arguments' }", ''),
     @('panel_run_arguments', "if (`$run -cne `$expected -and `$run -cne `$quoted) { throw 'run_command_invalid' }", ''),
     @('panel_task_missing', "if (-not `$present) { throw 'autostart_missing' }", ''),
