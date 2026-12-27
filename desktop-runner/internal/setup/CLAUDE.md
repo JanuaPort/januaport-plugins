@@ -90,7 +90,7 @@ nach dem Erfolg.
 
 `Prozesse` öffnet jeden Prozess einmal und prüft und beendet auf demselben Handle. `Einzeln` sperrt eine Datei im
 privaten Ordner des Kontos (kein globaler Name). `Baum` lagert die laufende EXE nach `%TEMP%` aus und löscht mit
-`client.RemoveTree`; liegt `%TEMP%` auf einem anderen Laufwerk, scheitert das Entfernen. `Zustand` liest nur über den
+`client.RemoveTree`; liegt `%TEMP%` auf einem anderen Laufwerk, weicht sie nach `%LOCALAPPDATA%\Temp` aus. `Zustand` liest nur über den
 Reader und widerruft über `client.Widerrufen`. `Herkunft` prüft Authenticode ohne Netzabruf.
 
 ## Prüfen

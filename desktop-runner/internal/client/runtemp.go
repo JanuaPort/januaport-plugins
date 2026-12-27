@@ -99,13 +99,13 @@ func (t RunTemps) Sweep() error {
 	return first
 }
 
+// RemoveTree ist removeTree für das Setup (#2136, Naht Baum): löscht einen Ordner, ohne einem Verweis zu folgen.
+func RemoveTree(path string) error { return removeTree(path) }
+
 // removeTree steigt nur in echte Verzeichnisse ab. Symlinks, Junctions und
 // andere Reparse-Punkte (Lstat meldet sie nicht als reines Verzeichnis) werden
 // als Verweis entfernt, nie betreten. Bewusst kein os.RemoveAll: dessen
 // Junction-Verhalten hat sich zwischen Go-Versionen geändert.
-// RemoveTree ist removeTree für das Setup (#2136, Naht Baum): löscht einen Ordner, ohne einem Verweis zu folgen.
-func RemoveTree(path string) error { return removeTree(path) }
-
 func removeTree(path string) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {

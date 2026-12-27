@@ -40,6 +40,29 @@ func TestWindowsBaumMitLaufenderKopie(t *testing.T) {
 	}
 }
 
+// Lässt sich die laufende Kopie nicht nach TEMP umbenennen (etwa weil TEMP auf einem anderen Laufwerk liegt), weicht
+// sie aus, und das Entfernen gelingt trotzdem.
+func TestWindowsBaumWeichtAusWennTempNichtGeht(t *testing.T) {
+	baum := filepath.Join(t.TempDir(), "Laeufer")
+	exe := kopie(t, baum, "JanuaPort-Setup.exe")
+	ausweich := filepath.Join(t.TempDir(), "neu", "Temp")
+	starte(t, exe, "warten")
+	b := Baum{
+		Selbst:   func() (string, error) { return exe, nil },
+		Temp:     filepath.Join(t.TempDir(), "fehlt"),
+		Ausweich: ausweich,
+	}
+	if err := b.Loeschen(baum); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(baum); !os.IsNotExist(err) {
+		t.Fatal("Baum übrig", err)
+	}
+	if e, err := os.ReadDir(ausweich); err != nil || len(e) != 1 {
+		t.Error("die laufende Kopie liegt nicht im Ausweichordner", e, err)
+	}
+}
+
 // Nur ein absoluter Ordner unterhalb einer Laufwerkswurzel ist ein Baum. Die Prüfung löscht nichts.
 func TestWindowsBaumZulaessig(t *testing.T) {
 	for pfad, want := range map[string]bool{

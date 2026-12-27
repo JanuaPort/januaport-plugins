@@ -12,10 +12,12 @@ import (
 	"github.com/januaport/januaport-plugins/desktop-runner/internal/client"
 )
 
-// Baum löscht Ordner samt Inhalt, ohne je einem Verweis zu folgen. Die Felder leer sind die laufende EXE und %TEMP%.
+// Baum löscht Ordner samt Inhalt, ohne je einem Verweis zu folgen. Die Felder leer sind die laufende EXE, %TEMP% und
+// %LOCALAPPDATA%\Temp.
 type Baum struct {
-	Selbst func() (string, error)
-	Temp   string
+	Selbst   func() (string, error)
+	Temp     string
+	Ausweich string
 }
 
 // baumFrist: So lange wird gelöscht, während Nachzügler (etwa die Prozesse eines Fensters) noch Dateien halten.
@@ -53,7 +55,8 @@ func (b Baum) Loeschen(pfad string) error {
 }
 
 // auslagern verschiebt die laufende EXE nach TEMP, wenn sie im Baum liegt: Umbenennen geht, Löschen nicht. Sie
-// bleibt dort liegen.
+// bleibt dort liegen. Umbenennen geht nur auf demselben Laufwerk; liegt TEMP woanders, weicht sie in den Temp-Ordner
+// unter %LOCALAPPDATA% aus, unter dem auch das Programm liegt.
 func (b Baum) auslagern(pfad string) error {
 	selbst := b.Selbst
 	if selbst == nil {
@@ -85,5 +88,24 @@ func (b Baum) auslagern(pfad string) error {
 	if temp == "" {
 		temp = os.TempDir()
 	}
-	return Dateien{}.Umbenennen(echt, filepath.Join(temp, "JanuaPort-Setup-"+rand.Text()+".exe"))
+	name := "JanuaPort-Setup-" + rand.Text() + ".exe"
+	erster := Dateien{}.Umbenennen(echt, filepath.Join(temp, name))
+	if erster == nil {
+		return nil
+	}
+	ausweich := b.Ausweich
+	if ausweich == "" {
+		lokal, err := os.UserCacheDir()
+		if err != nil {
+			return errors.Join(erster, err)
+		}
+		ausweich = filepath.Join(lokal, "Temp")
+	}
+	if err := os.MkdirAll(ausweich, 0o700); err != nil {
+		return errors.Join(erster, err)
+	}
+	if err := (Dateien{}).Umbenennen(echt, filepath.Join(ausweich, name)); err != nil {
+		return errors.Join(erster, err)
+	}
+	return nil
 }
