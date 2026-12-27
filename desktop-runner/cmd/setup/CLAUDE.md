@@ -22,16 +22,20 @@ Argument endet ohne Änderung mit Fehler. Rückgabewerte: siehe internal/setup; 
 - `rsrc_windows_amd64.syso` (Symbol, Manifest `asInvoker`, Common Controls 6, DPI) kommt aus
   [tools/icon](../../tools/icon/CLAUDE.md).
 
-## Nutzlast (für den Release-Bau, B-3)
+## Nutzlast und Release
 
-Ohne den Tag `nutzlast` baut das Programm ohne die EXE und endet beim Installieren mit S-16. Für das Release:
+Ohne den Tag `nutzlast` baut das Programm ohne die EXE und endet beim Installieren mit S-16. Gebaut wird mit Nutzlast
+allein durch [tools/setup-bauen.ps1](../../tools/setup-bauen.ps1) (`-Version -Laeufer -Bedienfeld -Aus`), für das Release
+und für die CI-Probe dasselbe Skript: Es legt die EXE nach `cmd/setup/nutzlast/` (git ignoriert dort alles außer
+`.gitignore`), baut mit `-trimpath -tags nutzlast` und `-ldflags "-H=windowsgui -X main.version -X
+main.pruefsummeLaeufer -X main.pruefsummeBedienfeld"`, prüft mit `setup-gegenprobe.ps1`, dass beide EXE byte-gleich im
+Ergebnis stehen, und räumt die Kopien wieder ab. Es prüft **keine** Signaturen.
 
-1. Die **signierten** `desktop-runner.exe` und `jnpt-bedienfeld.exe` nach `cmd/setup/nutzlast/` legen (dort ignoriert
-   git alles außer `.gitignore`).
-2. Bauen mit `-tags nutzlast` und `-ldflags "-H=windowsgui -X main.version=<Version> -X
-   main.pruefsummeLaeufer=<SHA-256> -X main.pruefsummeBedienfeld=<SHA-256>"`. Die Version ist die der
-   eingebetteten EXE, die Summen sind die der signierten Dateien (hex).
-3. Danach das Setup selbst signieren.
+Im Release (`.github/workflows/desktop-runner-release.yml`): `sign` signiert die EXE → `setup-build` (kein Environment,
+kein `id-token`) ruft erst `signatur-pruefen.ps1` (Status `Valid`, Unterzeichner genau `JanuaPort GmbH`), dann
+`setup-bauen.ps1` mit Tag-Version → `setup-sign` signiert nur das Setup und schreibt `SHA256SUMS` → `publish` wiederholt
+die Byte-Probe (eigener Code ohne Checkout). Reihenfolge und Rechte hält `scripts/check-release-setup.sh` fest; die
+Werkzeuge prüft `probe/setup-release-tests.ps1` (Windows-CI, mit `-Tools` auch gegen verfälschte Kopien).
 
 Der Ablauf samt Standardkonto ist in `probe/setup-durchlauf.ps1` (nur CI) nachgestellt. Die Prüfmaschine hat keine
 Anmeldesitzung, eine Aufgabe startet dort nicht: Der Durchlauf misst dann den Autostart-Rückfall (HKCU Run). Der Start

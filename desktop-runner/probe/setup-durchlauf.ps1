@@ -22,17 +22,9 @@ Baue "$dir\bedienfeld.exe" '' @('./cmd/bedienfeld')
 Set-Content -LiteralPath "$dir\kaputt.go" -Value "package main`n`nimport `"os`"`n`nfunc main() { os.Exit(1) }"
 Baue "$dir\kaputt.exe" '' @("$dir\kaputt.go")
 
-$nutzlast = 'cmd\setup\nutzlast'
-try {
-    foreach ($s in @(@('1', '0.1.0', 'laeufer-1.exe'), @('2', '0.2.0', 'laeufer-2.exe'), @('3', '0.3.0', 'kaputt.exe'))) {
-        Copy-Item "$dir\$($s[2])" "$nutzlast\desktop-runner.exe" -Force
-        Copy-Item "$dir\bedienfeld.exe" "$nutzlast\jnpt-bedienfeld.exe" -Force
-        $ld = "-X main.version=$($s[1]) -X main.pruefsummeLaeufer=$(Summe "$nutzlast\desktop-runner.exe") " +
-              "-X main.pruefsummeBedienfeld=$(Summe "$nutzlast\jnpt-bedienfeld.exe")"
-        Baue "$dir\konto\setup-$($s[0]).exe" $ld @('-tags', 'nutzlast', './cmd/setup')
-    }
-} finally {
-    Remove-Item "$nutzlast\desktop-runner.exe", "$nutzlast\jnpt-bedienfeld.exe" -ErrorAction SilentlyContinue
+# Dasselbe Bau-Skript wie im Release; die Signaturprüfung davor fehlt hier, die EXE sind unsigniert.
+foreach ($s in @(@('1', '0.1.0', 'laeufer-1.exe'), @('2', '0.2.0', 'laeufer-2.exe'), @('3', '0.3.0', 'kaputt.exe'))) {
+    & .\tools\setup-bauen.ps1 -Version $s[1] -Laeufer "$dir\$($s[2])" -Bedienfeld "$dir\bedienfeld.exe" -Aus "$dir\konto\setup-$($s[0]).exe"
 }
 # Attrappen neben der EXE, wie in einem Download-Ordner: Sie dürfen nicht geladen werden.
 foreach ($n in 'version.dll', 'comctl32.dll', 'uxtheme.dll', 'dwmapi.dll') { Set-Content -LiteralPath "$dir\konto\$n" -Value 'keine Bibliothek' }

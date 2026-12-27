@@ -1,4 +1,7 @@
 # Two unsigned executables; mandatory Azure signature; sums/provenance bind final bytes.
+# Dazu das Setup (JanuaPort/januaport#2136): build → sign (zwei EXE) → setup-build (prüft deren Signaturen und bettet
+# sie ein, ohne Environment und id-token) → setup-sign (signiert nur das Setup, SHA256SUMS über drei Dateien)
+# → publish. scripts/check-release-setup.sh hält Reihenfolge und Rechte fest.
 # Zwei Auslöser, ein Bau-Pfad (JanuaPort/januaport#1682):
 # - Tag-Push desktop-runner-v*: baut direkt (lokaler Weg).
 # - workflow_dispatch auf main (Cloud-Brains): Job "tag" prüft, legt den annotierten Tag an und startet
@@ -129,7 +132,7 @@ jobs:
           timestamp-digest: SHA256
           exclude-environment-credential: true
           exclude-azure-cli-credential: false
-      - name: Signatursonde, endgültige Prüfsumme und Notiz
+      - name: Signatursonde
         shell: pwsh
         run: |
           $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
@@ -140,18 +143,110 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'signature_invalid' }
           & $signtool.FullName verify /pa release/jnpt-bedienfeld.exe
           if ($LASTEXITCODE -ne 0) { throw 'panel_signature_invalid' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-windows-amd64
+          path: |
+            release/desktop-runner.exe
+            release/jnpt-bedienfeld.exe
+          if-no-files-found: error
+  setup-build:
+    needs: sign
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: desktop-runner/go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-windows-amd64
+          path: signiert
+      - name: Signaturen beider EXE vor dem Einbetten
+        shell: pwsh
+        run: ./desktop-runner/tools/signatur-pruefen.ps1 -Datei signiert/desktop-runner.exe, signiert/jnpt-bedienfeld.exe
+      - name: Setup mit den signierten EXE bauen
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^desktop-runner-v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'tag_invalid' }
+          $releaseVersion = $env:GITHUB_REF_NAME.Substring('desktop-runner-v'.Length)
+          ./desktop-runner/tools/setup-bauen.ps1 -Version $releaseVersion -Laeufer signiert/desktop-runner.exe -Bedienfeld signiert/jnpt-bedienfeld.exe -Aus setup/JanuaPort-Setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-setup-windows-amd64
+          path: setup/JanuaPort-Setup.exe
+          if-no-files-found: error
+  setup-sign:
+    needs: setup-build
+    runs-on: windows-latest
+    environment: release-signing
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      SIGNING_PROFILE: ${{ vars.SIGNING_PROFILE }}
+    steps:
+      - name: Signierprofil ist Pflicht
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_PROFILE)) { throw 'signing_profile_missing' }
+      # Die EXE liegen außerhalb des Signierordners setup\ und werden nie neu signiert.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-windows-amd64
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-setup-windows-amd64
+          path: setup
+      - name: Azure OIDC
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+      - name: Microsoft Artifact Signing
+        uses: azure/artifact-signing-action@29de24bf030cfee71b1ad0207ab4d69e74514a42
+        with:
+          endpoint: https://neu.codesigning.azure.net/
+          signing-account-name: januaport-signing
+          certificate-profile-name: ${{ env.SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\setup
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+      - name: Signatursonde, endgültige Prüfsummen und Notiz
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool_missing' }
+          if (-not (Test-Path -LiteralPath setup/JanuaPort-Setup.exe -PathType Leaf)) { throw 'setup_missing' }
+          & $signtool.FullName verify /pa setup/JanuaPort-Setup.exe
+          if ($LASTEXITCODE -ne 0) { throw 'setup_signature_invalid' }
+          Copy-Item -LiteralPath setup/JanuaPort-Setup.exe -Destination release
+          $sums = foreach ($name in 'desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe') {
+            (Get-FileHash -LiteralPath "release/$name" -Algorithm SHA256).Hash.ToLowerInvariant() + " *$name`n"
+          }
+          [IO.File]::WriteAllText("$pwd/release/SHA256SUMS", -join $sums, [Text.UTF8Encoding]::new($false))
           $note = 'Authenticode-signiert mit Microsoft Artifact Signing; signtool verify /pa bestanden.'
-          $hash = (Get-FileHash release/desktop-runner.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          $panelHash = (Get-FileHash release/jnpt-bedienfeld.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText("$pwd/release/SHA256SUMS", "$hash *desktop-runner.exe`n$panelHash *jnpt-bedienfeld.exe`n", [Text.UTF8Encoding]::new($false))
-          [IO.File]::WriteAllText("$pwd/release/RELEASE-NOTES.txt", "Desktop-Läufer und Bedienfeld für Windows/amd64. Beide Exe aus diesem Release im selben Ordner installieren.`n`n$note`n", [Text.UTF8Encoding]::new($false))
+          [IO.File]::WriteAllText("$pwd/release/RELEASE-NOTES.txt", "Desktop-Läufer für Windows/amd64. JanuaPort-Setup.exe installiert, aktualisiert und entfernt ihn für das eigene Windows-Konto; die beiden enthaltenen Exe liegen zusätzlich einzeln bei (im selben Ordner installieren).`n`n$note`n", [Text.UTF8Encoding]::new($false))
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-windows-amd64
           path: release/*
           if-no-files-found: error
   publish:
-    needs: sign
+    needs: setup-sign
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -164,13 +259,25 @@ jobs:
           path: release
       - name: Prüfsumme der finalen Bytes
         working-directory: release
-        run: sha256sum --check SHA256SUMS
+        run: sha256sum --check --strict SHA256SUMS
+      - name: Gegenprobe, beide EXE byte-gleich im signierten Setup
+        working-directory: release
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          setup = pathlib.Path('JanuaPort-Setup.exe').read_bytes()
+          for name in ('desktop-runner.exe', 'jnpt-bedienfeld.exe'):
+              teil = pathlib.Path(name).read_bytes()
+              if not teil or teil not in setup:
+                  sys.exit('nutzlast_fehlt: ' + name)
+          PY
       - uses: actions/attest-build-provenance@9d57eef8c06cd9d6b433effeeb7a6a77b3ff94ad
         id: provenance
         with:
           subject-path: |
             release/desktop-runner.exe
             release/jnpt-bedienfeld.exe
+            release/JanuaPort-Setup.exe
       - name: Release mit Provenance
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
@@ -183,7 +290,7 @@ jobs:
               ...context.repo, tag_name: tag, name: tag,
               body: fs.readFileSync('release/RELEASE-NOTES.txt', 'utf8'), draft: true, prerelease: true
             });
-            for (const name of ['desktop-runner.exe', 'jnpt-bedienfeld.exe', 'SHA256SUMS']) {
+            for (const name of ['desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe', 'SHA256SUMS']) {
               await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name, data: fs.readFileSync('release/' + name)});
             }
             await github.rest.repos.uploadReleaseAsset({...context.repo, release_id: release.data.id, name: 'provenance.jsonl', data: fs.readFileSync(process.env.PROVENANCE)});

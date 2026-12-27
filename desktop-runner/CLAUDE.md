@@ -34,7 +34,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/lastrun.go`, `internal/panel/lastrun.go` | Zuletzt gelaufen je Setup (#1398): Speicherstand des Läufers (seit Start) und Menüzeile, nur Zeitpunkt und Status |
 | `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess mit gefiltertem Token (Invariante 34)/Job Object, COM/HKCU |
 | `internal/platform/install.go`, `internal/platform/other.go` | Windows-Nähte und Fail-closed-Stubs für andere Systeme |
-| `internal/platform/startmenu.go`, `internal/platform/startmenu_windows.go` | Startmenü-Eintrag „JanuaPort Bedienfeld“ (#1653, Invariante 17): Naht `StartMenu`, Dateiteil `startMenuEntry` (Anlegen, Überschreiben, Aufräumen, Rücknahme; Linux-testbar), nativ nur `IShellLink`/`IPersistFile` (`writeShellLink`) und der Ordner `FOLDERID_Programs` |
+| `internal/platform/startmenu.go`, `internal/platform/startmenu_windows.go` | Startmenü-Eintrag „JanuaPort“ (#1653, Invariante 17): Naht `StartMenu`, Dateiteil `startMenuEntry` (Anlegen, Überschreiben, Aufräumen, Rücknahme; Linux-testbar), nativ nur `IShellLink`/`IPersistFile` (`writeShellLink`) und der Ordner `FOLDERID_Programs` |
 | `internal/panel/instance.go`, `cmd/bedienfeld/instance_windows.go` | Einzelinstanz des Bedienfelds (#1653, Invariante 16): reines Urteil `InstanceName`/`Duplicate`, nativ das benannte Mutex (`CreateMutexW`) und die SID aus dem Token |
 | `rsrc_windows_amd64.syso`, `cmd/bedienfeld/rsrc_windows_amd64.syso`, `tools/icon/` | Windows-Icon-Ressource beider Exe (#1654, Invariante 30): eingecheckte `.syso` (nur im Windows/amd64-Bau), Erzeuger als eigenes Modul, siehe [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md) |
 | `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
@@ -59,8 +59,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | probe/mutations.py | Negativtests unter entfernten Sperren, exakte Wiederherstellung |
 | `probe/installtest.ps1`, `probe/installtest-tests.ps1`, `probe/installtest-fixture.ps1`, `probe/installtest-mutations.ps1` | Manueller Release-Installationstest, Offline-Adaptertests und isolierte Mutationen |
 | `contract/README.md`, `contract/contract_test.go`, `contract/go.mod` | Vertrag/Goldens, eigenständiges D0-Testmodul |
-| `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release), Heben auf Latest |
+| `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release; EXE und Setup, Invariante 17), Heben auf Latest |
 | `../scripts/release-tag-check.sh`, `../scripts/release-promote-check.sh`, `../scripts/check-release-inputs.sh`, `../scripts/check-release-latest.sh`, `../scripts/check-release-pins.sh` (je mit `_test.sh`) | Prüflogik von Tag-Job und Promote, L1-Wächter, Latest-Regel (#1682), Pin-Wächter: jede Action auf Commit-SHA, `setup-go` in release-erreichbaren Workflows (Name, Tag-Auslöser, Ereignis `release`, Schreibrecht auch als `write-all` oder gar kein `permissions`-Block, samt aufgerufener Workflows) mit `cache: false`, weil ein vergifteter Actions-Cache sonst signierte Fremdbytes ergäbe (#1779); laufen im Workflow `release-latest` |
+| `tools/signatur-pruefen.ps1`, `tools/setup-bauen.ps1`, `tools/setup-gegenprobe.ps1`, `probe/setup-release-tests.ps1`, `probe/setup-durchlauf.ps1` | Release-Setup (#2136): Signaturprüfung vor dem Einbetten, ein Bau-Skript für Release und CI-Probe, Byte-Probe; Tests der Werkzeuge und Standardkonto-Durchlauf (nur CI) |
+| `../scripts/check-release-setup.sh` (mit `_test.sh`) | Wächter über den Release-Ablauf mit Setup (Reihenfolge, Rechte je Job, Environment nur an den Signierjobs, kein Repo-Code bei `id-token`, Prüfung vor dem Bau); läuft in `desktop-runner.yml` |
 | `internal/client/copied_contract.go`, `internal/client/canon_export.go`, `internal/client/package.go` | Stellen Kanonisierung, Gitobjektprüfung mit SHA-1DC und die geprüften Paketdateien bereit. Ordnerlisten höchstens 4 MiB (#2179). |
 | `internal/client/paket.go` | Öffnet die Lieferung eines Skript-Pins, mit oder ohne Bibliothekspaket (`openDelivery`, Invariante 35) |
 | `internal/client/types.go` | Definiert Drahttypen, striktes JSON und die Startregeln für Sitzung, Konto und Leerlauf. |
@@ -505,7 +507,13 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `probe/startmenue_icon_mutations.py` (`menu-*`, `eintrag-*`). Nur nativ prüfbar: der Eintrag im Startmenü des Benutzers.
     Release baut beide ohne CGO und mit `-H=windowsgui` (Invariante 19); vorhandene Azure-
     Signatur für beide, je Exe Existenz und `signtool verify /pa` als Pflicht.
-    SHA256SUMS und Provenance binden beide finalen signierten Dateien.
+    **Setup im Release (#2136):** `build` → `sign` → `setup-build` (kein Environment, kein `id-token`, nur `contents: read`;
+    erst `tools/signatur-pruefen.ps1` mit Unterzeichner genau `JanuaPort GmbH`, dann `tools/setup-bauen.ps1`) →
+    `setup-sign` (signiert nur das Setup, kein Checkout, schreibt `SHA256SUMS`) → `publish` (prüft Summen und noch einmal
+    die Byte-Gleichheit beider EXE im Setup, ohne Checkout). SHA256SUMS und Provenance binden alle drei finalen Dateien.
+    Die EXE werden nie neu signiert. Wächter: `scripts/check-release-setup.sh`. Heben (`release-promote-check.sh`): Releases
+    bis 1.2.0 haben kein Setup und dürfen keins haben, spätere brauchen es; der Installationstest liest zwei oder drei
+    Summenzeilen.
     `TestReleaseUndWindowsCI`, Install-Paartests und `probe/l6_mutations.py`;
     echte COM/HKCU-Proben über die bestehende Standardkonto-Sonde, PS-Adaptertests
     mit Argument-/Summen-Negativfällen. Fristen des Installtests unverändert.
@@ -520,8 +528,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     ist an Tags gebunden, und `installtest.ps1` verifiziert die Provenance mit `--source-ref
     refs/tags/desktop-runner-v<version>`; ein Bau am main-Lauf hätte beides gebrochen. Jedes Release ist
     Pre-Release (`prerelease: true`, `make_latest: "false"`); Latest hebt nur `desktop-runner-promote.yml`
-    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). Vor dem Heben lädt er die vier Dateien,
-    prüft `SHA256SUMS` streng und den Herkunftsnachweis beider EXE (`attestations: read`), danach vergleicht er die
+    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). Vor dem Heben lädt er die Dateien des Releases,
+    prüft `SHA256SUMS` streng und den Herkunftsnachweis jeder EXE (`attestations: read`), danach vergleicht er die
     Digests der Dateien von latest damit; scheitert erst das, ist das Release schon Latest und nichts wird
     zurückgenommen (#2163). L1: Eingaben nur über `env:`
     (`check-release-inputs.sh`, `TestReleaseDispatchWeg`, `TestPromoteWorkflow`). Stolperfalle: Das Ruleset
