@@ -1,5 +1,13 @@
 # Linux-Server-Läufer
 
+## Unveröffentlicht
+
+- JanuaPort/januaport#2249 Ein Skriptordner mit der Windows-Python-ZIP läuft
+  jetzt auch als Sandbox-Pin: Die ZIP aus dem Feld `python` geht nicht in den
+  Job und zählt nicht zur Grenze. Ist der Skriptordner trotzdem zu groß
+  (1000 Dateien, 4 MiB ohne Bibliotheken), nennt das Lauf-Log den Grund statt
+  nur `refused/state`.
+
 ## 0.3.0 — 2026-12-27
 
 **Kompatibilität:** Vertrag 7 gilt an einem Kern ab 1.18.0; an einem Kern mit

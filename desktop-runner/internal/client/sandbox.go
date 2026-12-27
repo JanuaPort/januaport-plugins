@@ -171,15 +171,20 @@ func sandboxJob(raw []byte, p Pin, input json.RawMessage) (sandboxPackage, int, 
 	if pm.Requirements != "" && len(wheels) == 0 {
 		return sandboxPackage{}, 0, errMissingLock
 	}
+	// Die Sandbox nimmt Python aus dem Image. Die ZIP für Windows allein läge
+	// über der Grenze und schlösse einen Ordner für beide Plattformen aus.
+	if strings.HasSuffix(pm.Python, ".zip") {
+		delete(files, pm.Python)
+	}
 	if len(files) > 1000 {
-		return sandboxPackage{}, 0, ErrManifest
+		return sandboxPackage{}, 0, errSandboxSize
 	}
 	job := frame.Job{Type: frame.TypeJob, Entry: pm.Entry, Input: input}
 	total := 0
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		total += len(files[path])
 		if total > 4<<20 {
-			return sandboxPackage{}, 0, ErrManifest
+			return sandboxPackage{}, 0, errSandboxSize
 		}
 		job.Files = append(job.Files, frame.File{Path: path, DataB64: base64.StdEncoding.EncodeToString(files[path])})
 	}
@@ -214,7 +219,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 		logManifest("Sandbox-Paket")
 		r = finish(r, "refused", "state")
 		switch err {
-		case errMissingLock:
+		case errMissingLock, errSandboxSize:
 			r.Log = err.Error()
 		case errPackageTools:
 			r.Log = "Werkzeugliste im Paket weicht vom Manifest-Pin ab"

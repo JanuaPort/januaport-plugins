@@ -1701,7 +1701,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   zu `refused/state` mit festem Grund im Lauf-Log (#2075).
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
 - V3 (#2066) gilt auf beiden Wegen durch `executeSandbox`. `sandboxJob` trennt
-  `requirements.lock` und `wheels/` vor dem Rahmenlimit (1000 Dateien, 4 MiB).
+  `requirements.lock`, `wheels/` und die ZIP aus dem Feld `python` vor dem
+  Rahmenlimit (1000 Dateien, 4 MiB; darüber `errSandboxSize` im Lauf-Log, #2249).
   Paketdeckel 128 MiB. `wheels_linux.go` verwendet `laufkern/libs.NewPlan`
   und prüft die SHA-256 jedes Wheels auch beim Treffer. Nur `plan.Lock.Hash`
   (64 kleine Hexzeichen) bestimmt `job.Libs` und das Segment in `/libs/HASH`.
