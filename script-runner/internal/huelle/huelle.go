@@ -31,8 +31,11 @@ const (
 // die Kennung wäre als Länge weit über der Grenze.
 func Is(b []byte) bool { return bytes.HasPrefix(b, []byte(Magic)) }
 
-// Write setzt die Hülle zusammen (Tests und Golden; im Betrieb schreibt sie
-// der Kern).
+// Fits sagt, ob die Hülle aus beiden Bündeln in MaxBytes passt.
+func Fits(script, pkg []byte) bool { return len(Magic)+8+len(script)+len(pkg) <= MaxBytes }
+
+// Write setzt die Hülle zusammen. Für Speicher-Pins schreibt sie der Kern, für
+// Geräte-Pins aus git der Vermittler (nach Fits).
 func Write(script, pkg []byte) []byte {
 	out := make([]byte, 0, len(Magic)+8+len(script)+len(pkg))
 	out = append(out, Magic...)

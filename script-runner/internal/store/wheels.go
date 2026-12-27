@@ -15,8 +15,8 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 )
 
-// wheelsDir ist der Ordner mit den Wheels direkt im Pin-Ordner (#1041).
-const wheelsDir = "wheels"
+// WheelsDir ist der Ordner mit den Wheels direkt im Pin-Ordner (#1041).
+const WheelsDir = "wheels"
 
 // MaxWheelFiles begrenzt die Zahl der Wheels eines Pins. Die Größe der
 // einzelnen Wheels und des entpackten Locks begrenzt laufkern/libs.
@@ -50,7 +50,7 @@ func (s *Store) ListWheels(ctx context.Context, commit, path string) ([]WheelRef
 	}
 	var wheelsID string
 	for _, e := range entries {
-		if e.name != wheelsDir {
+		if e.name != WheelsDir {
 			continue
 		}
 		if e.mode != "40000" {

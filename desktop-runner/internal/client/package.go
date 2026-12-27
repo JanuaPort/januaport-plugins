@@ -7,9 +7,20 @@ import (
 	"strings"
 )
 
+// packageMaxBytes begrenzt eine Lieferung und, was aus ihr entpackt wird.
+const packageMaxBytes = 128 << 20
+
+// packageBudget zählt Baumbesuche, Dateien und entpackte Bytes; bei einer
+// Lieferung mit Bibliothekspaket über beide Bündel.
+type packageBudget struct{ trees, files, bytes int }
+
 // PackageFiles exposes bytes only after the complete contract verifier passed.
 // Traversal follows the script-runner store design, with no git subprocess.
 func PackageFiles(b []byte, p Pin) (map[string][]byte, error) {
+	return packageFiles(b, p, &packageBudget{})
+}
+
+func packageFiles(b []byte, p Pin, budget *packageBudget) (map[string][]byte, error) {
 	if err := decodePackage(b, p.Algo, p.Commit, p.Path); err != nil {
 		return nil, ErrHash
 	}
@@ -28,12 +39,10 @@ func PackageFiles(b []byte, p Pin) (map[string][]byte, error) {
 	root := strings.TrimPrefix(first, "tree ")
 	width := len(p.Commit) / 2
 	files := map[string][]byte{}
-	count := 0
-	total := 0
 	var walk func(string, []string, string) error
 	walk = func(id string, remaining []string, prefix string) error {
-		count++
-		if count > 30000 {
+		budget.trees++
+		if budget.trees > 30000 {
 			return ErrHash
 		}
 		data := objects[id].data
@@ -56,8 +65,9 @@ func PackageFiles(b []byte, p Pin) (map[string][]byte, error) {
 					return err
 				}
 			} else {
-				total += len(objects[child].data)
-				if len(files) >= 30000 || total > 128<<20 {
+				budget.bytes += len(objects[child].data)
+				budget.files++
+				if budget.files > 30000 || budget.bytes > packageMaxBytes {
 					return ErrHash
 				}
 				files[rel] = objects[child].data

@@ -1,7 +1,7 @@
 # Geteilte Bibliothekspakete (JanuaPort/januaport#2224)
 
-Mehrere Skript-Pins teilen einen Stand an Wheels. Stand: Lieferung A, nur der
-zentrale Läufer. Vertrag: [contract/README.md](../contract/README.md#bibliothekspakete-januaportjanuaport2224).
+Mehrere Skript-Pins teilen einen Stand an Wheels: beim zentralen Läufer und,
+über `/desktop/package`, beim Desktop-Läufer für Windows und Linux. Vertrag: [contract/README.md](../contract/README.md#bibliothekspakete-januaportjanuaport2224).
 
 ## Formen
 
@@ -37,14 +37,30 @@ zentrale Läufer. Vertrag: [contract/README.md](../contract/README.md#bibliothek
 
 ## Meldung und Fähigkeit
 
-- `PinStatus.Package` und `ListedPin.Package`: `{name,number,lock_sha256}`,
+- `PinStatus.Package`, `ListedPin.Package` und `DesktopPinStatus.Package`: `{name,number,lock_sha256}`,
   gesetzt, sobald das Lock des Pakets gelesen ist, auch bei späterem Fehler.
   Ohne Verweis fehlt das Feld. Der Kern liest die Metadaten ohne strenge
   Feldprüfung; ein älterer Kern ignoriert es.
 - Der Bote sendet `X-Jnpt-Bibliothekspaket: 1` beim Holen von Speicherbündeln
   und Probe-Paketen, nicht bei der Pin-Liste.
-- Desktop-Pins mit Verweis: `invalid/libs_package_unsupported`, kein Paketabruf
-  (`desktop.go`). Die Hülle für Geräte ist nicht gebaut.
+
+## Geräte-Pins (`mediator/desktop.go`)
+
+- Ein Geräte-Pin mit Verweis ist `ready`, wenn der Paketordner desselben
+  Commits den Formen oben genügt (`store.LoadLibsPackage`), der Skriptordner
+  weder eigenes Lock noch `wheels` hat und sich nicht mit ihm überschneidet
+  (`libs_invalid`; Symlink, Gitlink und Namen behalten ihre Gründe) und beide
+  Bündel samt Rahmen in 128 MiB passen (`libs_too_large`, Abruf 413).
+- `/desktop/package` liefert die Hülle nur bei genau einem Kopf
+  `X-Jnpt-Bibliothekspaket: 1`, sonst 404 wie bei einem unbekannten Paar. Ohne
+  Verweis bleibt die Antwort mit und ohne Kopf bytegleich.
+- Wheels und Laufzeit bleiben für den Vermittler undurchsichtig: Der
+  Bibliotheksbau für die Linux-Sandbox läuft für Geräte-Pins nicht, die Prüfung
+  liegt beim Gerät.
+- `desktop_pins[].package` nennt `{name,number,lock_sha256}` wie bei
+  Skript-Pins, sobald das Lock gelesen ist; ohne Verweis fehlt das Feld.
+- Die Hülle für Geräte hat eine eigene Golden, die beide Läufer nachrechnen:
+  [desktop-runner/contract/golden-paket](../../desktop-runner/contract/golden-paket/README.md).
 
 ## Stolperfalle
 
@@ -60,4 +76,4 @@ Kern, dann der Pin.
 `contract/golden/paket-huelle/`, Bausteine in `internal/huelle/huelletest`),
 `internal/store/paket_test.go`, `internal/fetcher/paket_test.go`,
 `internal/apphost/huelle_test.go`, `internal/mediator/paket_test.go`,
-`internal/contract/paket_test.go`.
+`internal/contract/paket_test.go`, `internal/mediator/paket_geraet_test.go`.

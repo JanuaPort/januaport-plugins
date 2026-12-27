@@ -646,6 +646,13 @@ statt `crypto/sha1`**. Auch bei einer Kollision gilt die Zuordnung aus Schritt 5
 Der Artefakttest nutzt dafür `github.com/pjbgf/sha1cd` in gepinnter Fassung.
 Für `sha256` gilt SHA-256. Ein passend geformter Kopf ersetzt keine Hashprüfung.
 
+### Hülle mit Bibliothekspaket (`application/vnd.jnpt.gitobjects-paket.v2`)
+
+Nennt `jnpt-desktop.yaml` ein geteiltes Bibliothekspaket und meldet der Läufer
+beim Abruf `X-Jnpt-Bibliothekspaket: 1`, liefert die Route zwei Bündel dieses
+Formats in einer Hülle. Aufbau, Regeln und Referenzdateien stehen in
+[golden-paket/](golden-paket/README.md).
+
 ## Paket-Manifest `jnpt-desktop.yaml` im Pin-Ordner
 
 | Feld | Regel |
@@ -656,7 +663,7 @@ Für `sha256` gilt SHA-256. Ein passend geformter Kopf ersetzt keine Hashprüfun
 | `input_schema` | JSON-Schema für das Eingabeobjekt |
 | `tools` | Liste der freigegebenen Werkzeugnamen, darf leer sein |
 | `timeout_s` | ganze Sekunden, **1–86400** |
-| `requirements` | falls vorhanden ausschließlich **`requirements.lock`**, pip-Format mit `--hash=sha256:` je gesperrtem Paket |
+| `requirements` | falls vorhanden **`requirements.lock`** oder ein Paketverweis `pakete/<name>/<nummer>/requirements.lock` ([Hülle](#hülle-mit-bibliothekspaket-applicationvndjnptgitobjects-paketv2)); Lock im pip-Format mit `--hash=sha256:` je gesperrtem Paket |
 | `python` | **Pflicht** unter Windows und Linux. Relativer Pfad, unter Windows zur embeddable-ZIP im Pin-Ordner |
 
 Die sechs Basisfelder und `python` sind Pflicht. Im Linux-Server-Modus
