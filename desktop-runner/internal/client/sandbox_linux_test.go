@@ -868,6 +868,8 @@ func TestSandboxWerkzeuggrund(t *testing.T) {
 		"reserviert":       "Werkzeug nicht freigegeben",
 		"ohneToken":        "Werkzeugaufruf ohne Lauf-Token",
 		"abweichendeTools": "Werkzeugliste im Paket weicht vom Manifest-Pin ab",
+		"anzahl":           "Skriptordner zu groß: höchstens 1000 Dateien und zusammen 4 MiB, ohne Bibliotheken",
+		"paket":            "Skriptordner zu groß: höchstens 1000 Dateien und zusammen 4 MiB, ohne Bibliotheken",
 	} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
@@ -879,7 +881,7 @@ func TestSandboxWerkzeuggrund(t *testing.T) {
 			if r.Log != want {
 				t.Errorf("Log %q, erwartet %q", r.Log, want)
 			}
-			if mode == "abweichendeTools" {
+			if slices.Contains([]string{"abweichendeTools", "anzahl", "paket"}, mode) {
 				if _, err := os.Stat(dir + "/args"); !os.IsNotExist(err) || r.End != "refused" || r.Detail != "state" {
 					t.Fatal("Paket nicht vor dem Start abgewiesen", r.End, r.Detail)
 				}

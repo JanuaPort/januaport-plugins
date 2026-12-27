@@ -1,5 +1,26 @@
 # Linux-Server-Läufer
 
+## 0.3.1 — 2026-12-27
+
+**Kompatibilität:** wie 0.3.0. Ein Kern-Update ist nicht nötig.
+Der Quellstand enthält die neue Anmeldung mit dem Firmenkonto für Windows
+(JanuaPort/januaport#2136). Am Linux-Server ist sie nicht aktiv.
+
+Beide Korrekturen liefen am 27.12. auf Ubuntu 24.04 unter rootless Podman 4.9.3
+und rootless Docker 29.10.2.
+
+- JanuaPort/januaport#2251 **Fehler aus 0.3.0:** Sandbox-Pins mit einem Digest,
+  den der Kern nicht als Basis kennt, endeten unter Podman mit
+  `refused/runtime`. Sie starten wieder, wenn der freigegebene Digest in den
+  RepoDigests des lokalen Images steht. Bei Pins mit signierter Config bleibt
+  die Prüfung unverändert. Passt das Image nicht, nennt das Lauf-Log den Grund.
+
+- JanuaPort/januaport#2249 Ein Skriptordner mit der Windows-Python-ZIP läuft
+  jetzt auch als Sandbox-Pin: Die ZIP aus dem Feld `python` geht nicht in den
+  Job und zählt nicht zur Grenze. Ist der Skriptordner trotzdem zu groß
+  (1000 Dateien, 4 MiB ohne Bibliotheken), nennt das Lauf-Log den Grund statt
+  nur `refused/state`.
+
 ## 0.3.0 — 2026-12-27
 
 **Kompatibilität:** Vertrag 7 gilt an einem Kern ab 1.18.0; an einem Kern mit

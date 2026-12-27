@@ -1556,11 +1556,12 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
 1. Ad-hoc und Zeitpläne verwenden das geprüfte Manifest. Der Läufer holt
    das Paket online, prüft Commit, Baum und Pfad sowie `jnpt-desktop.yaml`
    einschließlich Werkzeugliste. Maximal 1000 Dateien mit zusammen 4 MiB,
-   ohne `wheels/` und `requirements.lock`. Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
+   ohne `wheels/`, `requirements.lock` und die ZIP aus dem Feld `python`
+   (Python kommt hier aus dem Image). Ein werkzeugloser Zeitplan braucht kein Lauf-Token.
 2. Der Läufer prüft den Index in den RepoDigests. Die vollständige lokale
    Image-ID aus derselben Inspektion muss dem Index oder ab Vertrag 7 der
    signierten `sandbox.config` desselben Pins entsprechen. Unter Vertrag 6
-   und ohne Feld gilt nur der Index. Die lokale `basis.json` dient dem Import.
+   und ohne Feld genügt der Index in den RepoDigests. Die lokale `basis.json` dient dem Import.
    Der Lauf verwendet diese geprüfte ID mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
    128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten.
    Als einzigen Host-Pfad kann der Läufer den geprüften Bibliotheksbaum einhängen.
@@ -1591,7 +1592,8 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
    `limit/output`, `limit/tool_calls` und `limit/wall`. Bei falscher Laufzeit,
    falschem Profil oder fehlgeschlagener Imageprüfung folgt `refused/runtime`,
    bei Paketabweichungen `refused/state`. Unterscheiden sich die Werkzeuglisten,
-   steht im Log `Werkzeugliste im Paket weicht vom Manifest-Pin ab`.
+   steht im Log `Werkzeugliste im Paket weicht vom Manifest-Pin ab`. Ist der
+   Skriptordner zu groß, steht dort `Skriptordner zu groß: …` mit der Grenze.
 
 #### Objekte lesen (#2067)
 

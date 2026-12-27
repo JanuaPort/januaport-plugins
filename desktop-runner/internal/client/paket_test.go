@@ -151,7 +151,7 @@ func TestPaketSandboxJobAusGolden(t *testing.T) {
 			for _, f := range pkg.Files {
 				names = append(names, f.Path)
 			}
-			if got := strings.Join(names, ","); got != "jnpt-desktop.yaml,main.py,"+echtesPython || timeout != 10 || pkg.Entry != "main.py" {
+			if got := strings.Join(names, ","); got != "jnpt-desktop.yaml,main.py" || timeout != 10 || pkg.Entry != "main.py" {
 				t.Fatalf("Job %s, %d", got, timeout)
 			}
 			var libs []string

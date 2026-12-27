@@ -65,11 +65,13 @@ func TestSandboxConfigDigest(t *testing.T) {
 		{"v7Config", 7, probeImageID, probeImageID, false},
 		{"v7Index", 7, probeImageID, probeDigest, false},
 		{"v7Fremd", 7, besenID("e"), probeImageID, true},
-		{"v7Ohne", 7, "", probeImageID, true},
+		// Podman nennt nie den Index als ID. Ohne signierte Config zählt der
+		// freigegebene Digest in den RepoDigests (#2251).
+		{"v7Ohne", 7, "", probeImageID, false},
 		{"v7OhneIndex", 7, "", probeDigest, false},
-		{"v6Config", 6, probeImageID, probeImageID, true},
+		{"v6Config", 6, probeImageID, probeImageID, false},
 		{"v6IndexMitConfig", 6, probeImageID, probeDigest, false},
-		{"v6Ohne", 6, "", probeImageID, true},
+		{"v6Ohne", 6, "", probeImageID, false},
 		{"v6Index", 6, "", probeDigest, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,7 +93,7 @@ func TestSandboxConfigDigest(t *testing.T) {
 			}
 			args, err := os.ReadFile(dir + "/args")
 			if tc.refused {
-				if r.End != "refused" || r.Detail != "runtime" || !os.IsNotExist(err) {
+				if r.End != "refused" || r.Detail != "runtime" || r.Log != "Lokales Image passt nicht zum freigegebenen Digest" || !os.IsNotExist(err) {
 					t.Fatalf("%s/%s run=%s", r.End, r.Detail, args)
 				}
 			} else if err != nil || r.End != "ok" || !bytes.Contains(args, fmt.Appendf(nil, `"--pull","never",%q,"guard"`, tc.id)) {

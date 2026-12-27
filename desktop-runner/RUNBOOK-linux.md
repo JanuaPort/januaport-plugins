@@ -106,7 +106,9 @@ Rückfall auf 6. Prüfen Sie beim Wechsel einen Ad-hoc-Auftrag und einen Zeitpla
    Aufruf wie die geprüften RepoDigests. Bei einer Sandbox muss die ID dem
    Index `sandbox.image` entsprechen. Ab Vertrag 7 gilt zusätzlich die vom
    Kern signierte `sandbox.config` desselben Pins. Unter 6 und ohne Feld
-   gilt nur der Index. Die lokale `basis.json` erteilt keine Startfreigabe.
+   (etwa bei einem eigenen Digest) genügt der Index in den RepoDigests. Passt
+   das Image nicht, steht im Lauf-Log
+   `Lokales Image passt nicht zum freigegebenen Digest`. Die lokale `basis.json` erteilt keine Startfreigabe.
    Ein zwischenzeitlich entferntes Image führt zum Fehler.
 
 ## Image-Besen (#2068)

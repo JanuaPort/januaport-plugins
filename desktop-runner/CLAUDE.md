@@ -1609,7 +1609,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Podmans 64-stellige Hex-ID erhält bei Bedarf das Präfix `sha256:`.
   Für die Sandbox muss die ID dem Index `sandbox.image` oder ab Vertrag 7
   der signierten `sandbox.config` desselben Pins entsprechen. Unter 6 und
-  ohne Feld gilt nur der Index. Der Kern liefert die attestierte Zuordnung.
+  ohne Feld genügt der Index in den RepoDigests, weil Podman nie den Index als
+  ID nennt (#2251). Der Kern liefert die attestierte Zuordnung.
   Die lokale `basis.json` dient ausschließlich dem Import. Adaptertests
   `TestSandboxConfigDigest` und `TestImageBesen`, Spiegeltest `TestSandboxConfigGolden`.
 - T4 (`recheckStart`) prüft danach die Stornoliste des Kerns, das neu
@@ -1710,7 +1711,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   zu `refused/state` mit festem Grund im Lauf-Log (#2075).
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
 - V3 (#2066) gilt auf beiden Wegen durch `executeSandbox`. `sandboxJob` trennt
-  `requirements.lock` und `wheels/` vor dem Rahmenlimit (1000 Dateien, 4 MiB).
+  `requirements.lock`, `wheels/` und die ZIP aus dem Feld `python` vor dem
+  Rahmenlimit (1000 Dateien, 4 MiB; darüber `errSandboxSize` im Lauf-Log, #2249).
   Paketdeckel 128 MiB. `wheels_linux.go` verwendet `laufkern/libs.NewPlan`
   und prüft die SHA-256 jedes Wheels auch beim Treffer. Nur `plan.Lock.Hash`
   (64 kleine Hexzeichen) bestimmt `job.Libs` und das Segment in `/libs/HASH`.
