@@ -337,7 +337,7 @@ func (l *lauf) starten() Fehler {
 	if l.s.Laeufer.Starten(l.s.startVon(exe, !l.runRueckfall, argumentRun)) != nil {
 		return FehlerStart
 	}
-	if !l.s.bis(startFrist, func() bool { return l.s.laeuft(exe) }) {
+	if !l.s.gestartet(exe) {
 		return FehlerStart
 	}
 	if l.s.Laeufer.Starten(l.s.startVon(filepath.Join(l.ziel(), BedienfeldExe), false)) != nil {
@@ -394,7 +394,7 @@ func (l *lauf) weiterlaufen() bool {
 		// Ob der Start wirkt, zeigt die Prüfung danach.
 		_ = l.s.Laeufer.Starten(l.s.startVon(exe, l.autostart.UeberAufgabe, argumentRun))
 	}
-	laeuft := l.liefLaeufer && l.s.bis(startFrist, func() bool { return l.s.laeuft(exe) })
+	laeuft := l.liefLaeufer && l.s.gestartet(exe)
 	if l.liefPanel && l.s.weg(panelNeben(exe)) {
 		_ = l.s.Laeufer.Starten(l.s.startVon(panelNeben(exe), false))
 	}

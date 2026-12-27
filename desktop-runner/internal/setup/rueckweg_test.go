@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // dauerhaft: Der Schritt gelingt nie. Umbenennen wird einige Sekunden lang wiederholt.
@@ -313,5 +314,17 @@ func TestNeuInstallierenNenntDieNeueAnmeldung(t *testing.T) {
 		if got := strings.Contains(w.letzter().Text, "melden Sie sich neu an"); got != want {
 			t.Error(r, w.letzter().Text)
 		}
+	}
+}
+
+// Ein Läufer, der startet und gleich wieder endet, ist nicht gestartet: Das Setup geht zurück, statt ihn stehen zu
+// lassen. Ein einzelner Blick kann genau in die kurze Laufzeit fallen.
+func TestKurzLaufenderLaeuferGiltNichtAlsGestartet(t *testing.T) {
+	for _, nach := range []time.Duration{time.Millisecond, 200 * time.Millisecond, 2 * time.Second} {
+		w := installierteWelt(t)
+		vorher := w.stand()
+		w.neuEndetNach = nach
+		soll(t, w.lauf(Still), CodeZurueck, FehlerStart)
+		w.unveraendert(vorher)
 	}
 }

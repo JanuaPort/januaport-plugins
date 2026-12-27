@@ -13,6 +13,7 @@ const (
 	endeFrist   = 5 * time.Second        // Nachlauf eines Läufers, der „beenden“ bestätigt hat
 	tauschFrist = 10 * time.Second       // so lange wird ein Umbenennen wiederholt
 	startFrist  = 10 * time.Second       // so lange darf ein Start dauern
+	standFrist  = 3 * time.Second        // so lange am Stück muss ein gestarteter Läufer laufen
 )
 
 type halt int
@@ -137,6 +138,16 @@ func (s *Setup) bis(frist time.Duration, fertig func() bool) bool {
 		s.Uhr.Schlafen(blick)
 	}
 	return true
+}
+
+// gestartet: Der Läufer erscheint und läuft dann eine Weile am Stück. Ein einzelner Blick kann genau in die kurze
+// Laufzeit eines kaputten Läufers fallen.
+func (s *Setup) gestartet(exe string) bool {
+	if !s.bis(startFrist, func() bool { return s.laeuft(exe) }) {
+		return false
+	}
+	beendet := s.bis(standFrist, func() bool { return !s.laeuft(exe) })
+	return !beendet
 }
 
 // anhalten beendet Läufer und Bedienfeld der vorhandenen Installation (alt ist ihr Läufer, leer ohne). Die Antwort von

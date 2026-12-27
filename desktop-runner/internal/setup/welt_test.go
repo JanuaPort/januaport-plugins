@@ -33,7 +33,8 @@ type prozess struct {
 	haengt        bool // endet trotz „beenden“ nicht
 	kinder        func() bool
 	tot           bool
-	blindAb       int // ab diesem Blick ist der Prozess nicht mehr prüfbar; 0 nie
+	endetUm       time.Duration // endet von selbst zu diesem Zeitpunkt; 0 nie
+	blindAb       int           // ab diesem Blick ist der Prozess nicht mehr prüfbar; 0 nie
 	blicke        int
 }
 
@@ -89,6 +90,7 @@ type welt struct {
 	keinWebView     bool
 	erhoeht         bool
 	neuStartetNicht bool
+	neuEndetNach    time.Duration // der neue Läufer startet und endet danach von selbst; 0 nie
 }
 
 func summe(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
@@ -309,6 +311,9 @@ type fProzesse struct{ w *welt }
 func (f fProzesse) Offen(name string) ([]Prozess, error) {
 	var out []Prozess
 	for _, p := range f.w.prozesse {
+		if p.endetUm > 0 && f.w.jetzt >= p.endetUm {
+			p.tot = true
+		}
 		if !p.tot && filepath.Base(p.exe) == name {
 			out = append(out, p)
 		}
@@ -413,6 +418,9 @@ func (f fLaeufer) Starten(s Start) error {
 		p := f.w.laeufer(s.Exe)
 		if neu {
 			p.kinder = f.w.neuerKinder
+			if f.w.neuEndetNach > 0 {
+				p.endetUm = f.w.jetzt + f.w.neuEndetNach
+			}
 		}
 		return nil
 	})

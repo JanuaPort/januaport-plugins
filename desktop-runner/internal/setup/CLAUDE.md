@@ -65,6 +65,8 @@ immer die Prozesse aus dem Autostart-Pfad prüfen.
   (`platform.Systemordner`). Der Autostart-Rückfall über den HKCU-Run-Wert kann kein Verzeichnis vorgeben.
 - Pfade werden erst nach dem Auflösen verglichen (`aufgeloest`): Autostart-Pfad und alles über dem Programmordner. Sonst hält das Aufräumen den eigenen Ordner für einen fremden.
 - Was sich nicht prüfen lässt, gilt weder als beendet noch als laufend.
+- Ein Läufer gilt erst als gestartet, wenn er drei Sekunden am Stück läuft. Ein einzelner Blick fiel in der
+  Windows-CI in die kurze Laufzeit eines kaputten Läufers; er blieb dann installiert.
 - Ein neuer Läufer, in dem schon ein Skript läuft, wird auch für den Rückweg nicht beendet: Er bleibt, Ergebnis 6.
 
 ## Unterbrochenes Update
