@@ -88,24 +88,30 @@ func (b Baum) auslagern(pfad string) error {
 	if temp == "" {
 		temp = os.TempDir()
 	}
-	name := "JanuaPort-Setup-" + rand.Text() + ".exe"
-	erster := Dateien{}.Umbenennen(echt, filepath.Join(temp, name))
-	if erster == nil {
-		return nil
-	}
 	ausweich := b.Ausweich
 	if ausweich == "" {
 		lokal, err := os.UserCacheDir()
 		if err != nil {
-			return errors.Join(erster, err)
+			return err
 		}
 		ausweich = filepath.Join(lokal, "Temp")
 	}
-	if err := os.MkdirAll(ausweich, 0o700); err != nil {
-		return errors.Join(erster, err)
+	name := "JanuaPort-Setup-" + rand.Text() + ".exe"
+	// Virenscanner halten ein eben gestartetes Programm kurz offen.
+	for ende := time.Now().Add(baumFrist); ; time.Sleep(250 * time.Millisecond) {
+		err = Dateien{}.Umbenennen(echt, filepath.Join(temp, name))
+		if err == nil {
+			return nil
+		}
+		if e := os.MkdirAll(ausweich, 0o700); e != nil {
+			err = errors.Join(err, e)
+		} else if e = (Dateien{}).Umbenennen(echt, filepath.Join(ausweich, name)); e == nil {
+			return nil
+		} else {
+			err = errors.Join(err, e)
+		}
+		if !time.Now().Before(ende) {
+			return err
+		}
 	}
-	if err := (Dateien{}).Umbenennen(echt, filepath.Join(ausweich, name)); err != nil {
-		return errors.Join(erster, err)
-	}
-	return nil
 }
