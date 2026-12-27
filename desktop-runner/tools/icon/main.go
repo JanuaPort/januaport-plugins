@@ -84,7 +84,20 @@ func Zuschneiden(img image.Image) (image.Image, error) {
 
 // Objekt liefert die .syso (COFF, AMD64) mit der Symbolgruppe „APP“ in allen Größen. Die Ausgabe hängt nur von
 // den Pixeln ab: kein Zeitstempel, keine Zufallswerte, feste Reihenfolge.
-func Objekt(img image.Image) ([]byte, error) {
+func Objekt(img image.Image) ([]byte, error) { return objekt(img, nil) }
+
+// SetupObjekt ist Objekt mit dem Manifest des Setups (JanuaPort/januaport#2136): ohne Erhöhung, Common Controls 6
+// für die Dialoge, DPI je Monitor wie beim Bedienfeld.
+func SetupObjekt(img image.Image) ([]byte, error) {
+	return objekt(img, &winres.AppManifest{
+		ExecutionLevel:      winres.AsInvoker,
+		UseCommonControlsV6: true,
+		DPIAwareness:        winres.DPIPerMonitorV2,
+		Compatibility:       winres.Win10AndAbove,
+	})
+}
+
+func objekt(img image.Image, manifest *winres.AppManifest) ([]byte, error) {
 	icon, err := winres.NewIconFromResizedImage(img, Groessen)
 	if err != nil {
 		return nil, err
@@ -92,6 +105,9 @@ func Objekt(img image.Image) ([]byte, error) {
 	rs := &winres.ResourceSet{}
 	if err := rs.SetIcon(winres.Name("APP"), icon); err != nil {
 		return nil, err
+	}
+	if manifest != nil {
+		rs.SetManifest(*manifest)
 	}
 	var buf bytes.Buffer
 	if err := rs.WriteObject(&buf, winres.ArchAMD64); err != nil {
@@ -103,18 +119,19 @@ func Objekt(img image.Image) ([]byte, error) {
 func main() {
 	quelle := flag.String("quelle", "", "Pfad zu Icon_Farbe2500px.png (Kern-Repo, pitch/brand/januaport-logo/png-2500)")
 	ziele := flag.String("ziele", "../..,../../cmd/bedienfeld", "Ordner der beiden Hauptpakete, kommagetrennt")
+	setupZiel := flag.String("setup", "../../cmd/setup", "Ordner des Setups (Symbol und Manifest); leer lässt ihn aus")
 	flag.Parse()
 	if *quelle == "" {
 		fmt.Fprintln(os.Stderr, "-quelle fehlt")
 		os.Exit(2)
 	}
-	if err := erzeuge(*quelle, strings.Split(*ziele, ",")); err != nil {
+	if err := erzeuge(*quelle, strings.Split(*ziele, ","), *setupZiel); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func erzeuge(quelle string, ziele []string) error {
+func erzeuge(quelle string, ziele []string, setupZiel string) error {
 	img, err := LiesQuelle(quelle)
 	if err != nil {
 		return err
@@ -128,11 +145,24 @@ func erzeuge(quelle string, ziele []string) error {
 		return err
 	}
 	for _, dir := range ziele {
-		p := filepath.Join(dir, "rsrc_windows_amd64.syso")
-		if err := os.WriteFile(p, obj, 0o644); err != nil {
+		if err := schreibe(dir, obj); err != nil {
 			return err
 		}
-		fmt.Printf("%s (%d Bytes)\n", p, len(obj))
 	}
+	if setupZiel == "" {
+		return nil
+	}
+	if obj, err = SetupObjekt(cropped); err != nil {
+		return err
+	}
+	return schreibe(setupZiel, obj)
+}
+
+func schreibe(dir string, obj []byte) error {
+	p := filepath.Join(dir, "rsrc_windows_amd64.syso")
+	if err := os.WriteFile(p, obj, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("%s (%d Bytes)\n", p, len(obj))
 	return nil
 }

@@ -11,10 +11,10 @@ import (
 
 func TestBedienfeldAufgabeOhneArgumente(t *testing.T) {
 	for _, panel := range []bool{false, true} {
-		x := taskDefinition(`C:\Install & Test\jnpt-bedienfeld.exe`, "S-1-5-21-123", panel)
+		x := taskDefinition(`C:\Install & Test\jnpt-bedienfeld.exe`, "S-1-5-21-123", `C:\Win & Test\System32`, panel)
 		var task struct {
 			Actions struct {
-				Exec struct{ Command, Arguments string }
+				Exec struct{ Command, Arguments, WorkingDirectory string }
 			}
 		}
 		if err := xml.Unmarshal([]byte(strings.Replace(x, "UTF-16", "UTF-8", 1)), &task); err != nil {
@@ -24,7 +24,8 @@ func TestBedienfeldAufgabeOhneArgumente(t *testing.T) {
 		if panel {
 			want = ""
 		}
-		if task.Actions.Exec.Command != `C:\Install & Test\jnpt-bedienfeld.exe` || task.Actions.Exec.Arguments != want {
+		if task.Actions.Exec.Command != `C:\Install & Test\jnpt-bedienfeld.exe` || task.Actions.Exec.Arguments != want ||
+			task.Actions.Exec.WorkingDirectory != `C:\Win & Test\System32` {
 			t.Fatal("Startvertrag", x)
 		}
 	}

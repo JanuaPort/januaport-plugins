@@ -42,8 +42,8 @@ func comCall(obj *ole.IUnknown, index uintptr, op string, args ...uintptr) error
 
 func utf16Arg(s string) (*uint16, error) { return syscall.UTF16PtrFromString(s) }
 
-// writeShellLink schreibt `path` als Verknüpfung auf `target`, Arbeitsordner ist der Ordner des Ziels, das einzige
-// Argument ist panel.ZeigenArgument (#2136, Ilka F1: Nur dieser Start holt das Hauptfenster nach vorn).
+// writeShellLink schreibt `path` als Verknüpfung auf `target`, Arbeitsordner ist der Systemordner (nie der
+// Programmordner, #2136), das einzige Argument ist panel.ZeigenArgument (#2136, Ilka F1: Nur dieser Start holt das Hauptfenster nach vorn).
 func writeShellLink(path, target string) error {
 	unlock := pinThread()
 	defer unlock()
@@ -62,7 +62,11 @@ func writeShellLink(path, target string) error {
 	if err != nil {
 		return err
 	}
-	dirPtr, err := utf16Arg(filepath.Dir(target))
+	system, err := Systemordner()
+	if err != nil {
+		return fmt.Errorf("startmenu system folder: %w", err)
+	}
+	dirPtr, err := utf16Arg(system)
 	if err != nil {
 		return err
 	}

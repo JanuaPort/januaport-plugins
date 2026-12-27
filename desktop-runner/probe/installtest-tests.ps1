@@ -227,7 +227,7 @@ try {
             $link = Join-Path $testRoot 'fehlt.lnk'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_missing'
             $good = Join-Path $testRoot 'gut.lnk'
-            New-FixtureShortcut $good $panelExe $testRoot 'zeigen'
+            New-FixtureShortcut $good $panelExe ([Environment]::GetFolderPath('System')) 'zeigen'
             Assert-InstalltestStartMenu $panelExe $good
         }
         startmenu_target_invalid = {
@@ -250,7 +250,8 @@ try {
             $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
             [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
             $link = Join-Path $testRoot 'falscher-ordner.lnk'
-            New-FixtureShortcut $link $panelExe (Join-Path $testRoot 'anderswo') 'zeigen'
+            # Der Programmordner als Arbeitsordner sperrte ihn gegen Umbenennen (#2136).
+            New-FixtureShortcut $link $panelExe $testRoot 'zeigen'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_workdir_invalid'
         }
         startmenu_remaining = {

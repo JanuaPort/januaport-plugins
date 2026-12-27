@@ -253,13 +253,13 @@ function Assert-InstalltestEntry {
     if (-not $present) { throw 'autostart_missing' }
 }
 
-# Startmenü-Eintrag des Bedienfelds (#1653): <Startmenü des Benutzers>\Programme\JanuaPort\JanuaPort Bedienfeld.lnk.
+# Startmenü-Eintrag des Bedienfelds (#1653): <Startmenü des Benutzers>\Programme\JanuaPort\JanuaPort.lnk.
 function Get-InstalltestStartMenuLink {
-    Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort Bedienfeld.lnk'
+    Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort.lnk'
 }
 
-# Ziel ist die Bedienfeld-Exe des Installationsordners mit genau dem Argument „zeigen“ (#2136), mit deren Ordner als
-# Arbeitsordner.
+# Ziel ist die Bedienfeld-Exe des Installationsordners mit genau dem Argument „zeigen“ (#2136), mit dem Systemordner als
+# Arbeitsordner, nie dem Programmordner.
 function Assert-InstalltestStartMenu {
     param([string]$Executable, [string]$LinkPath = (Get-InstalltestStartMenuLink))
     if (-not (Test-Path -LiteralPath $LinkPath -PathType Leaf)) { throw 'startmenu_missing' }
@@ -269,7 +269,7 @@ function Assert-InstalltestStartMenu {
         $link = $shell.CreateShortcut($LinkPath)
         if ($link.TargetPath -ine $Executable) { throw 'startmenu_target_invalid' }
         if ($link.Arguments -cne 'zeigen') { throw 'startmenu_arguments' }
-        if ($link.WorkingDirectory -ine [IO.Path]::GetDirectoryName($Executable)) { throw 'startmenu_workdir_invalid' }
+        if ($link.WorkingDirectory -ine [Environment]::GetFolderPath('System')) { throw 'startmenu_workdir_invalid' }
     } finally {
         foreach ($com in @($link, $shell)) { if ($com) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) | Out-Null } }
     }

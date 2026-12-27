@@ -63,7 +63,11 @@ func registerAutostartTask(name, exe string, panel bool) error {
 	if e != nil {
 		return e
 	}
-	return registerTaskXML(name, taskDefinition(exe, sid.String(), panel), sid.String())
+	system, e := Systemordner()
+	if e != nil {
+		return e
+	}
+	return registerTaskXML(name, taskDefinition(exe, sid.String(), system, panel), sid.String())
 }
 func registerTaskXML(name, definition, sid string) error {
 	return withTaskFolder(func(folder *ole.IDispatch) error {
@@ -200,7 +204,7 @@ func (n nativeAutostart) Snapshot() (func() error, error) {
 	}, nil
 }
 func Install() (bool, error) {
-	name, e := taskName()
+	w, e := NeueAnmeldewege()
 	if e != nil {
 		return false, e
 	}
@@ -208,17 +212,17 @@ func Install() (bool, error) {
 	if e != nil {
 		return false, e
 	}
-	return installPair(nativeAutostart{name: name, value: runValue}, nativeAutostart{name: panelTaskName(name), value: panelRunValue, panel: true}, userStartMenu(), exe)
+	return installPair(w.laeufer, w.bedienfeld, w.menu, exe)
 }
 func panelTaskName(runnerTask string) string {
 	return strings.Replace(runnerTask, "JanuaPort-Desktop-", "JanuaPort-Bedienfeld-", 1)
 }
 func Uninstall() error {
-	name, e := taskName()
+	w, e := NeueAnmeldewege()
 	if e != nil {
 		return e
 	}
-	removeErr := uninstallPair(nativeAutostart{name: name, value: runValue}, nativeAutostart{name: panelTaskName(name), value: panelRunValue, panel: true}, userStartMenu())
+	removeErr := w.Entfernen()
 	exe, e := os.Executable()
 	if e != nil {
 		return errors.Join(removeErr, e)

@@ -29,7 +29,9 @@ func l6WorkDirTemp(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp(base, "jnpt-l6-")
+	// Mit Punkt: Go-Befehl und Wächter lassen solche Ordner beim Lesen des Quellbaums aus. Ohne ihn brachen sie ab,
+	// wenn der Ordner während ihres Gangs verschwand.
+	dir, err := os.MkdirTemp(base, ".jnpt-l6-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +56,10 @@ func TestWindowsL6TempIgnoriertGeerbtePfade(t *testing.T) {
 	var dir string
 	t.Run("workdir", func(t *testing.T) {
 		dir = l6WorkDirTemp(t)
+		// Ein Punkt am Anfang: Die Wächter und der Go-Befehl lesen den Quellbaum, während dieser Ordner kommt und geht.
+		if !strings.HasPrefix(filepath.Base(dir), ".") {
+			t.Fatal("Testverzeichnis gehört zum Quellbaum")
+		}
 		if !strings.EqualFold(filepath.Dir(dir), filepath.Clean(base)) {
 			t.Fatal("Testverzeichnis liegt nicht im Arbeitsverzeichnis")
 		}
@@ -92,7 +98,7 @@ func testWindowsL6Installation(t *testing.T) {
 	if _, err := installPair(a, b, menu, exe); err != nil {
 		t.Fatal(err)
 	}
-	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, dir) || arguments != panelmodell.ZeigenArgument {
+	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, systemOrdner(t)) || arguments != panelmodell.ZeigenArgument {
 		t.Fatal("Startmenü-Verknüpfung", target, workdir, arguments, err)
 	}
 	for _, n := range []nativeAutostart{a, b} {
@@ -256,7 +262,7 @@ func TestWindowsStartmenuVerknuepfungZielMitZeigen(t *testing.T) {
 			t.Fatal(err)
 		}
 		target, workdir, arguments, err := readShellLink(menu.file())
-		if err != nil || !strings.EqualFold(workdir, dir) || arguments != panelmodell.ZeigenArgument {
+		if err != nil || !strings.EqualFold(workdir, systemOrdner(t)) || arguments != panelmodell.ZeigenArgument {
 			t.Fatal("Verknüpfung", target, workdir, arguments, err)
 		}
 		// Das Ziel steht in der Datei (MS-SHLLINK LinkInfo). GetPath löst über den Shell-Namensraum auf und
@@ -386,4 +392,13 @@ func readShellLink(path string) (target, workdir, arguments string, err error) {
 	}
 	runtime.KeepAlive(p)
 	return target, workdir, arguments, nil
+}
+
+func systemOrdner(t *testing.T) string {
+	t.Helper()
+	s, err := windows.GetSystemDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

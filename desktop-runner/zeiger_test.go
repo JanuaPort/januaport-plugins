@@ -5,7 +5,10 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,7 +30,7 @@ type quellen struct {
 }
 
 func TestWindowsZeigerBleibenAmOrt(t *testing.T) {
-	q := windowsQuellen(t)
+	q := windowsQuellen(t, ".")
 	umwandlungen, syscallHuellen := 0, 0
 	for pfad, datei := range q.dateien {
 		ordner := filepath.Dir(pfad)
@@ -67,10 +70,13 @@ func TestWindowsZeigerBleibenAmOrt(t *testing.T) {
 	}
 }
 
-func windowsQuellen(t *testing.T) quellen {
+func windowsQuellen(t *testing.T, wurzel string) quellen {
 	t.Helper()
 	q := quellen{fset: token.NewFileSet(), dateien: map[string]*ast.File{}, procs: map[string]bool{}, huellen: map[string]bool{}}
-	err := filepath.WalkDir(".", func(pfad string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(wurzel, func(pfad string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && pfad != wurzel && versteckt(d.Name()) {
+			return fs.SkipDir
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(pfad, "_windows.go") {
 			return err
 		}
@@ -215,3 +221,76 @@ func direktive(fn *ast.FuncDecl) bool {
 	}
 	return false
 }
+
+// Wie „./...“: Ordner mit „.“ oder „_“ am Anfang gehören nicht zum Quellbaum. Tests legen dort Wegwerfordner an und
+// löschen sie, während dieser Wächter liest. Importiert baut Go sie aber mit; das verbietet der Wächter darunter.
+func TestWaechterUeberspringtVersteckteOrdner(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []string{"a/x_windows.go", ".probe/y_windows.go", "a/.jnpt-l6-1/z_windows.go", "_alt/w_windows.go"} {
+		pfad := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(pfad), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(pfad, []byte("package p\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q := windowsQuellen(t, root); len(q.dateien) != 1 {
+		t.Fatal("gelesen", len(q.dateien))
+	}
+}
+
+func TestKeinImportAusVerstecktenOrdnern(t *testing.T) {
+	funde, dateien := versteckteImporte(t, ".")
+	if dateien < 100 {
+		t.Fatal("zu wenig gelesen", dateien)
+	}
+	for _, f := range funde {
+		t.Error(f, "liegt in einem Ordner, den TestWindowsZeigerBleibenAmOrt nicht liest")
+	}
+}
+
+func TestWaechterFindetImportAusVerstecktenOrdnern(t *testing.T) {
+	root := t.TempDir()
+	quelle := "package p\n\nimport (\n\t_ \"fmt\"\n\t_ \"m/internal/_a\"\n\t_ \"m/.b/c\"\n\t_ \"m/a_b.c\"\n)\n"
+	if err := os.WriteFile(filepath.Join(root, "x.go"), []byte(quelle), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if funde, _ := versteckteImporte(t, root); len(funde) != 2 {
+		t.Fatal(funde)
+	}
+}
+
+// versteckteImporte nennt jeden Import mit einem Glied, das mit „.“ oder „_“ beginnt, und die Zahl gelesener Dateien.
+func versteckteImporte(t *testing.T, wurzel string) (funde []string, dateien int) {
+	t.Helper()
+	err := filepath.WalkDir(wurzel, func(pfad string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && pfad != wurzel && versteckt(d.Name()) {
+			return fs.SkipDir
+		}
+		if err != nil || d.IsDir() || !strings.HasSuffix(pfad, ".go") {
+			return err
+		}
+		datei, err := parser.ParseFile(token.NewFileSet(), pfad, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		dateien++
+		for _, i := range datei.Imports {
+			ziel, err := strconv.Unquote(i.Path.Value)
+			if err != nil {
+				return err
+			}
+			if slices.ContainsFunc(strings.Split(ziel, "/"), versteckt) {
+				funde = append(funde, pfad+": "+ziel)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return funde, dateien
+}
+
+func versteckt(name string) bool { return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") }
