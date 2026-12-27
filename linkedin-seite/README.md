@@ -1,4 +1,4 @@
-# LinkedIn-Seite 0.4.3 — #1237, Stufe A, Stufe B1 und Stufe B3
+# LinkedIn-Seite 0.4.4 — #1237, Stufe A, Stufe B1 und Stufe B3
 
 Privater Python-REST-Beisteller für Kennzahlen einer fest konfigurierten LinkedIn-Seite.
 PO-Entscheid vom 29.10.2026: Option (a), Stufe A. Seit 0.2.0 zusätzlich Stufe B1: Posten,
@@ -60,8 +60,10 @@ Andere unbekannte Formen bleiben Fehler; fehlende Felder werden nicht durch 0 er
 
 Unbekannte/doppelte Parameter, GET-Body und fremde Methoden werden vor dem Worker abgewiesen.
 Die Organisation kommt ausschließlich aus `config.json`, als numerische ID oder
-`urn:li:organization:<ID>`. `linkedin_version` ist YYYYMM; Vorgabe ist der aktuelle UTC-Monat
-beim Laden (bei Erstellung 202610). Betreiber pinnt eine live unterstützte Version.
+`urn:li:organization:<ID>`. `linkedin_version` ist YYYYMM; die Vorgabe ist fest `202611`, eine
+eingetragene Version gilt unverändert. LinkedIn führt für 202611 den Sunset 16.11.2027
+([Migrationsübersicht](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/migrations));
+die Vorgabe vorher heben. Betreiber pinnt eine live unterstützte Version.
 REST: `https://api.linkedin.com/rest/`, Header `LinkedIn-Version` und
 `X-Restli-Protocol-Version: 2.0.0`; Query in Rest.li-2.0-Form wie die Doku 202610
 (`timeIntervals=(…)` und `shares=List(…)` mit roher Struktur, URNs kodiert). Fünf feste Hersteller-Endpunkte, einschließlich

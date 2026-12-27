@@ -6,6 +6,8 @@ import re
 
 MAX_RESPONSE = 512 * 1024
 REPORTS = frozenset({'page_statistics', 'followers', 'posts'})
+# Fest statt aktueller Monat: LinkedIn veröffentlicht nicht jeden Monat eine Version (Dezember 2025 und 2026 keine).
+DEFAULT_LINKEDIN_VERSION = '202611'
 
 
 class ReportError(Exception):
@@ -50,7 +52,7 @@ class Config:
             raise ValueError('configuration_invalid')
         if not org.startswith('urn:'):
             org = 'urn:li:organization:' + org
-        version = raw.get('linkedin_version', datetime.now(timezone.utc).strftime('%Y%m'))
+        version = raw.get('linkedin_version', DEFAULT_LINKEDIN_VERSION)
         if not isinstance(version, str) or not re.fullmatch(r'20[0-9]{2}(?:0[1-9]|1[0-2])', version):
             raise ValueError('configuration_invalid')
         return cls(org, version, schreiben, kommentare)

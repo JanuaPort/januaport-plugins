@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4 — 2026-12-27
+
+- JanuaPort/januaport#2254: Ohne `linkedin_version` in der `config.json` gilt jetzt fest `202611` statt des
+  aktuellen UTC-Monats. LinkedIn veröffentlicht nicht jeden Monat eine Version; `202612` gibt es nicht. Eine
+  eingetragene Version gilt unverändert. Sunset von 202611 laut LinkedIn: 16.11.2027, die Vorgabe vorher heben.
+
 ## 0.4.3 — 2026-12-23
 
 - Sicherheits-Update des Basis-Abbilds (JanuaPort/januaport#2125): `python:3.12-slim` von Debian 13.7 auf 13.8.
