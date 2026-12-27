@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"strings"
@@ -105,5 +106,51 @@ func TestPaketGemeinsamerBibliothekseintrag(t *testing.T) {
 	}
 	if len(names) != 2 || names[0] != mounts[0].hash || names[1] != mounts[0].hash+".seal" {
 		t.Fatalf("libs: %v", names)
+	}
+}
+
+// Linux: Python kommt aus dem Image. Die ZIP aus dem Feld python geht nicht in
+// den Job und zählt nicht zur Grenze; alles andere zählt weiter (#2249).
+func TestSandboxJobPythonZip(t *testing.T) {
+	gross := make([]byte, 5<<20)
+	manifest := func(python string) []byte {
+		return []byte("name: demo\ndescription: d\nentry: main.py\npython: " + python + "\ninput_schema: {type: object}\ntools: []\ntimeout_s: 30\n")
+	}
+	viele := map[string][]byte{}
+	for i := range 999 {
+		viele[fmt.Sprintf("d%03d.txt", i)] = []byte("x")
+	}
+	for _, tc := range []struct {
+		name, python string
+		files        map[string][]byte
+		want         string
+		err          error
+	}{
+		{"zip entfällt", echtesPython, map[string][]byte{echtesPython: gross}, "jnpt-desktop.yaml,main.py", nil},
+		{"zip fehlt", echtesPython, nil, "jnpt-desktop.yaml,main.py", nil},
+		{"andere zip bleibt", echtesPython, map[string][]byte{echtesPython: gross, "daten.zip": []byte("d")}, "daten.zip,jnpt-desktop.yaml,main.py", nil},
+		{"keine zip im Feld bleibt", "hilfe.py", map[string][]byte{"hilfe.py": []byte("h")}, "hilfe.py,jnpt-desktop.yaml,main.py", nil},
+		{"andere Datei zu groß", echtesPython, map[string][]byte{"daten.zip": gross}, "", errSandboxSize},
+		{"1001 Dateien", echtesPython, viele, "", errSandboxSize},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string][]byte{"demo/main.py": []byte("pass"), "demo/jnpt-desktop.yaml": manifest(tc.python)}
+			for name, data := range tc.files {
+				files["demo/"+name] = data
+			}
+			repo := testfixture.NewRepo(files)
+			p := Pin{Pin: "demo", Algo: "sha256", Commit: repo.Commit, Path: "demo", DeclaredTools: []string{}, Sandbox: &Sandbox{Image: libsImage}}
+			pkg, _, err := sandboxJob(repo.Bundle("demo"), p, json.RawMessage(`{}`))
+			if err != tc.err {
+				t.Fatalf("Fehler %v, erwartet %v", err, tc.err)
+			}
+			var names []string
+			for _, f := range pkg.Files {
+				names = append(names, f.Path)
+			}
+			if got := strings.Join(names, ","); got != tc.want {
+				t.Fatalf("Job %q, erwartet %q", got, tc.want)
+			}
+		})
 	}
 }

@@ -149,6 +149,7 @@ func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessa
 }
 
 var errMissingLock = errors.New("requirements.lock und Wheels fehlen")
+var errSandboxSize = errors.New("Skriptordner zu groß: höchstens 1000 Dateien und zusammen 4 MiB, ohne Bibliotheken")
 var errPackageTools = fmt.Errorf("%w: Werkzeugliste weicht ab", ErrManifest)
 
 type sandboxPackage struct {
