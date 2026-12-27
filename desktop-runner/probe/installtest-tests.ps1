@@ -84,6 +84,44 @@ try {
             [IO.File]::WriteAllText((Join-Path $testRoot 'SHA256SUMS'), ("$hash *desktop-runner.exe`n" + ('0' * 64) + ' *jnpt-bedienfeld.exe'))
             Assert-Rejected { Assert-InstalltestDigest $testRoot } 'checksum_mismatch'
         }
+        checksum_setup = {
+            # Releases ab 1.2.1 nennen zusätzlich das Setup (#2136): zwei oder drei Zeilen, nur diese Namen, je einmal.
+            $dir = Join-Path $testRoot 'setup-sums'
+            New-Item -ItemType Directory $dir | Out-Null
+            $names = @('desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe')
+            foreach ($name in $names) { [IO.File]::WriteAllText((Join-Path $dir $name), "synthetic-$name") }
+            $write = {
+                param([string[]]$Entries)
+                $lines = foreach ($entry in $Entries) {
+                    (Get-FileHash (Join-Path $dir $entry)).Hash.ToLowerInvariant() + " *$entry"
+                }
+                [IO.File]::WriteAllText((Join-Path $dir 'SHA256SUMS'), (($lines -join "`n") + "`n"))
+            }
+            foreach ($count in 2, 3) {
+                & $write $names[0..($count - 1)]
+                Assert-InstalltestDigest $dir
+                if ((@((Get-InstalltestSums $dir).Keys) -join ',') -cne ($names[0..($count - 1)] -join ',')) { throw 'sum_names_wrong' }
+            }
+            foreach ($entries in @(
+                    @($names[0], $names[1], $names[1]),
+                    @($names[0], $names[2]),
+                    @($names[0], $names[2], $names[1]),
+                    @($names[0], $names[1], $names[2], $names[2]))) {
+                & $write $entries
+                Assert-Rejected { Assert-InstalltestDigest $dir } 'checksum_format'
+            }
+            & $write $names
+            $sums = Join-Path $dir 'SHA256SUMS'
+            $text = [IO.File]::ReadAllText($sums)
+            [IO.File]::WriteAllText($sums, $text.Replace('JanuaPort-Setup', 'januaport-setup'))
+            Assert-Rejected { Assert-InstalltestDigest $dir } 'checksum_format'
+            & $write $names
+            [IO.File]::WriteAllText((Join-Path $dir $names[2]), 'tampered')
+            Assert-Rejected { Assert-InstalltestDigest $dir } 'checksum_mismatch'
+            & $write $names
+            Remove-Item -LiteralPath (Join-Path $dir $names[2])
+            Assert-Rejected { Assert-InstalltestDigest $dir }
+        }
         panel_arguments = {
             $fixtureTask = New-InstalltestTaskFixture $Fixture 'forbidden-argument'
             try {
@@ -227,7 +265,7 @@ try {
             $link = Join-Path $testRoot 'fehlt.lnk'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_missing'
             $good = Join-Path $testRoot 'gut.lnk'
-            New-FixtureShortcut $good $panelExe $testRoot
+            New-FixtureShortcut $good $panelExe ([Environment]::GetFolderPath('System')) 'zeigen'
             Assert-InstalltestStartMenu $panelExe $good
         }
         startmenu_target_invalid = {
@@ -243,12 +281,15 @@ try {
             $link = Join-Path $testRoot 'mit-argument.lnk'
             New-FixtureShortcut $link $panelExe $testRoot 'run'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_arguments'
+            New-FixtureShortcut $link $panelExe $testRoot
+            Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_arguments'
         }
         startmenu_workdir_invalid = {
             $panelExe = Join-Path $testRoot 'jnpt-bedienfeld.exe'
             [IO.File]::WriteAllText($panelExe, 'synthetic-panel')
             $link = Join-Path $testRoot 'falscher-ordner.lnk'
-            New-FixtureShortcut $link $panelExe (Join-Path $testRoot 'anderswo')
+            # Der Programmordner als Arbeitsordner sperrte ihn gegen Umbenennen (#2136).
+            New-FixtureShortcut $link $panelExe $testRoot 'zeigen'
             Assert-Rejected { Assert-InstalltestStartMenu $panelExe $link } 'startmenu_workdir_invalid'
         }
         startmenu_remaining = {

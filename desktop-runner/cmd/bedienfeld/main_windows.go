@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -65,6 +66,8 @@ const (
 	showNoActivate   = 4                             // SW_SHOWNOACTIVATE
 	wmEvents         = 0x8001
 	wmTray           = 0x8002
+	wmZeigen         = 0x8003    // „zeigen“ vom zweiten Start, ohne Daten
+	wmBeenden        = 0x8004    // „beenden“ vom Setup, ohne Daten
 	trayFlags        = 1 | 2 | 4 // MESSAGE | ICON | TIP. Kein NIF_INFO: Der Hinweis ist ein eigener NIM_MODIFY (notify).
 )
 
@@ -141,6 +144,19 @@ type application struct {
 	auxLink    *fensterio.Link
 	linkschutz fenster.Linkschutz // Wartezeit und Pause der Linkfrage
 	embedding  bool
+
+	// #2136: Hauptfenster der Anmeldung mit dem Firmenkonto.
+	haupt       hauptFenster
+	zeigenOffen bool      // „zeigen“ verlangt, aber noch kein Zustand vom Läufer
+	zeigenSeit  time.Time // wann; nach zeigenFrist verfällt der Wunsch
+	sitzungNr   uint64    // zählt die beendeten Sitzungen; späte App-Fenster verfallen
+	ohneMenue   bool      // zuletzt persönlicher Rechner: Apps und Kürzel stehen nicht im Menü
+	auxErneut   func()
+
+	frage     uintptr // Rückfrage zu Fernstart oder Termin (frage_windows.go)
+	frageID   string
+	frageSeit time.Time // seit wann sie zu sehen ist
+	frageGeo  dialogLayout
 }
 
 var app *application
@@ -151,9 +167,15 @@ func main() {
 	// Vor dem ersten Fenster: sonst zieht Windows bei Skalierung über 100 % alle Fenster als Bitmap hoch (unscharf).
 	// Ein Fehler hier bricht den Start nie ab; das Bedienfeld läuft dann wie bisher unscharf.
 	dpi.DeclareAwareness()
-	// Zweites Bedienfeld desselben Benutzers: sofort und still beenden (#1653). Nichts davor öffnet ein Fenster, und das
-	// erste Bedienfeld wird weder nach vorn geholt noch benachrichtigt (Invariante 16, 19).
+	// Ohne Argument (Autostart) oder mit genau „zeigen“ (Startmenü, #2136); alles andere endet still.
+	zeigen, gueltig := panel.StartArt(os.Args[1:])
+	if !gueltig {
+		return
+	}
+	// Zweites Bedienfeld desselben Benutzers: sofort beenden (#1653). Nichts davor öffnet ein Fenster; nur der Start
+	// über das Startmenü gibt dem ersten vorher das Signal „zeigen“ (Invariante 16).
 	if anotherInstance() {
+		zweiterStart(zeigen)
 		return
 	}
 	runtime.LockOSThread()
@@ -166,6 +188,10 @@ func main() {
 	a := &application{model: panel.New(), icons: map[string]uintptr{}, events: make(chan panelio.Event, 64), requests: make(chan panelio.Request, 32), cancel: cancel}
 	app = a
 	a.ctx = ctx
+	if zeigen {
+		a.zeigenOffen = true
+		a.zeigenSeit = time.Now()
+	}
 	a.appLists = make(chan fensterio.AppList, 4)
 	a.opened = make(chan openResult, 8)
 	a.surfaces = map[string]appSurface{}
@@ -209,10 +235,14 @@ func main() {
 	if id, _, _ := setTimer.Call(a.window, 1, 200, 0); id == 0 {
 		return
 	}
+	a.lauscheAufZeigen()
+	a.lauscheAufBeenden()
 	// K6b-2: Apps. Die Laufzeit liest nur (Reader), schreibt nie in den Zustand und löscht bei Widerruf nichts;
 	// Gateway, Brücke und Pipe-Gespräch laufen in Goroutinen von fensterio, nie auf diesem Thread.
 	if rt, err := fensterio.NewWindowsRuntime(a.exchange.Func(), a.wake); err == nil {
 		a.openAsync = rt.OpenAsync
+		a.startHaupt(rt)
+		defer a.endeHaupt()
 		go rt.Watch(ctx, 15*time.Second, func(l fensterio.AppList) {
 			select {
 			case a.appLists <- l:
@@ -263,6 +293,7 @@ func (a *application) apply(e panel.Effects) {
 	if e.Quit {
 		a.closeSurfaces()
 		a.closeAux()
+		a.endeHaupt()
 		a.cancel()
 		destroyWindow.Call(a.window)
 		return
@@ -307,15 +338,23 @@ func (a *application) eventsReady() {
 			} else {
 				a.exchange.Deliver(e.Raw)
 				a.apply(a.model.Receive(e.Raw, time.Now()))
+				if a.haupt != nil {
+					a.haupt.Nachricht(e.Raw)
+					a.moduswechsel()
+				}
 			}
 		default:
 			a.drainApps()
+			a.zeigenNachholen(time.Now())
 			return
 		}
 	}
 }
 
 func (a *application) render() {
+	if a.haupt != nil {
+		a.model.SetZeitplanPruefen(a.haupt.ZeitplanPruefen())
+	}
 	v := a.model.View()
 	n := notifyData{Window: a.window, ID: 1, Flags: trayFlags, Callback: wmTray, Icon: a.icons[v.Color]}
 	n.Size = uint32(unsafe.Sizeof(n))
@@ -380,8 +419,18 @@ func (a *application) menu() {
 	// IDs bind setups to pin/name, so a nested native menu loop cannot
 	// retarget a click when a status event replaces or reorders the list.
 	if choice > 0 && int(choice) <= len(items) {
-		a.apply(a.model.Choose(items[choice-1].ID, time.Now()))
+		a.gewaehlt(items[choice-1].ID)
 	}
+}
+
+// gewaehlt setzt die Wahl eines Menschen im Menü um. „Zeitplan prüfen …“ zeigt nur das Hauptfenster, auf demselben
+// Weg wie der Klick auf das Symbol.
+func (a *application) gewaehlt(id string) {
+	if id == "zeitplan_pruefen" {
+		a.nachVorn()
+		return
+	}
+	a.apply(a.model.Choose(id, time.Now()))
 }
 
 func createWindow(exStyle uintptr, class, title string, style uintptr, x, y, w, h int, owner, id uintptr) uintptr {
@@ -430,7 +479,27 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		case wmEvents:
 			a.eventsReady()
 			return 0
+		case wmZeigen:
+			// Jeder Prozess im selben Konto kann das senden: Es kann nur das Fenster zeigen, Daten verwirft es (F2).
+			if wp == 0 && lp == 0 {
+				a.zeigenOffen = true
+				a.zeigenSeit = time.Now()
+				a.zeigenNachholen(time.Now())
+			}
+			return 0
+		case wmBeenden:
+			// Wie „Bedienfeld schließen“ im Menü; jeder Prozess im selben Konto kann das senden, wie bei jedem Fenster.
+			if wp != 0 || lp != 0 {
+				return 0
+			}
+			a.apply(a.model.Choose("exit", time.Now()))
+			return 0
 		case wmTray:
+			// Am persönlichen Rechner öffnet der Linksklick das Hauptfenster; das Menü bleibt beim Rechtsklick.
+			if lp == 0x202 && a.persoenlich() {
+				a.nachVorn()
+				return 0
+			}
 			if lp == 0x202 || lp == 0x205 {
 				a.menu()
 			}
@@ -448,6 +517,8 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				a.dialogGeo.follow(hwnd, int(wp&0xffff))
 			case a.aux:
 				a.auxGeo.follow(hwnd, int(wp&0xffff))
+			case a.frage:
+				a.frageGeo.follow(hwnd, int(wp&0xffff))
 			}
 			return 0
 		case 0x21:
@@ -457,11 +528,19 @@ func windowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				a.auxCommand(int(wp&0xffff) - 200)
 				return 0
 			}
+			if a.frage != 0 && hwnd == a.frage && wp>>16 == 0 && lp != 0 && (wp&0xffff == frageKnopfStarten || wp&0xffff == frageKnopfAblehnen) {
+				a.frageCommand(int(wp & 0xffff))
+				return 0
+			}
 			if hwnd == a.dialog && wp>>16 == 0 && lp != 0 && wp&0xffff >= 100 && wp&0xffff < 104 {
 				a.apply(a.model.Answer(int(wp&0xffff)-100, time.Now()))
 			}
 			return 0
 		case 0x10: // WM_CLOSE
+			if a.frage != 0 && hwnd == a.frage {
+				a.frageZu()
+				return 0
+			}
 			if hwnd == a.aux {
 				a.closeAux()
 				return 0

@@ -1,5 +1,12 @@
 # Changelog — script-runner
 
+## Unveröffentlicht
+
+- **JanuaPort/januaport#2202** — `description` und `input_schema` eines Desktop-Pins stehen in `desktop_pins`
+  nur noch bis zusammen 16 KiB. Größere Angaben fehlen (`""` und `null`); der Pin bleibt bereit. Der Kern zeigt
+  daraus im Fenster Anzeigename, Beschreibung und Eingabefelder. Wirkung beim Betreiber: keine; ein Manifest mit
+  sehr großem Schema startet im Fenster ohne Eingabefelder wie bisher.
+
 ## 1.6.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179, #2245)
 
 **Beim Update: Die neue `docker-compose.yml` muss mit ausgerollt werden, ein

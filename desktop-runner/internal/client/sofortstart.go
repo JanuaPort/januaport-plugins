@@ -111,7 +111,7 @@ func (e *Engine) sofortModus() (string, uint64) {
 	}
 	// Beide Modi brauchen ein angeschlossenes Bedienfeld: bestaetigen für die Rückfrage, fern für Blase, „Fernstart an“ und
 	// den Halt-Knopf (SEC R4 B1, S3). Ohne es bleibt der Auftrag in der Schlange.
-	if !e.Questions.Attached() {
+	if !e.fragen().Attached() {
 		return "", 0
 	}
 	return modus, version
@@ -181,7 +181,7 @@ func (e *Engine) sofortFreigeben(ctx context.Context, j Job, pin Pin) error {
 // sofortFernHinweis meldet dem Bedienfeld einen Start ohne Rückfrage (S3). Fester Code, kein Pin, kein Titel. Kommt er nicht
 // durch (kein Bedienfeld, voller Puffer), meldet er false und der Lauf startet nicht (SEC R4 B1).
 func (e *Engine) sofortFernHinweis() bool {
-	return e.Questions.Notify(pipe.Message{Type: "hinweis", Code: "fernstart"})
+	return e.fragen().Notify(pipe.Message{Type: "hinweis", Code: "fernstart"})
 }
 
 // sofortBestaetigen fragt im Bedienfeld über den vorhandenen Fragenweg. Titel ist der Pinname aus dem geprüften
@@ -208,7 +208,7 @@ func (e *Engine) sofortBestaetigen(ctx context.Context, j Job, pin Pin) error {
 		e.mu.Unlock()
 	}()
 	titel := questionTitle(pin)
-	wahl, err := e.Questions.Ask(askCtx, pipe.Message{Type: "frage", ID: "sofort-" + j.JobID, Titel: titel, Text: titel + sofortFrageText, Optionen: []string{"Starten", "Ablehnen"}, FristS: frist})
+	wahl, err := e.fragen().Ask(askCtx, pipe.Message{Type: "frage", ID: "sofort-" + j.JobID, Titel: titel, Text: titel + sofortFrageText, Optionen: []string{"Starten", "Ablehnen"}, FristS: frist})
 	e.mu.Lock()
 	weiter := e.sofortPermitValidLocked(ctx) && !e.haltedLocked(time.Now())
 	e.mu.Unlock()

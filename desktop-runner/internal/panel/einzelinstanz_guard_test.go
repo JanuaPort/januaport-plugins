@@ -7,10 +7,9 @@ import (
 	"testing"
 )
 
-// #1653 (PO-Entscheid): Das zweite Bedienfeld desselben Benutzers beendet sich sofort und still. Es holt kein Fenster
-// nach vorn, zeigt keine Sprechblase, öffnet nichts und fragt nicht nach dem ersten. Der Grund sind die Wächter:
-// TestFokusWaechter (kein Fokusraub außer dem einen Aufruf im Tray-Menü) und TestHinweisNurAnEinerStelle (nur zwei feste
-// Hinweistexte, nur über notify) dürfen nicht aufgeweicht werden. Dieser Wächter hält die Stille fest.
+// #1653 (PO-Entscheid): Das zweite Bedienfeld desselben Benutzers beendet sich sofort. Es zeigt keine Sprechblase und
+// öffnet nichts. Seit #2136 (Ilka F1, F2, F4) gibt genau der Start über das Startmenü vorher das Signal „zeigen“ an das
+// laufende Bedienfeld: eine einzige benannte Stelle, zweiterStart(zeigen), ohne Daten; der Autostart bleibt still.
 
 const (
 	instanceFile = "instance_windows.go"
@@ -63,6 +62,23 @@ func mentions(n ast.Node, names ...string) bool {
 		return true
 	})
 	return found
+}
+
+// zweiterStartDannReturn: genau zweiterStart(zeigen) und ein bloßes return.
+func zweiterStartDannReturn(body []ast.Stmt) bool {
+	if len(body) != 2 {
+		return false
+	}
+	es, ok := body[0].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	c, ok := es.X.(*ast.CallExpr)
+	if !ok || !isIdent(c.Fun, "zweiterStart") || len(c.Args) != 1 || !isIdent(c.Args[0], "zeigen") {
+		return false
+	}
+	ret, ok := body[1].(*ast.ReturnStmt)
+	return ok && len(ret.Results) == 0
 }
 
 // einzelinstanzVerstoesse prüft die Bedienfeld-Quellen und meldet jede Abweichung von der stillen Einzelinstanz.
@@ -123,10 +139,8 @@ func einzelinstanzVerstoesse(files []bedienfeldFile) []string {
 		if ifs.Else != nil {
 			out = append(out, "die Einzelinstanzprüfung hat einen Else-Zweig")
 		}
-		if len(ifs.Body.List) != 1 {
-			out = append(out, "der Zweig der zweiten Instanz tut mehr als zu beenden")
-		} else if ret, ok := ifs.Body.List[0].(*ast.ReturnStmt); !ok || len(ret.Results) != 0 {
-			out = append(out, "der Zweig der zweiten Instanz ist kein bloßes return")
+		if !zweiterStartDannReturn(ifs.Body.List) {
+			out = append(out, "der Zweig der zweiten Instanz ist nicht genau zweiterStart(zeigen) und return")
 		}
 	}
 	if idx < 0 {

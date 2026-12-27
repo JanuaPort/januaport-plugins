@@ -3,8 +3,8 @@
 # (releases/latest/download/desktop-runner.exe, #1652) zeigt erst nach diesem Workflow auf die neue Version.
 # Keine GitHub-Environment (PO-Entscheid): Die Freigabe ist das PO-Ja im Thread, seine URL ist
 # Pflicht-Eingabe, steht im Job-Summary und wird an die Release-Notizen angehängt.
-# Vor dem Heben werden die vier Dateien geladen und gegen SHA256SUMS und den Herkunftsnachweis geprüft, danach
-# mit den Dateien von latest verglichen (JanuaPort/januaport#2163).
+# Vor dem Heben werden die Dateien geladen (vier; ab 1.2.1 mit JanuaPort-Setup.exe fünf, JanuaPort/januaport#2136) und
+# gegen SHA256SUMS und den Herkunftsnachweis geprüft, danach mit den Dateien von latest verglichen (#2163).
 name: desktop-runner-promote
 on:
   workflow_dispatch:
@@ -41,9 +41,10 @@ jobs:
           id=$(sh scripts/release-promote-check.sh vorab "$INPUT_VERSION" "$INPUT_PO_FREIGABE" "$RUNNER_TEMP/release.json")
           files="$RUNNER_TEMP/assets"
           gh release download "$tag" --repo "$REPO" --dir "$files" \
-            -p desktop-runner.exe -p jnpt-bedienfeld.exe -p SHA256SUMS -p provenance.jsonl
-          sh scripts/release-promote-check.sh summen "$files"
-          for name in desktop-runner.exe jnpt-bedienfeld.exe; do
+            -p desktop-runner.exe -p jnpt-bedienfeld.exe -p JanuaPort-Setup.exe -p SHA256SUMS -p provenance.jsonl
+          sh scripts/release-promote-check.sh summen "$INPUT_VERSION" "$files"
+          exe=$(sh scripts/release-promote-check.sh exe "$INPUT_VERSION")
+          for name in $exe; do
             gh attestation verify "$files/$name" --repo JanuaPort/januaport-plugins \
               --signer-workflow JanuaPort/januaport-plugins/.github/workflows/desktop-runner-release.yml \
               --source-ref "refs/tags/$tag"

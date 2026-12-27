@@ -64,8 +64,11 @@ func preparationFailure(r Result, err error) Result {
 		return refused(r, ErrHash)
 	}
 	r = refused(r, ErrRuntime)
-	if errors.Is(err, context.DeadlineExceeded) {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
 		r.Log = "Image-Bereitstellung nach 900 Sekunden abgebrochen."
+	case errors.Is(err, ErrHash):
+		r.Log = "Lokales Image passt nicht zum freigegebenen Digest"
 	}
 	return r
 }

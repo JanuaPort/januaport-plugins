@@ -8,13 +8,15 @@ import (
 )
 
 // Startmenü-Eintrag des Bedienfelds (JanuaPort/januaport#1653): `install` legt für den Benutzer
-// `<Startmenü>\Programme\JanuaPort\JanuaPort Bedienfeld.lnk` an, `uninstall` entfernt ihn. Das Ziel ist
-// `jnpt-bedienfeld.exe` aus dem Ordner der Installation, ohne Argumente. Wer das Bedienfeld über „Beenden“ geschlossen hat,
-// findet es so wieder. Ein laufendes Bedienfeld desselben Benutzers beendet sich bei einem zweiten Start still
-// (cmd/bedienfeld, Invariante 16), der Eintrag holt also nichts nach vorn.
+// `<Startmenü>\Programme\JanuaPort\JanuaPort.lnk` an, `uninstall` entfernt ihn. Bis 1.1.0 hieß er „JanuaPort
+// Bedienfeld“; diesen Eintrag entfernen beide ebenfalls (#2136). Das Ziel ist
+// `jnpt-bedienfeld.exe` aus dem Ordner der Installation mit dem einen Argument „zeigen“. Wer das Bedienfeld über
+// „Beenden“ geschlossen hat, findet es so wieder; am persönlichen Rechner öffnet der Eintrag das Hauptfenster, auch
+// wenn das Bedienfeld schon läuft (#2136, cmd/bedienfeld, Invariante 16).
 const (
-	StartMenuFolder   = "JanuaPort"
-	StartMenuLinkName = "JanuaPort Bedienfeld.lnk"
+	StartMenuFolder        = "JanuaPort"
+	StartMenuLinkName      = "JanuaPort.lnk"
+	alterStartMenuLinkName = "JanuaPort Bedienfeld.lnk"
 )
 
 // StartMenu ist die Naht von install/uninstall zum Benutzer-Startmenü (Consumer-seitig definiert).
@@ -35,20 +37,33 @@ type startMenuEntry struct {
 
 func (e startMenuEntry) file() string { return filepath.Join(e.dir, StartMenuLinkName) }
 
+func (e startMenuEntry) alt() string { return filepath.Join(e.dir, alterStartMenuLinkName) }
+
+// Create legt den Eintrag an und entfernt erst danach den alten: Scheitert das Anlegen, bleibt einer stehen.
 func (e startMenuEntry) Create(target string) error {
 	if err := os.MkdirAll(e.dir, 0o750); err != nil {
 		return err
 	}
-	return e.link(e.file(), target)
+	if err := e.link(e.file(), target); err != nil {
+		return err
+	}
+	return e.removeAlt()
 }
 
-// Remove entfernt nur die eigene Verknüpfung und danach den Ordner, wenn er leer ist. Fremde Dateien im Ordner bleiben;
-// dass der Ordner stehen bleibt, ist kein Fehler (os.Remove löscht kein gefülltes Verzeichnis).
-func (e startMenuEntry) Remove() error {
-	err := os.Remove(e.file())
+func (e startMenuEntry) removeAlt() error { return removeIfPresent(e.alt()) }
+
+func removeIfPresent(path string) error {
+	err := os.Remove(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
+		return nil
 	}
+	return err
+}
+
+// Remove entfernt nur die eigenen Verknüpfungen und danach den Ordner, wenn er leer ist. Fremde Dateien im Ordner
+// bleiben; dass der Ordner stehen bleibt, ist kein Fehler (os.Remove löscht kein gefülltes Verzeichnis).
+func (e startMenuEntry) Remove() error {
+	err := errors.Join(removeIfPresent(e.file()), e.removeAlt())
 	_ = os.Remove(e.dir)
 	return err
 }
@@ -59,25 +74,32 @@ func (e startMenuEntry) Snapshot() (func() error, error) {
 		return nil, err
 	}
 	dirExisted := err == nil
-	old, err := os.ReadFile(e.file())
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	had := err == nil
-	return func() error {
+	saved := map[string][]byte{}
+	for _, p := range []string{e.file(), e.alt()} {
+		b, err := os.ReadFile(p)
 		switch {
-		case had:
-			if err := os.MkdirAll(e.dir, 0o750); err != nil {
-				return err
-			}
-			return os.WriteFile(e.file(), old, 0o600)
-		case dirExisted:
-			if err := os.Remove(e.file()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			return nil
-		default:
-			return e.Remove()
+		case err == nil:
+			saved[p] = b
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil, err
 		}
+	}
+	return func() error {
+		var out error
+		for _, p := range []string{e.file(), e.alt()} {
+			b, had := saved[p]
+			if !had {
+				out = errors.Join(out, removeIfPresent(p))
+				continue
+			}
+			if err := os.MkdirAll(e.dir, 0o750); err != nil {
+				return errors.Join(out, err)
+			}
+			out = errors.Join(out, os.WriteFile(p, b, 0o600))
+		}
+		if !dirExisted && len(saved) == 0 {
+			_ = os.Remove(e.dir)
+		}
+		return out
 	}, nil
 }

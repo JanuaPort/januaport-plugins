@@ -42,6 +42,10 @@ func (e *Engine) panelStatus() panel.Message {
 	}
 	manifest, err := VerifyManifest(b.Manifest.Envelope, e.Credential.Pubkey, e.Credential.DeviceID, 0)
 	if err != nil || manifest.Contract != WindowsContract {
+		if e.persoenlich() && len(b.Manifest.Envelope.Manifest) == 0 {
+			m.Beschaeftigt = true // Die Anmeldung wird gerade vorbereitet.
+			return m
+		}
 		m.Zustand = "stoerung"
 		return m
 	}
@@ -91,15 +95,18 @@ func (e *Engine) panelCommand(ctx context.Context, m panel.Message) panel.Messag
 		err = e.Halt("arbeitet", time.Time{})
 	case "anhalten":
 		err = e.Halt("angehalten", time.Time{})
-		e.Questions.Cancel()
+		e.fragen().Cancel()
 	case "setup_start":
 		err = e.startPanelSetup(ctx, m.Pin, m.Setup)
 	case "folgelauf":
 		err = e.armFolgelauf(m.App, m.Pin)
+	case "anmeldung_vorbereiten", "anmeldung_fertig":
+		// Ein gekoppeltes Gerät nimmt keine Anmeldung an (A12c).
+		return panel.Message{Type: "fehler", Code: "gekoppelt"}
 	case "folgelauf_weg":
 		e.dropFolge(nil)
 	case "antwort":
-		err = e.Questions.Answer(m.ID, *m.Wahl)
+		err = e.fragen().Answer(m.ID, *m.Wahl)
 	default:
 		err = panel.ErrProtocol
 	}
@@ -112,12 +119,22 @@ func (e *Engine) panelCommand(ctx context.Context, m panel.Message) panel.Messag
 // HandlePanel is the runner-side adapter. Every raw frame is checked here;
 // neither the UI nor a Python helper can supply authorization decisions.
 func (e *Engine) HandlePanel(ctx context.Context, r io.Reader, w io.Writer) {
+	bedienePanel(ctx, e, e.fragen(), r, w)
+}
+
+// panelZiel ist die Engine oder, ohne Kopplung, der Läufer mit seinen Sitzungen (#2136).
+type panelZiel interface {
+	panelStatus() panel.Message
+	panelCommand(context.Context, panel.Message) panel.Message
+}
+
+func bedienePanel(ctx context.Context, ziel panelZiel, fragen *panel.Questions, r io.Reader, w io.Writer) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if closer, ok := r.(io.Closer); ok {
 		defer closer.Close()
 	}
-	events, detach, err := e.Questions.Attach()
+	events, detach, err := fragen.Attach()
 	if err != nil {
 		panel.WriteFrame(w, panel.Message{Type: "fehler", Code: "stoerung"})
 		return
@@ -150,7 +167,7 @@ func (e *Engine) HandlePanel(ctx context.Context, r io.Reader, w io.Writer) {
 			return
 		case out = <-events:
 		case <-tick.C:
-			out = e.panelStatus()
+			out = ziel.panelStatus()
 		case f := <-frames:
 			if f.err == io.EOF {
 				return
@@ -160,7 +177,7 @@ func (e *Engine) HandlePanel(ctx context.Context, r io.Reader, w io.Writer) {
 				panel.WriteFrame(w, panel.Message{Type: "fehler", Code: "protokoll"})
 				return
 			}
-			out = e.panelCommand(ctx, m)
+			out = ziel.panelCommand(ctx, m)
 		}
 		if panel.WriteFrame(w, out) != nil {
 			return
@@ -174,9 +191,14 @@ func (e *Engine) StartPanel(ctx context.Context, listen func() (panel.Acceptor, 
 	if e.Container != nil {
 		return func() {}
 	}
+	stop := startePanel(ctx, listen, e.HandlePanel, func() { e.logCode(LogPipeFault, 1) })
+	return func() { stop(); e.WaitPanelRuns() }
+}
+
+func startePanel(ctx context.Context, listen func() (panel.Acceptor, error), bediene func(context.Context, io.Reader, io.Writer), fehler func()) func() {
 	l, err := listen()
 	if err != nil {
-		e.logCode(LogPipeFault, 1)
+		fehler()
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -193,12 +215,12 @@ func (e *Engine) StartPanel(ctx context.Context, listen func() (panel.Acceptor, 
 				}
 				continue
 			}
-			e.HandlePanel(context.WithValue(ctx, panelLifetimeKey{}, ctx), c, c)
+			bediene(context.WithValue(ctx, panelLifetimeKey{}, ctx), c, c)
 			c.Close()
 		}
 	}()
 	var once sync.Once
-	return func() { once.Do(func() { cancel(); l.Close(); <-done; e.WaitPanelRuns() }) }
+	return func() { once.Do(func() { cancel(); l.Close(); <-done }) }
 }
 
 func (e *Engine) WaitPanelRuns() { e.panelRuns.Wait() }

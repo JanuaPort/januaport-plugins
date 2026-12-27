@@ -4,7 +4,8 @@ import "time"
 
 const (
 	// OeffnenWartezeit: So lange nach dem Anzeigen der Linkfrage wirkt „Öffnen“ nicht, damit ein Klick, der noch
-	// der App galt (zweiter Klick eines Doppelklicks), nichts öffnet.
+	// der App galt (zweiter Klick eines Doppelklicks), nichts öffnet. Dieselbe Frist gilt für beide Knöpfe der
+	// Rückfrage zu Fernstart und Termin.
 	OeffnenWartezeit = 700 * time.Millisecond
 	// LinkPause: So lange nach dem Schließen der Linkfrage erscheint keine neue.
 	LinkPause = 2 * time.Second

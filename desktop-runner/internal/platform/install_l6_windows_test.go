@@ -15,6 +15,8 @@ import (
 	"github.com/go-ole/go-ole"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	panelmodell "github.com/januaport/januaport-plugins/desktop-runner/internal/panel"
 )
 
 func l6WorkDirTemp(t *testing.T) string {
@@ -27,7 +29,9 @@ func l6WorkDirTemp(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp(base, "jnpt-l6-")
+	// Mit Punkt: Go-Befehl und Wächter lassen solche Ordner beim Lesen des Quellbaums aus. Ohne ihn brachen sie ab,
+	// wenn der Ordner während ihres Gangs verschwand.
+	dir, err := os.MkdirTemp(base, ".jnpt-l6-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +56,10 @@ func TestWindowsL6TempIgnoriertGeerbtePfade(t *testing.T) {
 	var dir string
 	t.Run("workdir", func(t *testing.T) {
 		dir = l6WorkDirTemp(t)
+		// Ein Punkt am Anfang: Die Wächter und der Go-Befehl lesen den Quellbaum, während dieser Ordner kommt und geht.
+		if !strings.HasPrefix(filepath.Base(dir), ".") {
+			t.Fatal("Testverzeichnis gehört zum Quellbaum")
+		}
 		if !strings.EqualFold(filepath.Dir(dir), filepath.Clean(base)) {
 			t.Fatal("Testverzeichnis liegt nicht im Arbeitsverzeichnis")
 		}
@@ -90,7 +98,7 @@ func testWindowsL6Installation(t *testing.T) {
 	if _, err := installPair(a, b, menu, exe); err != nil {
 		t.Fatal(err)
 	}
-	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, dir) || arguments != "" {
+	if target, workdir, arguments, err := readShellLink(menu.file()); err != nil || !strings.EqualFold(target, panel) || !strings.EqualFold(workdir, systemOrdner(t)) || arguments != panelmodell.ZeigenArgument {
 		t.Fatal("Startmenü-Verknüpfung", target, workdir, arguments, err)
 	}
 	for _, n := range []nativeAutostart{a, b} {
@@ -238,8 +246,9 @@ func TestWindowsUninstallBeendetNurEigenesBedienfeld(t *testing.T) {
 	children[1].Wait()
 }
 
-// Echte IShellLink-Anlage ohne Aufgaben und Registry: Ziel, Arbeitsordner, keine Argumente, Überschreiben.
-func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
+// Echte IShellLink-Anlage ohne Aufgaben und Registry: Ziel, Arbeitsordner, das eine Argument „zeigen“ (#2136),
+// Überschreiben.
+func TestWindowsStartmenuVerknuepfungZielMitZeigen(t *testing.T) {
 	dir := l6WorkDirTemp(t)
 	panel := filepath.Join(dir, "jnpt-bedienfeld.exe")
 	// Wie nach install liegt das Ziel wirklich da: Ohne Datei liefert GetPath auf dem
@@ -253,7 +262,7 @@ func TestWindowsStartmenuVerknuepfungZielOhneArgumente(t *testing.T) {
 			t.Fatal(err)
 		}
 		target, workdir, arguments, err := readShellLink(menu.file())
-		if err != nil || !strings.EqualFold(workdir, dir) || arguments != "" {
+		if err != nil || !strings.EqualFold(workdir, systemOrdner(t)) || arguments != panelmodell.ZeigenArgument {
 			t.Fatal("Verknüpfung", target, workdir, arguments, err)
 		}
 		// Das Ziel steht in der Datei (MS-SHLLINK LinkInfo). GetPath löst über den Shell-Namensraum auf und
@@ -383,4 +392,13 @@ func readShellLink(path string) (target, workdir, arguments string, err error) {
 	}
 	runtime.KeepAlive(p)
 	return target, workdir, arguments, nil
+}
+
+func systemOrdner(t *testing.T) string {
+	t.Helper()
+	s, err := windows.GetSystemDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

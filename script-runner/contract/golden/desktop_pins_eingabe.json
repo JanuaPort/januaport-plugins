@@ -1,0 +1,72 @@
+{
+  "contract": 3,
+  "isolation": "standard",
+  "pins": [],
+  "desktop_pins": [
+    {
+      "name": "offene_posten",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "offene_posten",
+      "algo": "sha1",
+      "state": "ready",
+      "reason": "",
+      "declared_tools": [],
+      "timeout_s": 600,
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "default": "alle",
+            "enum": [
+              "alle",
+              "überfällig"
+            ],
+            "type": "string"
+          },
+          "kunde": {
+            "description": "Wie in der Rechnung.",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Kundennummer",
+            "type": "string"
+          },
+          "mail": {
+            "default": false,
+            "type": "boolean"
+          },
+          "monat": {
+            "default": 1,
+            "maximum": 12,
+            "minimum": 1,
+            "title": "Monat",
+            "type": "integer"
+          },
+          "schwelle": {
+            "minimum": 0.5,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kunde",
+          "monat"
+        ],
+        "title": "Offene Posten \u003cprüfen\u003e",
+        "type": "object"
+      },
+      "description": "Liest die offenen Posten und schreibt eine Übersicht."
+    },
+    {
+      "name": "zu_gross",
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "path": "zu_gross",
+      "algo": "sha1",
+      "state": "ready",
+      "reason": "",
+      "declared_tools": [],
+      "timeout_s": 600,
+      "input_schema": null,
+      "description": ""
+    }
+  ]
+}

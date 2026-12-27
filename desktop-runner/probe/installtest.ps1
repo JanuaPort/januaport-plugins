@@ -136,16 +136,26 @@ function Assert-InstalltestStandardUser {
     } finally { $identity.Dispose() }
 }
 
+# Liest SHA256SUMS streng: die zwei EXE, ab Releases mit Setup (JanuaPort/januaport#2136) als dritte Zeile das Setup;
+# nur diese Namen, je einmal, in dieser Reihenfolge.
+function Get-InstalltestSums {
+    param([string]$Directory)
+    $lines = @(Get-Content -LiteralPath (Join-Path $Directory 'SHA256SUMS'))
+    if ($lines.Count -lt 2 -or $lines.Count -gt 3) { throw 'checksum_format' }
+    $names = @('desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe')
+    $sums = [ordered]@{}
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -cnotmatch ('^([0-9a-f]{64}) [ *]' + [regex]::Escape($names[$i]) + '$')) { throw 'checksum_format' }
+        $sums[$names[$i]] = $Matches[1]
+    }
+    return $sums
+}
+
 function Assert-InstalltestDigest {
     param([string]$Directory)
-    $sums = @(Get-Content -LiteralPath (Join-Path $Directory 'SHA256SUMS'))
-    if ($sums.Count -ne 2) { throw 'checksum_format' }
-    $names = @('desktop-runner.exe', 'jnpt-bedienfeld.exe')
-    for ($i = 0; $i -lt $names.Count; $i++) {
-        $name = $names[$i]
-        if ($sums[$i] -cnotmatch ('^([0-9a-f]{64}) [ *]' + [regex]::Escape($name) + '$')) { throw 'checksum_format' }
-        $expected = $Matches[1]
-        if ((Get-FileHash -LiteralPath (Join-Path $Directory $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+    $sums = Get-InstalltestSums $Directory
+    foreach ($name in $sums.Keys) {
+        if ((Get-FileHash -LiteralPath (Join-Path $Directory $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sums[$name]) {
             throw 'checksum_mismatch'
         }
     }
@@ -253,12 +263,13 @@ function Assert-InstalltestEntry {
     if (-not $present) { throw 'autostart_missing' }
 }
 
-# Startmenü-Eintrag des Bedienfelds (#1653): <Startmenü des Benutzers>\Programme\JanuaPort\JanuaPort Bedienfeld.lnk.
+# Startmenü-Eintrag des Bedienfelds (#1653): <Startmenü des Benutzers>\Programme\JanuaPort\JanuaPort.lnk.
 function Get-InstalltestStartMenuLink {
-    Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort Bedienfeld.lnk'
+    Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort.lnk'
 }
 
-# Ziel ist die Bedienfeld-Exe des Installationsordners, ohne Argumente, mit deren Ordner als Arbeitsordner.
+# Ziel ist die Bedienfeld-Exe des Installationsordners mit genau dem Argument „zeigen“ (#2136), mit dem Systemordner als
+# Arbeitsordner, nie dem Programmordner.
 function Assert-InstalltestStartMenu {
     param([string]$Executable, [string]$LinkPath = (Get-InstalltestStartMenuLink))
     if (-not (Test-Path -LiteralPath $LinkPath -PathType Leaf)) { throw 'startmenu_missing' }
@@ -267,8 +278,8 @@ function Assert-InstalltestStartMenu {
     try {
         $link = $shell.CreateShortcut($LinkPath)
         if ($link.TargetPath -ine $Executable) { throw 'startmenu_target_invalid' }
-        if ($link.Arguments -ne '') { throw 'startmenu_arguments' }
-        if ($link.WorkingDirectory -ine [IO.Path]::GetDirectoryName($Executable)) { throw 'startmenu_workdir_invalid' }
+        if ($link.Arguments -cne 'zeigen') { throw 'startmenu_arguments' }
+        if ($link.WorkingDirectory -ine [Environment]::GetFolderPath('System')) { throw 'startmenu_workdir_invalid' }
     } finally {
         foreach ($com in @($link, $shell)) { if ($com) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) | Out-Null } }
     }
@@ -356,6 +367,11 @@ function Invoke-InstalltestWorker {
     catch { throw ('copy_exe_failed_' + (Get-InstalltestErrorClass $_)) }
     try { Copy-Item -LiteralPath (Join-Path $Directory 'jnpt-bedienfeld.exe') -Destination $panelExecutable }
     catch { throw ('copy_panel_failed_' + (Get-InstalltestErrorClass $_)) }
+    # Das Setup wird nicht ausgeführt; es liegt nur dabei, damit die Summen auch hier vollständig prüfbar sind.
+    if ((Get-InstalltestSums $Directory).Contains('JanuaPort-Setup.exe')) {
+        try { Copy-Item -LiteralPath (Join-Path $Directory 'JanuaPort-Setup.exe') -Destination $destination }
+        catch { throw ('copy_setup_failed_' + (Get-InstalltestErrorClass $_)) }
+    }
     try { Copy-Item -LiteralPath (Join-Path $Directory 'SHA256SUMS') -Destination $destination }
     catch { throw ('copy_sums_failed_' + (Get-InstalltestErrorClass $_)) }
     Write-Host 'Installtest: Laeufer im Profil abgelegt.'
@@ -557,6 +573,10 @@ function Invoke-Installtest {
                 Invoke-WebRequest "https://github.com/$repo/releases/download/$tag/$asset" -OutFile (Join-Path $directory $asset)
             }
         } catch { throw 'download_failed' }
+        if ((Get-InstalltestSums $directory).Contains('JanuaPort-Setup.exe')) {
+            try { Invoke-WebRequest "https://github.com/$repo/releases/download/$tag/JanuaPort-Setup.exe" -OutFile (Join-Path $directory 'JanuaPort-Setup.exe') }
+            catch { throw 'download_failed' }
+        }
         Assert-InstalltestDigest $directory
         Write-Host 'Installtest: SHA256 ok.'
         foreach ($exeName in @('desktop-runner.exe', 'jnpt-bedienfeld.exe')) {

@@ -419,6 +419,48 @@ func (s *State) Revoke() error {
 	return removeTree(s.Root)
 }
 
+// zustandsWurzel: nur ein absoluter Ordner unterhalb einer Laufwerkswurzel. Ein leerer oder relativer Pfad bezöge
+// sich auf das Arbeitsverzeichnis.
+func zustandsWurzel(root string) bool {
+	if !filepath.IsAbs(root) {
+		return false
+	}
+	clean := filepath.Clean(root)
+	return filepath.Dir(clean) != clean
+}
+
+// Widerrufen löscht einen Zustandsordner wie Revoke, ohne ihn zu öffnen: Ein beschädigter Zustand verhindert das
+// Entfernen nicht, und nichts wird entschlüsselt (#2136, Setup).
+func Widerrufen(root string, env EnvSchutz) error {
+	if !zustandsWurzel(root) {
+		return errors.New("state_root")
+	}
+	return (&State{Root: filepath.Clean(root), Envs: env}).Revoke()
+}
+
+// loeschePersonendaten beendet eine PC-Anmeldung (#2136, E8): Alles im Zustand fällt weg außer den Dateien, die
+// behalten nennt. Der Zustand ist danach tot; der Aufrufer öffnet ihn neu.
+func (s *State) loeschePersonendaten(behalten func(name string) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dead = true
+	s.journal = Journal{}
+	if s.Root == "" || filepath.Dir(s.Root) == s.Root {
+		return errors.New("state_root")
+	}
+	_ = SchutzAufheben(s.Root, s.Envs)
+	entries, err := os.ReadDir(s.Root)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !behalten(e.Name()) {
+			err = errors.Join(err, removeTree(filepath.Join(s.Root, e.Name())))
+		}
+	}
+	return err
+}
+
 // Slot reservation and the claimed marker form one durable transaction.
 func (s *State) ReserveRun(schedule string, r Result) (bool, error) {
 	s.mu.Lock()

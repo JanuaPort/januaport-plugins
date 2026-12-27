@@ -3,7 +3,8 @@
 ## Verantwortung
 
 Erzeugt die Windows-Icon-Ressource von `desktop-runner.exe` und `jnpt-bedienfeld.exe` (JanuaPort/januaport#1654) als
-`rsrc_windows_amd64.syso` im Läuferordner und in `cmd/bedienfeld`. Eigenes Go-Modul (`go.mod` hier), damit das Hauptmodul
+`rsrc_windows_amd64.syso` im Läuferordner und in `cmd/bedienfeld`, dazu eine eigene für `cmd/setup` (#2136: dasselbe
+Symbol plus Manifest). Eigenes Go-Modul (`go.mod` hier), damit das Hauptmodul
 keine Abhängigkeit dafür bekommt; `go build ./...` im Hauptmodul sieht diesen Ordner nicht. Kein Teil des Releases: Der
 Release-Bau (`desktop-runner-release.yml`) bleibt unverändert, er baut mit der eingecheckten `.syso`.
 
@@ -12,7 +13,8 @@ Release-Bau (`desktop-runner-release.yml`) bleibt unverändert, er baut mit der 
 - **Quelle:** `pitch/brand/januaport-logo/png-2500/Icon_Farbe2500px.png` im Kern-Repo (Markendatensatz vom 14.09.2026,
   Designer-Lieferung). SHA-256 gepinnt in `QuelleSHA256`; ein anderes Bild wird abgewiesen. Nichts wird neu gezeichnet.
 - **Befehl:** `cd desktop-runner/tools/icon && go run . -quelle <Kern-Repo>/pitch/brand/januaport-logo/png-2500/Icon_Farbe2500px.png`
-  schreibt beide Dateien (`-ziele` ändert die Ordner). Bibliothek `github.com/tc-hib/winres v0.3.1` (go.mod/go.sum gepinnt,
+  schreibt die drei Dateien (`-ziele` und `-setup` ändern die Ordner). Mit dem im Modul genannten Go (1.26.12,
+  `GOTOOLCHAIN=go1.26.12`) entstehen die eingecheckten Bytes; ein neueres Go verkleinert abweichend. Bibliothek `github.com/tc-hib/winres v0.3.1` (go.mod/go.sum gepinnt,
   reines Go, kein CGO, kein Werkzeug auf dem Release-Runner).
 - **Schritte:** (1) auf die deckende Fläche zuschneiden, quadratisch, 4 % transparenter Rand je Seite (`Zuschneiden`); ohne
   Zuschnitt läge um das Zeichen ein Rand von 10 bis 16 % je Seite, bei 16 px bliebe zu wenig Zeichen; (2) mit Lanczos2 auf 16, 24, 32, 48,
@@ -31,7 +33,10 @@ Release-Bau (`desktop-runner-release.yml`) bleibt unverändert, er baut mit der 
   Wächter: `TestInfobereichSymbolBleibtZustandsfarbe` (`internal/panel/icon_guard_test.go`).
 - **Nur im Windows/amd64-Bau.** Der Dateiname `*_windows_amd64.syso` ist die Bedingung: Der Go-Befehl nimmt die Datei nur für
   dieses Paar auf (`TestIconRessourceNurImWindowsBau` mit `go/build`). Der Linux-Server-Läufer bleibt bytegleich.
-- **Keine zweite Ressource.** Weder Manifest noch Versionsinfo (Invariante 30: kein Manifest; Version über `-X`).
+- **Läufer und Bedienfeld: keine zweite Ressource.** Weder Manifest noch Versionsinfo (Invariante 30: kein Manifest;
+  Version über `-X`).
+- **Setup: Symbol und Manifest** (`SetupObjekt`): `asInvoker`, Common Controls 6 (Voraussetzung für
+  `TaskDialogIndirect`), DPI je Monitor, ab Windows 10.
 - **Zwei Dateien, gleiche Bytes**, weil `.syso` je Paketordner gilt (`TestIconRessourcenSindBytegleich`).
 
 ## Stolperfallen

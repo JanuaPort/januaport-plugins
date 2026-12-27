@@ -140,3 +140,21 @@ func TestBoxScaled(t *testing.T) {
 		t.Fatalf("Scaled(150) = %+v, erwartet %+v", got, want)
 	}
 }
+
+// Nele A4: Ein Fenster wird auf den Arbeitsbereich verkleinert und hineingeschoben; was passt, bleibt unverändert.
+func TestBoxFit(t *testing.T) {
+	bildschirm := Box{X: 0, Y: 0, W: 1920, H: 1040}
+	for name, c := range map[string]struct{ fenster, flaeche, want Box }{
+		"passt":                    {Box{100, 100, 760, 640}, bildschirm, Box{100, 100, 760, 640}},
+		"zu hoch":                  {Box{100, 100, 1140, 1080}, bildschirm, Box{100, 0, 1140, 1040}},
+		"ragt unten rechts":        {Box{1500, 600, 760, 640}, bildschirm, Box{1160, 400, 760, 640}},
+		"ragt oben links":          {Box{-20, -10, 760, 640}, bildschirm, Box{0, 0, 760, 640}},
+		"Bildschirm links davon":   {Box{-100, 500, 760, 640}, Box{-1280, 0, 1280, 984}, Box{-760, 344, 760, 640}},
+		"größer in beiden":         {Box{50, 50, 3000, 2000}, bildschirm, bildschirm},
+		"Arbeitsbereich unbekannt": {Box{100, 100, 1140, 1080}, Box{}, Box{100, 100, 1140, 1080}},
+	} {
+		if got := c.fenster.Fit(c.flaeche); got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+}

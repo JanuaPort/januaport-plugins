@@ -48,6 +48,35 @@ Desktop-Pins laufen auf dem Gerät: Der Beisteller startet dafür keine
 Sandbox und entpackt keine Windows-Wheels. Auch Zeitpläne taktet das Gerät
 aus seinem signierten Manifest. Details: [Weg A und Dateiformat](contract/README.md#desktop-pins-und-paketabruf-auf-weg-a-1165-d2b).
 
+### Desktop-Skript mit Eingabefeldern (JanuaPort/januaport#2202)
+
+`description` und `input_schema` aus `jnpt-desktop.yaml` meldet der Beisteller an den Kern, höchstens 16 KiB je Pin
+(zusammen, so wie sie auf dem Draht stehen). Darüber fehlen beide und das Skript startet ohne Eingaben wie bisher.
+Das JanuaPort-Fenster zeigt daraus Eingabefelder. Den Anzeigenamen trägt `title` im Schema, den eines Feldes
+`properties.<feld>.title`; ein neues Manifestfeld gibt es nicht, weil jeder Läufer `jnpt-desktop.yaml` streng liest.
+
+```yaml
+name: offene_posten           # gleich dem Pin-Namen; an ihm hängen Rechte und Zustimmung
+description: Liest die offenen Posten eines Kunden und schreibt eine Übersicht.
+entry: main.py
+python: python.zip
+input_schema:
+  type: object
+  title: Offene Posten prüfen          # Anzeigename im Fenster
+  required: [kunde]
+  properties:
+    kunde: {type: string, title: Kundennummer, description: "Wie in der Rechnung.", maxLength: 20}
+    monat: {type: integer, title: Monat, minimum: 1, maximum: 12, default: 1}
+    art:   {type: string, title: Auswahl, enum: [alle, überfällig], default: alle}
+    mail:  {type: boolean, title: Auch per Mail}
+tools: [kartei_find]
+timeout_s: 600
+```
+
+Darstellbar sind Text, Zahl, Ganzzahl, Ja/Nein und Auswahl (`enum` aus Texten oder Zahlen) mit `required`, `enum`,
+`minimum`, `maximum`, `minLength` und `maxLength`. Jeder andere Schlüssel (auch `pattern` und `format`) in einem
+Pflichtfeld sperrt den Start im Fenster; in einem optionalen Feld fällt nur dieses Feld weg.
+
 Die folgenden Sandbox-/Laufgrenzen und Bibliotheksregeln gelten für lokale
 Skript-Pins.
 

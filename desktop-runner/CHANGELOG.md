@@ -1,5 +1,36 @@
 # Changelog
 
+## Unveröffentlicht
+
+- **Setup unter Windows** (JanuaPort/januaport#2136): Programm `JanuaPort-Setup` zum Installieren, Aktualisieren und
+  Entfernen je Windows-Konto ohne Adminrechte, auch still. Es ist noch nicht veröffentlicht und noch nicht am Gerät
+  belegt. Autostart-Aufgaben, Startmenü-Verknüpfung und gestartete Programme arbeiten jetzt im Systemordner statt im
+  Programmordner; der Startmenü-Eintrag heißt „JanuaPort“. Releases enthalten künftig zusätzlich die signierte
+  `JanuaPort-Setup.exe` mit genau den beiden veröffentlichten EXE; `SHA256SUMS`, Provenance, „Auf Latest heben“ und
+  Installationstest führen sie mit.
+- **Skripte mit Eingabefeldern** (JanuaPort/januaport#2202, Windows, nur mit Firmenkonto): Hat ein Skript Eingabefelder,
+  öffnet „Starten“ eine Ansicht mit Titel, Beschreibung und Feldern; Fehler stehen am Feld, Eingaben werden nicht
+  gespeichert. Der Titel aus dem Skript steht in Liste, Laufzeile, Rückfrage und Einwilligung, der technische Name klein
+  daneben. Freiwillige Felder sind gekennzeichnet; ohne Felder startet der Klick sofort und die Beschreibung steht in der
+  Zeile. Ein Skript mit einer nicht darstellbaren Pflichteingabe hat keinen Startknopf. Ein geänderter Zeitplan steht
+  zusätzlich im Tooltip und Menü des Infobereichs. „Einschalten“ wirkt nach einem Wechsel des Stands erst nach 700 ms.
+  Ein abgewiesener Termin („belegt“, „zu viele Versuche“) wird frühestens nach 15 Sekunden erneut angenommen; „zu viele
+  Versuche“ verwirft ihn nicht mehr. Braucht einen Kern mit JanuaPort/januaport#2202; ein älterer Kern startet wie
+  bisher ohne Eingabe. Noch nicht am Gerät belegt.
+- **Zeitpläne und Fernstart im Fenster** (JanuaPort/januaport#2136, Windows, nur mit Firmenkonto): Häkchen „Automatisch
+  ausführen“ je Zeitplan mit Anzeige von Termin, Eingabe, Zugriff und Quelle, Regler „Fernstart“ (aus, mit Rückfrage,
+  ohne Rückfrage) und eine native Rückfrage, die die Tastatur nicht nimmt und deren Knöpfe erst kurz nach dem Erscheinen
+  wirken. Dieselbe Frage steht zusätzlich oben im Hauptfenster, dort auch mit der Tastatur zu beantworten. Braucht einen Kern mit
+  JanuaPort/januaport#2191; ein älterer Kern bleibt ohne diese Bedienelemente. Gekoppelte Geräte und der Linux-Server
+  bleiben unverändert. Noch nicht am Gerät belegt.
+- **Anmeldung mit dem Firmenkonto und Hauptfenster** (JanuaPort/januaport#2136, Windows): Ohne Kopplung wartet der Läufer
+  auf eine Anmeldung im neuen Hauptfenster (Browser, Vergleichszahl, Apps und Skripte, Abmelden, Person wechseln). Braucht
+  einen Kern mit der Anmeldung am PC (JanuaPort/januaport#2134); gekoppelte Geräte und der Linux-Server bleiben unverändert.
+  Der Startmenü-Eintrag ruft das Bedienfeld jetzt mit `zeigen` auf (nach dem Update `install` erneut aufrufen). Neu:
+  `desktop-runner beenden` für Updates. Noch nicht am Gerät belegt.
+  Auch auf gekoppelten Geräten ändern sich zwei Dinge: App-Fenster werden höchstens so groß wie der Arbeitsbereich des
+  Bildschirms, und die Seite nach der App-Anmeldung sowie der Dialog „App ist nicht verfügbar“ sind neu formuliert.
+
 ## 1.2.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179)
 
 **Kompatibilität:** Läuft an jedem Kern mit Vertrag 5 ab 0.113.1. Geteilte Bibliothekspakete brauchen einen Kern ab 1.22.0, für

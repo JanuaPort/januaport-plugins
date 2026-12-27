@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -22,6 +23,14 @@ var version = "0.3.0"
 
 const fehlerE1 = "Desktop-Läufer: Vorgang fehlgeschlagen (E1)."
 
+// „beenden“ (Setup, Paket B): Läuft ein Skript, wird nichts beendet; das Setup wartet und fragt erneut.
+const (
+	meldungSkriptLaeuft = "Desktop-Läufer: Ein Skript läuft. Es wurde nichts beendet."
+	codeSkriptLaeuft    = 3
+)
+
+var errSkriptLaeuft = errors.New("skript_laeuft")
+
 // Nur explizit freigegebene Diagnosen dürfen auf stderr.
 type serverMeldung string
 
@@ -30,6 +39,10 @@ func (m serverMeldung) Error() string { return string(m) }
 func main() {
 	attachConsole()
 	if err := run(os.Args[1:], os.Stdout); err != nil {
+		if errors.Is(err, errSkriptLaeuft) {
+			fmt.Fprintln(os.Stderr, meldungSkriptLaeuft)
+			os.Exit(codeSkriptLaeuft)
+		}
 		meldung := fehlerE1
 		var m serverMeldung
 		if errors.As(err, &m) {
@@ -77,6 +90,17 @@ func run(args []string, out io.Writer) error {
 		fmt.Fprintln(out, "Desktop-Läufer: Autostart entfernt.")
 		return nil
 	}
+	if args[0] == "beenden" && len(args) == 1 {
+		laeuft, err := platform.Beenden()
+		if err != nil {
+			return err
+		}
+		if laeuft {
+			return errSkriptLaeuft
+		}
+		fmt.Fprintln(out, "Desktop-Läufer: beendet.")
+		return nil
+	}
 	if args[0] == "install" && len(args) == 1 {
 		fallback, err := platform.Install()
 		if err != nil {
@@ -103,6 +127,8 @@ func run(args []string, out io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	ctx, ende := context.WithCancel(ctx)
+	defer ende()
 	switch args[0] {
 	case "pair":
 		fs := flag.NewFlagSet("pair", flag.ContinueOnError)
@@ -154,21 +180,25 @@ func run(args []string, out io.Writer) error {
 		if len(args) != 1 {
 			return client.ErrProtocol
 		}
+		log := client.Logger{Root: root}
 		var credential client.Credential
-		if err = state.Load("credential", &credential); err != nil {
+		err = state.Load("credential", &credential)
+		// Ohne Kopplung wartet der Läufer auf eine Anmeldung mit Firmenkonto (#2136).
+		if errors.Is(err, fs.ErrNotExist) || (err == nil && credential.Personal) {
+			return persoenlich(ctx, ende, root, &log)
+		}
+		if err != nil {
 			return err
 		}
-		log := client.Logger{Root: root}
-		engine := &client.Engine{State: state, Credential: credential, Version: version, Session: platform.Session, Spawn: platform.Spawn, ChildEnv: platform.WindowsEnv(),
-			Capture: platform.CaptureScreenshot, LiesFenster: platform.LiesFenster, Temps: &client.RunTemps{Base: filepath.Join(root, "tmp"), Mkdir: platform.MkdirPrivate}, Log: &log}
+		engine := neueEngine(root)
+		engine.State, engine.Credential, engine.Version, engine.Log = state, credential, version, &log
 		api, err := client.NewAPI(credential.Trust, credential.Token, engine.Revoke)
 		if err != nil {
 			return err
 		}
 		defer api.Close()
 		engine.API = api
-		// Der Fensteraufbau geht nur hinaus, wenn der Kern den Schalter des Skripts jetzt als an meldet (#1919).
-		engine.AufbauErlaubt = engine.OberflaecheErlaubt
+		defer beendenLauschen(engine.Stilllegen, ende, &log)()
 		closePanel := engine.StartPanel(ctx, func() (pipe.Acceptor, error) { return pipe.Listen() })
 		defer closePanel()
 		_ = log.Write(client.LogStarted, 1)
@@ -180,4 +210,51 @@ func run(args []string, out io.Writer) error {
 	default:
 		return client.ErrProtocol
 	}
+}
+
+// neueEngine verdrahtet die Windows-Adapter, für das gekoppelte Gerät und jede Sitzung gleich.
+func neueEngine(root string) *client.Engine {
+	engine := &client.Engine{Session: platform.Session, Spawn: platform.Spawn, ChildEnv: platform.WindowsEnv(),
+		Capture: platform.CaptureScreenshot, LiesFenster: platform.LiesFenster, Temps: &client.RunTemps{Base: filepath.Join(root, "tmp"), Mkdir: platform.MkdirPrivate}}
+	// Der Fensteraufbau geht nur hinaus, wenn der Kern den Schalter des Skripts jetzt als an meldet (#1919).
+	engine.AufbauErlaubt = engine.OberflaecheErlaubt
+	return engine
+}
+
+// persoenlich führt den Läufer ohne Kopplung: Er wartet, meldet sich an und läuft bis zum Ende der Sitzung.
+func persoenlich(ctx context.Context, ende func(), root string, log *client.Logger) error {
+	laeufer, err := client.NewPersoenlich(client.PersoenlichConfig{
+		Oeffnen:  func() (*client.State, error) { return openState(root) },
+		Behalten: platform.LockDatei,
+		Vorgabe:  platform.AnlagenVorgabe,
+		Konto: func() (string, error) {
+			s, err := platform.Session()
+			return s.Account, err
+		},
+		Bau:     func(*client.State, client.Credential) *client.Engine { return neueEngine(root) },
+		Version: version,
+		Log:     log,
+	})
+	if err != nil {
+		return err
+	}
+	defer beendenLauschen(laeufer.Stilllegen, ende, log)()
+	closePanel := laeufer.StartPanel(ctx, func() (pipe.Acceptor, error) { return pipe.Listen() })
+	defer closePanel()
+	_ = log.Write(client.LogStarted, 1)
+	if err = laeufer.Run(ctx); errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+// beendenLauschen lässt „beenden“ den Läufer erreichen. Scheitert das, läuft er weiter; das Setup meldet dann einen
+// Fehler.
+func beendenLauschen(stilllegen func() bool, ende func(), log *client.Logger) func() {
+	stop, err := platform.LauscheBeenden(stilllegen, ende)
+	if err != nil {
+		_ = log.Write(client.LogPipeFault, 3)
+		return func() {}
+	}
+	return stop
 }

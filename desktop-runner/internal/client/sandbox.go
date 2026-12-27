@@ -149,6 +149,7 @@ func (w *sandboxTools) Call(ctx context.Context, name string, args json.RawMessa
 }
 
 var errMissingLock = errors.New("requirements.lock und Wheels fehlen")
+var errSandboxSize = errors.New("Skriptordner zu groß: höchstens 1000 Dateien und zusammen 4 MiB, ohne Bibliotheken")
 var errPackageTools = fmt.Errorf("%w: Werkzeugliste weicht ab", ErrManifest)
 
 type sandboxPackage struct {
@@ -170,15 +171,20 @@ func sandboxJob(raw []byte, p Pin, input json.RawMessage) (sandboxPackage, int, 
 	if pm.Requirements != "" && len(wheels) == 0 {
 		return sandboxPackage{}, 0, errMissingLock
 	}
+	// Die Sandbox nimmt Python aus dem Image. Die ZIP für Windows allein läge
+	// über der Grenze und schlösse einen Ordner für beide Plattformen aus.
+	if strings.HasSuffix(pm.Python, ".zip") {
+		delete(files, pm.Python)
+	}
 	if len(files) > 1000 {
-		return sandboxPackage{}, 0, ErrManifest
+		return sandboxPackage{}, 0, errSandboxSize
 	}
 	job := frame.Job{Type: frame.TypeJob, Entry: pm.Entry, Input: input}
 	total := 0
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		total += len(files[path])
 		if total > 4<<20 {
-			return sandboxPackage{}, 0, ErrManifest
+			return sandboxPackage{}, 0, errSandboxSize
 		}
 		job.Files = append(job.Files, frame.File{Path: path, DataB64: base64.StdEncoding.EncodeToString(files[path])})
 	}
@@ -213,7 +219,7 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 		logManifest("Sandbox-Paket")
 		r = finish(r, "refused", "state")
 		switch err {
-		case errMissingLock:
+		case errMissingLock, errSandboxSize:
 			r.Log = err.Error()
 		case errPackageTools:
 			r.Log = "Werkzeugliste im Paket weicht vom Manifest-Pin ab"
@@ -260,7 +266,11 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 		l.Wall = min(l.Wall, wall)
 	}
 	image, err := d.prepareImage(ctx, sandboxRepository+"@"+p.Sandbox.Image, runtime.podman)
-	if err == nil && image.id != p.Sandbox.Image && image.id != p.Sandbox.configDigest(e.API.Contract()) {
+	// prepareImage hat den Index bereits in den RepoDigests gefunden. Podman nennt
+	// als ID nie den Index; ohne signierte Config gibt es nichts Weiteres zu
+	// vergleichen (#2251).
+	config := p.Sandbox.configDigest(e.API.Contract())
+	if err == nil && config != "" && image.id != p.Sandbox.Image && image.id != config {
 		err = ErrHash
 	}
 	if err != nil {

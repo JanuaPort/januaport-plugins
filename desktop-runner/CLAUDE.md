@@ -25,7 +25,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/engine.go`, `internal/client/halt.go`, `internal/client/bootstrap.py` | Gemeinsamer Laufplatz, Takt, Claim/Start, lokaler Halt und Rahmenkanal/MCP; `Sync`/`pinEnvironment` bereiten jeden Pin einzeln vor und trennen Pinfehler von Manifestfehlern (Invariante 25: unfertige Umgebung ohne Siegel wird ersetzt); `abschluss` schließt nach gesetztem Marker immer ab (Invariante 27). |
 | `internal/client/state.go`, `internal/client/replace_windows.go`, `internal/client/replace_other.go` | Atomare OS-geschützte Dateien, Journal/Marker/Slot-Transaktion, Löschung; `loadLocked`/`saveLocked` für Leser/Schreiber unter `State.Use` |
 | `internal/client/runtemp.go` | Lauf-TEMP: RunID/RunTemps, Anlegen nur neu, Aufräumen/Besen ohne Reparse-Punkte, Kind-Umgebung |
-| `internal/client/log.go` | Geschlossene numerische Codes (1–12; 11 = Folgelauf, n=1 Kern lehnt die Freigabe ab; 12 = Sofortstart, n=1 Kern lehnt den Modus ab), 5 × 1 MiB; Code 2: n = Klasse 1 hash, 2 runtime, 3 manifest, 4 sonst (Invariante 23); Code 10: n=1 Ablage, n=2 Aufräumen (Invariante 20) |
+| `internal/client/log.go` | Geschlossene numerische Codes (1–12; 11 = Folgelauf, n=1 Kern lehnt die Freigabe ab; 12 = Sofortstart, n=1 Kern lehnt den Modus ab; 9, n=3: `beenden` kann den Läufer nicht erreichen), 5 × 1 MiB; Code 2: n = Klasse 1 hash, 2 runtime, 3 manifest, 4 sonst (Invariante 23); Code 10: n=1 Ablage, n=2 Aufräumen (Invariante 20) |
 | `cmd/bedienfeld/main_windows.go`, `internal/panel/model.go`, `internal/panelio/link.go` | Nativer Tray-Prozess, reines Modell und getrennter Pipe-I/O-Adapter |
 | `internal/pipe/schema.go`, `internal/pipe/security.go`, `internal/pipe/signature_windows.go`, `internal/pipe/transport.go`, `internal/pipe/transport_windows.go`, `internal/pipe/transport_other.go`, `internal/client/pipe.go` | Lokales Schema, Windows-Pipe, Serverprüfung, Setup-Zulassung und interne Rückfragen; seit #1726 auch das Zustandsfeld `fernstart` und die Nachricht `hinweis` (`Questions.Notify`) |
 | `internal/client/folgelauf.go`, `internal/client/appfolgelauf.go`, `internal/fenster/geste.go`, `internal/fensterio/geste.go`, `internal/fensterio/geste_windows.go`, `internal/platform/inputage*.go`, `internal/platform/sessionflags.go` | Folgelauf am Gerät (#1649 A, Invariante 31): Freigabe im RAM, Scharfschalten, Claim-Runde, App-Feld `folgelauf`, Geste (Vordergrund, Eingabe nach Aktivierung, höchstens 3 s alt), Eingabealter und Sperrflag der Sitzung |
@@ -34,7 +34,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `internal/client/lastrun.go`, `internal/panel/lastrun.go` | Zuletzt gelaufen je Setup (#1398): Speicherstand des Läufers (seit Start) und Menüzeile, nur Zeitpunkt und Status |
 | `internal/platform/security_windows.go`, `internal/platform/session_windows.go`, `internal/platform/process_windows.go`, `internal/platform/install_windows.go` | DPAPI/ACL (SecureRoot, MkdirPrivate), Instanzsperre (`Lock`, Invariante 29), WTS/LastInput, suspendierter Prozess mit gefiltertem Token (Invariante 34)/Job Object, COM/HKCU |
 | `internal/platform/install.go`, `internal/platform/other.go` | Windows-Nähte und Fail-closed-Stubs für andere Systeme |
-| `internal/platform/startmenu.go`, `internal/platform/startmenu_windows.go` | Startmenü-Eintrag „JanuaPort Bedienfeld“ (#1653, Invariante 17): Naht `StartMenu`, Dateiteil `startMenuEntry` (Anlegen, Überschreiben, Aufräumen, Rücknahme; Linux-testbar), nativ nur `IShellLink`/`IPersistFile` (`writeShellLink`) und der Ordner `FOLDERID_Programs` |
+| `internal/platform/startmenu.go`, `internal/platform/startmenu_windows.go` | Startmenü-Eintrag „JanuaPort“ (#1653, Invariante 17): Naht `StartMenu`, Dateiteil `startMenuEntry` (Anlegen, Überschreiben, Aufräumen, Rücknahme; Linux-testbar), nativ nur `IShellLink`/`IPersistFile` (`writeShellLink`) und der Ordner `FOLDERID_Programs` |
 | `internal/panel/instance.go`, `cmd/bedienfeld/instance_windows.go` | Einzelinstanz des Bedienfelds (#1653, Invariante 16): reines Urteil `InstanceName`/`Duplicate`, nativ das benannte Mutex (`CreateMutexW`) und die SID aus dem Token |
 | `rsrc_windows_amd64.syso`, `cmd/bedienfeld/rsrc_windows_amd64.syso`, `tools/icon/` | Windows-Icon-Ressource beider Exe (#1654, Invariante 30): eingecheckte `.syso` (nur im Windows/amd64-Bau), Erzeuger als eigenes Modul, siehe [tools/icon/CLAUDE.md](tools/icon/CLAUDE.md) |
 | `probe/startmenue_icon_mutations.py` | Mutanten für Startmenü, Einzelinstanz und Icon (lokal mit Go, ohne Docker) |
@@ -59,8 +59,10 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | probe/mutations.py | Negativtests unter entfernten Sperren, exakte Wiederherstellung |
 | `probe/installtest.ps1`, `probe/installtest-tests.ps1`, `probe/installtest-fixture.ps1`, `probe/installtest-mutations.ps1` | Manueller Release-Installationstest, Offline-Adaptertests und isolierte Mutationen |
 | `contract/README.md`, `contract/contract_test.go`, `contract/go.mod` | Vertrag/Goldens, eigenständiges D0-Testmodul |
-| `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release), Heben auf Latest |
+| `../.github/workflows/desktop-runner.yml`, `../.github/workflows/desktop-runner-release.yml`, `../.github/workflows/desktop-runner-promote.yml`, `../.github/workflows/desktop-runner-installtest.yml` | Linux-/Windows-CI, signiertes Release (Tag-Push oder Dispatch, immer Pre-Release; EXE und Setup, Invariante 17), Heben auf Latest |
 | `../scripts/release-tag-check.sh`, `../scripts/release-promote-check.sh`, `../scripts/check-release-inputs.sh`, `../scripts/check-release-latest.sh`, `../scripts/check-release-pins.sh` (je mit `_test.sh`) | Prüflogik von Tag-Job und Promote, L1-Wächter, Latest-Regel (#1682), Pin-Wächter: jede Action auf Commit-SHA, `setup-go` in release-erreichbaren Workflows (Name, Tag-Auslöser, Ereignis `release`, Schreibrecht auch als `write-all` oder gar kein `permissions`-Block, samt aufgerufener Workflows) mit `cache: false`, weil ein vergifteter Actions-Cache sonst signierte Fremdbytes ergäbe (#1779); laufen im Workflow `release-latest` |
+| `tools/signatur-pruefen.ps1`, `tools/setup-bauen.ps1`, `tools/setup-gegenprobe.ps1`, `probe/setup-release-tests.ps1`, `probe/setup-durchlauf.ps1` | Release-Setup (#2136): Signaturprüfung vor dem Einbetten, ein Bau-Skript für Release und CI-Probe, Byte-Probe; Tests der Werkzeuge und Standardkonto-Durchlauf (nur CI) |
+| `../scripts/check-release-setup.sh` (mit `_test.sh`) | Wächter über den Release-Ablauf mit Setup (Reihenfolge, Rechte je Job, Environment nur an den Signierjobs, kein Repo-Code bei `id-token`, Prüfung vor dem Bau); läuft in `desktop-runner.yml` |
 | `internal/client/copied_contract.go`, `internal/client/canon_export.go`, `internal/client/package.go` | Stellen Kanonisierung, Gitobjektprüfung mit SHA-1DC und die geprüften Paketdateien bereit. Ordnerlisten höchstens 4 MiB (#2179). |
 | `internal/client/paket.go` | Öffnet die Lieferung eines Skript-Pins, mit oder ohne Bibliothekspaket (`openDelivery`, Invariante 35) |
 | `internal/client/types.go` | Definiert Drahttypen, striktes JSON und die Startregeln für Sitzung, Konto und Leerlauf. |
@@ -77,6 +79,13 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
 | `server_other.go` | Stellt den Server-Unterbefehl auf anderen Plattformen als Linux als Fehler-Stub bereit. |
 | `internal/statefixture/statefixture.go` | Schreibt synthetische Zugangsdaten, signierte Manifeste und versiegelte App-Ablagen für paketübergreifende Tests. |
 | `internal/fensterio/CLAUDE.md` | Ordnet die weiteren Fensteradapter-Dateien ihren Aufgaben zu und beschreibt die persönliche PC-Anmeldung. |
+| `internal/hauptfenster/` | Hauptfenster der Anmeldung mit dem Firmenkonto (#2136): Zustandsmaschine, Texte, Seite ([CLAUDE.md](internal/hauptfenster/CLAUDE.md)) |
+| `internal/client/persoenlich*.go`, `anlage.go`, `pcsitzung.go` | Läufer ohne Kopplung: Warten, Abholung des Gerätetokens, Sitzungsende, Adressprüfung; HTTP-Seite der PC-Anmeldung im Fensterprozess (Invariante 36) |
+| `internal/client/stilllegen.go`, `internal/platform/beenden_windows.go`, `cmd/bedienfeld/beenden_windows.go` | `beenden` für das Setup: Läufer und Bedienfeld schließen, nur ohne laufendes Skript |
+| `internal/platform/vorgabe*.go` | Vorgabe der IT für die Adresse der Anlage (Registry) |
+| `internal/fenster/speicher.go`, `internal/fensterio/inhalt_windows.go`, `haupt.go`, `haupt_windows.go` | Seite nur aus dem Arbeitsspeicher, Hauptfenster unter Windows, Verbindung zur Anlage und zur Pipe |
+| `cmd/bedienfeld/haupt_windows.go`, `zeigen_windows.go`, `internal/panel/start.go` | Hauptfenster im Bedienfeld und Signal „zeigen“ (Invariante 16) |
+| `internal/setup/` | Setup (#2136 Paket B): Ablauf von Installieren, Aktualisieren und Entfernen mit Nähten ([CLAUDE.md](internal/setup/CLAUDE.md)); Windows-Adapter in `internal/setupwin`, Programm in `cmd/setup` ([CLAUDE.md](cmd/setup/CLAUDE.md)) |
 
 ## Invarianten
 
@@ -336,7 +345,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Vier Byte Big-Endian-Länge plus 1–4096 Byte UTF-8-JSON; geschlossenes Schema,
     `DisallowUnknownFields`, keine Zusatz-/Doppelfelder, Nulls oder Folgedokumente.
     Golden: `internal/pipe/testdata/messages.json`. Keine Token-, Eingabe-, Pfad-
-    oder Modusfelder; Status wird ausdrücklich projiziert, kein Bundle serialisiert.
+    oder Modusfelder; Status wird ausdrücklich projiziert, kein Bundle serialisiert. Die Zusatzfelder und Befehle
+    der PC-Anmeldung und die eine Ausnahme von „tokenfrei“ stehen in Invariante 36.
     L3-2: jeder rohe Rahmen wird am Läufer in Go geprüft. Setup nur aus erneut
     verifiziertem Windows-Manifest (v5; v4 nur als Upgrade-Cache), ohne `frei`, bei passendem Konto/Sitzung, online,
     ohne Halt/Pause und ohne belegten/reservierten Platz. Reservierung umfasst
@@ -392,7 +402,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Zugangsdaten-Lesen noch Pipe-Gespräch (`TestBedienfeldUIThreadOhneNetzUndBruecke`); `Host.Receive`
     blockiert nie, Gateway und lokaler Pfad haben getrennte Plätze (`TestHostAnhaltenBleibtBeiHaengendemGatewayBedienbar`),
     ein WebView2-Absturz (`ProcessFailed`) schließt nur das Fenster (`TestHostFailBrichtAbUndNimmtNichtsMehrAn`,
-    nativ `TestWindowsWebViewProzessabsturz`). B4: Die Pipe bleibt tokenfrei; das Token wird erst beim
+    nativ `TestWindowsWebViewProzessabsturz`). B4: Über die Pipe gehen keine Zugangstoken (einzige Ausnahme: der Einmalschlüssel eines Klicks, Invariante 36); das Token wird erst beim
     Öffnen einer App gelesen (`TestReaderAppsDekodiertKeinToken`) und steht nie in Env, Kommandozeile,
     AdditionalBrowserArguments oder Benutzerdatenverzeichnis (`TestWindowsWebViewProzessbaumOhneTraeger`).
     Win32 via syscall/System32; x/sys/windows nur hinter Pipe und hinter der Tür.
@@ -427,13 +437,21 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     `BringWindowToTop`, `SwitchToThisWindow`, `keybd_event` und `SendInput` bleiben verboten. `openDialog` und `dialogExStyle` bleiben
     unverändert (`WS_EX_NOACTIVATE`). Mutantenprobe: `TestFokusWaechterVordergrundMutanten`. Nicht am Bildschirm belegt: dass das Menü
     trotz `WS_EX_NOACTIVATE` des Besitzerfensters beim Klick daneben und mit Esc schließt (Sichtprüfung auf dem Testgerät, SEC).
-    **Einzelinstanz, still (#1653):** Pro Benutzer läuft ein Bedienfeld. `main` ruft nach `dpi.DeclareAwareness()` und vor `LockOSThread`,
-    COM und dem ersten Fenster `if anotherInstance() { return }` (`instance_windows.go`): ein benanntes Mutex `Local\JanuaPort-Bedienfeld-<SID>`
-    (`panel.InstanceName`, `CreateMutexW`, Handle bis Prozessende). **Entscheidung (PO-Auftrag):** Das zweite Bedienfeld holt **kein Fenster nach vorn,
-    zeigt keine Sprechblase, öffnet nichts und fragt das erste nicht**; der Zweig ist ein bloßes `return`. Grund: ein Nach-vorn-Holen wäre ein zweites
-    `SetForegroundWindow` (Ausnahme für das Tray-Menü, siehe oben, Ilkas Auflage 1) und eine Blase ein dritter Hinweistext (Invariante 19); beide Wächter
-    (`TestFokusWaechter`, `TestHinweisNurAnEinerStelle`) bleiben unverändert. Folge für den Menschen: Wer den Startmenü-Eintrag benutzt, während das Bedienfeld
-    läuft, sieht nichts; das Symbol sitzt im Infobereich (gegebenenfalls unter „Ausgeblendete Symbole“). **Fail-open:** Nur ein eindeutiges „gibt es schon“
+    **Einzelinstanz (#1653, geändert mit #2136):** Pro Benutzer läuft ein Bedienfeld. `main` ruft nach `dpi.DeclareAwareness()` und vor `LockOSThread`,
+    COM und dem ersten Fenster `if anotherInstance() { zweiterStart(zeigen); return }` (`instance_windows.go`): ein benanntes Mutex `Local\JanuaPort-Bedienfeld-<SID>`
+    (`panel.InstanceName`, `CreateMutexW`, Handle bis Prozessende). Der zweite Start zeigt nie eine Sprechblase und öffnet selbst nichts. Nur mit dem Argument `zeigen`
+    (Startmenü, `panel.ZeigenArgument`; unbekannte oder weitere Argumente beenden still) sendet er das Ereignis `panel.ZeigenName` ohne Daten an das erste und gibt
+    ihm einmal `AllowSetForegroundWindow` für genau dessen Prozess (Ilka F1 bis F4). Der Autostart ruft ohne Argument und bleibt still. Die Wächter sind um genau
+    diese Stelle verengt, nicht gestrichen: `TestZeigenNurVomStartmenueUndSymbol` samt Mutanten (`zeigen_guard_test.go`), `TestEinzelinstanzBeendetStill`,
+    `TestFokusWaechter` (`AllowSetForegroundWindow` nur in `zeigen_windows.go`); `AttachThreadInput`, `keybd_event`, `SendInput`, `BringWindowToTop` und
+    `SwitchToThisWindow` bleiben verboten, Dialoge und Rückfragen öffnen ohne Aktivierung. **Hauptfenster (nur am persönlichen Rechner und nach `zeigen`):** nach vorn
+    geholt wird es allein vom Startmenü (`zeigen`), von der Menüzeile „Zeitplan prüfen …“ (`gewaehlt`, nur nach einer Wahl im Menü) oder vom Linksklick auf das Infobereich-Symbol (`wmTray` 0x202; dort am persönlichen Rechner statt des Menüs, Rechtsklick
+    bleibt Menü), nie von Lauf, Rückfrage, Zeitplan, Statusereignis oder Hotkey. Ein geänderter Zeitplan (#2202) steht deshalb nur im Tooltip
+    (`· Zeitplan prüfen`) und als Menüzeile „Zeitplan prüfen …“ (`Model.SetZeitplanPruefen`, gesetzt in `render` aus
+    `ZeitplanPruefen`); ihr Klick zeigt nur das Fenster und entscheidet nichts. Vorher verliert jeder Knopf den Fokus (`vorn`, F3).
+    Ein `zeigen`, auf das der Läufer noch nicht antworten konnte, verfällt nach 10 Sekunden (`zeigenFrist`); dann öffnet erst ein neuer Klick. Auf einem gekoppelten Gerät zeigt
+    `zeigen` nur den Hinweis „Dieser Rechner ist als Roboter-Rechner eingerichtet“; Autostart und Menü bleiben dort unverändert. Ob Windows das Fenster wirklich in den
+    Vordergrund lässt, ist nur auf dem Testgerät belegbar. **Fail-open:** Nur ein eindeutiges „gibt es schon“
     (`panel.Duplicate`: Handle erhalten und Fehler 183) beendet den Prozess; fehlende API (`nativeLoadError`), Anlagefehler oder ein verweigerter Zugriff (Name von einem
     fremden Konto belegt) lassen das Bedienfeld laufen, denn es ist die Bedienfläche für Pause und Anhalten und ein doppeltes Symbol besser als keines. Wer den Namen
     vorab belegt, kann also kein Bedienfeld aussperren, nur ein doppeltes Symbol erzwingen. Der Name enthält die SID (zweites Konto in derselben Sitzung behält sein
@@ -471,9 +489,9 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Install/Update/Uninstall öffnen keinen DPAPI-Zustand: Halt, Credential und
     unbestätigte Ergebnisse bleiben erhalten. Kein Start der Exe bei Installation.
     **Startmenü-Eintrag (#1653):** `install` legt nach beiden Autostartwegen für den Benutzer
-    `<Programs>\JanuaPort\JanuaPort Bedienfeld.lnk` an (`<Programs>` = `FOLDERID_Programs`, also
-    `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, auch umgeleitet; kein Admin). Ziel ist `jnpt-bedienfeld.exe` aus dem Ordner der Installation, Arbeitsordner dieser
-    Ordner, **keine Argumente**; ein vorhandener Eintrag wird überschrieben. Der Eintrag hängt nicht am Autostartweg (auch beim HKCU-Run-Rückfall).
+    `<Programs>\JanuaPort\JanuaPort.lnk` an (der frühere Name `JanuaPort Bedienfeld.lnk` wird entfernt; `<Programs>` = `FOLDERID_Programs`, also
+    `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, auch umgeleitet; kein Admin). Ziel ist `jnpt-bedienfeld.exe` aus dem Ordner der Installation, Arbeitsordner
+    `%SystemRoot%\System32` wie bei beiden Aufgaben (#2136, `platform.Systemordner`), **Argument `zeigen`** (#2136, Invariante 16); ein vorhandener Eintrag wird überschrieben. Der Eintrag hängt nicht am Autostartweg (auch beim HKCU-Run-Rückfall).
     Reihenfolge in `installPair`: Bedienfeld-Datei prüfen (E1, vor jeder Änderung) → Snapshots von Läufer, Bedienfeld **und Startmenü** (ein Fehler ändert nichts) →
     Läufer → Bedienfeld → Eintrag; jeder Fehler stellt Startmenü, Bedienfeld und Läufer in dieser Reihenfolge wieder her und meldet Rücknahmefehler mit
     (`errors.Join`). Die Rücknahme stellt die vorherige Verknüpfung byte-genau wieder her oder entfernt eine halb geschriebene und den dafür angelegten Ordner;
@@ -485,11 +503,17 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     als fester Fehler ohne Pfad. **Ordnername (#1653 Ziel 4):** Nur die README-Anleitung ändert sich (versionsfreier Ordner, z. B. `…\Programs\JanuaPort\Laeufer`); der Code
     kennt keinen Ordnernamen, vorhandene Bestände werden nicht umgezogen. Tests: `startmenu_test.go` (`TestInstallLegtStartmenuEintragFuerDasBedienfeldAn`,
     `TestInstallFehlerStelltAutostartUndStartmenuWieder`, `TestUninstallRaeumtStartmenuAuchBeiAutostartFehler`, `TestStartmenu*`), nativ
-    `TestWindowsStartmenuVerknuepfungZielOhneArgumente` und der Installtest (`probe/installtest.ps1`, `Assert-InstalltestStartMenu`); Mutanten
+    `TestWindowsStartmenuVerknuepfungZielMitZeigen` und der Installtest (`probe/installtest.ps1`, `Assert-InstalltestStartMenu`); Mutanten
     `probe/startmenue_icon_mutations.py` (`menu-*`, `eintrag-*`). Nur nativ prüfbar: der Eintrag im Startmenü des Benutzers.
     Release baut beide ohne CGO und mit `-H=windowsgui` (Invariante 19); vorhandene Azure-
     Signatur für beide, je Exe Existenz und `signtool verify /pa` als Pflicht.
-    SHA256SUMS und Provenance binden beide finalen signierten Dateien.
+    **Setup im Release (#2136):** `build` → `sign` → `setup-build` (kein Environment, kein `id-token`, nur `contents: read`;
+    erst `tools/signatur-pruefen.ps1` mit Unterzeichner genau `JanuaPort GmbH`, dann `tools/setup-bauen.ps1`) →
+    `setup-sign` (signiert nur das Setup, kein Checkout, prüft Signatur und Herausgeber aller drei Dateien, schreibt `SHA256SUMS`) → `publish` (prüft Summen und noch einmal
+    die Byte-Gleichheit beider EXE im Setup, ohne Checkout). SHA256SUMS und Provenance binden alle drei finalen Dateien.
+    Die EXE werden nie neu signiert. Wächter: `scripts/check-release-setup.sh`. Heben (`release-promote-check.sh`): Releases
+    bis 1.2.0 haben kein Setup und dürfen keins haben, spätere brauchen es; der Installationstest liest zwei oder drei
+    Summenzeilen.
     `TestReleaseUndWindowsCI`, Install-Paartests und `probe/l6_mutations.py`;
     echte COM/HKCU-Proben über die bestehende Standardkonto-Sonde, PS-Adaptertests
     mit Argument-/Summen-Negativfällen. Fristen des Installtests unverändert.
@@ -504,8 +528,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     ist an Tags gebunden, und `installtest.ps1` verifiziert die Provenance mit `--source-ref
     refs/tags/desktop-runner-v<version>`; ein Bau am main-Lauf hätte beides gebrochen. Jedes Release ist
     Pre-Release (`prerelease: true`, `make_latest: "false"`); Latest hebt nur `desktop-runner-promote.yml`
-    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). Vor dem Heben lädt er die vier Dateien,
-    prüft `SHA256SUMS` streng und den Herkunftsnachweis beider EXE (`attestations: read`), danach vergleicht er die
+    (Pflicht-Eingabe `po_freigabe`, keine Environment; PO-Ja im Thread). Vor dem Heben lädt er die Dateien des Releases,
+    prüft `SHA256SUMS` streng und den Herkunftsnachweis jeder EXE (`attestations: read`), danach vergleicht er die
     Digests der Dateien von latest damit; scheitert erst das, ist das Release schon Latest und nichts wird
     zurückgenommen (#2163). L1: Eingaben nur über `env:`
     (`check-release-inputs.sh`, `TestReleaseDispatchWeg`, `TestPromoteWorkflow`). Stolperfalle: Das Ruleset
@@ -1248,6 +1272,40 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     nie durch `openDelivery`. Die Zerlegung der Hülle ist hier klein nachgebaut (eigenes Modul) und an
     [contract/golden-paket](contract/golden-paket/README.md) festgenagelt. Tests: `paket_test.go`, `paket_linux_test.go`.
 
+36. Persönlicher Rechner: Anmeldung mit dem Firmenkonto (#2136, Windows). Ein Windows-Konto ist entweder gekoppelt oder persönlich (A12c).
+    **Läufer** (`run` ohne `credential`, `client.Persoenlich`): wartet; die Anmeldung läuft im Fensterprozess. Er prüft die Adresse selbst (`PruefeAnlage`/`WaehleAnlage`:
+    nur HTTPS ohne Zusätze; die Vorgabe der IT `SOFTWARE\Policies\JanuaPort\Desktop`, Wert `Anlage` (REG_SZ), HKLM vor HKCU, geht vor; unlesbar oder kaputt öffnet
+    nichts) und nimmt sie nie während einer Sitzung an (A12b). Er erzeugt das Geheimnis im Arbeitsspeicher, gibt dem Fenster nur den Prüfwert (S256), holt das
+    Gerätetoken selbst beim Kern (E10) und legt es wie bei der Kopplung geschützt ab (`Credential.Personal`). Während der Sitzung gibt es **keinen Zeitplan, keinen
+    eigenen Claim, keinen Offline-Start, keinen Folgelauf, kein Setup, keine Halt-Meldung an den Kern**: ein Lauf kommt nur mit dem Einmalschlüssel eines Klicks
+    (`lauf_abholen`, `ClaimKlick`, ohne Speicherung); der Halt am Gerät gilt lokal. 401 oder der Ablauf beenden die Sitzung sofort, 429 wartet `Retry-After`
+    (höchstens 10 min), nach dem Ablauf geht nichts mehr mit dem alten Token hinaus. Am Ende (Abmelden, 401, Ablauf, Prozessende, Fund beim nächsten Start) fällt alles
+    Personenbezogene im Zustand weg; bleiben dürfen nur Sperrdatei, `halt`, `clock`, die zuletzt genutzte Adresse und das Log. Scheitert das Löschen, beginnt keine neue
+    Anmeldung, bis es gelungen ist (E8). Die Anmeldung endet mit dem Prozess.
+    **Fensterprozess** (`hauptfenster`, `fensterio`): Loopback-Fluss wie bisher (Abbruch nach 5 Minuten), Vergleichszahl (A4), „Person wechseln“ mit Merkmal (A13),
+    Startgeheimnis und App-Sitzung nur im Arbeitsspeicher; Apps öffnen über den vorhandenen Weg mit der App-Sitzung (`Runtime.OpenMit`, ohne Anmeldeleiste), Skripte
+    starten mit den Eingaben aus der Eingabeansicht (#2202, sonst `{}`; die Anlage prüft, der Client bekommt Felder, nie das Schema). Die Oberfläche kommt nur aus dem Arbeitsspeicher (eigener Host `fenster.SpeicherHost`, CSP, Filter und Netzsperre wie bei Apps, eigene
+    Befehlsliste, eigener Profilordner `%LOCALAPPDATA%\JanuaPort\fenster`). Fehlt WebView2, sagt ein nativer Dialog das; es gibt keinen Ersatzweg.
+    Entwurfsgröße 760×640; `createWindow` rechnet mit der DPI des Bildschirms, auf dem ein Fenster (Haupt- und App-Fenster) entsteht, und hält es in dessen
+    Arbeitsbereich (`dpi.Box.Fit`).
+    **Pipe** (Invariante 15): `zustand` nennt `modus` (`persoenlich`, `wartet`), `adresse`, `adresse_fest`, `frueher` und am persönlichen Rechner keine Setups;
+    neue Befehle `anmeldung_vorbereiten`, `anmeldung_fertig`, `lauf_abholen`, `neu_laden`, `abmelden`. B4 (Wortlaut SEC): „Über die Pipe gehen keine Zugangstoken.
+    Einzige Ausnahme ist der Einmalschlüssel eines Klicks: an Gerät und Auftrag gebunden, einmal gültig, höchstens 60 Sekunden, nur vom Bedienfeld zum Läufer, nur im
+    Arbeitsspeicher.“ Die Fenster-Seite hat die Liste `b3_test.go` `clientErlaubt` um `NewPCAnlage`, `PCAnlage`, `PCAnfrage`, `PCSitzung`, `PCKlasse` erweitert.
+    **Beenden für das Setup:** `desktop-runner beenden` bittet den Läufer desselben Windows-Kontos über ein benanntes Ereignis. Läuft ein Skript (`Engine.Stilllegen`
+    belegt Zulassung und Lauf nicht), geschieht nichts und der Exit-Code ist 3; sonst endet er, danach das Bedienfeld auf dem Weg seines Menüs (notfalls hart).
+    Exit 0 beendet oder nichts lief, 1 Fehler (auch: ein Läufer ohne das Signal hält die Sperre). Ein gleiches Konto kann die Ereignisse selbst setzen; das gibt ihm nicht
+    mehr als ein Beenden per Task-Manager.
+    **Zeitpläne und Fernstart (#2136 A2, Kern #2191):** Das Fensterprogramm fragt im Takt (3 s) `angebote`, auch bei geschlossenem Fenster, und startet nach
+    Annahme wie beim Klick (`lauf_abholen`). Der Kern führt Termine, Regler und Prüfwert; ein Kern ohne Route oder Felder blendet die Funktion still aus. Die
+    Zustimmung „Automatisch ausführen“ liegt je Zeitplan beim Läufer (Zustandsdatei `zustimmung`, DPAPI wie die übrigen; Person nur als Prüfwert), geht über die
+    geschlossenen Nachrichten `zustimmung_lesen`/`zustimmung_setzen`/`zustimmung`, überlebt Ablauf, 401, Neustart und Abmelden und fällt bei „Person wechseln“
+    und anderer Person weg. Kein Skript bekommt sie als Eingabe. Die Pipe prüft Konto und Programm am anderen Ende (oben); gegen Schadcode im selben Windows-Konto ist das keine Grenze (E3). `zustand` nennt zusätzlich `frei` (Leerlaufregel
+    der Konfiguration). Einzelheiten und Regeln: [hauptfenster/CLAUDE.md](internal/hauptfenster/CLAUDE.md).
+    Tests: `persoenlich_test.go`, `pcsitzung_test.go`, `anlage_test.go`, `stilllegen_test.go`, `internal/hauptfenster`, `internal/pipe/anmeldung_test.go`,
+    `pipe/zustimmung_test.go`, `client/zustimmung_test.go`, `client/pcsitzung_angebot_test.go`, nativ `cmd/bedienfeld/frage_windows_test.go`,
+    nativ `beenden_windows_test.go`, `webview_speicher_windows_test.go`, `zeigen_windows_test.go`.
+
 ## Benannte Grenzen
 
 Widerruf wird offline erst beim Kontakt sichtbar, bis zur Gnadenfrist kann
@@ -1333,7 +1391,7 @@ mit PASS ohne SKIP laufen. CI/Kompilierung ersetzen diesen Gate-Beleg nicht.
 | Task ohne Admin und begrenzter Rückfall | TestWindowsAufgabeOhneAdmin, TestAutostartRueckfallNurBeiRichtlinie |
 | Vertrag 4 / Testweg / K8 (#1240 L1) | TestVertragJeGeraeteart, TestGoldenV3AusKern, TestManifestV4StriktAmAdapter, TestTestgeraeteSynchronisieren1298, TestScreenshotNurTestgeraet, TestErgebnisNurTestauftrag, TestTestadapterVerweigernFalscheBindung, TestSetupUndHaltAmHTTPAdapter, TestSetupSchemaAmAdapter, TestSetupStartVerweigertFremdeFreigaben, TestL1WiderrufAmHTTPAdapter, TestOfflineFristJePinUndUhrMarke, TestOfflineNachmeldungAmAdapter, TestK8ArchivLaengsteWirksameFrist, TestErgebnisNachNeustartMitSignierterFreigabe, TestVertrag4ClaimUndErgebnisOhneServerfelder; Windows-CI: TestWindowsK8UhrmarkeDPAPINeustart |
 | Lokaler Halt B3/B6, L2-1/L2-2 (#1240 L2) | TestHaltUeberstehtNeustart, TestHaltDateiFehltOderDefekt, TestHaltZwischenClaimUndSpawn, TestHaltBeiWriteFrameFehler, TestAnhaltenBeendetLaufOhneNetz, TestPauseLaesstLaufendenZuEnde, TestFortsetzenHoltNichtsNach, TestHaltBefehleStartenNie, TestPauseEndetAutomatisch, TestHaltMeldungKoalesziert, TestHaltRunSperrtClaimsUndHaeltHeartbeat, TestHaltSpeicherfehlerSperrt, TestHaltMeldungNeustartUndBestaetigung, TestHaltMeldungOhneDauerhafteBremseGesperrt, TestHaltBrichtOffenenClaimAb, TestHaltDirekteStartwegeGesperrt, TestPauseNeustartUndAblaufOhneNachholen, TestHaltMeldungWiederholtFehler, TestHaltLaesstServerUnveraendert, TestHaltSperrtSlotreservierung; Windows-CI: TestWindowsAnhaltenBeendetEnkel |
-| Startmenü-Eintrag und Einzelinstanz (#1653), Symbol (#1654) | platform: TestInstallLegtStartmenuEintragFuerDasBedienfeldAn, TestInstallMitRichtlinienRueckfallLegtStartmenuEintragAn, TestInstallFehlerStelltAutostartUndStartmenuWieder, TestInstallOhneBedienfeldFasstDasStartmenuNichtAn, TestInstallStartmenuSnapshotFehlerAendertNichts, TestUninstallRaeumtStartmenuAuchBeiAutostartFehler, TestUninstallRaeumtAutostartAuchBeiStartmenuFehler, TestStartmenu*; panel: TestInstanzNameJeBenutzer, TestInstanzDuplikatNurBeiEindeutigemBefund, TestEinzelinstanzBeendetStill, TestInfobereichSymbolBleibtZustandsfarbe; Hauptmodul: TestIconRessourceLiegtInBeidenHauptpaketen, TestIconRessourceNurImWindowsBau, TestIconRessourcenSindBytegleich, TestIconRessourceHatAlleGroessen, TestIconRessourceEnthaeltNurSymbole; tools/icon: TestObjektIstDeterministisch, TestZuschneiden*, TestQuelleMitFalscherSummeWirdAbgewiesen; Windows nativ: TestWindowsStartmenuVerknuepfungZielOhneArgumente, TestWindowsEinzelinstanzZweiteBeendet; Mutanten: probe/startmenue_icon_mutations.py |
+| Startmenü-Eintrag und Einzelinstanz (#1653), Symbol (#1654) | platform: TestInstallLegtStartmenuEintragFuerDasBedienfeldAn, TestInstallMitRichtlinienRueckfallLegtStartmenuEintragAn, TestInstallFehlerStelltAutostartUndStartmenuWieder, TestInstallOhneBedienfeldFasstDasStartmenuNichtAn, TestInstallStartmenuSnapshotFehlerAendertNichts, TestUninstallRaeumtStartmenuAuchBeiAutostartFehler, TestUninstallRaeumtAutostartAuchBeiStartmenuFehler, TestStartmenu*; panel: TestInstanzNameJeBenutzer, TestInstanzDuplikatNurBeiEindeutigemBefund, TestEinzelinstanzBeendetStill, TestInfobereichSymbolBleibtZustandsfarbe; Hauptmodul: TestIconRessourceLiegtInBeidenHauptpaketen, TestIconRessourceNurImWindowsBau, TestIconRessourcenSindBytegleich, TestIconRessourceHatAlleGroessen, TestIconRessourceEnthaeltNurSymbole; tools/icon: TestObjektIstDeterministisch, TestZuschneiden*, TestQuelleMitFalscherSummeWirdAbgewiesen; Windows nativ: TestWindowsStartmenuVerknuepfungZielMitZeigen, TestWindowsEinzelinstanzZweiteBeendet; Mutanten: probe/startmenue_icon_mutations.py |
 | Installation/Release, Plan 19 | TestInstallBeideOderVorherigerStand, TestInstallOhneBedienfeldAendertNichts, TestInstallBeideMitRichtlinienRueckfall, TestUninstallBeideAuchBeiFehler, TestBedienfeldAufgabeOhneArgumente, TestReleaseUndWindowsCI; Windows: TestWindowsAufgabeOhneAdmin/L6, TestWindowsUninstallBeendetNurEigenesBedienfeld |
 | Hygiene | TestLoggerDeckelUndFesteCodes, TestStriktesJSONAmAdapter, TestFrameGrenzen, TestReleaseUndWindowsCI |
 | Pipe B1/B2, L3-1/L3-2, H1–H3 (#1240 L3) | TestPipeDACLStruktur, TestPipeBesetztStartetOhnePipe, TestClientPrueftServerbild, TestPipeBefehleGeschlossen, TestPipeGolden, TestPipeRoheRahmenAmLaeufer, TestPipeOhneTraeger, TestSetupStartNurAusManifest, TestSetupStartAmPipeHTTPAdapter, TestSetupHaltWaerendHTTP, TestSetupVeralteteFreigabeStartetNicht, TestSetupFreigabeDirektVorSpawn, TestSetupSperrtUndBrichtClaimAb, TestSetupSperrtAndereStartwege, TestSetupDirektesExecuteBleibtGesperrt, TestSetupFehlerNieOfflineNachmelden, TestPipeHaltBefehle, TestSkriptRoheTestfunktionenBleibenGesperrt, TestPipeKindHandleListe; native Windows-Sonden siehe README „Lokale Pipe“ |
@@ -1551,7 +1609,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Podmans 64-stellige Hex-ID erhält bei Bedarf das Präfix `sha256:`.
   Für die Sandbox muss die ID dem Index `sandbox.image` oder ab Vertrag 7
   der signierten `sandbox.config` desselben Pins entsprechen. Unter 6 und
-  ohne Feld gilt nur der Index. Der Kern liefert die attestierte Zuordnung.
+  ohne Feld genügt der Index in den RepoDigests, weil Podman nie den Index als
+  ID nennt (#2251). Der Kern liefert die attestierte Zuordnung.
   Die lokale `basis.json` dient ausschließlich dem Import. Adaptertests
   `TestSandboxConfigDigest` und `TestImageBesen`, Spiegeltest `TestSandboxConfigGolden`.
 - T4 (`recheckStart`) prüft danach die Stornoliste des Kerns, das neu
@@ -1652,7 +1711,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   zu `refused/state` mit festem Grund im Lauf-Log (#2075).
   Zeitpläne binden auch Bild und Eingabe an das aktuelle Manifest.
 - V3 (#2066) gilt auf beiden Wegen durch `executeSandbox`. `sandboxJob` trennt
-  `requirements.lock` und `wheels/` vor dem Rahmenlimit (1000 Dateien, 4 MiB).
+  `requirements.lock`, `wheels/` und die ZIP aus dem Feld `python` vor dem
+  Rahmenlimit (1000 Dateien, 4 MiB; darüber `errSandboxSize` im Lauf-Log, #2249).
   Paketdeckel 128 MiB. `wheels_linux.go` verwendet `laufkern/libs.NewPlan`
   und prüft die SHA-256 jedes Wheels auch beim Treffer. Nur `plan.Lock.Hash`
   (64 kleine Hexzeichen) bestimmt `job.Libs` und das Segment in `/libs/HASH`.

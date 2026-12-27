@@ -76,9 +76,12 @@ func importsOf(f *ast.File) []string {
 // B3: Das Bedienfeld ruft aus internal/client nur Zugangsdaten-Lesen und die AppAPI-Methoden. Alles, was
 // die Engine, den Zustand oder den Widerruf berührt, ist verboten; die Namen stehen in keiner erlaubten Liste.
 // Hotkey (#1240 F-T) ist ein reiner Datentyp der App-Liste: drei Zeichenketten, kein Zugriff auf Zustand oder Netz.
+// PC… (#2136) sind die Routen der Anmeldung am persönlichen Rechner: eigene Sitzung der Person im Arbeitsspeicher,
+// weder Engine noch Zustand, Claim oder Widerruf des Läufers.
 var clientErlaubt = map[string]bool{
 	"NewReader": true, "Reader": true, "AppsView": true, "App": true, "Hotkey": true, "NewAPI": true, "API": true, "Trust": true,
 	"AppSession": true, "PersonSession": true, "HTTPError": true, "RPCError": true, "ErrRevoked": true, "ErrProtocol": true, "IsOffline": true,
+	"NewPCAnlage": true, "PCAnlage": true, "PCAnfrage": true, "PCSitzung": true, "PCKlasse": true,
 }
 
 func TestFensterioRuftNurLeserUndAppAPI(t *testing.T) {

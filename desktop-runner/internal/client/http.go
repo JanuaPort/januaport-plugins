@@ -39,6 +39,8 @@ type Credential struct {
 	Token     string `json:"token"`
 	ExpiresAt string `json:"expires_at"`
 	Pubkey    []byte `json:"pubkey"`
+	// Personal kennzeichnet die Zugangsdaten einer PC-Anmeldung (#2136); bei der Kopplung fehlt das Feld.
+	Personal bool `json:"personal,omitempty"`
 }
 type PairReply struct {
 	DeviceID     string `json:"device_id"`
@@ -59,6 +61,8 @@ type StartReply struct {
 type HTTPError struct {
 	Status int
 	Class  string
+	// Feld und Grund nennt nur die Ablehnung einer Skript-Eingabe (#2202); der Text der Anlage zählt nie.
+	Feld, Grund string
 }
 
 func (e *HTTPError) Error() string { return "http_error" }
@@ -138,6 +142,7 @@ type API struct {
 	http             *http.Client
 	revoked          atomic.Bool
 	onRevoke         func() error
+	person           *persoenlicheFrist // nur PC-Anmeldung (#2136)
 }
 
 func NewAPI(trust Trust, token string, onRevoke func() error) (*API, error) {
@@ -238,6 +243,14 @@ const (
 	sdkStreamCache = "no-cache, no-transform"
 )
 
+func anmeldungOhneTraeger(endpoint string) bool {
+	switch endpoint {
+	case "anmeldung/start", "anmeldung/abschluss", "anmeldung/laeufer", "anmeldung/ende":
+		return true
+	}
+	return false
+}
+
 // exchange bedient alle Geräteaufrufe außer dem ETL-Rohstrom. Der dritte Rückgabewert ist der geprüfte Inhaltstyp der
 // 200-Antwort; nur API.MCP wertet ihn aus.
 func (a *API) exchange(ctx context.Context, method, endpoint string, body any, seq uint64, runToken, appToken string, max int) ([]byte, int, string, error) {
@@ -252,6 +265,13 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 	if a.revoked.Load() {
 		return nil, 0, "", ErrRevoked
 	}
+	if a.person != nil {
+		if e := a.wartePersoenlich(ctx, revoke); e != nil {
+			return nil, 0, "", e
+		}
+	}
+	// Die vier Routen vor und nach der Sitzung tragen keinen Träger (#2134 A2); das Bedienfeld trägt das Startgeheimnis.
+	ohneToken := endpoint == "pair" || anmeldungOhneTraeger(endpoint)
 	var reader io.Reader
 	server, isServerBeat := body.(serverHeartbeat)
 	if body != nil {
@@ -306,7 +326,7 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 	if libs {
 		req.Header.Set(BibliothekHeader, "1")
 	}
-	if endpoint != "pair" {
+	if !ohneToken {
 		if a.token == "" {
 			return nil, 0, "", ErrProtocol
 		}
@@ -331,7 +351,7 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 		}
 	}
 	if appToken != "" {
-		if endpoint != "mcp" || !strings.HasPrefix(appToken, appTokenPrefix) || strings.ContainsAny(appToken, "\r\n") {
+		if (endpoint != "mcp" && endpoint != pcMCP) || !strings.HasPrefix(appToken, appTokenPrefix) || strings.ContainsAny(appToken, "\r\n") {
 			return nil, 0, "", ErrProtocol
 		}
 		req.Header.Set(appTokenHeader, appToken)
@@ -381,8 +401,19 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 	if e != nil || len(b) > max {
 		return nil, res.StatusCode, "", ErrProtocol
 	}
+	if a.person != nil {
+		// „401 beendet die Sitzung sofort“ und „429 wartet Retry-After“ (#2136), gleich welcher Klasse.
+		// Ausnahmen: Ein abgelaufener Lauf-Token ist eine Sache des Laufs, und am App-Weg heißt 401 auch „App-Sitzung
+		// abgelaufen“. Dort entscheidet der nächste Aufruf mit dem Träger der Anmeldung.
+		switch {
+		case res.StatusCode == http.StatusUnauthorized && runToken == "" && endpoint != pcMCP:
+			return nil, 401, "", a.beendePersoenlich(revoke)
+		case res.StatusCode == http.StatusTooManyRequests:
+			a.person.sperre(res.Header.Get("Retry-After"))
+		}
+	}
 	// Revocation is handled before all ordinary response-shape checks.
-	if res.StatusCode == 401 && endpoint != "pair" {
+	if res.StatusCode == 401 && !ohneToken {
 		var v struct {
 			Error struct {
 				Class   string `json:"class"`
@@ -418,6 +449,8 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 			Error struct {
 				Class   string `json:"class"`
 				Message string `json:"message"`
+				Feld    string `json:"feld,omitempty"`
+				Grund   string `json:"grund,omitempty"`
 			} `json:"error"`
 		}
 		if strict(b, &v) != nil {
@@ -427,7 +460,7 @@ func (a *API) exchangeWithRevoke(ctx context.Context, method, endpoint string, b
 		if offset.Abs() >= time.Minute {
 			return nil, res.StatusCode, "", PairClockOffset(offset)
 		}
-		return nil, res.StatusCode, "", &HTTPError{res.StatusCode, v.Error.Class}
+		return nil, res.StatusCode, "", &HTTPError{Status: res.StatusCode, Class: v.Error.Class, Feld: v.Error.Feld, Grund: v.Error.Grund}
 	}
 	if res.StatusCode != 200 {
 		return nil, res.StatusCode, "", ErrProtocol
@@ -487,15 +520,17 @@ func (a *API) Pair(ctx context.Context, code, version string) (PairReply, error)
 	if status != 200 || strict(b, &out) != nil {
 		return out, ErrProtocol
 	}
-	key, e := base64.StdEncoding.Strict().DecodeString(out.AnlagePubkey)
-	if e != nil || len(key) != 32 || out.DeviceID == "" || !strings.HasPrefix(out.Token, "jnpt_") || strings.ContainsAny(out.Token, "\r\n") || !utc(out.ExpiresAt) {
-		return PairReply{}, ErrProtocol
-	}
-	if base64.StdEncoding.EncodeToString(key) == rfc8032TestPublicKey {
+	if !pairFelder(out) || !utc(out.ExpiresAt) {
 		return PairReply{}, ErrProtocol
 	}
 	return out, nil
 }
+
+// hatTokenForm: Gerätetoken der Anlage, nie mit Zeilenumbruch.
+func hatTokenForm(t string) bool {
+	return strings.HasPrefix(t, "jnpt_") && !strings.ContainsAny(t, "\r\n")
+}
+
 func (a *API) Config(ctx context.Context) (Config, error) {
 	var out Config
 	a.platteOK.Store(false)
@@ -507,6 +542,11 @@ func (a *API) Config(ctx context.Context) (Config, error) {
 	if serverContract(a.Contract()) {
 		b, confirmed, e = serverPlatteConfig(b)
 		if e != nil {
+			return out, e
+		}
+	}
+	if a.person != nil {
+		if b, e = persoenlicheConfig(b); e != nil {
 			return out, e
 		}
 	}
@@ -806,6 +846,10 @@ func (a *API) Contract() int {
 func (a *API) validDeviceConfig(c Config) bool {
 	if serverContract(a.Contract()) {
 		return c.Device.Kind == "server" && c.StartPolicy.Mode == "always" && !c.Folgelauf && c.Sofortstart == "" && !c.ElementFehlt
+	}
+	if a.person != nil {
+		// Am persönlichen Rechner nennt der Kern kein Konto (persoenlicheConfig); der Läufer setzt das der Sitzung.
+		return c.Device.Kind == "workstation"
 	}
 	return c.ExpectedAccount != "" && (c.Device.Kind == "dedicated" || c.Device.Kind == "workstation")
 }

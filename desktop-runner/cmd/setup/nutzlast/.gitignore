@@ -1,0 +1,3 @@
+# Die EXE legt der Bau hierher; sie gehören nie ins Repo.
+*
+!.gitignore

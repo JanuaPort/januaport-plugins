@@ -24,3 +24,5 @@ func Spawn(context.Context, client.Launch) (client.Process, error) { return nil,
 func Install() (bool, error)                                       { return false, errPlatform }
 func Uninstall() error                                             { return errPlatform }
 func Installed() bool                                              { return false }
+func LauscheBeenden(func() bool, func()) (func(), error)           { return nil, errPlatform }
+func Beenden() (bool, error)                                       { return false, errPlatform }
