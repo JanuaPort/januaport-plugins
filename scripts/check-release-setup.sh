@@ -91,7 +91,7 @@ fi
 
 # Die Prüfung lässt sich nicht abschalten, der Bau kennt keine Signatur, die CI-Probe nutzt dasselbe Bau-Skript.
 ! grep -qi '\[switch\]' "$pruefen" "$bauen" || fehler "Schalter in Signaturprüfung oder Bau-Skript"
-! grep -qi 'signatur-pruefen\|AuthenticodeSignature' "$bauen" || fehler "die Signaturprüfung gehört vor das Bau-Skript, nicht hinein"
+! sed '/^[[:space:]]*#/d' "$bauen" | grep -qi 'signatur-pruefen\|AuthenticodeSignature' || fehler "die Signaturprüfung gehört vor das Bau-Skript, nicht hinein"
 grep -q 'tools\\setup-bauen\.ps1' "$durchlauf" && ! grep -q -- "'-tags'\|-tags nutzlast" "$durchlauf" ||
     fehler "die CI-Probe baut das Setup nicht mit demselben Skript"
 
