@@ -1476,7 +1476,7 @@ für Go-Threads und CLI-Prozesse auf einem Laufplatz.
 2. Der Läufer prüft den Index in den RepoDigests. Die vollständige lokale
    Image-ID aus derselben Inspektion muss dem Index oder ab Vertrag 7 der
    signierten `sandbox.config` desselben Pins entsprechen. Unter Vertrag 6
-   und ohne Feld gilt nur der Index. Die lokale `basis.json` dient dem Import.
+   und ohne Feld genügt der Index in den RepoDigests. Die lokale `basis.json` dient dem Import.
    Der Lauf verwendet diese geprüfte ID mit `--pull never`. Der Wächter ist PID 1, UID/GID 65532, Netzwerk `none`,
    128 Prozesse, schreibgeschützte Wurzel, keine Fähigkeiten.
    Als einzigen Host-Pfad kann der Läufer den geprüften Bibliotheksbaum einhängen.

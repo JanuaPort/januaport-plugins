@@ -1600,7 +1600,8 @@ Je Datei `gh attestation verify "$file" --repo JanuaPort/januaport-plugins --sig
   Podmans 64-stellige Hex-ID erhält bei Bedarf das Präfix `sha256:`.
   Für die Sandbox muss die ID dem Index `sandbox.image` oder ab Vertrag 7
   der signierten `sandbox.config` desselben Pins entsprechen. Unter 6 und
-  ohne Feld gilt nur der Index. Der Kern liefert die attestierte Zuordnung.
+  ohne Feld genügt der Index in den RepoDigests, weil Podman nie den Index als
+  ID nennt (#2251). Der Kern liefert die attestierte Zuordnung.
   Die lokale `basis.json` dient ausschließlich dem Import. Adaptertests
   `TestSandboxConfigDigest` und `TestImageBesen`, Spiegeltest `TestSandboxConfigGolden`.
 - T4 (`recheckStart`) prüft danach die Stornoliste des Kerns, das neu

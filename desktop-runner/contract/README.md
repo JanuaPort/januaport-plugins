@@ -91,7 +91,7 @@ Für Index-Digests aus seiner eingebetteten attestierten Menge ergänzt der
 Kern im signierten Manifest optional `sandbox.config` im selben Format wie
 `sandbox.image`. Der Index bleibt für Pull und RepoDigests maßgeblich.
 Als lokale ID gelten der Index oder die Config desselben Pins. Ohne Feld
-gilt nur der Index. Der Image-Besen schützt beide Digests. Die lokale
+genügt der Index in den RepoDigests (JanuaPort/januaport#2251). Der Image-Besen schützt beide Digests. Die lokale
 `basis.json` ist keine Quelle für diese Zuordnung.
 
 Für Objektlesen braucht die Sandbox unabhängig vom Rohstrom
@@ -146,8 +146,8 @@ Cache darf die Sequenz für das Upgrade liefern, aber keine Ausführung erlauben
 `januaport@7d4851a85/internal/desktop/testdata/manifest_sandbox_canonical.bin`.
 `TestSandboxGolden` liest beide Formen. Die Form `container` behält die
 unten dokumentierten Regeln. Die Alternative `sandbox` enthält nur `image`
-als `sha256:` plus 64 kleine Hexziffern. Auch bei unerwartetem `sandbox.config`
-gilt für lokale Sandbox-IDs nur der Index. Commit, Algo, Pfad, deklarierte
+als `sha256:` plus 64 kleine Hexziffern. Ein unerwartetes `sandbox.config`
+bleibt ohne Wirkung; es gilt der Index in den RepoDigests. Commit, Algo, Pfad, deklarierte
 Werkzeuge und Zeitpläne gehören zur Signatur. Der Paketabruf folgt dem
 Gitobjekt-Vertrag über `packages/<commit>?path=…`. Weder Geheimnisnamen
 noch das Testfeld `result` gehören in den Sandbox-Bericht.

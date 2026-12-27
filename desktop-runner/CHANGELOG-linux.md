@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- JanuaPort/januaport#2251 **Fehler aus 0.3.0:** Sandbox-Pins mit einem Digest,
+  den der Kern nicht als Basis kennt, endeten unter Podman mit
+  `refused/runtime`. Sie starten wieder, wenn der freigegebene Digest in den
+  RepoDigests des lokalen Images steht. Bei Pins mit signierter Config bleibt
+  die Prüfung unverändert. Passt das Image nicht, nennt das Lauf-Log den Grund.
+
 - JanuaPort/januaport#2249 Ein Skriptordner mit der Windows-Python-ZIP läuft
   jetzt auch als Sandbox-Pin: Die ZIP aus dem Feld `python` geht nicht in den
   Job und zählt nicht zur Grenze. Ist der Skriptordner trotzdem zu groß

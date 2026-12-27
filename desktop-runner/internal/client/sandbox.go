@@ -266,7 +266,11 @@ func (e *Engine) executeSandbox(ctx context.Context, r Result, p Pin, input json
 		l.Wall = min(l.Wall, wall)
 	}
 	image, err := d.prepareImage(ctx, sandboxRepository+"@"+p.Sandbox.Image, runtime.podman)
-	if err == nil && image.id != p.Sandbox.Image && image.id != p.Sandbox.configDigest(e.API.Contract()) {
+	// prepareImage hat den Index bereits in den RepoDigests gefunden. Podman nennt
+	// als ID nie den Index; ohne signierte Config gibt es nichts Weiteres zu
+	// vergleichen (#2251).
+	config := p.Sandbox.configDigest(e.API.Contract())
+	if err == nil && config != "" && image.id != p.Sandbox.Image && image.id != config {
 		err = ErrHash
 	}
 	if err != nil {
