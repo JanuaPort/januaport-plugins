@@ -123,9 +123,10 @@ func (b *bed) spawn(_ context.Context, l Launch) (Process, error) {
 	return p, nil
 }
 
+// 60 s sind nur die Obergrenze: Auf einem kalten Windows-Rechner der CI brauchte der erste Python-Start über 10 s.
 func (b *bed) execute() Result {
 	b.t.Helper()
-	return b.engine.Execute(context.Background(), b.result, b.env, json.RawMessage(`{}`), "", 10, 0)
+	return b.engine.Execute(context.Background(), b.result, b.env, json.RawMessage(`{}`), "", 60, 0)
 }
 func (b *bed) base() string   { return filepath.Join(b.st.Root, "tmp") }
 func (b *bed) runDir() string { return filepath.Join(b.base(), RunID(b.result.Key())) }
