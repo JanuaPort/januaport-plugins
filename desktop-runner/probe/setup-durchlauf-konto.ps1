@@ -26,7 +26,7 @@ function Setup([string]$Exe, [string[]]$Argumente) {
     $p = Start-Process -FilePath $Exe -ArgumentList $Argumente -WorkingDirectory $hier -PassThru `
         -RedirectStandardError $err -RedirectStandardOutput $aus
     $null = $p.Handle
-    if (-not $p.WaitForExit(180000)) { Write-Host "      $Exe: Zeitlimit"; return -1 }
+    if (-not $p.WaitForExit(180000)) { Write-Host "      ${Exe}: Zeitlimit"; return -1 }
     Write-Host "      $(Split-Path -Leaf $Exe) $Argumente -> $($p.ExitCode) $(Get-Content $err -ErrorAction SilentlyContinue)"
     $p.ExitCode
 }
