@@ -1,6 +1,13 @@
 # Linux-Server-Läufer
 
-## Unveröffentlicht
+## 0.3.1 — 2026-12-27
+
+**Kompatibilität:** wie 0.3.0. Ein Kern-Update ist nicht nötig.
+Der Quellstand enthält die neue Anmeldung mit dem Firmenkonto für Windows
+(JanuaPort/januaport#2136). Am Linux-Server ist sie nicht aktiv.
+
+Beide Korrekturen liefen am 27.12. auf Ubuntu 24.04 unter rootless Podman 4.9.3
+und rootless Docker 29.10.2.
 
 - JanuaPort/januaport#2251 **Fehler aus 0.3.0:** Sandbox-Pins mit einem Digest,
   den der Kern nicht als Basis kennt, endeten unter Podman mit
