@@ -104,7 +104,7 @@ try {
             $leer = Join-Path $root 'leer.exe'
             [IO.File]::WriteAllBytes($leer, [byte[]]::new(0))
             Assert-Rejected { & $gegenprobe -Setup $setup -Programm $a, $leer } 'nutzlast_fehlt'
-            Assert-Rejected { & $gegenprobe -Setup $setup -Programm $a, (Join-Path $root 'fehlt.exe') } 'Exception'
+            Assert-Rejected { & $gegenprobe -Setup $setup -Programm $a, (Join-Path $root 'fehlt.exe') } 'nutzlast_fehlt'
         }
         bauen_bettet_ein_und_raeumt_auf = {
             $nutzlast = Join-Path $PSScriptRoot '..\cmd\setup\nutzlast'
