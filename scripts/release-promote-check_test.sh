@@ -8,7 +8,9 @@ trap 'rm -rf "$tmp"' EXIT
 fails=0
 url=https://github.com/JanuaPort/januaport/issues/1682#issuecomment-1
 
+# ALLE: Releases bis 1.2.0 (zwei EXE). MIT_SETUP: jedes spätere trägt zusätzlich das Setup (#2136).
 ALLE='desktop-runner.exe jnpt-bedienfeld.exe SHA256SUMS provenance.jsonl'
+MIT_SETUP='desktop-runner.exe jnpt-bedienfeld.exe JanuaPort-Setup.exe SHA256SUMS provenance.jsonl'
 
 # rel <tag> <draft> <prerelease> <assets> [body] -> Pfad der JSON-Datei
 rel() {
@@ -63,6 +65,30 @@ vorab freigabe_markdown_link    1 0.6.2 'https://x.example/[a](b)' "$good"
 vorab freigabe_zu_lang          1 0.6.2 "https://x.example/$(printf 'a%.0s' $(seq 1 600))" "$good"
 vorab freigabe_ok_mit_anker     0 0.6.2 'https://claude.ai/code/session_01ABC?x=1&y=2#c-7416915700' "$good"
 
+# Setup (#2136): bis 1.2.0 zwei EXE, danach Pflicht. Versionen werden als Zahlen verglichen.
+rv() { rel "desktop-runner-v$1" false true "$2"; }
+vorab setup_1_2_0_zwei_dateien    0 1.2.0 "$url" "$(rv 1.2.0 "$ALLE")"
+vorab setup_0_10_0_zwei_dateien   0 0.10.0 "$url" "$(rv 0.10.0 "$ALLE")"
+vorab setup_1_2_1_mit_setup       0 1.2.1 "$url" "$(rv 1.2.1 "$MIT_SETUP")"
+vorab setup_2_0_0_mit_setup       0 2.0.0 "$url" "$(rv 2.0.0 "$MIT_SETUP")"
+vorab setup_1_2_1_fehlt           1 1.2.1 "$url" "$(rv 1.2.1 "$ALLE")"
+vorab setup_1_3_0_fehlt           1 1.3.0 "$url" "$(rv 1.3.0 "$ALLE")"
+vorab setup_1_10_0_fehlt          1 1.10.0 "$url" "$(rv 1.10.0 "$ALLE")"
+vorab setup_2_0_0_fehlt           1 2.0.0 "$url" "$(rv 2.0.0 "$ALLE")"
+vorab setup_nur_statt_bedienfeld  1 1.3.0 "$url" "$(rv 1.3.0 'desktop-runner.exe JanuaPort-Setup.exe SHA256SUMS provenance.jsonl')"
+# Ein Setup an einem alten Release stünde in keiner Summe und hätte keine geprüfte Herkunft.
+vorab setup_an_altem_release      1 1.2.0 "$url" "$(rv 1.2.0 "$MIT_SETUP")"
+
+# exe <version>: die EXE, deren Herkunft der Workflow prüft
+exe() {
+    name=$1 want=$2
+    got=$(sh "$here/release-promote-check.sh" exe "$3" 2> "$tmp/err" | tr '\n' ' ') || got=fehler
+    if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: '$got'"; cat "$tmp/err"; fails=1; fi
+}
+exe exe_bis_1_2_0 'desktop-runner.exe jnpt-bedienfeld.exe ' 1.2.0
+exe exe_ab_1_2_1  'desktop-runner.exe jnpt-bedienfeld.exe JanuaPort-Setup.exe ' 1.2.1
+if sh "$here/release-promote-check.sh" exe v1.3.0 > /dev/null 2>&1; then echo "FAIL exe_version_ungueltig"; fails=1; else echo "ok   exe_version_ungueltig"; fi
+
 # kaputte JSON-Antwort
 printf 'nicht json' > "$tmp/kaputt.json"
 vorab json_kaputt               1 0.6.2 "$url" "$tmp/kaputt.json"
@@ -89,9 +115,10 @@ dateien() {
     (cd "$d" && sha256sum --binary desktop-runner.exe jnpt-bedienfeld.exe > SHA256SUMS)
     echo "$d"
 }
+# summen <name> <want exit> <ordner> [version]
 summen() {
     name=$1 want=$2
-    if sh "$here/release-promote-check.sh" summen "$3" > /dev/null 2> "$tmp/err"; then got=0; else got=1; fi
+    if sh "$here/release-promote-check.sh" summen "${4-0.6.2}" "$3" > /dev/null 2> "$tmp/err"; then got=0; else got=1; fi
     if [ "$got" != "$want" ]; then echo "FAIL $name: want exit $want, got $got"; cat "$tmp/err"; fails=1; else echo "ok   $name"; fi
 }
 summen summen_passen 0 "$(dateien)"
@@ -118,6 +145,28 @@ for datei in desktop-runner.exe jnpt-bedienfeld.exe SHA256SUMS provenance.jsonl;
     summen "summen_ohne_$datei" 1 "$d"
 done
 
+# Mit Setup: drei EXE, drei Zeilen. setup_dateien -> Ordner
+setup_dateien() {
+    d=$(dateien)
+    echo setup > "$d/JanuaPort-Setup.exe"
+    (cd "$d" && sha256sum --binary desktop-runner.exe jnpt-bedienfeld.exe JanuaPort-Setup.exe > SHA256SUMS)
+    echo "$d"
+}
+summen summen_drei_passen 0 "$(setup_dateien)" 1.2.1
+d=$(setup_dateien); echo anders > "$d/JanuaPort-Setup.exe"
+summen summen_setup_getauscht 1 "$d" 1.2.1
+d=$(setup_dateien); sed -i '/Setup/d' "$d/SHA256SUMS"
+summen summen_setup_zeile_fehlt 1 "$d" 1.2.1
+d=$(setup_dateien); rm "$d/JanuaPort-Setup.exe"
+summen summen_ohne_JanuaPort-Setup.exe 1 "$d" 1.2.1
+summen summen_zwei_nach_1_2_0 1 "$(dateien)" 1.2.1
+summen summen_drei_bei_1_2_0 1 "$(setup_dateien)" 1.2.0
+d=$(setup_dateien); (cd "$d" && sha256sum --binary desktop-runner.exe jnpt-bedienfeld.exe jnpt-bedienfeld.exe > SHA256SUMS)
+summen summen_drei_name_doppelt 1 "$d" 1.2.1
+d=$(setup_dateien); sed -i 's|JanuaPort-Setup|januaport-setup|' "$d/SHA256SUMS"; cp "$d/JanuaPort-Setup.exe" "$d/januaport-setup.exe"
+summen summen_setup_name_klein 1 "$d" 1.2.1
+if sh "$here/release-promote-check.sh" summen v1.2.1 "$(setup_dateien)" > /dev/null 2>&1; then echo "FAIL summen_version_ungueltig"; fails=1; else echo "ok   summen_version_ungueltig"; fi
+
 # nachher: Latest muss der gehobene Tag mit denselben Dateien sein (releases/latest)
 geladen=$(dateien)
 # latest <tag> <prerelease> [jq-Änderung] -> Pfad der JSON-Datei
@@ -140,6 +189,22 @@ nachher latest_ist_anderer_tag   1 0.6.2 "$(latest desktop-runner-v0.6.1 false)"
 nachher latest_ist_anderes_modul 1 0.6.2 "$(latest script-runner-v0.6.2 false)"
 nachher latest_noch_pre_release  1 0.6.2 "$(latest desktop-runner-v0.6.2 true)"
 nachher latest_json_kaputt       1 0.6.2 "$tmp/kaputt.json"
+# Ab 1.2.1 gehört das Setup zum Vergleich; ein Release bis 1.2.0 taugt weiter mit vier Dateien.
+geladen_alt=$geladen
+geladen=$(setup_dateien)
+# mit_setup <tag> [jq-Änderung]
+mit_setup() {
+    f=$(mktemp "$tmp/latest.XXXXXX")
+    for datei in $MIT_SETUP; do
+        printf '{"name":"%s","digest":"sha256:%s"}\n' "$datei" "$(sha256sum "$geladen/$datei" | cut -d' ' -f1)"
+    done | jq -s --arg tag "$1" '{tag_name: $tag, prerelease: false, draft: false, assets: .}' | jq "${2-.}" > "$f"
+    echo "$f"
+}
+nachher latest_mit_setup        0 1.2.1 "$(mit_setup desktop-runner-v1.2.1)"
+nachher latest_setup_anders     1 1.2.1 "$(mit_setup desktop-runner-v1.2.1 '(.assets[] | select(.name == "JanuaPort-Setup.exe") | .digest) = "sha256:00"')"
+nachher latest_setup_fehlt      1 1.2.1 "$(mit_setup desktop-runner-v1.2.1 'del(.assets[] | select(.name == "JanuaPort-Setup.exe"))')"
+nachher latest_setup_doppelt    1 1.2.1 "$(mit_setup desktop-runner-v1.2.1 '.assets += [.assets[2]]')"
+geladen=$geladen_alt
 i=0
 for datei in $ALLE; do
     nachher "latest_${datei}_anders" 1 0.6.2 "$(latest desktop-runner-v0.6.2 false ".assets[$i].digest = \"sha256:00\"")"
@@ -166,5 +231,15 @@ tagmode tag_freigabe_http      1 - 0.6.2 'http://x.example/a'
 
 # unbekannter Modus
 if sh "$here/release-promote-check.sh" quatsch > /dev/null 2>&1; then echo "FAIL modus_unbekannt"; fails=1; else echo "ok   modus_unbekannt"; fi
+
+# Der Workflow gibt die Version weiter, lädt das Setup und prüft die Herkunft jeder EXE aus "exe".
+workflow="$here/../.github/workflows/desktop-runner-promote.yml"
+enthaelt() {
+    if grep -qF -- "$2" "$workflow"; then echo "ok   $1"; else echo "FAIL $1: '$2' fehlt im Promote-Workflow"; fails=1; fi
+}
+enthaelt workflow_laedt_setup '-p JanuaPort-Setup.exe'
+enthaelt workflow_summen_mit_version 'release-promote-check.sh summen "$INPUT_VERSION" "$files"'
+enthaelt workflow_exe_liste 'exe=$(sh scripts/release-promote-check.sh exe "$INPUT_VERSION")'
+enthaelt workflow_herkunft_je_exe 'for name in $exe; do'
 
 exit $fails
