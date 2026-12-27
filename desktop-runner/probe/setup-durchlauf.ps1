@@ -1,6 +1,9 @@
 # CI only (JanuaPort/januaport#2136): das Setup im echten Standardkonto, ohne Adminrechte und ohne Dialoge.
 # Nutzlast sind die hier gebauten EXE (unsigniert); als kaputter Läufer dient ein Programm, das sofort endet.
 # Schritte: installieren, aktualisieren, Fehlschlag mit Rückweg, ältere Version, entfernen.
+# Eine Aufgabe mit InteractiveToken startet nur in einer Anmeldesitzung am Bildschirm, die eine Prüfmaschine ohne
+# Sitzung nicht hat. Dann verweigert die Probe dem Konto das Anlegen von Aufgaben und misst den Autostart-Rückfall
+# (HKCU Run); die Ausgabe nennt den Weg.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'ci_only' }
 $dir = Join-Path (Get-Location) '.probe\setup'
@@ -34,7 +37,7 @@ try {
 # Attrappen neben der EXE, wie in einem Download-Ordner: Sie dürfen nicht geladen werden.
 foreach ($n in 'version.dll', 'comctl32.dll', 'uxtheme.dll', 'dwmapi.dll') { Set-Content -LiteralPath "$dir\konto\$n" -Value 'keine Bibliothek' }
 Set-Content -LiteralPath "$dir\konto\summen.txt" -Value @((Summe "$dir\laeufer-1.exe"), (Summe "$dir\laeufer-2.exe"))
-Copy-Item probe\setup-durchlauf-konto.ps1 "$dir\konto\"
+Copy-Item probe\setup-durchlauf-konto.ps1, probe\setup-aufgabe-probe.ps1 "$dir\konto\"
 
 $name = 'JnptSetup' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $kennwort = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + '!Aa1') -AsPlainText -Force
@@ -45,17 +48,35 @@ try {
     & icacls $ordner /grant "${name}:(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'acl_failed' }
     $anmeldung = [pscredential]::new("$env:COMPUTERNAME\$name", $kennwort)
-    # Nicht -Wait: Das wartete auch auf den Läufer, den das Setup startet.
-    $p = Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "$ordner\setup-durchlauf-konto.ps1" `
-        -WorkingDirectory $ordner -Credential $anmeldung -LoadUserProfile -WindowStyle Hidden -PassThru `
-        -RedirectStandardOutput "$ordner\konto.out" -RedirectStandardError "$ordner\konto.err"
-    $null = $p.Handle
-    $fertig = $p.WaitForExit(600000)
-    Get-Content -LiteralPath "$ordner\konto.out" -ErrorAction SilentlyContinue
-    Get-Content -LiteralPath "$ordner\konto.err" -ErrorAction SilentlyContinue
-    if (-not $fertig) { throw 'durchlauf_zeitlimit' }
-    if ($p.ExitCode -ne 0) { throw "durchlauf_fehler $($p.ExitCode)" }
+    # Führt ein Skript unter dem Konto aus. Nicht -Wait: Das wartete auch auf den Läufer, den das Setup startet.
+    function AlsKonto([string]$Skript, [int]$Millisekunden) {
+        $p = Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "$ordner\$Skript" `
+            -WorkingDirectory $ordner -Credential $anmeldung -LoadUserProfile -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput "$ordner\$Skript.out" -RedirectStandardError "$ordner\$Skript.err"
+        $null = $p.Handle
+        $fertig = $p.WaitForExit($Millisekunden)
+        Get-Content -LiteralPath "$ordner\$Skript.out", "$ordner\$Skript.err" -ErrorAction SilentlyContinue | Out-Host
+        if (-not $fertig) { throw 'durchlauf_zeitlimit' }
+        $p.ExitCode
+    }
+    $probe = AlsKonto 'setup-aufgabe-probe.ps1' 120000
+    if ($probe -ne 0 -and $probe -ne 3) { throw "aufgabenprobe_fehler $probe" }
+    $weg = 'aufgabe'
+    if ($probe -eq 3) {
+        $weg = 'rueckfall'
+        $dienst = New-Object -ComObject Schedule.Service
+        $dienst.Connect()
+        $wurzel = $dienst.GetFolder('\')
+        $rechte = $wurzel.GetSecurityDescriptor(4)
+        $verweigert = [regex]::new('D:[A-Z]*').Replace($rechte, "`$0(D;;0x6;;;$($konto.SID.Value))", 1)
+        $wurzel.SetSecurityDescriptor($verweigert, 0)
+    }
+    Write-Host "Autostart-Weg der Probe: $weg"
+    Set-Content -LiteralPath "$ordner\weg.txt" -Value $weg
+    $code = AlsKonto 'setup-durchlauf-konto.ps1' 600000
+    if ($code -ne 0) { throw "durchlauf_fehler $code" }
 } finally {
+    if ($rechte) { $wurzel.SetSecurityDescriptor($rechte, 0) }
     # Was das Konto noch laufen hat, gehört zu dieser Probe.
     Get-Process -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -eq "$env:COMPUTERNAME\$name" } |
         Stop-Process -Force -ErrorAction SilentlyContinue

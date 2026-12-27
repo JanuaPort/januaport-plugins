@@ -14,6 +14,8 @@ $ziel = Join-Path $env:LOCALAPPDATA 'Programs\JanuaPort\Laeufer'
 $schluessel = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\JanuaPort'
 $aufgabe = "JanuaPort-Desktop-$sid"
 $summen = @(Get-Content "$hier\summen.txt")
+$rueckfall = (Get-Content "$hier\weg.txt") -eq 'rueckfall'
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $script:fehler = 0
 
 function Pruefe([string]$Name, [scriptblock]$Bedingung) {
@@ -31,6 +33,20 @@ function Setup([string]$Exe, [string[]]$Argumente) {
     $p.ExitCode
 }
 function Laeufer { @(Get-Process -Name desktop-runner -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$ziel\desktop-runner.exe" }) }
+# Angemeldet ist je nach Weg die Aufgabe oder der Run-Wert beider Programme.
+function Angemeldet {
+    if ($rueckfall) {
+        $w = Get-ItemProperty $run -ErrorAction SilentlyContinue
+        return $w.JanuaPortDesktopLaeufer -like "*$ziel\desktop-runner.exe* run" -and $w.JanuaPortBedienfeld -like "*$ziel\jnpt-bedienfeld.exe*"
+    }
+    schtasks /query /tn $aufgabe 2>$null | Out-Null
+    $LASTEXITCODE -eq 0
+}
+function Abgemeldet {
+    $w = Get-ItemProperty $run -ErrorAction SilentlyContinue
+    schtasks /query /tn $aufgabe 2>$null | Out-Null
+    $LASTEXITCODE -ne 0 -and -not $w.JanuaPortDesktopLaeufer -and -not $w.JanuaPortBedienfeld
+}
 function Summe([string]$Datei) { (Get-FileHash $Datei -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Steht([string]$Version, [string]$Summe) {
     Pruefe "Version $Version eingetragen" { (Get-ItemProperty $schluessel).DisplayVersion -eq $Version }
@@ -48,12 +64,13 @@ try {
     Write-Host "1. Installieren"
     Pruefe 'still endet mit 0' { (Setup "$hier\setup-1.exe" 'still') -eq 0 }
     Steht '0.1.0' $summen[0]
-    Pruefe 'Aufgabe angelegt' { schtasks /query /tn $aufgabe 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
+    Pruefe 'Autostart angemeldet' { Angemeldet }
     Pruefe 'Startmenue-Verknuepfung' { Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort.lnk') }
 
     Write-Host "2. Aktualisieren"
     Pruefe 'still endet mit 0' { (Setup "$hier\setup-2.exe" 'still') -eq 0 }
     Steht '0.2.0' $summen[1]
+    Pruefe 'Autostart angemeldet' { Angemeldet }
 
     Write-Host "3. Fehlschlag mit Rueckweg"
     Pruefe 'kaputter Laeufer endet mit 5' { (Setup "$hier\setup-3.exe" 'still') -eq 5 }
@@ -68,7 +85,7 @@ try {
     Start-Sleep 3
     Pruefe 'Programmordner weg' { -not (Test-Path $ziel) -and -not (Test-Path "$ziel.neu") -and -not (Test-Path "$ziel.alt") }
     Pruefe 'Eintrag weg' { -not (Test-Path $schluessel) }
-    Pruefe 'Aufgabe weg' { schtasks /query /tn $aufgabe 2>$null | Out-Null; $LASTEXITCODE -ne 0 }
+    Pruefe 'Autostart weg' { Abgemeldet }
     Pruefe 'Startmenue-Verknuepfung weg' { -not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'JanuaPort\JanuaPort.lnk')) }
     Pruefe 'kein Laeufer mehr' { @(Get-Process -Name desktop-runner, jnpt-bedienfeld -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$profil\*" }).Count -eq 0 }
 }
