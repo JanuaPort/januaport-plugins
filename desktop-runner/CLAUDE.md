@@ -509,7 +509,7 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
     Signatur für beide, je Exe Existenz und `signtool verify /pa` als Pflicht.
     **Setup im Release (#2136):** `build` → `sign` → `setup-build` (kein Environment, kein `id-token`, nur `contents: read`;
     erst `tools/signatur-pruefen.ps1` mit Unterzeichner genau `JanuaPort GmbH`, dann `tools/setup-bauen.ps1`) →
-    `setup-sign` (signiert nur das Setup, kein Checkout, schreibt `SHA256SUMS`) → `publish` (prüft Summen und noch einmal
+    `setup-sign` (signiert nur das Setup, kein Checkout, prüft Signatur und Herausgeber aller drei Dateien, schreibt `SHA256SUMS`) → `publish` (prüft Summen und noch einmal
     die Byte-Gleichheit beider EXE im Setup, ohne Checkout). SHA256SUMS und Provenance binden alle drei finalen Dateien.
     Die EXE werden nie neu signiert. Wächter: `scripts/check-release-setup.sh`. Heben (`release-promote-check.sh`): Releases
     bis 1.2.0 haben kein Setup und dürfen keins haben, spätere brauchen es; der Installationstest liest zwei oder drei

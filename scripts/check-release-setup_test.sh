@@ -78,7 +78,20 @@ verfaelscht bau_in_setup_sign "$wf" "$(im setup-sign '^    steps:' 'print; print
 verfaelscht signierordner_mit_exe "$wf" "$(im setup-sign 'files-folder:' 'sub(/setup$/, "release")')"
 verfaelscht setup_neben_den_exe "$wf" "$(im setup-sign '^          path: setup$' 'sub(/setup$/, "release")')"
 
+# Signatur und Herausgeber aller drei Dateien vor den Summen
+verfaelscht summen_ohne_signatur "$wf" "$(im setup-sign 'signatur[.]Status' 'next')"
+verfaelscht summen_ohne_herausgeber "$wf" "$(im setup-sign 'publisher_invalid' 'next')"
+verfaelscht summen_anderer_herausgeber "$wf" "$(im setup-sign 'publisher_invalid' 'sub(/JanuaPort GmbH/, "JanuaPort")')"
+for exe in desktop-runner jnpt-bedienfeld JanuaPort-Setup; do
+    verfaelscht "pruefung_laesst_${exe}_aus" "$wf" "$(im setup-sign 'foreach .[$]name in [$]namen. [{]$' "if (!n++) sub(/namen/, \"namen -ne '$exe.exe'\")")"
+done
+verfaelscht pruefung_nach_den_summen "$wf" "$(im setup-sign '^          [$]namen = ' 'print "          $sums = foreach ($name in $namen) { (Get-FileHash release/$name).Hash }"')"
+verfaelscht setup_sign_bedingt "$wf" "$(im setup-sign '^      - name: Signatursonde' 'print; print "        if: false"; next')"
+
 # publish
+verfaelscht summenprobe_ohne_folgen "$wf" "$(im publish 'run: sha256sum' 'sub(/$/, " || true")')"
+verfaelscht gegenprobe_bedingt "$wf" "$(im publish '^      - name: Gegenprobe' 'print; print "        if: false"; next')"
+verfaelscht setup_build_environment_mehrzeilig "$wf" "$(im setup-build '^    runs-on:' 'print "    environment:"; print "      name: release-signing"')"
 verfaelscht gegenprobe_fehlt "$wf" "$(im publish '^      - name: Gegenprobe' 'sub(/Gegenprobe/, "Sonstiges")')"
 verfaelscht provenance_ohne_setup "$wf" "$(im publish '^            release.JanuaPort-Setup.exe$' 'next')"
 verfaelscht release_ohne_setup "$wf" "$(im publish 'for \(const name of' 'sub(/.JanuaPort-Setup\.exe., /, "")')"

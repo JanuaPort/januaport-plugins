@@ -33,7 +33,7 @@ Ergebnis stehen, und räumt die Kopien wieder ab. Es prüft **keine** Signaturen
 
 Im Release (`.github/workflows/desktop-runner-release.yml`): `sign` signiert die EXE → `setup-build` (kein Environment,
 kein `id-token`) ruft erst `signatur-pruefen.ps1` (Status `Valid`, Unterzeichner genau `JanuaPort GmbH`), dann
-`setup-bauen.ps1` mit Tag-Version → `setup-sign` signiert nur das Setup und schreibt `SHA256SUMS` → `publish` wiederholt
+`setup-bauen.ps1` mit Tag-Version → `setup-sign` signiert nur das Setup, prüft Signatur und Herausgeber aller drei Dateien und schreibt `SHA256SUMS` → `publish` wiederholt
 die Byte-Probe (eigener Code ohne Checkout). Reihenfolge und Rechte hält `scripts/check-release-setup.sh` fest; die
 Werkzeuge prüft `probe/setup-release-tests.ps1` (Windows-CI, mit `-Tools` auch gegen verfälschte Kopien).
 

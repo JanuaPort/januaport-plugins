@@ -63,7 +63,11 @@ erwarte_rechte setup-build 'contents=read'
 erwarte_rechte setup-sign 'contents=read id-token=write'
 erwarte_rechte publish 'attestations=write contents=write id-token=write'
 
-erwarte_environment() { [ "$(wert "$1" environment)" = "$2" ] || fehler "Environment von $1 ist nicht '$2'"; }
+erwarte_environment() {
+    [ "$(wert "$1" environment)" = "$2" ] || fehler "Environment von $1 ist nicht '$2'"
+    # Die mehrzeilige Form hat in der Schlüsselzeile keinen Wert.
+    [ -n "$2" ] || ! hat "$1" '^    environment:' || fehler "$1 hat ein Environment"
+}
 erwarte_environment build ''
 erwarte_environment sign release-signing
 erwarte_environment setup-build ''
@@ -74,6 +78,11 @@ erwarte_environment publish ''
 for name in sign setup-sign publish; do
     ! hat $name 'actions/checkout@|actions/setup-go@' || fehler "$name holt Repo oder Werkzeugkette"
     ! hat $name 'go (build|run|install|test)|\.ps1|desktop-runner/|scripts/' || fehler "$name führt Code aus dem Repo aus"
+done
+
+# Kein Schritt, der signiert, prüft oder veröffentlicht, ist bedingt.
+for name in sign setup-sign publish; do
+    ! hat $name '^[[:space:]]*(- )?if:' || fehler "$name hat bedingte Schritte"
 done
 
 # setup-build: erst beide Signaturen prüfen, dann genau diese Dateien einbetten, nichts davon bedingt.
@@ -102,7 +111,27 @@ download() { job "$1" | awk -v name="$2" '$1 == "name:" && $2 == name { found = 
 [ "$(job setup-sign | sed -n 's/^ *files-folder: //p')" = '${{ github.workspace }}\setup' ] ||
     fehler "setup-sign signiert nicht nur den Ordner des Setups"
 
+# setup-sign: Signatur und Herausgeber aller drei Dateien, unmittelbar danach die Summen über dieselbe Liste. Der Block
+# steht wörtlich fest; eine Änderung daran gehört auch hierher.
+block=$(cat <<'BLOCK'
+          $namen = 'desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe'
+          foreach ($name in $namen) {
+            $signatur = Get-AuthenticodeSignature -LiteralPath "release/$name"
+            if ("$($signatur.Status)" -cne 'Valid') { throw "signature_invalid: $name" }
+            $herausgeber = $signatur.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ($herausgeber -cne 'JanuaPort GmbH') { throw "publisher_invalid: $name" }
+          }
+          $sums = foreach ($name in $namen) {
+BLOCK
+)
+case "$(job setup-sign)" in
+    *"$block"*) ;;
+    *) fehler "setup-sign prüft nicht Signatur und Herausgeber aller drei Dateien vor den Summen" ;;
+esac
+[ "$(job setup-sign | grep -c 'Get-FileHash')" -eq 1 ] || fehler "setup-sign bildet Summen an mehr als einer Stelle"
+
 # publish: Gegenprobe vor der Provenance, drei Dateien in Provenance und Release.
+hat publish '^        run: sha256sum --check --strict SHA256SUMS$' || fehler "publish prüft die Summen nicht streng"
 gegen=$(zeile publish '^      - name: Gegenprobe')
 herkunft=$(zeile publish 'actions/attest-build-provenance@')
 if [ -z "$gegen" ] || [ -z "$herkunft" ] || [ "$gegen" -ge "$herkunft" ]; then

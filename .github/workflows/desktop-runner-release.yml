@@ -234,7 +234,15 @@ jobs:
           & $signtool.FullName verify /pa setup/JanuaPort-Setup.exe
           if ($LASTEXITCODE -ne 0) { throw 'setup_signature_invalid' }
           Copy-Item -LiteralPath setup/JanuaPort-Setup.exe -Destination release
-          $sums = foreach ($name in 'desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe') {
+          # Zwischen sign und hier lief Repo-Code (setup-build): Summen gibt es nur über Dateien, die hier geprüft sind.
+          $namen = 'desktop-runner.exe', 'jnpt-bedienfeld.exe', 'JanuaPort-Setup.exe'
+          foreach ($name in $namen) {
+            $signatur = Get-AuthenticodeSignature -LiteralPath "release/$name"
+            if ("$($signatur.Status)" -cne 'Valid') { throw "signature_invalid: $name" }
+            $herausgeber = $signatur.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ($herausgeber -cne 'JanuaPort GmbH') { throw "publisher_invalid: $name" }
+          }
+          $sums = foreach ($name in $namen) {
             (Get-FileHash -LiteralPath "release/$name" -Algorithm SHA256).Hash.ToLowerInvariant() + " *$name`n"
           }
           [IO.File]::WriteAllText("$pwd/release/SHA256SUMS", -join $sums, [Text.UTF8Encoding]::new($false))

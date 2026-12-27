@@ -1151,7 +1151,7 @@ Artifact Signing im Environment release-signing (nur für Tags desktop-runner-v*
 3. `setup-build` (kein Environment, kein `id-token`, nur `contents: read`): `tools/signatur-pruefen.ps1` verlangt für beide
    signierten Exe eine gültige Signatur mit Unterzeichner genau `JanuaPort GmbH`; erst dann baut `tools/setup-bauen.ps1` das
    Setup mit diesen Dateien, ihren Prüfsummen und der Version des Tags und prüft, dass beide byte-gleich darin stehen.
-4. `setup-sign`: signiert **nur** das Setup (die Exe liegen nicht im Signierordner), prüft die Signatur und schreibt
+4. `setup-sign`: signiert **nur** das Setup (die Exe liegen nicht im Signierordner), prüft Signatur und Herausgeber aller drei Dateien und schreibt
    `SHA256SUMS` über alle drei Dateien. Kein Checkout, kein Code aus dem Repo.
 5. `publish`: prüft `SHA256SUMS` und noch einmal, dass beide Exe byte-gleich im signierten Setup stehen; Provenance und
    Release tragen alle drei Dateien.
