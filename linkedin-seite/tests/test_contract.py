@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 from linkedin_seite import source_contract as s
 from linkedin_seite.domain import Config, ReportError, parse_request, strict_json
 from linkedin_seite.oauth import load_identity
@@ -19,7 +20,17 @@ class Contract(unittest.TestCase):
         req = parse_request('followers', [('period_days', '90')], now)
         self.assertEqual(req.end - req.start, 90*86400000)
         self.assertEqual(Config.from_dict({'organization': '123'}).organization, 'urn:li:organization:123')
-        self.assertEqual(Config.from_dict({'organization': '123'}).linkedin_version, datetime.now(timezone.utc).strftime('%Y%m'))
+        self.assertEqual(Config.from_dict({'organization': '123'}).linkedin_version, '202611')
+
+    def test_default_version_is_fixed_whatever_the_clock_says_and_an_entered_one_wins(self):
+        for now in (datetime(2026, 12, 27, tzinfo=timezone.utc), datetime(2027, 1, 1, tzinfo=timezone.utc),
+                    datetime(2031, 5, 15, tzinfo=timezone.utc)):
+            with self.subTest(now=now.date()), mock.patch('linkedin_seite.domain.datetime', wraps=datetime) as clock:
+                clock.now.return_value = now
+                self.assertEqual(Config.from_dict({'organization': '123'}).linkedin_version, '202611')
+                for entered in ('202601', '202610', '202701'):
+                    config = Config.from_dict({'organization': '123', 'linkedin_version': entered})
+                    self.assertEqual(config.linkedin_version, entered)
 
     def test_configuration_cannot_set_endpoint_scope_or_secret(self):
         for field in ('base_url', 'token_url', 'scope', 'scopes', 'access_token', 'author', 'proxy'):
