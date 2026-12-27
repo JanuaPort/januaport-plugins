@@ -117,6 +117,8 @@ Maßgeblich: [L1-Ergänzungen](README.md#vertrag-4-und-testaufträge);
    ohne message; Credential, Pakete/Umgebungen, Manifest und Journal löschen
    (die Gesamtlöschung der Wurzel steigt wie das Lauf-TEMP-Aufräumen nie in
    Junctions/Symlinks ein, Invariante 12; kein `os.RemoveAll`).
+   `Engine.Run` endet erst, wenn begonnene Widerrufe fertig sind (`warteAufWiderrufe`), sonst bricht das Prozessende
+   das Löschen ab (JanuaPort/januaport#2130 P6).
 3. E1: Geräte-Manifest mit Ed25519 über exakt kanonische Bytes prüfen:
    rekursiv sortierte UTF-8-Schlüssel, kein äußerer Leerraum/BOM/LF,
    Zahlentoken verlustfrei; genaue Escape-Regeln im Vertrag. Fremde Geräte-ID,

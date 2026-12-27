@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Widerruf räumt vollständig auf** (JanuaPort/januaport#2130): Wurde ein Gerät widerrufen, während der Läufer lief, blieb
+  der Zustandsordner teilweise liegen, weil der Prozess vor dem Ende des Löschens endete. Der Läufer wartet jetzt darauf
+  und wiederholt das Löschen bis zu 3 Sekunden lang, wenn eine Datei kurz gesperrt ist. Noch nicht am Gerät belegt.
 - **Setup unter Windows** (JanuaPort/januaport#2136): Programm `JanuaPort-Setup` zum Installieren, Aktualisieren und
   Entfernen je Windows-Konto ohne Adminrechte, auch still. Es ist noch nicht veröffentlicht und noch nicht am Gerät
   belegt. Autostart-Aufgaben, Startmenü-Verknüpfung und gestartete Programme arbeiten jetzt im Systemordner statt im

@@ -404,6 +404,10 @@ func (s *State) Dropped() uint64 {
 	defer s.mu.Unlock()
 	return s.journal.Dropped
 }
+
+// widerrufFrist begrenzt die Wiederholungen beim Löschen.
+const widerrufFrist = 3 * time.Second
+
 func (s *State) Revoke() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -416,7 +420,12 @@ func (s *State) Revoke() error {
 	// Rechte der fertigen Umgebungen lösen (#1780). Ein Fehler hier zeigt sich beim Löschen.
 	_ = SchutzAufheben(s.Root, s.Envs)
 	// Kein os.RemoveAll: Das Kind kann im tmp-Ordner Junctions/Symlinks anlegen (#1245 L5).
-	return removeTree(s.Root)
+	err := removeTree(s.Root)
+	// Ein Eintrag in runner.log oder ein Virenscanner hält kurz eine Datei offen; Windows verweigert dann das Löschen.
+	for ende := time.Now().Add(widerrufFrist); err != nil && time.Now().Before(ende); err = removeTree(s.Root) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
 }
 
 // zustandsWurzel: nur ein absoluter Ordner unterhalb einer Laufwerkswurzel. Ein leerer oder relativer Pfad bezöge
