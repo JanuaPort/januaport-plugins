@@ -69,11 +69,18 @@ try {
         $wurzel = $dienst.GetFolder('\')
         $rechte = $wurzel.GetSecurityDescriptor(4)
         Write-Host "      Rechte des Aufgabenordners: $rechte"
-        # Die erste Maske, mit der Lesen geht und Anlegen verweigert ist, gilt.
+        # Die erste Fassung, mit der Lesen geht und Anlegen verweigert ist, gilt. Die Maschine ist wegwerfbar, und die
+        # Rechte werden danach zurückgesetzt.
+        $sid = $konto.SID.Value
+        $fassungen = [ordered]@{
+            'angemeldete Benutzer nur lesend' = $rechte.Replace('(A;CI;FW;;;AU)', '(A;CI;FR;;;AU)')
+            'Konto lesen ja, schreiben nein'  = [regex]::new('D:[A-Z]*').Replace($rechte, "`$0(D;;0x2;;;$sid)(A;;FR;;;$sid)", 1)
+            'Konto anhaengen nein'            = [regex]::new('D:[A-Z]*').Replace($rechte, "`$0(D;;0x4;;;$sid)", 1)
+        }
         $hergestellt = $false
-        foreach ($maske in '0x2', '0x6', '0x116', '0x10116') {
-            $wurzel.SetSecurityDescriptor([regex]::new('D:[A-Z]*').Replace($rechte, "`$0(D;;$maske;;;$($konto.SID.Value))", 1), 0)
-            Write-Host "      verweigert: $maske"
+        foreach ($fassung in $fassungen.GetEnumerator()) {
+            $wurzel.SetSecurityDescriptor($fassung.Value, 0)
+            Write-Host "      Fassung: $($fassung.Key)"
             if ((AlsKonto 'setup-rechte-probe.ps1' 120000) -eq 0) { $hergestellt = $true; break }
         }
         if (-not $hergestellt) { throw 'rueckfall_nicht_herstellbar' }
