@@ -33,7 +33,9 @@ Ohne den Tag `nutzlast` baut das Programm ohne die EXE und endet beim Installier
    eingebetteten EXE, die Summen sind die der signierten Dateien (hex).
 3. Danach das Setup selbst signieren.
 
-Der Ablauf samt Standardkonto ist in `probe/setup-durchlauf.ps1` (nur CI) nachgestellt.
+Der Ablauf samt Standardkonto ist in `probe/setup-durchlauf.ps1` (nur CI) nachgestellt. Die Prüfmaschine hat keine
+Anmeldesitzung, eine Aufgabe startet dort nicht: Der Durchlauf misst dann den Autostart-Rückfall (HKCU Run). Der Start
+über die Aufgabe ist nur auf einem Gerät belegbar.
 
 ## Prüfen
 
