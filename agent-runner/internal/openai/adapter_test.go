@@ -95,6 +95,56 @@ func TestResponseTable(t *testing.T) {
 	}
 }
 
+// Ollama nennt je Aufruf zusätzlich index (#2305, Rohantwort aus #2304). Zusatzfelder des
+// Anbieters fallen beim Lesen weg und erreichen die Historie nicht; die Pflichtfelder bleiben streng.
+func TestResponseToolCallMetadata(t *testing.T) {
+	envelope := func(call string) []byte {
+		return []byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"","reasoning":"kurz","tool_calls":[` + call + `]},"finish_reason":"tool_calls"}]}`)
+	}
+	want := []ToolCall{{ID: "call_qqhro36l", Type: "function", Function: Function{Name: "erp_list_things", Arguments: `{"nummer":"B-1004"}`}}}
+	for name, call := range map[string]string{
+		"index an Aufruf":   `{"id":"call_qqhro36l","index":0,"type":"function","function":{"name":"erp_list_things","arguments":"{\"nummer\":\"B-1004\"}"}}`,
+		"index an Funktion": `{"id":"call_qqhro36l","type":"function","function":{"index":0,"name":"erp_list_things","arguments":"{\"nummer\":\"B-1004\"}"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParseResponse(envelope(call))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Message.ToolCalls, want) {
+				t.Fatalf("aufrufe: %+v", got.Message.ToolCalls)
+			}
+			r := NewRequest("system", "user", nil, 37)
+			r.Messages = append(r.Messages, got.Message)
+			b, _ := json.Marshal(r)
+			if Validate(b) != nil || strings.Contains(string(b), "index") || strings.Contains(string(b), "reasoning") {
+				t.Fatalf("historie: %s", b)
+			}
+		})
+	}
+	for name, call := range map[string]string{
+		"ohne id":            `{"index":0,"type":"function","function":{"name":"erp_list_things","arguments":"{}"}}`,
+		"falscher Typ":       `{"id":"a","index":0,"type":"custom","function":{"name":"erp_list_things","arguments":"{}"}}`,
+		"ohne Name":          `{"id":"a","index":0,"type":"function","function":{"arguments":"{}"}}`,
+		"ohne Argumente":     `{"id":"a","index":0,"type":"function","function":{"name":"erp_list_things"}}`,
+		"Argumente Objekt":   `{"id":"a","index":0,"type":"function","function":{"name":"erp_list_things","arguments":{}}}`,
+		"Argumente null":     `{"id":"a","index":0,"type":"function","function":{"name":"erp_list_things","arguments":null}}`,
+		"ohne Funktion":      `{"id":"a","index":0,"type":"function"}`,
+		"Aufruf kein Objekt": `"a"`,
+		"Aufruf null":        `null`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ParseResponse(envelope(call)); err == nil {
+				t.Fatal("ungültiger Aufruf angenommen")
+			}
+		})
+	}
+	// Ausgehend bleibt das Feld verboten.
+	if Validate([]byte(`{"messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"a","index":0,"type":"function","function":{"name":"x","arguments":"{}"}}]}],"max_completion_tokens":1}`)) == nil {
+		t.Fatal("index in ausgehender Historie angenommen")
+	}
+}
+
 func TestForbiddenRequests(t *testing.T) {
 	base := `{"messages":[{"role":"user","content":"x"}],"max_completion_tokens":1}`
 	for _, extra := range []string{`"model":"secret"`, `"stream":false`, `"tool_choice":"required"`, `"tools":[{"type":"web_search"}]`, `"tools":[{"type":"function","function":{"name":"x","parameters":{},"url":"secret"}}]`, `"system":"x"`} {
