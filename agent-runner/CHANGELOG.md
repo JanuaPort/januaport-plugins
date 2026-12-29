@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2305** — Werkzeugaufrufe von Ollama brachen jeden Lauf mit `error/gateway` ab: Ollama nennt
+  je Aufruf zusätzlich `index`, und die strenge Prüfung lehnte die ganze Antwort ab. Der OpenAI-Adapter behält beim
+  Lesen jetzt je Aufruf nur `id`, `type` und `function` (`name`, `arguments`); Zusatzfelder erreichen die Historie
+  nicht. Pflichtfelder und die Prüfung ausgehender Anfragen bleiben streng, keine Kernänderung.
 - **`structuredContent` steht nicht mehr doppelt in der Historie** (JanuaPort/januaport#1786). Der Läufer hängte
   `structuredContent` eines Werkzeugergebnisses immer zusätzlich zum Text an, bei Anthropic, OpenAI Chat und OpenAI
   Responses. Jetzt entfällt es, wenn ein Textblock denselben JSON-Wert trägt (Schlüsselreihenfolge und Leerraum

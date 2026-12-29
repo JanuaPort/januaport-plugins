@@ -122,7 +122,8 @@ Anbieterquellen (abgerufen am 2026-10-28):
 `response.choices[0].message`, `finish_reason` am ersten Choice. Der Läufer
 übernimmt den Text und Funktionsaufrufe, projiziert nur die erlaubten
 Nachrichtenfelder und hängt die Assistant-Nachricht an. Provider-Metadaten
-bleiben außerhalb der Historie. Funktionsargumente sind JSON-Strings.
+bleiben außerhalb der Historie, auch je Aufruf in `tool_calls` (Ollama nennt
+dort zusätzlich `index`, JanuaPort/januaport#2305). Funktionsargumente sind JSON-Strings.
 Werkzeugergebnisse folgen als einzelne `role: tool`-Nachrichten mit passender
 `tool_call_id`. Text und `structuredContent` werden als Text übertragen;
 `structuredContent` entfällt (in allen Protokollen), wenn ein Textblock denselben

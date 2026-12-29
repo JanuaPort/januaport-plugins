@@ -23,7 +23,7 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/runner/loop.go` | Historie, Grenzen (auch Summe der Werkzeugergebnisse), MCP-Sitzung, Werkzeugfreigabe und Wertung des letzten Werkzeug-Schritts |
 | `internal/runner/gateway.go` | Modell-Durchgang, Lauf-Token, beschränkter HTTP-Transport |
 | `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie (`anthropicConversation`, `openAIConversation`, `responsesConversation`); je Protokoll `minOutputTokens` und `modelBytes` |
-| `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte |
+| `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte; `ParseResponse` verkleinert Nachricht und jeden Werkzeugaufruf auf die Vertragsfelder (Ollama: `index`, #2305), `Validate` bleibt für Ausgehendes streng |
 | `internal/openairesponses/adapter.go` | Responses-Projektion (#1846): Anfrage, Positivliste je Item (`Validate`), `ParseResponse` (`ErrItem` für unbekannte Items), `ToolResult`, `MinOutputTokens` |
 | `internal/openairesponses/diagnose.go` | Schlüssellisten der Positivliste; `ItemError` nennt bei Abweisung Item-Typ und ersten unbekannten Schlüsselnamen (nur `[a-z0-9_]`, nie ein Wert) für die Container-Zeile (`rejected_item`, `rejected_key`, ab 1.1.1) |
 | `internal/anthropic/adapter.go` | Messages-Projektion, Prüfung, Cache, Werkzeugergebnisse |

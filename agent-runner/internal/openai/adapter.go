@@ -146,6 +146,39 @@ func validateMessage(raw json.RawMessage) error {
 	return nil
 }
 
+// projectToolCalls keeps only the contract fields of each received call: providers add
+// metadata (Ollama: index), and the strict history check would reject the whole answer (#2305).
+// Anything malformed stays as it is and fails validateMessage.
+func projectToolCalls(raw json.RawMessage) json.RawMessage {
+	var calls []json.RawMessage
+	if json.Unmarshal(raw, &calls) != nil || calls == nil {
+		return raw
+	}
+	for i, call := range calls {
+		c, ok := object(call)
+		if !ok {
+			return raw
+		}
+		if fn, ok := object(c["function"]); ok {
+			c["function"] = pick(fn, "name", "arguments")
+		}
+		calls[i] = pick(c, "id", "type", "function")
+	}
+	b, _ := json.Marshal(calls)
+	return b
+}
+
+func pick(m map[string]json.RawMessage, keys ...string) json.RawMessage {
+	kept := map[string]json.RawMessage{}
+	for _, key := range keys {
+		if v, has := m[key]; has {
+			kept[key] = v
+		}
+	}
+	b, _ := json.Marshal(kept)
+	return b
+}
+
 func ParseResponse(raw []byte) (Response, error) {
 	var envelope struct {
 		Choices []struct {
@@ -167,6 +200,9 @@ func ParseResponse(raw []byte) (Response, error) {
 		if v, has := m[key]; has {
 			projected[key] = v
 		}
+	}
+	if raw, has := projected["tool_calls"]; has {
+		projected["tool_calls"] = projectToolCalls(raw)
 	}
 	b, _ := json.Marshal(projected)
 	if validateMessage(b) != nil {
