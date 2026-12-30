@@ -3,10 +3,10 @@
 // Speicher des vermittlers unter acht größten Läufen (JanuaPort/januaport#2321,
 // SEC A6): größter Pin-Ordner, größte Eingabe und Werkzeugantworten an der
 // Grenze, alle acht zugleich und unter den Grenzen der ausgelieferten Compose.
-// Die Sonde meldet den Höchstwert und verlangt, dass der vermittler durchhält.
-// Ausgabe: 16 MiB schlichter Text, dazu die ungünstigsten Formen nur in der
-// Vorgabegröße des Gateways (1 MiB). 16 MiB in diesen Formen hält er nicht
-// aus, siehe doc/plaetze.md.
+// Die Sonde meldet den Höchstwert und verlangt, dass der vermittler durchhält
+// und alle acht Ergebnisse ankommen. Ausgabe je 16 MiB (die größte Ausgabe
+// eines Laufs) als schlichter Text und in den zwei ungünstigsten Formen: die
+// Ausgabe-Schleuse liefert sie nacheinander aus (doc/plaetze.md).
 package probe
 
 import (
@@ -26,7 +26,6 @@ import (
 
 const (
 	grossAusgabe = 16 << 20
-	grossVorgabe = 1 << 20
 	grossAntwort = 8<<20 - 16<<10
 	grossEingabe = 250_000
 	grossLaeufe  = 8
@@ -76,13 +75,20 @@ func grosserLauf(marke, art string, ausgabe int) (string, int, error) {
 		return "", 0, err
 	}
 	b, _ := json.Marshal(res.Meta["januaport.ai/run"])
+	gekommen := 0
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			gekommen += len(tc.Text)
+		}
+	}
 	var meta struct {
 		End      string `json:"end"`
 		Detail   string `json:"detail"`
 		BytesOut int    `json:"bytes_out"`
 	}
 	_ = json.Unmarshal(b, &meta)
-	return strings.TrimSuffix(meta.End+"/"+meta.Detail, "/"), meta.BytesOut, nil
+	// Gezählt wird, was beim Aufrufer ankommt, nicht was der vermittler meldet.
+	return strings.TrimSuffix(meta.End+"/"+meta.Detail, "/"), min(meta.BytesOut, gekommen), nil
 }
 
 func speicherHoechstwert(t *testing.T, container string) int {
@@ -98,11 +104,7 @@ func speicherHoechstwert(t *testing.T, container string) int {
 
 func TestVermittlerSpeicherUnterAchtGroesstenLaeufen(t *testing.T) {
 	container := project + "-script-runner-1"
-	for _, fall := range []struct {
-		art     string
-		ausgabe int
-	}{{"text", grossAusgabe}, {"escape", grossVorgabe}, {"zahlen", grossVorgabe}} {
-		art, ausgabe := fall.art, fall.ausgabe
+	for _, art := range []string{"text", "escape", "zahlen"} {
 		t.Run(art, func(t *testing.T) {
 			// Frischer Container je Art: Der Höchstwert zählt ab hier.
 			must(t, "docker", "restart", container)
@@ -119,19 +121,25 @@ func TestVermittlerSpeicherUnterAchtGroesstenLaeufen(t *testing.T) {
 			for i := range grossLaeufe {
 				go func() {
 					var e ergebnis
-					e.end, e.bytes, e.err = grosserLauf(isoMarke("gross"+strconv.Itoa(i)), art, ausgabe)
+					e.end, e.bytes, e.err = grosserLauf(isoMarke("gross"+strconv.Itoa(i)), art, grossAusgabe)
 					fertig <- e
 				}()
 			}
 			iso.sammeln(t, grossLaeufe)
 			iso.freigeben()
-			for range grossLaeufe {
+			start := time.Now()
+			var erstes time.Duration
+			for i := range grossLaeufe {
 				e := <-fertig
-				if e.err != nil || e.end != "ok" || e.bytes < ausgabe-128 {
+				if i == 0 {
+					erstes = time.Since(start)
+				}
+				if e.err != nil || e.end != "ok" || e.bytes < grossAusgabe-128 {
 					t.Errorf("Lauf: %s, %d Byte, %v", e.end, e.bytes, e.err)
 				}
 			}
-			t.Logf("A6 %s, %d MiB Ausgabe: Höchstwert des vermittlers %d MiB", art, ausgabe>>20, speicherHoechstwert(t, container))
+			t.Logf("A6 %s, 8 × 16 MiB: erstes Ergebnis nach %.1f s, alle acht nach %.1f s; Höchstwert des vermittlers %d MiB",
+				art, erstes.Seconds(), time.Since(start).Seconds(), speicherHoechstwert(t, container))
 			state := strings.TrimSpace(must(t, "docker", "inspect", "-f", "{{.RestartCount}} {{.State.OOMKilled}}", container))
 			if state != "0 false" {
 				logs := must(t, "docker", "logs", "--tail", "60", container)
