@@ -209,6 +209,57 @@ func TestSchleuseHuelleGibtFrei(t *testing.T) {
 	}
 }
 
+// Was an der Anfrage hängt (die Platzzählung eines Laufs, R1), läuft genau
+// einmal: am Ende der Anfrage, auch per Panik, und sofort, wenn keine offen ist.
+func TestSchleuseBeiEnde(t *testing.T) {
+	s := newAusgabeSchleuse(time.Minute)
+	zaehler := 0
+	f := func() { zaehler++ }
+	for _, tc := range []struct {
+		name string
+		ende func()
+	}{
+		{"Rückkehr", func() {}},
+		{"Panik", func() { panic(http.ErrAbortHandler) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			zaehler = 0
+			var ctx context.Context
+			h := s.huelle(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				ctx = r.Context()
+				s.beiEnde(ctx, f)
+				if zaehler != 0 {
+					t.Error("schon vor dem Ende der Anfrage gelaufen")
+				}
+				tc.ende()
+			}))
+			func() {
+				defer func() { _ = recover() }()
+				h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader("{}")))
+			}()
+			if zaehler != 1 {
+				t.Fatalf("am Ende %d-mal gelaufen", zaehler)
+			}
+			s.beiEnde(ctx, f) // Nachzügler nach dem Ende
+			if zaehler != 2 {
+				t.Fatalf("nach dem Ende nicht sofort: %d", zaehler)
+			}
+		})
+	}
+	zaehler = 0
+	s.beiEnde(context.Background(), f)
+	if zaehler != 1 {
+		t.Fatalf("ohne Anfrage nicht sofort: %d", zaehler)
+	}
+	ctx, fertig := s.anfrage(context.Background())
+	s.beiEnde(ctx, f)
+	fertig()
+	fertig()
+	if zaehler != 2 {
+		t.Fatalf("zweites fertig: %d", zaehler)
+	}
+}
+
 // Ein Gateway, das die Antwort nicht abholt, hält die Schleuse höchstens eine
 // Schreibfrist lang.
 func TestSchleuseSchreibfristJeAntwort(t *testing.T) {
@@ -316,8 +367,9 @@ func (e *env) ausgabeLauf(instance, text string) chan struct{} {
 }
 
 // Über den ganzen Weg: Der Träger erreicht die Middleware, das Ergebnis wartet
-// vor der Schleuse, der Platz ist dabei schon frei.
-func TestAusgabeWartetAnDerSchleuseUndPlatzIstFrei(t *testing.T) {
+// vor der Schleuse. Der Lauf zählt dabei weiter, bis es ausgeliefert ist: Auf
+// dem einen Platz beginnt der nächste erst danach (R1, #2321).
+func TestAusgabeWartetAnDerSchleuseUndDerLaufZaehltWeiter(t *testing.T) {
 	e := newEnv(t, nil)
 	e.writePins(e.quickPin())
 	halter, halterFertig := e.m.ausgaben.anfrage(context.Background())
@@ -340,16 +392,23 @@ func TestAusgabeWartetAnDerSchleuseUndPlatzIstFrei(t *testing.T) {
 	}()
 	<-done
 	wartet(t, antwort, "Ergebnis vor der Schleuse")
-	// Der eine Platz ist schon frei: Ein zweiter Lauf läuft durch, und sein
-	// Fehlerergebnis ohne Ausgabe steht nicht in der Schlange.
-	zweiter := e.oneRun("i2", func(g *fakeGuard, _ frame.Job) { g.exited(1) })
-	assertEnd(t, e.mustCall("quick", map[string]any{}), contract.EndError, contract.DetailExit)
-	<-zweiter
-	wartet(t, antwort, "erstes Ergebnis weiter vor der Schleuse")
+	e.wartePlatzFrei(1)
+	// Die neue Instanz ist angemeldet, bekommt aber noch keinen Auftrag.
+	h := e.halte(t, e.sock, "i2")
+	e.warteRegistriert(2)
+	zweiter := e.rufe(context.Background(), "quick", map[string]any{}, e.fx.commit, nil)
+	select {
+	case <-h.jobs:
+		t.Fatal("zweiter Lauf beginnt, solange das erste Ergebnis offen ist")
+	case <-time.After(200 * time.Millisecond):
+	}
 	halterFertig()
 	if err := kommt(t, antwort, "Ergebnis"); err != nil {
 		t.Fatal(err)
 	}
+	h.job(t)
+	h.beende()
+	assertEnd(t, warte(t, zweiter), contract.EndOK, "")
 	if text != `{"a":1}` {
 		t.Fatalf("Text = %q", text)
 	}

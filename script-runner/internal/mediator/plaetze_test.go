@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -869,5 +871,208 @@ func TestToolsListMeldetPlaetzeNurAbZwei(t *testing.T) {
 		if got := runnerMeta(t, e)["plaetze"]; got != want {
 			t.Errorf("Plaetze %d: plaetze = %v, want %v", n, got, want)
 		}
+	}
+}
+
+// R1 (SEC, #2321): Ein Lauf zählt, bis sein Ergebnis ausgeliefert ist. Sonst
+// sammeln sich fertige Ergebnisse ohne Grenze im Speicher des vermittlers.
+
+// zurueckgehalten lässt das erste Schreiben einer Antwort auf abholen warten:
+// Das Ergebnis ist fertig und noch nicht ausgeliefert.
+type zurueckgehalten struct {
+	http.ResponseWriter
+	fertig  chan<- struct{}
+	abholen <-chan struct{}
+	einmal  sync.Once
+}
+
+func (z *zurueckgehalten) Write(p []byte) (int, error) {
+	z.einmal.Do(func() {
+		z.fertig <- struct{}{}
+		<-z.abholen
+	})
+	return z.ResponseWriter.Write(p)
+}
+
+func (z *zurueckgehalten) Unwrap() http.ResponseWriter { return z.ResponseWriter }
+
+// rohInvoice nimmt den Pin mit 20 s Wandzeit; "quick" endet schon nach 1 s.
+const rohInvoice = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"invoice_check","arguments":{}}}`
+
+// jobAn meldet den ersten Wächter aus hs, der einen Auftrag bekommt.
+func jobAn(t *testing.T, hs []*gehalten) <-chan *gehalten {
+	t.Helper()
+	an := make(chan *gehalten, len(hs))
+	stop := t.Context().Done()
+	for _, h := range hs {
+		go func() {
+			select {
+			case <-h.jobs:
+				an <- h
+			case <-stop:
+			}
+		}()
+	}
+	return an
+}
+
+func TestNichtAusgelieferteErgebnisseSperrenDenNeuntenLauf(t *testing.T) {
+	e, hs := achtPlaetze(t, withBusyWait(time.Second))
+	fertig := make(chan struct{}, 8)
+	abholen := make(chan struct{})
+	inner := e.m.Handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inner.ServeHTTP(&zurueckgehalten{ResponseWriter: w, fertig: fertig, abholen: abholen}, r)
+	}))
+	t.Cleanup(srv.Close)
+	alle := sync.OnceFunc(func() { close(abholen) })
+	defer alle()
+
+	antworten := make(chan string, 8)
+	for range 8 {
+		req := rohAufruf(t.Context(), srv.URL, e.fx.commit, rohInvoice)
+		req.Header.Set(contract.HeaderRunParallel, "1")
+		go func() {
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				antworten <- err.Error()
+				return
+			}
+			defer func() { _ = res.Body.Close() }()
+			body, _ := io.ReadAll(res.Body)
+			antworten <- string(body)
+		}()
+	}
+	for _, h := range hs {
+		h.job(t)
+	}
+	for i, h := range hs {
+		h.beende()
+		e.wartePlatzFrei(i + 1)
+	}
+	for i := range 8 {
+		select {
+		case <-fertig:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("nur %d von 8 Ergebnissen fertig", i)
+		}
+	}
+	// Alle acht Instanzen sind neu angemeldet: Frei wäre jeder Platz.
+	neu := make([]*gehalten, 8)
+	for i := range neu {
+		neu[i] = e.halte(t, e.platzSock(i+1), fmt.Sprintf("b%d", i+1))
+	}
+	e.warteRegistriert(16)
+	an := jobAn(t, neu)
+
+	assertEnd(t, warte(t, e.rufe(context.Background(), "invoice_check", map[string]any{}, e.fx.commit, parallel())), contract.EndBusy, "")
+
+	wartender := e.rufe(context.Background(), "invoice_check", map[string]any{}, e.fx.commit, parallel())
+	select {
+	case <-an:
+		t.Fatal("neunter Lauf beginnt trotz acht offener Ergebnisse")
+	case <-time.After(200 * time.Millisecond):
+	}
+	abholen <- struct{}{} // genau ein Ergebnis geht hinaus
+	select {
+	case h := <-an:
+		h.beende()
+	case a := <-wartender:
+		t.Fatalf("nach einer Auslieferung kein Lauf: %+v %v", a.res, a.err)
+	}
+	// Seine Antwort geht über den normalen Server und wird nicht zurückgehalten.
+	assertEnd(t, warte(t, wartender), contract.EndOK, "")
+
+	alle()
+	for range 8 {
+		select {
+		case body := <-antworten:
+			if !strings.Contains(body, `"end":"ok"`) {
+				t.Fatalf("Antwort = %.300s", body)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("zurückgehaltenes Ergebnis kommt nicht an")
+		}
+	}
+}
+
+// Jedes Ende ohne ausgelieferte Ausgabe gibt den Platz für die Zählung frei.
+func TestJedesEndeGibtDiePlatzzaehlungFrei(t *testing.T) {
+	e := newEnv(t, nil, withBusyWait(2*time.Second))
+	e.writePins(e.quickPin())
+	lauf := func(instance string, ende func(*fakeGuard), erwartet, detail string) {
+		t.Helper()
+		done := e.oneRun(instance, func(g *fakeGuard, _ frame.Job) { ende(g) })
+		e.waitReady("invoice_check")
+		assertEnd(t, e.mustCall("invoice_check", map[string]any{}), erwartet, detail)
+		<-done
+		e.wartePlatzFrei(1)
+	}
+	lauf("c1", func(g *fakeGuard) { g.exited(1) }, contract.EndError, contract.DetailExit)
+	lauf("c2", func(*fakeGuard) {}, contract.EndLimit, contract.DetailSandboxLost)
+
+	// Abbruch der Anfrage, während der Lauf arbeitet.
+	ctx, abbrechen := context.WithCancel(context.Background())
+	defer abbrechen()
+	h := e.halte(t, e.sock, "c3")
+	ch := e.rufe(ctx, "invoice_check", map[string]any{}, e.fx.commit, nil)
+	h.job(t)
+	abbrechen()
+	<-ch
+	h.beende()
+	e.wartePlatzFrei(1)
+
+	lauf("c4", func(g *fakeGuard) { g.exited(0) }, contract.EndOK, "")
+}
+
+// Die Zählung: laufende und fertige, nicht ausgelieferte Läufe, jeder einmal.
+func TestPlatzZaehltBisEOFUndAuslieferung(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	neuerPool := func() (*platzPool, func(int) *sbConn) {
+		p := newPlatzPool(2, speicher(1<<40), func(string) {}, log)
+		p.stand[0], p.stand[1] = contract.IsolationStandard, contract.IsolationStandard
+		return p, func(i int) *sbConn {
+			sc := &sbConn{eof: make(chan struct{}), lost: make(chan struct{})}
+			p.halter[i].idle <- sc
+			return sc
+		}
+	}
+	nimm := func(t *testing.T, p *platzPool, soll vergabe) *sbConn {
+		t.Helper()
+		sc, v, _ := p.versuche("quick", true)
+		if v != soll {
+			t.Fatalf("Vergabe = %v, want %v", v, soll)
+		}
+		return sc
+	}
+	for _, tt := range []struct {
+		name           string
+		eof, geliefert bool
+		soll           vergabe
+	}{
+		{"arbeitet", false, false, vergabeBusy},
+		{"fertig, nicht ausgeliefert", true, false, vergabeBusy},
+		{"Anfrage zu Ende, Instanz lebt noch", false, true, vergabeBusy},
+		{"EOF und ausgeliefert", true, true, vergabeOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p, anmelden := neuerPool()
+			anmelden(0)
+			anmelden(1)
+			erster, zweiter := nimm(t, p, vergabeOK), nimm(t, p, vergabeOK)
+			for _, sc := range []*sbConn{erster, zweiter} {
+				if tt.eof {
+					close(sc.eof)
+				}
+				if tt.geliefert {
+					p.geliefert(sc)
+					p.geliefert(sc) // doppelt schadet nicht
+				}
+			}
+			// Frische Instanzen: Allein die Zählung entscheidet.
+			anmelden(0)
+			anmelden(1)
+			nimm(t, p, tt.soll)
+		})
 	}
 }
