@@ -78,8 +78,8 @@ func TestProbeGrantKeyComesFromTheMediatorKeyFolder(t *testing.T) {
 		t.Fatal("probe key changed or vanished")
 	}
 	// Sandbox und Abholer bekommen den Ordner nicht.
-	for _, svc := range []string{"-script-runner-sandbox-1", "-script-runner-fetcher-1"} {
-		for _, m := range mountsOf(t, project+svc) {
+	for _, svc := range append([]string{"script-runner-fetcher"}, sandboxDienste...) {
+		for _, m := range mountsOf(t, project+"-"+svc+"-1") {
 			if m.Destination == dir || strings.Contains(m.Source, "probe-grant") {
 				t.Fatalf("%s mounts the probe key: %+v", svc, m)
 			}

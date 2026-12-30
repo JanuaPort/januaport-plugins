@@ -148,7 +148,7 @@ func TestWaechterT2HelloUndAbweisungBeiderWaechter(t *testing.T) {
 // Container und danach eine grüne Instanz. Der Abstand zwischen Start und Stop
 // wird gestaffelt, damit das Fenster zumindest nahe getroffen wird.
 func TestWaechterT5DockerStopDirektNachDemStart(t *testing.T) {
-	waechterBereit(t)
+	nurPlatz1(t)
 	const frist = 3 // Sekunden, docker stop -t
 	name := project + sandboxContainer
 	defer func() { _, _ = run("docker", "start", name) }() // docker stop startet nicht neu

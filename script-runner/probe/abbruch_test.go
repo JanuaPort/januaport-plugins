@@ -36,6 +36,7 @@ const (
 )
 
 func TestL1AbbruchGibtPlatzFrei(t *testing.T) {
+	nurPlatz1(t)
 	for _, tc := range []struct {
 		mode, inner string
 		// pause: Zeit nach dem inneren Aufruf bis zum Abbruch — beim Schlafen

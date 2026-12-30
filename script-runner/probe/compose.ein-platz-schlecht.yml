@@ -1,0 +1,7 @@
+# Test-Überlagerung NUR für die A2-Sonde (JanuaPort/januaport#2321): Platz 3
+# läuft ohne unser Profil, die anderen sieben unverändert. Ein schlechter Platz
+# sperrt den ganzen Läufer. Nie ausliefern.
+services:
+  script-runner-sandbox-3:
+    security_opt: !override
+      - no-new-privileges:true

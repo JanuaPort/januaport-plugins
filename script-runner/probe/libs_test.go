@@ -358,20 +358,26 @@ func TestLibsExactlyOneExtraMountReadOnly(t *testing.T) {
 		}
 		return ms
 	}
-	sb := inspect("script-runner-sandbox")
-	var dests []string
-	for _, m := range sb {
-		dests = append(dests, m.Destination)
-		if m.RW {
-			t.Errorf("Sandbox-Mount %s beschreibbar", m.Destination)
+	for i, dienst := range sandboxDienste {
+		var dests []string
+		for _, m := range inspect(dienst) {
+			dests = append(dests, m.Destination)
+			if m.RW {
+				t.Errorf("%s: Mount %s beschreibbar", dienst, m.Destination)
+			}
+			if m.Destination == "/libs" && (m.Type != "volume" || !strings.HasSuffix(m.Name, "_libs")) {
+				t.Errorf("%s: /libs ist %s %s, want Volume libs", dienst, m.Type, m.Name)
+			}
 		}
-		if m.Destination == "/libs" && (m.Type != "volume" || !strings.HasSuffix(m.Name, "_libs")) {
-			t.Errorf("/libs ist %s %s, want Volume libs", m.Type, m.Name)
+		sort.Strings(dests)
+		if strings.Join(dests, ",") != "/libs,/run/script-runner" {
+			t.Errorf("Mounts von %s = %v, want genau Socket-Ordner und /libs", dienst, dests)
 		}
-	}
-	sort.Strings(dests)
-	if strings.Join(dests, ",") != "/libs,/run/script-runner" {
-		t.Errorf("Mounts der Sandbox = %v, want genau Socket-Ordner und /libs", dests)
+		// Je Platz nur der eigene Unterordner des Socket-Volumes (#2321).
+		mounts := must(t, "docker", "inspect", "-f", "{{json .HostConfig.Mounts}}", project+"-"+dienst+"-1")
+		if want := fmt.Sprintf(`"Subpath":"platz-%d"`, i+1); !strings.Contains(mounts, want) {
+			t.Errorf("%s: %s fehlt in %s", dienst, want, mounts)
+		}
 	}
 	for _, m := range inspect("script-runner") {
 		if m.Destination == "/libs" && !m.RW {
@@ -383,14 +389,16 @@ func TestLibsExactlyOneExtraMountReadOnly(t *testing.T) {
 			t.Error("/libs im abholer")
 		}
 	}
-	tmpfs := must(t, "docker", "inspect", "-f", "{{json .HostConfig.Tmpfs}}", project+"-script-runner-sandbox-1")
-	var tm map[string]string
-	if err := json.Unmarshal([]byte(tmpfs), &tm); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{"/work", "/tmp"} {
-		if !strings.Contains(tm[p], "noexec") {
-			t.Errorf("%s ohne noexec: %q", p, tm[p])
+	for _, dienst := range sandboxDienste {
+		tmpfs := must(t, "docker", "inspect", "-f", "{{json .HostConfig.Tmpfs}}", project+"-"+dienst+"-1")
+		var tm map[string]string
+		if err := json.Unmarshal([]byte(tmpfs), &tm); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{"/work", "/tmp"} {
+			if !strings.Contains(tm[p], "noexec") {
+				t.Errorf("%s: %s ohne noexec: %q", dienst, p, tm[p])
+			}
 		}
 	}
 }

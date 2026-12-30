@@ -48,6 +48,7 @@ var (
 	image             = envOr("P2_IMAGE", "p2-928-script-runner:test")
 	sshdImg           = envOr("P2_SSHD_IMAGE", "p2-928-sshd:test")
 	commit            string
+	deployKey         string
 	gw                *stubGateway
 )
 
@@ -103,6 +104,7 @@ func startStubGateway() *stubGateway {
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{}`}}}, nil
 		})
+	addIsoTool(server)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	go func() {
 		_ = http.ListenAndServe(":8484", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -234,7 +236,7 @@ func setup() error {
 		"chown -R git:git /srv/scripts.git && su git -s /bin/sh -c 'ssh-keygen -q -t ed25519 -N \"\" -f /tmp/id && cat /tmp/id.pub > /home/git/.ssh/authorized_keys && chmod 600 /home/git/.ssh/authorized_keys'"); err != nil {
 		return fmt.Errorf("keygen: %v %s", err, out)
 	}
-	deployKey, err := run("docker", "exec", sshdName, "cat", "/tmp/id")
+	deployKey, err = run("docker", "exec", sshdName, "cat", "/tmp/id")
 	if err != nil {
 		return err
 	}
@@ -266,7 +268,7 @@ var pinNames = []string{"ok_echo", "proc_probe", "sleeper", "residue", "seccomp_
 	"socket_dir", "second_conn", "forkbomb", "raise_canary", "memhog", "quick", "abbruch",
 	"numpy_ok", "libs_readonly", "no_pip", "log_canary", "etl_probe",
 	"waechter_fds", "waechter_signale", "waechter_env", "waechter_zombies", "waechter_ende",
-	"waechter_rahmen", "waechter_halten", "waechter_pids"}
+	"waechter_rahmen", "waechter_halten", "waechter_pids", "iso"}
 
 // invalidPinNames sind Pins, die ungültig bleiben müssen (#1041).
 var invalidPinNames = []string{"libs_tampered", "libs_tampered_shared"}
@@ -424,6 +426,29 @@ func okJSON(t *testing.T, name string, args map[string]any) map[string]any {
 	return out
 }
 
+// sandboxDienste sind die acht Plätze der ausgelieferten Compose (#2321).
+var sandboxDienste = []string{"script-runner-sandbox", "script-runner-sandbox-2", "script-runner-sandbox-3",
+	"script-runner-sandbox-4", "script-runner-sandbox-5", "script-runner-sandbox-6",
+	"script-runner-sandbox-7", "script-runner-sandbox-8"}
+
+// nurPlatz1 hält die Plätze 2 bis 8 für die Dauer des Tests an. Sonden, deren
+// Aussage an EINEM Platz hängt (nächste Instanz, Rückstände, Neustart, docker
+// stop des laufenden Containers), liefen sonst auf einem anderen Platz und
+// bewiesen nichts.
+func nurPlatz1(t *testing.T) {
+	t.Helper()
+	waechterBereit(t)
+	var namen []string
+	for _, d := range sandboxDienste[1:] {
+		namen = append(namen, project+"-"+d+"-1")
+	}
+	t.Cleanup(func() {
+		must(t, "docker", append([]string{"start"}, namen...)...)
+		alleGeschlossen(t)
+	})
+	must(t, "docker", append([]string{"stop", "-t", "1"}, namen...)...)
+}
+
 func mediatorAlive(t *testing.T) {
 	t.Helper()
 	if _, err := listTools(project); err != nil {
@@ -451,6 +476,7 @@ func TestOKRunWithToolCallAndVendor(t *testing.T) {
 }
 
 func TestM2ProcOfGuardNotReadable(t *testing.T) {
+	nurPlatz1(t)
 	out := okJSON(t, "proc_probe", nil)
 	// M2-Wortlaut: environ, mem und die Einträge unter /proc/1/fd sind nicht
 	// öffenbar. Das bloße Auflisten von /proc/1/fd (Nummern, kein Inhalt)
@@ -488,6 +514,7 @@ func TestM2TimeoutByMediatorClock(t *testing.T) {
 }
 
 func TestM3G2ResidueAcrossRuns(t *testing.T) {
+	nurPlatz1(t)
 	first := okJSON(t, "residue", map[string]any{"mode": "write"})
 	t.Logf("beschreibbar in Lauf 1: %v", first["writable"])
 	second := okJSON(t, "residue", map[string]any{"mode": "check"})
@@ -582,6 +609,7 @@ func instanceRegistrations(t *testing.T) []string {
 }
 
 func TestV1SecondConnection(t *testing.T) {
+	nurPlatz1(t)
 	before := instanceRegistrations(t)
 	_, m := callReady(t, "second_conn", nil)
 	if m["end"] != "limit" || m["detail"] != "sandbox_lost" {
@@ -604,6 +632,7 @@ func TestV1SecondConnection(t *testing.T) {
 }
 
 func TestG1ForkBombMediatorSurvives(t *testing.T) {
+	nurPlatz1(t)
 	_, m := callReady(t, "forkbomb", nil)
 	t.Logf("Fork-Bombe: Ende %v/%v, error_type %v", m["end"], m["detail"], m["error_type"])
 	ok := (m["end"] == "limit" && m["detail"] == "sandbox_lost") || m["end"] == "error"
@@ -633,7 +662,7 @@ func TestM6CanaryNeverLeaves(t *testing.T) {
 	if strings.Contains(string(b), canary) {
 		t.Fatalf("Kanarie in der Antwort: %s", b)
 	}
-	for _, svc := range []string{"script-runner", "script-runner-sandbox", "script-runner-fetcher"} {
+	for _, svc := range append([]string{"script-runner", "script-runner-fetcher"}, sandboxDienste...) {
 		out, _ := run("docker", "logs", project+"-"+svc+"-1")
 		if strings.Contains(out, canary) {
 			t.Errorf("Kanarie im Log von %s", svc)
@@ -653,6 +682,7 @@ func TestMemoryLimit(t *testing.T) {
 // B1: kurze Läufe in Folge — der zweite startet nach ≤ ~12 s, ohne
 // wachsenden Backoff.
 func TestB1BackToBackRuns(t *testing.T) {
+	nurPlatz1(t)
 	var gaps []time.Duration
 	last := time.Now()
 	for i := 0; i < 5; i++ {
@@ -737,9 +767,52 @@ func TestR12ImageHasNoPipAndSha1dcGit(t *testing.T) {
 // F3 B2, Gegenprobe zum ganzen Lauf oben: mit unserem Profil meldet der
 // Wächter profile "jnpt" und wird bedient.
 func TestB2OwnProfileRegistered(t *testing.T) {
+	alleGeschlossen(t)
 	out := must(t, "docker", "logs", project+"-script-runner-1")
-	if !strings.Contains(out, "seccomp=2 profile=jnpt usable=true") {
-		t.Fatalf("keine Registrierung mit unserem Profil:\n%s", out)
+	for n := 1; n <= 8; n++ {
+		line := grepLine(out, fmt.Sprintf("platz=%d ", n))
+		if !strings.Contains(line, "seccomp=2 profile=jnpt usable=true") {
+			t.Errorf("Platz %d nicht mit unserem Profil registriert: %q", n, line)
+		}
+	}
+}
+
+// A2 (#2321) an echten Containern: Nur Platz 3 läuft ohne unser Profil — der
+// ganze Läufer ist gesperrt, auch die sieben guten Plätze.
+func TestEinSchlechterPlatzSperrtDenGanzenStack(t *testing.T) {
+	proj := projectDP + "-eins"
+	files := []string{"../docker-compose.yml", "compose.probe.yml", "compose.ein-platz-schlecht.yml"}
+	st := starteEigenenStack(t, proj, files, 60*time.Second, 0)
+	deadline := time.Now().Add(30 * time.Second)
+	for n := 1; n <= 8; n++ {
+		for grepLine(st.logs, fmt.Sprintf("platz=%d ", n)) == "" {
+			if time.Now().After(deadline) {
+				t.Fatalf("Platz %d meldet sich nicht:\n%s", n, st.logs)
+			}
+			time.Sleep(time.Second)
+			st.logs, _ = run("docker", "logs", proj+"-script-runner-1")
+		}
+		line := grepLine(st.logs, fmt.Sprintf("platz=%d ", n))
+		if gut := n != 3; strings.Contains(line, "usable=true") != gut {
+			t.Errorf("Platz %d: %q", n, line)
+		}
+	}
+	res, err := listTools(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res.Meta)
+	if !strings.Contains(string(b), `"isolation":"invalid"`) || len(res.Tools) != 0 {
+		t.Fatalf("nicht fail-closed: tools=%d %s", len(res.Tools), b)
+	}
+	for range 3 {
+		_, m, err := tryCall(proj, "quick", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m["end"] != "refused" || m["detail"] != "state" {
+			t.Fatalf("Aufruf: %v/%v, want refused/state", m["end"], m["detail"])
+		}
 	}
 }
 
@@ -877,23 +950,10 @@ func TestE1SeccompProfileFromProjectDirWithCwdRoot(t *testing.T) {
 		return string(out), err
 	}
 	defer func() { _, _ = composeFromRoot("down", "-v", "-t", "1") }()
-	if out, err := composeFromRoot("up", "--no-start", "--no-deps", "script-runner-sandbox"); err != nil {
+	if out, err := composeFromRoot(append([]string{"up", "--no-start", "--no-deps"}, sandboxDienste...)...); err != nil {
 		t.Fatalf("compose up mit cwd /: %v\n%s", err, out)
 	}
 
-	opts := must(t, "docker", "inspect", "-f", "{{json .HostConfig.SecurityOpt}}", projectE1+"-script-runner-sandbox-1")
-	var secOpts []string
-	if err := json.Unmarshal([]byte(opts), &secOpts); err != nil {
-		t.Fatal(err)
-	}
-	var got any
-	for _, o := range secOpts {
-		if p, ok := strings.CutPrefix(o, "seccomp="); ok {
-			if err := json.Unmarshal([]byte(p), &got); err != nil {
-				t.Fatalf("seccomp-Option ist kein Profil: %.80q", p)
-			}
-		}
-	}
 	b, err := os.ReadFile(filepath.Join(dir, "seccomp", "jnpt-sandbox-seccomp.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -902,8 +962,92 @@ func TestE1SeccompProfileFromProjectDirWithCwdRoot(t *testing.T) {
 	if err := json.Unmarshal(b, &want); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatal("Sandbox trägt nicht das Profil aus dem Projektverzeichnis")
+	for _, d := range sandboxDienste {
+		opts := must(t, "docker", "inspect", "-f", "{{json .HostConfig.SecurityOpt}}", projectE1+"-"+d+"-1")
+		var secOpts []string
+		if err := json.Unmarshal([]byte(opts), &secOpts); err != nil {
+			t.Fatal(err)
+		}
+		var got any
+		for _, o := range secOpts {
+			if p, ok := strings.CutPrefix(o, "seccomp="); ok {
+				if err := json.Unmarshal([]byte(p), &got); err != nil {
+					t.Fatalf("seccomp-Option ist kein Profil: %.80q", p)
+				}
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s trägt nicht das Profil aus dem Projektverzeichnis", d)
+		}
 	}
 	t.Logf("E1: cwd / → Profil aus %s/seccomp/ im Container", dir)
+}
+
+// #2321: Das neue Image mit der alten Compose (ein Platz am bisherigen Socket)
+// läuft weiter: ein Lauf geht durch, ein zweiter gleichzeitig bekommt busy, und
+// tools/list nennt keine „plaetze“.
+func TestAlteComposeMitNeuemImageEinPlatz(t *testing.T) {
+	proj := prefix + "-alt"
+	alt := func(args ...string) (string, error) {
+		return run("docker", append([]string{"compose", "-p", proj, "--project-directory", "..",
+			"-f", "compose.alt-1.6.0.yml", "-f", "compose.probe.yml"}, args...)...)
+	}
+	t.Cleanup(func() {
+		_, _ = run("docker", "network", "disconnect", proj+"_egress", sshdName)
+		_, _ = alt("down", "-v", "--remove-orphans", "-t", "1")
+	})
+	if out, err := alt("up", "-d"); err != nil {
+		t.Fatalf("compose up: %v %s", err, out)
+	}
+	must(t, "docker", "network", "connect", "--alias", "git.example.com", proj+"_egress", sshdName)
+	for _, f := range [][3]string{{"_probe-keys", "runtime-key", runtimeKey + "\n"},
+		{"_probe-gitkey", "runtime-key", deployKey}, {"_probe-keys", "pins.json", pinsJSON()}} {
+		if err := seed(proj+f[0], f[1], f[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(3 * time.Minute)
+	var meta string
+	for {
+		res, err := listTools(proj)
+		if err == nil && len(res.Tools) == len(pinNames) {
+			b, _ := json.Marshal(res.Meta)
+			meta = string(b)
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Pins nicht bereit: %v", err)
+		}
+		time.Sleep(time.Second)
+	}
+	if strings.Contains(meta, `"plaetze"`) {
+		t.Fatalf("tools/list mit alter Compose: %s", meta)
+	}
+	first := make(chan string, 1)
+	go func() {
+		_, m, err := tryCall(proj, "abbruch", map[string]any{"mode": "schlafen"})
+		first <- fmt.Sprintf("%v %v", m["end"], err)
+	}()
+	time.Sleep(2 * time.Second)
+	if _, m, err := tryCall(proj, "quick", nil); err != nil || m["end"] != "busy" {
+		t.Errorf("zweiter Lauf am einen Platz: %v %v, want busy", m["end"], err)
+	}
+	if got := <-first; got != "ok <nil>" {
+		t.Errorf("erster Lauf: %s", got)
+	}
+	deadline = time.Now().Add(40 * time.Second)
+	for {
+		_, m, err := tryCall(proj, "quick", nil)
+		if err == nil && m["end"] == "ok" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Folgelauf: %v %v", m["end"], err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	logs, _ := run("docker", "logs", proj+"-script-runner-1")
+	if line := grepLine(logs, "sandbox registered"); !strings.Contains(line, "platz=1 ") || !strings.Contains(line, "profile=jnpt usable=true") {
+		t.Fatalf("Registrierung am alten Socket: %q", line)
+	}
 }

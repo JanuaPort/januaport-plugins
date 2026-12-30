@@ -1,0 +1,8 @@
+name: iso
+description: Isolationsprobe zwischen Plätzen (JanuaPort/januaport#2321, A4).
+entry: main.py
+input_schema:
+  type: object
+tools:
+  - iso_barriere
+timeout_s: 150

@@ -3,8 +3,10 @@
 package probe
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Unlike setup's `up` of all services, first start ONLY the sandbox and its
@@ -37,6 +39,16 @@ func TestFreshLibsVolumeStartup(t *testing.T) {
 			if entry == "script-runner-sandbox" {
 				if out, err := compose(proj, mainFiles, "up", "-d", "script-runner"); err != nil {
 					t.Fatalf("operator entry after sandbox-first: %v %s", err, out)
+				}
+			}
+			// Init hat die acht Socket-Ordner angelegt, jeder Platz verbindet (#2321).
+			deadline := time.Now().Add(60 * time.Second)
+			for n := 1; n <= 8; n++ {
+				for !strings.Contains(must(t, "docker", "logs", proj+"-script-runner-1"), fmt.Sprintf("platz=%d ", n)) {
+					if time.Now().After(deadline) {
+						t.Fatalf("Platz %d verbindet nicht:\n%s", n, must(t, "docker", "logs", proj+"-script-runner-1"))
+					}
+					time.Sleep(time.Second)
 				}
 			}
 			t.Logf("fresh_volume/%s: down -v, init exited 0, sandbox running, /libs=[]", entry)
