@@ -44,7 +44,8 @@ gelten folgende Abweichungen. Die Compose-Dienste benutzen weiter den Socket.
    Der Wächter tötet das laufende Kind sofort mit SIGKILL, räumt den Prozessbaum
    ab und endet ohne `exited` mit Exit 1 und `guard: sandbox_lost` auf stderr.
    Der Läufer erkennt den Verlust am EOF vor `exited`.
-4. Regulär schließt `exited` den Rahmenstrom ab. Der Wächter räumt wie in A.3
+4. Vor `exited` gilt „Ausgabe zuerst vollständig“ (A.3) auch hier für das Log.
+   Regulär schließt `exited` den Rahmenstrom ab. Der Wächter räumt wie in A.3
    den Prozessbaum ab. Der Prozess endet ohne Wartefrist und ohne
    Wiederverbindung.
 
@@ -104,6 +105,20 @@ löst dessen bestehenden Fehler `limit/frame` aus.
 8. **Signal-Disposition und Maske im Kind wie heute:** Der Wächter vererbt keine ignorierten oder blockierten Signale (gemessen, siehe B).
 
 ## A.3 Ende
+
+**Ausgabe zuerst vollständig (#2334).** Endet das Skript von selbst, geht vor `finish`:
+`kill(-1, SIGKILL)` (alle übrigen Prozesse des Laufs; damit ist jedes Schreibende zu) → stdout und fd 3
+bis EOF lesen und alles senden, zusammen höchstens **10 s** (`AusgabeFrist`, Rust `AUSGABE_FRIST`).
+Offen ist dann höchstens eine Pipe voll (das Skript kann sie bis 1 MiB vergrößern); wie schnell sie
+abfließt, bestimmt allein der vermittler. Die Frist liegt weit über jedem Stau unter Last und endet
+von selbst, wenn der vermittler gar nicht mehr liest. Geerntet wird weiter erst in `finish`.
+
+**Nicht vollständig** (Frist, Sendefehler, im Kanal stdio EOF der Gegenstelle): wie ein Abbruch, also
+**kein** `exited`. Der vermittler meldet `limit/sandbox_lost`, nie `ok`; Exit-Code 0 (stdio: Exit 1,
+`guard: sandbox_lost`). Ein Enkel, der stdout offen hält, verlängert nichts: Er ist vorher tot. Was
+ein Kindprozess erst nach dem Ende des Skripts geschrieben hätte, entfällt. Die Wandzeit misst der
+vermittler weiter selbst: Läuft sie während des Lesens ab, endet der Lauf als `timeout`. Die
+Mindestlebenszeit zählt ab Start und wird durch das Lesen nicht länger.
 
 **Reihenfolge `finish`:** `exited` senden (nicht bei Abbruch) → `kill(-1, SIGKILL)` → Ernte (`Wait4(-1, WNOHANG)` bis `ECHILD`, höchstens 2 s) →
 Restprozesse? (außer PID 1 und dem Wächter selbst in `/proc`) → Verbindung schließen → warten bis **10,5 s ab Start** (`MinLifetime`, B1).

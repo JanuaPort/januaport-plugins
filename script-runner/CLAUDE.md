@@ -748,7 +748,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    neue Verbindung erst, wenn die vorige EOF geliefert hat; jede weitere wird
    sofort geschlossen, ein laufender Lauf dieses Platzes endet `limit/sandbox_lost`. Der
    Wächter schließt erst, wenn der Prozessbaum tot ist (Reihenfolge `finish`:
-   exited → kill(-1) → waitpid → Restprozesse? → close → Frist). **Nie** eine
+   exited → kill(-1) → waitpid → Restprozesse? → close → Frist). Endet das Skript
+   selbst, fällt ein erstes kill(-1) schon davor: erst dann liest der Wächter die
+   Ausgabe bis EOF und sendet `exited`; schafft er das nicht in 10 s, gibt es
+   keines, nie `ok` mit Rest (#2334, [Vertrag A.3](contract/waechter.md#a3-ende)). **Nie** eine
    Zeitgrenze einbauen, nach der der vermittler ohne EOF neu annimmt — das wäre
    genau das V1-Fenster.
    `TestNewConnectionOnlyAfterEOF` und

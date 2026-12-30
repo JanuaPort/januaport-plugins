@@ -7,6 +7,12 @@ neues Image allein genügt nicht.** Mit alter Compose läuft der Läufer wie bis
 mit einem Platz. Zurück auf eine ältere Fassung geht nur mit Image und Compose
 zusammen, und mit `up -d --remove-orphans`.
 
+- **JanuaPort/januaport#2334** — Unter Last konnte einem Ergebnis das Ende fehlen, und der Lauf
+  meldete trotzdem `ok`. Beide Wächter beenden jetzt nach dem Skript erst alle übrigen Prozesse und
+  liefern dann die Ausgabe vollständig aus (höchstens 10 s). Gelingt das nicht, endet der Lauf als
+  `limit/sandbox_lost`. Wirkung beim Betreiber: keine; Kindprozesse, die ein Skript laufen lässt,
+  enden jetzt sofort mit ihm statt bis zu 200 ms später.
+
 - **JanuaPort/januaport#2321** — Skripte laufen gleichzeitig: acht Plätze, je Platz ein getrennter
   Container mit eigener Nutzerkennung und eigenem Socket. Dasselbe Skript läuft nur dann neben sich
   selbst, wenn der Aufruf die Kopfzeile `X-Jnpt-Run-Parallel: 1` trägt (Gateway-Teil im Bau). Ein
