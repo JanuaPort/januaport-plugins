@@ -896,9 +896,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    `TestComposeUnknownAndForbiddenKeysPerService`. **Ressourcengrenzen (#1785):**
    Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
    `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
-   vermittler 512m/256, abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
+   vermittler 1g/256 (#2321, [Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
+   abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
    unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
-   dazu `GOMEMLIMIT: 400MiB` (#2179, `TestPaketpruefungHatSpeicherziel`): Beide
+   dazu `GOMEMLIMIT` 800 bzw. 400 MiB (#2179, `TestPaketpruefungHatSpeicherziel`): Beide
    öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie.
    Der apphost trägt `GOMEMLIMIT: 200MiB` (#2245). Die Box- und die EBICS-Compose
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).

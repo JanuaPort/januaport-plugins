@@ -99,6 +99,41 @@ Grenzen der Regel:
 - Im Container zeigt `/proc/meminfo` den Speicher des Rechners (unter Docker
   Desktop den der VM), keine cgroup-Grenze.
 
+## Speicher des vermittlers
+
+Der vermittler hält je Lauf Auftrag, Werkzeugantworten und Ausgabe im
+Speicher und kodiert das Ergebnis für das Gateway. `mem_limit` ist `1g`,
+`GOMEMLIMIT` 800 MiB (vorher 512 MiB und 400 MiB).
+
+Gemessen mit `probe/speicher_test.go` (runc, cgroup v1, 4 CPUs; je Lauf
+größter Pin-Ordner 4 MiB, 250 kB Eingabe, zwei Werkzeugantworten knapp unter
+8 MiB). „Höchstwert“ ist der der cgroup des vermittlers:
+
+| Läufe, Ausgabe | 512m / 400 MiB | 1g / 800 MiB | ohne Grenze |
+|---|---|---|---|
+| 8 × 16 MiB Text | 428 MiB | 801 MiB | 910 MiB |
+| 8 × 1 MiB `escape` | 409 MiB | 566 MiB | nicht gemessen |
+| 8 × 1 MiB `zahlen` | 399 MiB | 524 MiB | nicht gemessen |
+| 1 × 16 MiB `escape` | **beendet** | 951 MiB | 1083 MiB |
+| 1 × 16 MiB `zahlen` | 480 MiB | 681 MiB | 756 MiB |
+| 2 × 16 MiB `escape` | nicht gemessen | **beendet** | nicht gemessen |
+| 2 × 16 MiB `zahlen` | nicht gemessen | 856 MiB | nicht gemessen |
+| 3 × 16 MiB `escape` / `zahlen` | nicht gemessen | **beendet** | nicht gemessen |
+| 8 × 16 MiB `zahlen` | nicht gemessen | nicht gemessen | 5868 MiB |
+| 8 × 16 MiB `escape` | nicht gemessen | nicht gemessen | über 6 GiB (beendet) |
+
+`escape` ist ein JSON-Objekt voller `<`: Es steht im Ergebnis zweimal (Text und
+`structuredContent`), und jedes Zeichen wird sechs Byte lang. `zahlen` ist ein
+JSON-Objekt mit Millionen kleiner Werte, das als Go-Wert ein Vielfaches seiner
+Textlänge braucht.
+
+**Offene Grenze.** Mehrere Läufe, die zugleich 16 MiB in einer dieser Formen
+ausgeben, beenden den vermittler und damit **alle** laufenden Skripte. Kein
+vertretbarer `mem_limit` deckt das. 16 MiB gibt es nur, wenn das Gateway die
+Ausgabe-Grenze so hoch setzt; seine Vorgabe ist 1 MiB. Abhilfe braucht eine
+Änderung am Weg des Ergebnisses (kein geparstes `structuredContent`, große
+Ergebnisse nacheinander kodieren) oder eine kleinere Decke der Ausgabe.
+
 ## Dasselbe Skript zweimal
 
 Zwei verschiedene Skripte laufen sofort nebeneinander. Dasselbe Skript (gleicher
@@ -170,6 +205,7 @@ Nach außen heißt es „getrennte Container“, nie „vollständig getrennt“
 | Zählen und Belegen ein Schritt | `TestSpeicherschutzBeiGleichzeitigenStarts`, `TestSpeicherschutzPrueftErneut`, `TestSpeicherReicht`, `TestParseMemAvailable` |
 | Dasselbe Skript, Probelauf | `TestGleichesSkriptNurMitKopfzeileZugleich`, `TestNameIstNachDemEndeWiederFrei`, `TestProbelaufZaehltUnterDemBasisSkript`, `TestParseRunHeadersParallel` |
 | Betriebsart | `TestPlaetzeEnv`, `TestRunInitSocketOrdner`, `TestOhneAngabeEinPlatzAmAltenSocket`, `TestPlatzBetriebOeffnetDenAltenSocketNicht`, `TestPlaetzeAusserhalbDerGrenzen`, `TestToolsListMeldetPlaetzeNurAbZwei`; Sonde `TestAlteComposeMitNeuemImageEinPlatz` |
+| Speicher des vermittlers | Sonde `TestVermittlerSpeicherUnterAchtGroesstenLaeufen` |
 | Compose je Platz | `TestShippedComposeHasEightSlots`, `TestEverySlotIsCheckedOnItsOwn`, `TestSlotCountMatchesMediator`, `TestDockerfileHasUserPerSlot` |
 
 **Isolationsprobe** (`probe/isolation_test.go`, Skript `probe/scripts/iso/`):

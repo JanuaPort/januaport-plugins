@@ -169,7 +169,13 @@ eigener Nutzerkennung, eigenen Arbeitsordnern und eigenem Socket.
   dazu 256 MiB Reserve. Das zweite gleichzeitige Skript braucht also 1,25 GiB
   freien Speicher, das achte 4,25 GiB. Sonst antwortet der Läufer `busy`. Läuft
   nichts, startet das Skript immer. Bei acht Plätzen kommen im schlimmsten Fall
-  4 GiB für die Sandboxen zum bisherigen Bedarf hinzu.
+  4 GiB für die Sandboxen zum bisherigen Bedarf hinzu. Der Vermittler darf
+  seit den acht Plätzen bis 1 GiB belegen (vorher 512 MiB).
+- **Große Ausgaben:** Geben mehrere Skripte zugleich Ausgaben nahe der
+  Obergrenze von 16 MiB zurück und bestehen diese fast nur aus Zeichen wie `<`
+  oder aus Millionen kleiner JSON-Werte, kann der Vermittler an seine
+  Speichergrenze stoßen; dann enden alle laufenden Skripte. Mit der
+  Ausgabe-Grenze der Gateway-Vorgabe (1 MiB) tritt das nicht auf.
 - **CPU:** Jeder Lauf bekommt höchstens einen Kern. Die Sandboxen haben
   weniger CPU-Vorrang als das Gateway und werden bei Speichermangel zuerst
   beendet.
