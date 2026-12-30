@@ -76,6 +76,7 @@ type Mediator struct {
 	ticker         *ticker.Ticker
 	trigger        *gatewayTrigger
 	storageCourier *storageCourier
+	ausgaben       *ausgabeSchleuse // große Ergebnisse nacheinander (#2321)
 	etl            *etlClient
 	core           *coreProbe // gewählte Vertragsfassung (Rückfall auf 2, E4)
 	schedState     string     // zuletzt geloggter Zustand von schedules.json
@@ -138,6 +139,7 @@ func New(cfg Config) (*Mediator, error) {
 		ticker:       ticker.New(cfg.Logger),
 		probeSeen:    probegrant.NewSeen(),
 		probeBusy:    make(chan struct{}, 1),
+		ausgaben:     newAusgabeSchleuse(ausgabeFrist),
 		trigger:      newGatewayTrigger(cfg.GatewayURL, filepath.Join(cfg.KeyDir, "runtime-key"), cfg.TriggerTimeout),
 	}
 	m.etl = newETLClient(cfg.GatewayURL)
@@ -262,7 +264,7 @@ func (m *Mediator) Handler() http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", m.auth(h))
+	mux.Handle("/mcp", m.auth(m.ausgaben.huelle(h)))
 	mux.Handle("GET /desktop/package", m.auth(http.HandlerFunc(m.desktopPackage)))
 	return mux
 }

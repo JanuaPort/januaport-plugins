@@ -78,6 +78,13 @@ func (m *Mediator) callTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		attrs = append(attrs, "probe", true)
 	}
 	m.log.Info("run", attrs...)
+	// Nur ein gelungener Lauf trägt seine Ausgabe in die Antwort. Der Platz
+	// ist hier schon frei; gewartet wird mit der Ausgabe allein.
+	if r.End == contract.EndOK {
+		if err := m.ausgaben.belegen(ctx, len(out)); err != nil {
+			return nil, err
+		}
+	}
 	return contract.Result(r, out), nil
 }
 

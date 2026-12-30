@@ -375,6 +375,7 @@ func TestAbbruchImWartenBeendetDieAnfrage(t *testing.T) {
 func TestStapelAnfrageWirdAbgewiesen(t *testing.T) {
 	e := newEnv(t, nil)
 	e.writePins(e.quickPin())
+	dialGuard(t, e.sock, "i1", 2)
 	e.waitReady("quick")
 	for _, body := range []string{
 		"[" + rohQuick + "]",
