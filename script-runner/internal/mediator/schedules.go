@@ -125,7 +125,7 @@ func (m *Mediator) readyPins() map[string]string {
 
 // gatewayTrigger bittet das Gateway, einen fälligen Termin zu prüfen
 // (#1039). Kein Body, Bearer = runtime-key, je Aufruf frisch gelesen. Er
-// hält keinen Slot und spricht nie mit der Sandbox: Den Lauf startet das
+// belegt keinen Platz und spricht nie mit einer Sandbox: Den Lauf startet das
 // Gateway über Weg A (V1). Er loggt nichts; Fehlertexte enthalten die URL.
 type gatewayTrigger struct {
 	base    string

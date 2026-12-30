@@ -22,14 +22,14 @@ Läufer wird also nicht gesperrt.
 
 ## Wie es arbeitet
 
-Vier dauerhafte Dienste (Apphost optional) und ein kurzer Init-Dienst aus einem Image, neben dem Gateway:
+Ein Vermittler, ein Abholer, acht Sandboxen, optional der Apphost und ein kurzer Init-Dienst aus einem Image, neben dem Gateway:
 
 | Dienst | Aufgabe | Netz |
 |---|---|---|
 | `script-runner` | nimmt Aufrufe vom Gateway an, holt Speicherlisten und -pakete als Bote, hält die Pins, übergibt den Code an die Sandbox, leitet Werkzeugaufrufe des Skripts an JanuaPort weiter | nur das interne Netz `jnpt_plugins` (kein Ausgang, nur das Gateway daneben), kein Host-Port |
-| `script-runner-sandbox` | führt **einen** Lauf aus und wird danach mit leerem Arbeitsspeicher neu gestartet | **kein Netz** |
+| `script-runner-sandbox`, `-2` bis `-8` | acht [Plätze](#gleichzeitige-läufe): je ein getrennter Container, führt **einen** Lauf aus und wird danach mit leerem Arbeitsspeicher neu gestartet | **kein Netz** |
 | `script-runner-fetcher` | prüft Git-Pins gegen den Standard-Zweig und holt Objekte per ssh mit einem Nur-Lese-Deploy-Key; prüft Speicherlisten und Pakete unabhängig davon (#1277 S4b) | eigenes Netz mit Ausgang, kein Weg zum Gateway |
-| `script-runner-init` | legt die Bibliotheksordner an und beendet sich erfolgreich, bevor die Sandbox startet | **kein Netz**, nur das Volume `libs` |
+| `script-runner-init` | legt die Bibliotheks- und Socket-Ordner an und beendet sich erfolgreich, bevor die Sandboxen starten | **kein Netz**, nur die Volumes `libs` und `sockets` |
 | `script-runner-apphost` | liefert geprüfte Browser-Apps, bindet die Anmeldung an den Browser und reicht MCP sowie TLS-Freigaben an den privaten Gateway-Listener weiter | ausschließlich `jnpt_apps`, Profil `apps`, kein Host-Port |
 
 Für den **Desktop-Läufer** (#1165 D2b) stellt der Beisteller zusätzlich
@@ -111,14 +111,14 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 | Grenze | Wert |
 |---|---|
 | Wandzeit je Lauf | Minimum aus Gateway-Vorgabe, optionalem Manifest-Vorschlag und konfigurierter Decke; höchstens 24 h |
-| CPU / RAM / Prozesse | 1 / 512 MiB / 128 |
+| CPU / RAM / Prozesse | 1 / 512 MiB / 128 je Lauf |
 | Arbeitsordner | 64 MiB `/work`, 16 MiB `/tmp` |
 | Eingabe / Ausgabe | ≤ 256 KiB / Gateway-Vorgabe, gekürzt auf höchstens 16 MiB |
 | Lauf-Protokoll | ≤ 64 KiB einschließlich `\n[gekürzt]\n`; Platz für die Marke wird reserviert |
 | Werkzeugaufrufe je Lauf | Gateway-Vorgabe, gekürzt auf höchstens 10 000 |
 | Ergebnis eines Werkzeugaufrufs | ≤ 8 MiB abzüglich Umschlag; ein größeres Ergebnis kommt als Werkzeugfehler („Werkzeugergebnis zu groß“) beim Skript an, der Lauf geht weiter |
-| Gleichzeitige Läufe | 1 |
-| Läufe in Folge | etwa 6 je Minute; dazwischen antwortet der Läufer „belegt, in etwa 10 Sekunden erneut versuchen“ |
+| Gleichzeitige Läufe | bis zu 8, je Lauf ein getrennter Container; dasselbe Skript nur mit Erlaubnis eines Admins zweimal zugleich ([Einzelheiten](#gleichzeitige-läufe)) |
+| Läufe in Folge | etwa 6 je Minute und Platz; ist nichts frei, wartet der Läufer bis zu 3 Sekunden und antwortet dann „belegt, in etwa 10 Sekunden erneut versuchen“ |
 | Gepinnter Ordner | ≤ 4 MiB, ≤ 1000 Dateien, ≤ 4096 Ordner, ≤ 64 Ebenen tief, Ordnerlisten zusammen ≤ 4 MiB (der Code, ohne `wheels/`) |
 | Bibliotheken | nur mit `requirements`: Wheels für Python 3.12 auf manylinux x86_64; ≤ 300 MiB und ≤ 30 000 Dateien je Lock installiert, ≤ 2 GiB für alle Locks; ein Thread für BLAS/OpenMP |
 | Speicher-Bündel | je Pin ein eigenes Bündel samt Bibliothekspaket, höchstens 128 MiB; alle Bündel zusammen höchstens 1 GiB |
@@ -144,12 +144,43 @@ Abholer packt den Speicher selbst neu, wenn die Grenze erreicht ist oder sich
 acht Packs gesammelt haben. Bleibt das Repository zu groß, versucht er denselben
 Zweigkopf erst nach 5 Minuten wieder.
 
-**Isolation:** Wo gVisor (Runtime `runsc-jnpt`) eingerichtet ist, läuft die
-Sandbox darin; sonst unter runc mit der Härtung oben und geteiltem Kernel.
-Welche Isolation aktiv ist, zeigt JanuaPort an. Vor jeder Anmeldung prüft die
+**Isolation:** Wo gVisor (Runtime `runsc-jnpt`) eingerichtet ist, laufen die
+Sandboxen darin; sonst unter runc mit der Härtung oben und geteiltem Kernel.
+Welche Isolation aktiv ist, zeigt JanuaPort an. Vor jeder Anmeldung prüft jede
 Sandbox selbst, dass genau **unser** Seccomp-Profil greift (ein gesperrter
 Syscall muss mit EPERM abgewiesen werden). Greift ein anderes oder gar kein
 Profil, bedient der Läufer nicht.
+
+## Gleichzeitige Läufe
+
+Der Läufer hat acht Plätze. Jeder Platz ist ein getrennter Container mit
+eigener Nutzerkennung, eigenen Arbeitsordnern und eigenem Socket.
+
+- **Verschiedene Skripte** laufen sofort nebeneinander.
+- **Dasselbe Skript** läuft nicht neben sich selbst; der zweite Aufruf bekommt
+  `busy`. Ein Admin kann das im Gateway je Skript erlauben.
+- **Weniger als acht** stellt der Admin im Gateway ein („Skripte gleichzeitig“).
+  Am Läufer ist dafür nichts zu ändern.
+- **Stand der beiden Einstellungen:** im Bau. Sie kommen mit dem Gateway-Teil
+  von JanuaPort/januaport#2321. Bis dahin laufen verschiedene Skripte
+  nebeneinander, dasselbe nie.
+- **Speicher:** Jedes Skript darf bis zu 512 MiB belegen. Ein weiteres startet
+  nur, wenn der Rechner für alle laufenden und das neue je 512 MiB frei hat,
+  dazu 256 MiB Reserve. Das zweite gleichzeitige Skript braucht also 1,25 GiB
+  freien Speicher, das achte 4,25 GiB. Sonst antwortet der Läufer `busy`. Läuft
+  nichts, startet das Skript immer. Bei acht Plätzen kommen im schlimmsten Fall
+  4 GiB für die Sandboxen zum bisherigen Bedarf hinzu.
+- **CPU:** Jeder Lauf bekommt höchstens einen Kern. Die Sandboxen haben
+  weniger CPU-Vorrang als das Gateway und werden bei Speichermangel zuerst
+  beendet.
+- **Fällt ein Platz aus der Reihe** (er meldet ein falsches Seccomp-Profil oder
+  eine andere Isolation als die übrigen), nimmt der ganze Läufer keine neuen
+  Läufe an, bis dieser Platz sich richtig meldet.
+
+**Benannte Grenze.** Die Läufe liegen in getrennten Containern, nicht auf
+getrennten Rechnern. Unter runc teilen sie Kernel und CPUs; das Laufzeitverhalten
+anderer Läufe ist messbar, und ein Skript kann beobachten, dass ein anderes
+gerade eine Bibliothek unter `/libs` öffnet (nur den Zugriff, keine Daten).
 
 ## Ein Skript anlegen
 
@@ -344,17 +375,18 @@ auch die eines anderen Pins.
 
 **Wartung (#1096).** Der vermittler sieht das ganze Volume `libs`, bereitet
 Wheels unter `/libs/staging` vor und veröffentlicht erst geprüfte Verzeichnisse
-atomar unter `/libs/ready`. Die Sandbox mountet nur den Unterordner `ready`
+atomar unter `/libs/ready`. Jede Sandbox mountet nur den Unterordner `ready`
 unter `/libs`, read-only und mit `nocopy: true`. Sie sieht weder `.tmp` noch `.wheel`; ihr Importpfad
 bleibt gleich. Quelle und Ziel des Rename liegen im selben Mount, ein
 Kopieren zwischen Dateisystemen ist nicht erforderlich.
 
 Die neue Compose verlangt Docker Engine ≥ 26 und Compose ≥ 2.35 mit
-Volume-Subpaths. Vor der Sandbox läuft nun `script-runner-init` mit dem
+Volume-Subpaths. Vor den Sandboxen läuft `script-runner-init` mit dem
 Unterbefehl `init-libs` als Nutzer 65532: ohne Netz, mit read-only-Dateisystem,
-allen Capabilities entzogen und ausschließlich dem vollen Volume `libs`.
-Er legt `ready` (0755) und `staging` (0700) an und erhält vorhandene Inhalte.
-Die Sandbox wartet auf seinen erfolgreichen Abschluss. Das gilt auch beim
+allen Capabilities entzogen und ausschließlich den Volumes `libs` und `sockets`.
+Er legt `ready` (0755), `staging` (0700) und je Platz den Socket-Ordner an und
+erhält vorhandene Inhalte. Die Sandboxen warten auf seinen erfolgreichen
+Abschluss. Das gilt auch beim
 normalen Einstieg `docker compose up -d script-runner`; Image und Compose
 müssen gemeinsam aktualisiert werden.
 
@@ -433,7 +465,7 @@ meine-auswertung/
   wartet er mindestens 60 s, nach 404 mindestens 5 Minuten.
   `Retry-After` gilt auch bei Erfolg ab der Antwort. Vor jeder
   Codeübergabe prüft die Senke Freigabe, Frist aus `accepted.manifest.issued_at`
-  und Pakethash erneut — auch nach dem Warten auf die Sandbox. Entzug wirkt
+  und Pakethash erneut — auch nach dem Warten auf einen Platz. Entzug wirkt
   spätestens nach 12 Minuten, auch bei angehaltenem Abholer. Speicherpins
   erscheinen im bestehenden `tools/list`-Vertrag 2, ohne zusätzliche Felder.
   `runner-pins.pub` liegt neben dem Deploy-Key und wird je Durchlauf neu gelesen.
@@ -464,10 +496,17 @@ meine-auswertung/
   `seccomp/jnpt-sandbox-seccomp.json` und einer `.env` mit
   `JNPT_SCRIPT_RUNNER_IMAGE`. Start mit
   `docker compose -f /opt/jnpt/plugins/script-runner/docker-compose.yml up -d`.
+  Voraussetzung: Docker Engine ≥ 26 und Compose ≥ 2.35.
+- **Update und Rückweg:** Image und `docker-compose.yml` gehören zusammen, ein
+  Image-Wechsel allein bringt keine weiteren Plätze (mit alter Compose läuft
+  der Läufer mit einem). Zurück auf eine Fassung ohne Plätze geht nur mit
+  beiden, und mit `up -d --remove-orphans`, sonst laufen die Sandboxen `-2` bis
+  `-8` weiter.
 - **Umgebung:** `JNPT_SCRIPT_RUNNER_IMAGE` (Pflicht), `JNPT_SCRIPT_RUNNER_RUNTIME`
   (Standard `runc`, mit gVisor `runsc-jnpt`), `JNPT_GATEWAY_URL` (Standard
-  `http://jnpt:8484`).
-- **Wächter der Sandbox (`JNPT_SANDBOX_WAECHTER`):** Das Image enthält zwei Wächter mit
+  `http://jnpt:8484`). Die Zahl der Plätze (`JNPT_SCRIPT_RUNNER_PLAETZE`) steht
+  fest in der Compose und gehört nicht in die `.env`.
+- **Wächter der Sandboxen (`JNPT_SANDBOX_WAECHTER`):** Das Image enthält zwei Wächter mit
   demselben Socket-Vertrag, den Go-Wächter und einen Rust-Wächter (`jnpt-waechter`). Ohne
   Einstellung läuft der Go-Wächter (`go`); ändern Sie nichts, ändert sich nichts.
   `JNPT_SANDBOX_WAECHTER=rs` in der `.env` wählt den Rust-Wächter. **`rs` ist eine Vorschau
@@ -494,7 +533,7 @@ meine-auswertung/
   bedient dann nicht); ohne `--host-uds=open` erreicht die Sandbox den Läufer
   nicht. `open` (nicht `all`) erlaubt nur das Öffnen von Unix-Sockets, die in
   die Sandbox eingehängt sind, kein Anlegen; eingehängt sind nur der
-  Socket-Ordner des Läufers und `/libs` (die Bibliotheken), beide read-only —
+  Socket-Ordner des eigenen Platzes und `/libs` (die Bibliotheken), beide read-only —
   die Grenze ist die Mount-Liste.
 - **Netz:** Der Vermittler hängt nur am Netz `jnpt_plugins`, das die Kern-Compose
   von JanuaPort mit `internal: true` anlegt; dort hängt sonst nur das Gateway.
@@ -502,8 +541,9 @@ meine-auswertung/
   Internet und ins LAN kommt er nicht. Fehlt das Netz auf der Anlage, startet
   die Compose nicht; der Aktuator (ab Fassung 3) bucht dann `unprovisioned`.
 - **Gesundheit:** ein Docker-Healthcheck im Container fragt
-  `http://127.0.0.1:8091/healthz`: `ok`, sobald der Schlüssel da ist und sich
-  eine Sandbox mit unserem Profil gemeldet hat, sonst `not ready` (503); jeder
+  `http://127.0.0.1:8091/healthz`: `ok`, sobald der Schlüssel da ist, sich
+  mindestens eine Sandbox mit unserem Profil gemeldet hat und kein gemeldeter
+  Platz schlecht oder abweichend ist, sonst `not ready` (503); jeder
   andere Pfad 404. Der Aktuator liest den Status (`HEALTH_DOCKER=1` im
   Deskriptor): `docker inspect -f '{{.State.Health.Status}}'
   jnpt-plugin-script-runner-script-runner-1` → `healthy`. Aus dem Netz
@@ -516,8 +556,8 @@ meine-auswertung/
   Admin-MCP), nicht hier. JanuaPort legt sie als `schedules.json` neben
   `pins.json` ab — ohne Token, ohne Eingabe, ohne Secret. Für lokale Skript-Pins meldet der Läufer
   einen fälligen Termin an JanuaPort; JanuaPort prüft Fälligkeit, Identity und
-  Rechte und startet den Lauf auf dem normalen Weg. Ist der Läufer gerade
-  belegt, wird der Termin übersprungen und gezählt. **Kein Nachholen:** Ein
+  Rechte und startet den Lauf auf dem normalen Weg. Ist gerade kein Platz frei
+  oder läuft dasselbe Skript noch, wird der Termin übersprungen und gezählt. **Kein Nachholen:** Ein
   Termin, der wegen eines Neustarts, einer Pause oder einer Störung verpasst
   wurde, läuft nicht später; er wird gezählt. Jeder Zeitplan hat eine eigene
   Zeitzone (IANA, z. B. `Europe/Berlin`); ein Termin in der Sommerzeit-Lücke

@@ -3,7 +3,7 @@
 // welcher Termin jetzt auszulösen ist, und hält den Zustand für
 // `_meta["januaport.ai/runner"].schedules`. Auslösen (HTTP an das Gateway)
 // macht der vermittler; den Lauf startet das Gateway über Weg A. Der
-// Taktgeber kennt keinen Slot (V1).
+// Taktgeber belegt keinen Platz (V1).
 //
 // Kein Nachholen: Ein Termin wird nur im Fenster kurz nach seinem Beginn
 // ausgelöst. Was älter ist (Lücke, angehaltener Prozess) oder in eine

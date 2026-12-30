@@ -15,15 +15,16 @@ sowie Nachtrag 2a in JanuaPort/januaport#928; lokal `contract/README.md`) und da
 Bedrohungsmodell von SEC (T1–T12, R1–R13, M1–M7, V1–V3); die Nummern in
 Kommentaren und Tests verweisen darauf.
 
-**Ein statisches Go-Binary, ein Image, vier dauerhafte Dienste (apphost optional) und ein Init-Dienst** (Unterbefehle):
+**Ein statisches Go-Binary, ein Image; Vermittler, Abholer, acht Sandboxen, optional der Apphost und ein Init-Dienst** (Unterbefehle).
+Die acht Plätze für gleichzeitige Läufe samt Invarianten: [doc/plaetze.md](doc/plaetze.md).
 
 | Unterbefehl | Dienst | Verantwortung |
 |---|---|---|
-| `mediator` | `script-runner` | vermittler: MCP-Server für das Gateway (Weg A, `:8090` im internen Netz `jnpt_plugins`), reicht ab Vertragsfassung 3 den ETL-Rohstrom des Kerns stückweise an die Sandbox (#1215), prüft `runtime-key` (R13), liest `pins.json` und `desktop-pins.json`, Speicherbote und Leser von `speicher/state.json` (#1277 S4b), einzige Senke für Code (R6, M5), hält den einen Slot, misst Wandzeit und Größen selbst (M2, M4), ruft innere Werkzeuge mit dem Lauf-Token (Weg B), `/healthz` auf `:8091`; Taktgeber für Zeitpläne (#1039 S1, liest `schedules.json`, löst über das Gateway aus) |
-| `guard` | `script-runner-sandbox` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Socket-Instanz 10,5 s (B1) |
+| `mediator` | `script-runner` | vermittler: MCP-Server für das Gateway (Weg A, `:8090` im internen Netz `jnpt_plugins`), reicht ab Vertragsfassung 3 den ETL-Rohstrom des Kerns stückweise an die Sandbox (#1215), prüft `runtime-key` (R13), liest `pins.json` und `desktop-pins.json`, Speicherbote und Leser von `speicher/state.json` (#1277 S4b), einzige Senke für Code (R6, M5), vergibt die acht Plätze, misst Wandzeit und Größen selbst (M2, M4), ruft innere Werkzeuge mit dem Lauf-Token (Weg B), `/healthz` auf `:8091`; Taktgeber für Zeitpläne (#1039 S1, liest `schedules.json`, löst über das Gateway aus) |
+| `guard` | `script-runner-sandbox`, `-2` bis `-8` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Socket-Instanz 10,5 s (B1) |
 | `fetcher` | `script-runner-fetcher` | abholer: prüft Git-Pins gegen den Standard-Zweig und holt Objekte per ssh in den Bare-Store, prüft `wanted/` und `repo_url` selbst (V2, M7); unabhängige Speicherprüfung alle 5 s (#1277 S4b) |
 | `apphost` | `script-runner-apphost` | optionales Profil `apps`, Browser `:8080`, internes tls-ask-Relay `:8081`, ausschließlich `jnpt_apps`, nur RAM und eigener Schlüsselordner |
-| `init-libs` | `script-runner-init` | kurzlebiger Volume-Init als 65532, ohne Netz; legt `ready` (0755) und `staging` (0700) an und beendet sich vor dem Sandbox-Start |
+| `init-libs` | `script-runner-init` | kurzlebiger Volume-Init als 65532, ohne Netz; legt `ready` (0755), `staging` (0700) und je Platz den Socket-Ordner an und beendet sich vor dem Sandbox-Start |
 
 **Nicht hier, mit Absicht:** Katalogeintrag und Signatur (die liegt auf dem
 Katalog), Host-Units/tmpfiles (P4b, Gateway-Repo — hier nur Beispiele unter
@@ -75,7 +76,8 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/manifest/manifest.go`, `internal/manifest/desktop.go` | Leser für `jnpt-script.yaml` und `jnpt-desktop.yaml` |
 | `internal/store/store.go`, `internal/store/wheels.go`, `internal/store/desktop.go` | Senke: Tree-Walk mit Hash-Nachrechnung jedes Objekts (M5); `LoadSkippingWheels`, `ListWheels`, `CopyBlob` für lokale Wheels (#1041), `DesktopPackage` für Desktop-Pakete (#1165) |
 | [laufkern/libs](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a) | Bibliothekskern. `internal/mediator/libs.go` verbindet ihn mit Pins und Git-Store. |
-| `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Slot/V1, Lauf, Weg B |
+| `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Halter je Platz (V1), Lauf, Weg B |
+| `internal/mediator/plaetze.go` | Platzvergabe, Zustand je Platz, Speicherschutz, ein Skript nicht neben sich ([doc/plaetze.md](doc/plaetze.md)) |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Opener je Lauf, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
 | `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
@@ -121,7 +123,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
   Genau diese Reihenfolge, drei positive ASCII-Dezimalzahlen, keine Leerzeichen
   oder mehrfachen Kopfzeilen; Überlauf wird abgewiesen. Fehlen Token oder ID
   oder sind vorhandene Lauf-Header falsch geformt → JSON-RPC-Fehler
-  (Protokollverstoß), vor Lauf und Slot-Belegung, fester Satz ohne Headerwert.
+  (Protokollverstoß), vor Lauf und Platzvergabe, fester Satz ohne Headerwert.
   Alles Fachliche als
   `CallToolResult` mit `_meta["januaport.ai/run"]` und festem Satz. Reihenfolge
   der Ablehnungen: `refused/pin` → `refused/commit` → `refused/state` →
@@ -142,7 +144,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
   (`CheckRedirect` gibt `errGatewayRedirect` zurück): Das Token geht an genau
   die eine Gateway-Adresse. Dasselbe `Proxy: nil` (`directTransport`) gilt für
   Taktgeber und Speicherboten.
-- **Weg C** (plugin-intern): Unix-Socket `/run/script-runner/sandbox.sock`.
+- **Weg C** (plugin-intern): Unix-Socket `/run/script-runner/sandbox.sock`, je Platz ein eigener Ordner.
   Wächter → vermittler: `hello{instance,isolation,seccomp}`,
   `tool_call{id,name,arguments}`, `output{data}`, `log{data}`,
   `exited{code,signal?,error_type?,error_at?}`. `hello` trägt seit Fassung 3
@@ -522,7 +524,7 @@ kein Git-Pin, kein Zeitplan und kein Desktop-Pin darf so heißen.
    Speicher. `gitobjects.Objects` prüft gegen Commit und Pfad, `store.OpenPackage` ist die RAM-Quelle der
    Senke, der Manifest-Hash wird aus dem geprüften Baum nachgerechnet und Manifest und Lock müssen der
    Freigabe und der Basis gleichen (sonst `refused/state`).
-6. Lauf über denselben einen Slot (`run` mit einem Pin, dessen `probe`-Zweig die Frist der Freigabe statt
+6. Lauf über dieselbe Platzvergabe, unter dem Namen des Basis-Pins (`run` mit einem Pin, dessen `probe`-Zweig die Frist der Freigabe statt
    `State.Fresh` und den RAM-Baum statt der Speichersenke nimmt), danach ist alles verworfen.
 
 Nie berührt werden `m.pins`, `tools/list`, Inbox, `state.json` und `highest_seq` (L3,
@@ -740,9 +742,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
 
 ## Invarianten (die tragen die Sicherheit)
 
-1. **V1 — höchstens eine Sandbox-Verbindung.** `sandboxes.accept` nimmt eine
+1. **V1 — höchstens eine Sandbox-Verbindung je Platz.** Jeder Platz hat seinen
+   eigenen Halter und Socket. `sandboxes.accept` nimmt eine
    neue Verbindung erst, wenn die vorige EOF geliefert hat; jede weitere wird
-   sofort geschlossen, ein laufender Lauf endet `limit/sandbox_lost`. Der
+   sofort geschlossen, ein laufender Lauf dieses Platzes endet `limit/sandbox_lost`. Der
    Wächter schließt erst, wenn der Prozessbaum tot ist (Reihenfolge `finish`:
    exited → kill(-1) → waitpid → Restprozesse? → close → Frist). **Nie** eine
    Zeitgrenze einbauen, nach der der vermittler ohne EOF neu annimmt — das wäre
@@ -754,7 +757,7 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    unter dessen Mutex, bevor sie die nächste Verbindung öffnet; das lokale
    Schließen des Fake-Wächters allein bestätigt die Freigabe noch nicht.
    `TestOversizedFrameLimitAndMediatorSurvives` wartet ebenso auf EOF und
-   Slot-Freigabe, bevor er nach dem Rahmenfehler die nächste Instanz verbindet.
+   Platz-Freigabe, bevor er nach dem Rahmenfehler die nächste Instanz verbindet.
    Stirbt eine registrierte Instanz ohne Lauf (docker stop im Leerlauf), steckt
    sie noch im Leerlauf-Platz; `handshake` leert ihn vor dem Eintragen der
    neuen Instanz, sonst bliebe jeder Aufruf dauerhaft `busy` (#1923, Sonde T5,
@@ -835,7 +838,8 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    (`libs_hash_mismatch` …, `libs_io`, `libs_cleanup_failed`), nie
    Paketnamen, Hashes oder Pfade (`TestLibsPinBecomesReadyAndJobCarriesLockHash`).
 6. **S2 / B2 — fail-closed.** Nur `hello` mit `seccomp: 2` **und**
-   `profile: "jnpt"` und bekannter Isolation kommt in den Slot; sonst
+   `profile: "jnpt"` und bekannter Isolation wird belegbar; die Gesamtsicht aller Plätze gilt (A2,
+   [doc/plaetze.md](doc/plaetze.md)); sonst
    `isolation: invalid`, lokale Skript-Pins `pending`, kein Werkzeug, `/healthz` 503.
    Desktop-Metadaten und Paketabruf benötigen keine lokale Sandbox.
    `profile` ist der Selbsttest des Wächters vor `hello`:
@@ -900,14 +904,14 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
    Wer der Compose einen
    neuen Schlüssel gibt, nimmt ihn bewusst ins Struct auf — das ist eine
-   Vertragsfrage. **Mounts der Sandbox (#1041):** genau der Socket-Ordner und
+   Vertragsfrage. **Mounts jeder Sandbox (#1041, #2321):** genau der Socket-Ordner ihres Platzes und
    **ein** zusätzlicher Mount, Volume `libs` mit `subpath: ready` und
    `nocopy: true` unter `/libs` (read-only, ohne `noexec`). Der vermittler und
    ausschließlich der kurze Init-Dienst hängen `libs:/libs` vollständig
    beschreibbar ein. Die Sandbox wartet mit `service_completed_successfully`
    auf Init: Ohne vorhandenes `ready` kann Docker den Subpath nicht mounten.
-   Init hat kein Netz, keinen Socket, Store oder Schlüssel und endet vor dem
-   Sandbox-Start; `internal/hygiene` prüft auch seine Härtung fail-closed.
+   Init hat kein Netz, keinen Store oder Schlüssel (vom Volume `sockets` legt er
+   nur die Platz-Ordner an) und endet vor dem Sandbox-Start; `internal/hygiene` prüft auch seine Härtung fail-closed.
    `/work` und `/tmp` bleiben `noexec`
    (`TestSandboxLibsMountIsTheOnlyExtraMount`, Mutationen in
    `TestComposeMutationsAreCaught`, Sonde `TestLibsExactlyOneExtraMountReadOnly`).
@@ -1088,8 +1092,9 @@ einem Fehler wird auch das bereits umbenannte Verzeichnis entfernt.
 dem Image an. Der Init-Dienst `script-runner-init` mountet daher als 65532
 das volle Volume, führt ausschließlich den kleinen Go-Unterbefehl `init-libs`
 aus und endet. Dieser legt `ready` (0755) und `staging` (0700) idempotent an,
-korrigiert ihre Modi und erhält vorhandene Inhalte. `network_mode: none`,
-`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, kein Socket, Store oder
+korrigiert ihre Modi und erhält vorhandene Inhalte; mit Plätzen auch
+`platz-<n>` im Volume `sockets`. `network_mode: none`,
+`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, kein Store oder
 Schlüssel sind verpflichtend. Die Sandbox hängt per
 `depends_on: {script-runner-init: {condition: service_completed_successfully}}`
 daran; der Betreiber-Einstieg `up -d script-runner` zieht diese Kette mit.
@@ -1185,10 +1190,10 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
 
 **Invarianten (je eine Testzeile):**
 
-1. **V1 bleibt.** Der Taktgeber öffnet keine Sandbox-Verbindung, nimmt keinen
-   Slot und schickt nie einen Job; `internal/ticker` kennt weder Netz noch
+1. **V1 bleibt.** Der Taktgeber öffnet keine Sandbox-Verbindung, belegt keinen
+   Platz und schickt nie einen Job; `internal/ticker` kennt weder Netz noch
    Sandbox. Tests: `TestTickerHoldsNoSlotWhileGatewayRunsViaPathA` (der Kern
-   ruft während des offenen Aufrufs Weg A — hielte der Taktgeber den Slot,
+   ruft während des offenen Aufrufs Weg A — hielte der Taktgeber den Platz,
    käme `busy`), `TestTickerNeverSendsJobToSandbox` (wahrscheinlichste
    Verletzung: Job direkt über Weg C), `TestTriggerWithBusySlotDoesNotBlock`.
 2. **Kein Nachholen.** Ausgelöst wird nur der jüngste Termin und nur in den
@@ -1446,10 +1451,10 @@ unterscheidet sich nicht auffällig vom Median.
 - **runsc braucht `--host-uds=open`** (gemessen in P2, Vertrag F3 B1): Ohne
   das Flag verweigert gVisor die Verbindung zu einem Unix-Socket, den ein
   Prozess außerhalb der Sandbox angelegt hat (`ECONNREFUSED`) — die Sandbox
-  kommt nie in den Slot. `open`, nicht `all`: nur Öffnen eingehängter Sockets,
+  kommt nie in einen Platz. `open`, nicht `all`: nur Öffnen eingehängter Sockets,
   kein Anlegen; die Grenze ist die Mount-Liste (R9-Sonde: nur die erwarteten
   Mounts, seit #1041 Socket-Ordner und `/libs`; `/run/script-runner` enthält
-  genau `sandbox.sock`).
+  genau `sandbox.sock`, seit #2321 den des eigenen Platzes).
 - **Eigener Runtime-Name `runsc-jnpt`** (SEC-Bedingung zu B1):
   `runtimeArgs` gelten für jeden Container, der den Runtime-Namen nutzt. Ein
   eigener Eintrag `runsc-jnpt` mit `["--oci-seccomp", "--host-uds=open"]`
@@ -1466,8 +1471,8 @@ unterscheidet sich nicht auffällig vom Median.
   `BlockingIOError`). Deckel 128.
 - **G2:** tmpfs ohne `mode/uid/gid` ist nach einem Neustart root:755.
 - **B1:** dockerd verdoppelt den Restart-Backoff für Instanzen < 10 s; der
-  Wächter hält jede Pool-Instanz ≥ 10,5 s ab Start. Folge: ≈ 6 Läufe je Minute in
-  Folge, Aufrufe dazwischen bekommen `busy` (Grenze v1).
+  Wächter hält jede Pool-Instanz ≥ 10,5 s ab Start. Folge: ≈ 6 Läufe je Minute und Platz in
+  Folge; ist kein Platz frei, bekommen Aufrufe `busy`.
 - **gVisor und `/proc/1/fd`:** Das Auflisten der fd-Nummern von PID 1 ist unter
   runsc trotz `PR_SET_DUMPABLE 0` möglich, das Öffnen nicht (M2 hält).
 - **`restart: always` startet denselben Container neu** (M3): „frisch“ heißt

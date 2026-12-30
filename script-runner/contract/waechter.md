@@ -55,7 +55,7 @@ Für `TestStdioProfil` die Tests mit `-run Stdio` im JNPT-Profil starten.
 
 | Punkt | Festlegung |
 |---|---|
-| Socket | `/run/script-runner/sandbox.sock` (Unix, der Wächter verbindet sich); bei Dial-Fehler alle 200 ms neu |
+| Socket | `/run/script-runner/sandbox.sock` (Unix, der Wächter verbindet sich); bei Dial-Fehler alle 200 ms neu. Mit Plätzen (#2321) ist dort je Container nur der Socket-Ordner des eigenen Platzes eingehängt |
 | Rahmen | 4 Byte Länge big-endian, dann UTF-8-JSON mit Feld `type`; Länge 0 ist ungültig |
 | `hello` | genau ein Rahmen je Verbindung, genau die Felder `type`, `instance` (32 Hex, je Instanz neu), `isolation` (`standard` oder `gvisor`, aus `uname -r`), `seccomp` (Zahl aus `/proc/self/status`, -1 wenn unlesbar), `profile` (`jnpt` nur bei `EPERM` auf `process_vm_readv(0,…)`, sonst `other`) |
 | `job` | genau ein Rahmen danach: `{type:"job", files:[{path,data_b64}], entry, input, libs?}`; `libs` leer oder 64 kleine Hexzeichen, sonst startet nichts (`exited` Code 1) |
@@ -108,7 +108,7 @@ löst dessen bestehenden Fehler `limit/frame` aus.
 **Reihenfolge `finish`:** `exited` senden (nicht bei Abbruch) → `kill(-1, SIGKILL)` → Ernte (`Wait4(-1, WNOHANG)` bis `ECHILD`, höchstens 2 s) →
 Restprozesse? (außer PID 1 und dem Wächter selbst in `/proc`) → Verbindung schließen → warten bis **10,5 s ab Start** (`MinLifetime`, B1).
 Lebt nach der Ernte noch etwas, endet der Wächter sofort mit Exit 2 (V3, ohne die Mindestlebenszeit abzuwarten).
-Der vermittler nimmt die nächste Verbindung erst nach dem EOF (V1).
+Der vermittler nimmt die nächste Verbindung desselben Platzes erst nach dem EOF (V1).
 
 **Exit-Codes des Containers:** 0 = Lauf sauber beendet oder abgebrochen und Prozessbaum leer; 1 = nicht PID 1 oder `PR_SET_DUMPABLE` gescheitert; 2 = Restprozesse nach der Ernte.
 

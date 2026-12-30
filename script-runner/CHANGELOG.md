@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+**Beim Update: Die neue `docker-compose.yml` muss mit ausgerollt werden, ein
+neues Image allein genügt nicht.** Mit alter Compose läuft der Läufer wie bisher
+mit einem Platz. Zurück auf eine ältere Fassung geht nur mit Image und Compose
+zusammen, und mit `up -d --remove-orphans`.
+
+- **JanuaPort/januaport#2321** — Skripte laufen gleichzeitig: acht Plätze, je Platz ein getrennter
+  Container mit eigener Nutzerkennung und eigenem Socket. Dasselbe Skript läuft nur dann neben sich
+  selbst, wenn der Aufruf die Kopfzeile `X-Jnpt-Run-Parallel: 1` trägt (Gateway-Teil im Bau). Ein
+  weiterer Lauf startet nur bei genug freiem Speicher. Wirkung beim Betreiber: bis zu acht Sandboxen
+  statt einer, im schlimmsten Fall 4 GiB Arbeitsspeicher für die Skripte; Docker Engine ab 26 und
+  Compose ab 2.35 wie bisher.
+
 - **JanuaPort/januaport#2202** — `description` und `input_schema` eines Desktop-Pins stehen in `desktop_pins`
   nur noch bis zusammen 16 KiB. Größere Angaben fehlen (`""` und `null`); der Pin bleibt bereit. Der Kern zeigt
   daraus im Fenster Anzeigename, Beschreibung und Eingabefelder. Wirkung beim Betreiber: keine; ein Manifest mit

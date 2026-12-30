@@ -43,7 +43,7 @@ Reihenfolge oder Trennzeichen, fehlende/doppelte Paare, Leerzeichen, Null,
 negative Werte, Nichtzahlen, führendes `+`, Überlauf bei uint64 und mehrere
 Headerwerte sind Formfehler. Ein vorhandener leerer Header ist ein Formfehler.
 
-`contract.ParseRunHeaders` prüft das vor dem Lauf und vor jeder Slot-Belegung.
+`contract.ParseRunHeaders` prüft das vor dem Lauf und vor jeder Platzvergabe.
 Ein Formfehler folgt demselben JSON-RPC-Fehlerweg wie ein fehlendes Lauf-Token;
 es gibt keinen fachlichen Lauf und keinen Rückfall auf Altgrenzen. Der feste
 Fehler lautet `contract: Lauf-Grenzen sind falsch geformt`; der Wert wird weder
@@ -53,6 +53,29 @@ die noch frische Sandbox sofort benutzen.
 Fehlt die Kopfzeile vollständig, gelten unverändert die drei Altgrenzen.
 Die Prüfreihenfolge für fachliche Ablehnungen und die Form des Job-Rahmens
 werden durch diese Kopfzeile nicht geändert.
+
+### Dasselbe Skript zugleich: `X-Jnpt-Run-Parallel` (JanuaPort/januaport#2321)
+
+```text
+X-Jnpt-Run-Parallel: 1
+```
+
+Der Läufer hat bis zu acht Plätze. Verschiedene Skripte laufen ohne Angabe
+nebeneinander. Ein zweiter Lauf **desselben Pin-Namens** beginnt nur, wenn sein
+`tools/call` diese Kopfzeile genau einmal mit dem Wert `1` trägt; sonst wartet er
+höchstens 3 s und endet mit `busy`, ohne dass etwas an den Skriptcode geht. Jeder
+andere Wert und eine doppelte Kopfzeile zählen wie keine; sie sind kein
+Formfehler. Die Kopfzeile entscheidet nur für den Aufruf, der sie trägt. Ob ein
+Skript neben sich selbst laufen darf, legt ein Admin im Gateway fest. Ein
+Probelauf zählt unter dem Namen seines Basis-Pins; es bleibt bei einer Probe
+zugleich. Die Vertragskennung ändert sich nicht: Ein Gateway ohne die
+Kopfzeile bekommt für dasselbe Skript weiter `busy`, ein Läufer ohne Plätze
+liest sie nicht.
+
+`_meta["januaport.ai/runner"].plaetze` (additiv, nur bei mehr als einem Platz)
+nennt die Zahl der Plätze. `isolation` ist die Gesamtsicht: `invalid`, sobald
+ein gemeldeter Platz schlecht ist oder abweicht. Einzelheiten:
+[doc/plaetze.md](../doc/plaetze.md).
 
 | Größe | Ohne Header | Technische Decke | Wirksam im Läufer |
 |---|---|---|---|

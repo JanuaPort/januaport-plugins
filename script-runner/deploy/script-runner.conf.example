@@ -12,7 +12,7 @@ IMAGE_REPO=ghcr.io/januaport/script-runner
 # auf, auch wenn der Aktuator mit cwd / läuft (E1, Sonde im Plugins-Repo).
 COMPOSE_FILE=/opt/jnpt/plugins/script-runner/docker-compose.yml
 
-# Der vermittler; Sandbox und abholer startet Compose über depends_on mit.
+# Der vermittler; Sandboxen und abholer startet Compose über depends_on mit.
 SERVICE=script-runner
 
 ENV_FILE=/opt/jnpt/plugins/script-runner/.env
@@ -20,8 +20,8 @@ ENV_KEY=JNPT_SCRIPT_RUNNER_IMAGE
 
 # Der Docker-Healthcheck des vermittlers (JanuaPort/januaport#1069): Er hängt
 # nur im internen Netz jnpt_plugins und hat keinen Host-Port. healthy erst,
-# wenn der runtime-key da ist und eine Sandbox mit Seccomp-Modus 2 und unserem
-# Profil sich gemeldet hat. Eine falsch registrierte Runtime (runsc-jnpt)
+# wenn der runtime-key da ist, eine Sandbox mit Seccomp-Modus 2 und unserem
+# Profil sich gemeldet hat und kein gemeldeter Platz abweicht. Eine falsch registrierte Runtime (runsc-jnpt)
 # fällt so schon beim Hochfahren auf. Braucht Aktuator-Fassung 3.
 HEALTH_DOCKER=1
 
