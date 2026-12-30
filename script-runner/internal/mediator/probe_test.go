@@ -130,7 +130,7 @@ func newProbeRigOn(t *testing.T, x *storageAdapter) *probeRig {
 	t.Helper()
 	x.approve()
 	r := &probeRig{storageAdapter: x}
-	r.g = dialGuard(t, x.e.sock, "probe-rig", 2)
+	r.g = dialGuard(t, x.e.ersterSocket(), "probe-rig", 2)
 	r.base = x.cached(t)
 	r.pkg, r.commit = buildPackage(t, x.pin.Path, map[string]string{"jnpt-script.yaml": demoManifest, "main.py": probeMain})
 	r.servePk = r.pkg

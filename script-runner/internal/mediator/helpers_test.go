@@ -50,16 +50,22 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// toolPaar hält Token und Argumente eines Werkzeugaufrufs zusammen.
+type toolPaar struct{ auth, args string }
+
 // stubGateway ist Weg B: ein MCP-Server mit zwei Werkzeugen. Er zählt die
 // Aufrufe und hält den Authorization-Header fest.
 type stubGateway struct {
 	srv   *httptest.Server
 	calls atomic.Int64
 	// pad > 0: kartei_find liefert einen Text dieser Länge (Ergebnisgrenze, #1538).
-	pad  atomic.Int64
-	mu   sync.Mutex
-	auth []string
-	args []string
+	pad atomic.Int64
+	// echo: die Antwort trägt die Argumente des Aufrufs (#2321, Verwechslung).
+	echo  atomic.Bool
+	mu    sync.Mutex
+	auth  []string
+	args  []string
+	paare []toolPaar
 
 	// Kern-Stub für #1215 P2: /healthz meldet version (leer = Pfad unbekannt),
 	// /api/etl/stream ruft etl (nil = 404). healthz nimmt auch eine fertige
@@ -95,7 +101,13 @@ func newStubGateway(t *testing.T) *stubGateway {
 		g.calls.Add(1)
 		g.mu.Lock()
 		g.args = append(g.args, string(req.Params.Arguments))
+		if req.Extra != nil {
+			g.paare = append(g.paare, toolPaar{req.Extra.Header.Get("Authorization"), string(req.Params.Arguments)})
+		}
 		g.mu.Unlock()
+		if g.echo.Load() {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(req.Params.Arguments)}}}, nil
+		}
 		if n := g.pad.Load(); n > 0 {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: strings.Repeat("x", int(n))}}}, nil
 		}
@@ -310,9 +322,18 @@ func newEnvFx(t *testing.T, fx *fixture, pins []pinRow, opts ...envOpt) *env {
 		BusyWait:          3 * time.Second,
 		PollInterval:      20 * time.Millisecond,
 		CoreProbeInterval: 20 * time.Millisecond,
+		// Reichlich Speicher, damit nur die Tests zum Speicherschutz (#2321)
+		// von ihm abhängen, nie der Rechner, auf dem sie laufen.
+		MemAvailable: func() (int64, bool) { return 1 << 40, true },
 	}
 	for _, o := range opts {
 		o(&cfg)
+	}
+	// Die Ordner je Platz legt im Betrieb der Init-Dienst an (#2321).
+	for n := 1; n <= cfg.Plaetze; n++ {
+		if err := os.MkdirAll(filepath.Dir(e.platzSock(n)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	m, err := New(cfg)
 	if err != nil {
@@ -471,8 +492,8 @@ func dialGuard(t *testing.T, sock, instance string, seccomp int) *fakeGuard {
 	return dialGuardProfile(t, sock, instance, seccomp, contract.ProfileJnpt)
 }
 
-// dialGuardProfile meldet zusätzlich das Profil aus dem Selbsttest (F3 B2).
-func dialGuardProfile(t *testing.T, sock, instance string, seccomp int, profile string) *fakeGuard {
+// dialRoh verbindet, ohne ein hello zu senden.
+func dialRoh(t *testing.T, sock, instance string) *fakeGuard {
 	t.Helper()
 	var conn net.Conn
 	var err error
@@ -488,6 +509,13 @@ func dialGuardProfile(t *testing.T, sock, instance string, seccomp int, profile 
 	}
 	g := &fakeGuard{t: t, conn: conn, instance: instance}
 	t.Cleanup(func() { _ = conn.Close() })
+	return g
+}
+
+// dialGuardProfile meldet zusätzlich das Profil aus dem Selbsttest (F3 B2).
+func dialGuardProfile(t *testing.T, sock, instance string, seccomp int, profile string) *fakeGuard {
+	t.Helper()
+	g := dialRoh(t, sock, instance)
 	g.send(frame.Hello{Type: frame.TypeHello, Instance: instance, Isolation: contract.IsolationStandard, Seccomp: seccomp, Profile: profile})
 	return g
 }
@@ -540,9 +568,10 @@ func (g *fakeGuard) waitEOF() error {
 // Slots (V1). Das lokale Close allein bestätigt beides noch nicht.
 func (e *env) closeGuardAndWaitEOF(g *fakeGuard) {
 	e.t.Helper()
-	e.m.sb.mu.Lock()
-	sc := e.m.sb.current
-	e.m.sb.mu.Unlock()
+	h := e.m.sb.halter[0]
+	h.mu.Lock()
+	sc := h.current
+	h.mu.Unlock()
 	if sc == nil {
 		e.t.Fatal("keine Sandbox-Verbindung vor EOF")
 	}
@@ -559,9 +588,9 @@ func (e *env) closeGuardAndWaitEOF(g *fakeGuard) {
 	// serve schließt eof unmittelbar vor der Freigabe unter sb.mu. Auch
 	// diesen Schritt beobachten, bevor die nächste Verbindung entsteht.
 	for {
-		e.m.sb.mu.Lock()
-		free := e.m.sb.current == nil
-		e.m.sb.mu.Unlock()
+		h.mu.Lock()
+		free := h.current == nil
+		h.mu.Unlock()
 		if free {
 			return
 		}

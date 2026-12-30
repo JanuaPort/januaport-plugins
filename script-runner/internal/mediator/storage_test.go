@@ -61,7 +61,7 @@ type bundleFor struct {
 	contentType string
 }
 
-func newStorageAdapterFor(t *testing.T, bundle *bundleFor) *storageAdapter {
+func newStorageAdapterFor(t *testing.T, bundle *bundleFor, opts ...envOpt) *storageAdapter {
 	t.Helper()
 	x := &storageAdapter{}
 	x.clock.Store(time.Now().UTC().Truncate(time.Second).UnixNano())
@@ -123,7 +123,7 @@ func newStorageAdapterFor(t *testing.T, bundle *bundleFor) *storageAdapter {
 	if e = os.WriteFile(x.probeKeyPath, []byte(base64.StdEncoding.EncodeToString(probePub)+"\n"), 0o600); e != nil {
 		t.Fatal(e)
 	}
-	x.e = newEnv(t, nil, func(c *Config) { c.GatewayURL = server.URL; c.Now = x.now; c.ProbeKeyPath = x.probeKeyPath })
+	x.e = newEnv(t, nil, append([]envOpt{func(c *Config) { c.GatewayURL = server.URL; c.Now = x.now; c.ProbeKeyPath = x.probeKeyPath }}, opts...)...)
 	keys := t.TempDir()
 	x.keyPath = filepath.Join(keys, "runner-pins.pub")
 	if e = os.WriteFile(x.keyPath, []byte(base64.StdEncoding.EncodeToString(pub)+"\n"), 0600); e != nil {
@@ -289,8 +289,8 @@ func TestStorageExpiryWhileWaitingForSandbox(t *testing.T) {
 	x.approve()
 	g := dialGuard(t, x.e.sock, "held", 2)
 	p := x.cached(t)
-	held, ok := x.e.m.sb.acquire(make(chan struct{}), time.Second)
-	if !ok {
+	held, v := x.e.m.sb.acquire(make(chan struct{}), "", false, time.Second)
+	if v != vergabeOK {
 		t.Fatal("hold slot")
 	}
 	_ = held

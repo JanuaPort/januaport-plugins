@@ -57,7 +57,7 @@ func TestComposeMutationsAreCaught(t *testing.T) {
 		{"no-new-privileges fehlt am mediator", "    command: [\"mediator\"]\n    security_opt:\n      - no-new-privileges:true", "    command: [\"mediator\"]\n    security_opt:\n      - label=type:x"},
 		{"privileged", "    read_only: true\n", "    read_only: true\n    privileged: true\n"},
 		{"cap_add", "    cap_drop: [ALL]\n", "    cap_drop: [ALL]\n    cap_add: [SYS_ADMIN]\n"},
-		{"docker.sock", "      - sockets:/run/script-runner:ro\n", "      - sockets:/run/script-runner:ro\n      - /var/run/docker.sock:/var/run/docker.sock\n"},
+		{"docker.sock", sockelMount, "      - /var/run/docker.sock:/var/run/docker.sock\n" + sockelMount},
 		{"MCP-Host-Port", mediatorNetze, mediatorNetze + "    ports:\n      - \"8090:8090\"\n"},
 		{"Health-Port auf Loopback", mediatorNetze, mediatorNetze + "    ports:\n      - \"127.0.0.1:8091:8091\"\n"},
 		{"Host-Port am abholer", "    networks: [egress]\n", "    networks: [egress]\n    ports: [\"2222:22\"]\n"},
@@ -81,15 +81,15 @@ func TestComposeMutationsAreCaught(t *testing.T) {
 		{"pids_limit anders", "pids_limit: 128", "pids_limit: 4096"},
 		{"ipc fehlt", "    ipc: none\n", ""},
 		{"tmpfs ohne mode", "/work:size=64m,noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700", "/work:size=64m,noexec,nosuid,nodev"},
-		{"Socket-Ordner rw", "      - sockets:/run/script-runner:ro\n", "      - sockets:/run/script-runner\n"},
+		{"Socket-Ordner rw", sockelMount + "        target: /run/script-runner\n        read_only: true\n", sockelMount + "        target: /run/script-runner\n        read_only: false\n"},
 		{"Deploy-Key im mediator", "      - /run/jnpt/plugins/script-runner:/run/jnpt/plugins/script-runner:ro\n", "      - /run/jnpt/plugins/script-runner:/run/jnpt/plugins/script-runner:ro\n      - /run/jnpt/plugins/script-runner-git:/k:ro\n"},
 		{"abholer im jnpt_default", "  egress: {}\n", "  egress:\n    external: true\n    name: jnpt_default\n"},
 		{"read_only fehlt", "    read_only: true\n", "    read_only: false\n"},
 		// #1041: genau ein zusätzlicher Mount in der Sandbox, read-only; der
 		// vermittler schreibt Inhalte; Init legt nur die Wurzelordner an.
-		{"libs rw in der Sandbox", "      - type: volume\n        source: libs\n        target: /libs\n        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n", "      - libs:/libs\n"},
-		{"zweiter Zusatzmount in der Sandbox", "      - type: volume\n        source: libs\n        target: /libs\n        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n", "      - type: volume\n        source: libs\n        target: /libs\n        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n      - store:/var/lib/script-runner:ro\n"},
-		{"libs fehlt in der Sandbox", "      - type: volume\n        source: libs\n        target: /libs\n        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n", ""},
+		{"libs rw in der Sandbox", libsBlock, "      - &bibliotheken libs:/libs\n"},
+		{"zweiter Zusatzmount in der Sandbox", libsBlock, libsBlock + "      - store:/var/lib/script-runner:ro\n"},
+		{"libs fehlt in der Sandbox", libsBlock, "      - &bibliotheken store:/var/lib/script-runner:ro\n"},
 		{"libs an anderem Ort in der Sandbox", "        target: /libs\n", "        target: /opt/libs\n"},
 		{"Sandbox sieht ganzes Volume", "          subpath: ready\n", "          subpath: .\n"},
 		{"Sandbox sieht Staging", "          subpath: ready\n", "          subpath: staging\n"},
@@ -97,8 +97,8 @@ func TestComposeMutationsAreCaught(t *testing.T) {
 		{"Sandbox Langform beschreibbar", "        read_only: true\n", "        read_only: false\n"},
 		{"Unbekannter Mount-Schlüssel", "        source: libs\n", "        source: libs\n        surprise: true\n"},
 		{"Unbekannte Volume-Option", "          subpath: ready\n", "          subpath: ready\n          surprise: true\n"},
-		{"Bind-Mount statt Volume als libs", "      - type: volume\n        source: libs\n        target: /libs\n        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n", "      - /srv/libs:/libs:ro\n"},
-		{"libs im vermittler nur lesend", "      - libs:/libs\n", "      - type: volume\n        source: libs\n        target: /libs\n        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n"},
+		{"Bind-Mount statt Volume als libs", libsBlock, "      - &bibliotheken /srv/libs:/libs:ro\n"},
+		{"libs im vermittler nur lesend", "      - libs:/libs\n", "      - libs:/libs:ro\n"},
 		{"libs fehlt im vermittler", "      - libs:/libs\n", ""},
 		{"libs im abholer", "      - /run/jnpt/plugins/script-runner-git:/run/jnpt/plugins/script-runner-git:ro\n", "      - /run/jnpt/plugins/script-runner-git:/run/jnpt/plugins/script-runner-git:ro\n      - libs:/libs\n"},
 		{"libs benannt", "  libs: {}\n", "  libs:\n    name: jnpt_libs\n"},
@@ -120,6 +120,12 @@ func TestComposeMutationsAreCaught(t *testing.T) {
 // Anker in der ausgelieferten Compose für die Netz- und Healthcheck-Proben
 // (#1069). Sie stehen genau so in docker-compose.yml.
 const (
+	sandboxKopf = "  script-runner-sandbox: &sandbox\n"
+	// sockelMount und libsBlock sind die Mounts von Platz 1; die übrigen
+	// Plätze verweisen auf den libs-Mount per Anker (#2321).
+	sockelMount = "      - type: volume\n        source: sockets\n"
+	libsBlock   = "      - &bibliotheken\n        type: volume\n        source: libs\n        target: /libs\n" +
+		"        read_only: true\n        volume:\n          subpath: ready\n          nocopy: true\n"
 	mediatorNetze    = "    networks: [plugins]\n"
 	healthcheckBlock = "    healthcheck:\n" +
 		"      test: [\"CMD\", \"python3\", \"-I\", \"-c\", \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)\"]\n" +
@@ -153,7 +159,7 @@ func TestNoServiceButFetcherHasEgress(t *testing.T) {
 		"    read_only: true\n    cap_drop: [ALL]\n" +
 		"    mem_limit: 64m\n    pids_limit: 32\n"
 	insert := func(netz string) string {
-		return strings.Replace(base, "  script-runner-sandbox:\n", helper+netz+"\n  script-runner-sandbox:\n", 1)
+		return strings.Replace(base, sandboxKopf, helper+netz+"\n"+sandboxKopf, 1)
 	}
 	for name, netz := range map[string]string{
 		"eigenes Netz":    "    networks: [egress]\n",
@@ -465,7 +471,7 @@ func TestSandboxLibsMountIsTheOnlyExtraMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := c.Services[sandbox]
-	if want := []string{"sockets:/run/script-runner:ro", "libs:/libs:ro:subpath=ready:nocopy"}; !slices.Equal(s.Volumes, want) {
+	if want := []string{"sockets:/run/script-runner:ro:subpath=platz-1:nocopy", "libs:/libs:ro:subpath=ready:nocopy"}; !slices.Equal(s.Volumes, want) {
 		t.Fatalf("Mounts der Sandbox = %v, want %v", s.Volumes, want)
 	}
 	if len(s.Tmpfs) != 2 {
