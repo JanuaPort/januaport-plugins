@@ -142,6 +142,7 @@ func TestWaechterW5EndeKlassen(t *testing.T) {
 // W6: abgeschnittener Rahmen auf fd 3. Der Lauf endet mit fester Klasse, die
 // Instanz endet fristgerecht, der nächste Lauf ist grün.
 func TestWaechterW6AbgeschnittenerRahmen(t *testing.T) {
+	waechterBereit(t)
 	nurPlatz1(t)
 	for _, modus := range []string{"kopf", "koerper"} {
 		t.Run(modus, func(t *testing.T) {
@@ -179,6 +180,7 @@ func neueInstanzBinnen(t *testing.T, vorher int, frist time.Duration) {
 // Dauer wird nur nach oben begrenzt: ein Wächter, der früher endet, ist
 // ebenso gültig.
 func TestWaechterW7DockerStopWaehrendLauf(t *testing.T) {
+	waechterBereit(t)
 	nurPlatz1(t)
 	const frist = 3 // Sekunden, docker stop -t
 	name := project + sandboxContainer
@@ -270,6 +272,7 @@ func starteLangenLauf(t *testing.T, ctx context.Context) <-chan laufEnde {
 // binnen Frist, eine neue Instanz und ein grüner Folgelauf; die gemessene
 // Klasse steht in contract/waechter.md.
 func TestWaechterW8PidsErschoepft(t *testing.T) {
+	waechterBereit(t)
 	nurPlatz1(t)
 	for _, modus := range []string{"lebend", "zombie"} {
 		t.Run(modus, func(t *testing.T) {
