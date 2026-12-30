@@ -7,6 +7,10 @@
   daraus im Fenster Anzeigename, Beschreibung und Eingabefelder. Wirkung beim Betreiber: keine; ein Manifest mit
   sehr großem Schema startet im Fenster ohne Eingabefelder wie bisher.
 
+- **JanuaPort/januaport#2307** — App-Dienst: Wer sich an einer App abmeldet und den Tab sofort schließt, ist
+  jetzt auch am Gateway abgemeldet. Bisher konnte die Sitzung dort bis zu 15 Minuten Leerlauf stehen bleiben;
+  der App-Dienst nahm sie schon vorher nicht mehr an. Wirkung beim Betreiber: keine, nichts umzustellen.
+
 ## 1.6.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179, #2245)
 
 **Beim Update: Die neue `docker-compose.yml` muss mit ausgerollt werden, ein

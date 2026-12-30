@@ -30,6 +30,10 @@ MUTATIONS = [
         ('context.WithTimeout(context.WithoutCancel(ctx), packageFlightTimeout)', 'context.WithTimeout(ctx, packageFlightTimeout)')]),
     ("H-a Flight ohne eigene Frist", "internal/apphost/apphost.go", [
         ('context.WithTimeout(context.WithoutCancel(ctx), packageFlightTimeout)', 'context.WithCancel(context.WithoutCancel(ctx))')]),
+    ("Widerruf am Browser", "internal/apphost/apphost.go", [
+        ('context.WithTimeout(context.WithoutCancel(r.Context()), revokeTimeout)', 'context.WithTimeout(r.Context(), revokeTimeout)')]),
+    ("Widerruf ohne eigene Frist", "internal/apphost/apphost.go", [
+        ('context.WithTimeout(context.WithoutCancel(r.Context()), revokeTimeout)', 'context.WithCancel(context.WithoutCancel(r.Context()))')]),
     ("H2 parallele Abrufe derselben App", "internal/apphost/apphost.go", [
         ('flight := h.flights[app]; flight != nil {', 'flight := h.flights[app]; flight != nil && false {')]),
     ("H2 wartende Anfrage ignoriert Abbruch", "internal/apphost/apphost.go", [

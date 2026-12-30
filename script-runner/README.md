@@ -702,7 +702,8 @@ auch bei Gateway-Antworten. Apps-Hosts gehören nie in eine Admin-Trusted-Origin
 und übernimmt nur MIME-/MCP-Protokollheader. Browser-Cookies, Authorization,
 Forwarded- und X-Jnpt-Header gehen nicht weiter; Gateway-Cookies kommen nicht
 zurück. 401 löscht die lokale Sitzung und das Cookie. Logout widerruft über
-`exchange {revoke}`. Es gibt keine Gateway-Redirects und keinen Umgebungsproxy.
+`exchange {revoke}`, auch wenn der Browser die Verbindung dabei trennt; dieser Aufruf
+endet nach höchstens 10 Sekunden. Es gibt keine Gateway-Redirects und keinen Umgebungsproxy.
 Ein `/mcp`-Aufruf hat keine 30-Sekunden-Grenze mehr (Werkzeuge laufen bis zur Wandzeit,
 höchstens 24 h): Der Proxy hat einen eigenen Client ohne Gesamtfrist, die Obergrenze
 ist die Wandzeit-Decke des Vertrags plus eine Minute, und ein Abbruch des Browsers

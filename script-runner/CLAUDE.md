@@ -1544,6 +1544,9 @@ blockiert. Laufende Abrufe zählen zur Cache-Grenze und werden nicht verdrängt.
 Die Sitzungstabelle bleibt auf 4096 Einträge begrenzt: zuerst abgelaufene entfernen,
 bei weiter voller Tabelle den frühesten Ablauf verdrängen, statt Anmeldungen mit
 503 zu sperren. Das Erneuern eines vorhandenen Tokens verdrängt keine andere Sitzung.
+Der Widerruf beim Abmelden hängt nicht am Browser (#2307): `context.WithoutCancel` plus
+eigene 10-Sekunden-Frist (`revokeTimeout`). Die lokale Sitzung ist vorher gelöscht, ein
+abgebrochener Widerruf ließe sich deshalb nicht wiederholen.
 
 **`/mcp`-Proxy ohne 30-s-Grenze (#1424):** Der Proxy hat einen eigenen `proxyClient`
 ohne `Client.Timeout`; der 30-s-`client` bedient nur Paketabruf und Anmeldung.
@@ -1613,6 +1616,7 @@ Live-Zeiger des Kerns, bis jemand handelt; der Kern prüft deshalb früh (andere
 | Origin, Headerfilter, Bodygrenze, 401 und Geheimnisfreiheit | `TestInvariant7ProxyAtHTTP`, `TestLogsNeverContainCredentialsOrQuery` |
 | `/mcp` ohne 30-s-Grenze: langsame Header und verzögerter Körper kommen vollständig an; Frist ist die Obergrenze; Browser-Abbruch bricht den Upstream ab; Kopierfehler geloggt ohne Inhalt; gleiche Netz-Vorgaben wie der Paket-Client (#1424) | `TestProxySlowHeadersOutlastPackageClientDeadline`, `TestProxySlowBodyArrivesComplete`, `TestProxyDeadlineBoundsHeaderWait`, `TestProxyBrowserAbortCancelsUpstream`, `TestProxyCopyFailureIsLoggedWithoutContent`, `TestProxyCompleteCallLogsNoCopyFailure`, `TestProxyClientKeepsNetworkRestrictions`, `TestProxyDefaultDeadlineCoversContractMaxWall`, `TestProxyTransportExplicitTCPUnderMultipathEnvironment` |
 | Getrennte Listener und Abmeldung | `TestStaticLogoutAndRelaySeparationAtHTTP` |
+| Widerruf beim Abmelden kommt auch bei getrenntem Browser am Kern an; eigene Frist 10 s (#2307) | `TestLogoutRevokeSurvivesBrowserDisconnectAtHTTP`, `TestLogoutRevokeIsSentAfterEarlyDisconnect`, `TestLogoutRevokeOwnDeadlineAtHTTP` |
 | ETag, Widerruf und Schlüsselrotation | `TestCacheETagRevocationAndKeyRotationAtHTTP` |
 | Genau Apps-Netz, genau ein Schlüsselmount, Box-Gleichheit | `TestInvariant10ApphostNetworkAndMounts` |
 | Wirkliche Netztrennung und Caddy | `TestInvariant10RealNetworkIsolation`, `TestInvariant11RealCaddy` (Docker-Probe) |

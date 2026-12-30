@@ -26,6 +26,10 @@ const csp = "default-src 'self'; script-src 'self'; connect-src 'self'; frame-an
 
 const packageFlightTimeout = 30 * time.Second
 
+// revokeTimeout begrenzt den Widerruf beim Abmelden, der nicht am Browser hängt
+// (JanuaPort/januaport#2307).
+const revokeTimeout = 10 * time.Second
+
 // maxLoads begrenzt, wie viele Pakete zugleich gelesen und geprüft werden: Eines an der
 // Grenze braucht bis zu 95 MiB, der Behälter hat 256 MB (JanuaPort/januaport#2245).
 const maxLoads = 2
@@ -499,7 +503,11 @@ func (h *Host) logout(w http.ResponseWriter, r *http.Request, app, key string) {
 	delete(h.sessions, token)
 	h.mu.Unlock()
 	b, _ := json.Marshal(map[string]string{"revoke": token})
-	resp, e := h.request(r.Context(), "POST", "/internal/apps/exchange", key, b)
+	// Die Sitzung ist hier schon gelöscht, ein zweiter Versuch also nicht möglich:
+	// Trennt der Browser, muss der Widerruf trotzdem beim Kern ankommen.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), revokeTimeout)
+	defer cancel()
+	resp, e := h.request(ctx, "POST", "/internal/apps/exchange", key, b)
 	if e != nil {
 		status(w, 502)
 		return
