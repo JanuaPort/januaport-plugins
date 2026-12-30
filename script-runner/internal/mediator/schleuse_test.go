@@ -236,6 +236,28 @@ func TestSchleuseSchreibfristJeAntwort(t *testing.T) {
 	frei(t, s)
 }
 
+// Die Frist läuft ab dem ersten geschriebenen Byte: Ein langsames Kodieren
+// davor kostet das Ergebnis nicht.
+func TestSchleuseSchreibfristBeginntMitDemSchreiben(t *testing.T) {
+	s := newAusgabeSchleuse(200 * time.Millisecond)
+	srv := httptest.NewServer(s.huelle(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := s.belegen(r.Context(), contract.MaxOutputBytes); err != nil {
+			t.Error(err)
+		}
+		time.Sleep(400 * time.Millisecond)
+		_, _ = io.WriteString(w, "ok\n")
+	})))
+	t.Cleanup(srv.Close)
+	res, err := http.Post(srv.URL, "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if body, err := io.ReadAll(res.Body); err != nil || string(body) != "ok\n" {
+		t.Fatalf("Antwort = %q, %v", body, err)
+	}
+}
+
 // Die Frist gilt je Antwort: Die nächste Anfrage auf derselben Verbindung
 // erbt sie nicht.
 func TestSchleuseSchreibfristBleibtNichtAnDerVerbindung(t *testing.T) {
