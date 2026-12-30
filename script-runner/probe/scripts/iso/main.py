@@ -26,6 +26,7 @@ LIBC.shmat.restype = ctypes.c_void_p
 LIBC.syscall.restype = ctypes.c_long
 IPC_CREAT = 0o1000
 PTRACE_ATTACH, PTRACE_DETACH = 16, 17
+PR_SET_PTRACER, PR_SET_PTRACER_ANY = 0x59616D61, ctypes.c_ulong(-1)
 SYS_PROCESS_VM_READV, SYS_PIDFD_SEND_SIGNAL, SYS_PIDFD_OPEN = 310, 424, 434
 SOCKET = "/run/script-runner/sandbox.sock"
 ORDNER = ("/work", "/tmp", "/dev/shm")
@@ -237,6 +238,10 @@ def main():
     modus = eingabe["modus"]
     marke = eingabe["marke"][::-1]
     gelegt, halten = [], []
+    if modus == "legen":
+        # Nur das Opfer im falschen Aufbau: Yama (ptrace_scope=1, etwa Ubuntu) sperrt sonst fremden Speicher auch dort,
+        # und der Kanal „mem“ wäre nie gegengeprüft. Ohne Yama ein folgenloser Fehler.
+        LIBC.prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0)
     if modus in ("halten", "legen"):
         gelegt, halten = legen(marke)
     if modus == "legen":
