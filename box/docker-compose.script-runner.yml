@@ -32,10 +32,10 @@ services:
     read_only: true
     cap_drop: [ALL]
     user: "65532:65532"
-    # Grenzen (JanuaPort/januaport#1785): Go-Dienst ohne eigenen Speicher außer
-    # Zustand, Wheel-Entpacken und Strom-Stücken (je 256 KiB); pids_limit zählt
-    # Threads.
-    mem_limit: 512m
+    # Grenzen (JanuaPort/januaport#1785): pids_limit zählt Threads. mem_limit und
+    # GOMEMLIMIT tragen acht größte Läufe zugleich (#2321, A6, Messwerte in
+    # doc/plaetze.md).
+    mem_limit: 1g
     pids_limit: 256
     environment:
       JNPT_GATEWAY_URL: ${JNPT_GATEWAY_URL:-http://jnpt:8484}
@@ -44,7 +44,7 @@ services:
       # aus der .env; „Skripte gleichzeitig“ begrenzt der Admin im Gateway.
       JNPT_SCRIPT_RUNNER_PLAETZE: "8"
       # Räumt vor mem_limit auf; große Pakete brauchen das (JanuaPort/januaport#2179).
-      GOMEMLIMIT: 400MiB
+      GOMEMLIMIT: 800MiB
     volumes:
       # runtime-key, pins.json und der öffentliche Prüfschlüssel der
       # Probe-Freigabe (probe-grant.pub, #2110); ein ORDNER-Mount, damit eine
