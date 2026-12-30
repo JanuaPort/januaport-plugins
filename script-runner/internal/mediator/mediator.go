@@ -188,7 +188,7 @@ func (m *Mediator) accept(lns []*net.UnixListener) error {
 	err := <-ende
 	closeAll(lns)
 	for range len(lns) - 1 {
-		<-ende
+		err = errors.Join(err, <-ende)
 	}
 	return err
 }
