@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -212,11 +213,43 @@ func Result(r Run, output []byte) *mcp.CallToolResult {
 	}
 	text := strings.ToValidUTF8(string(output), "�")
 	res.Content = []mcp.Content{&mcp.TextContent{Text: text}}
-	var obj map[string]any
-	if json.Unmarshal(output, &obj) == nil && obj != nil {
-		res.StructuredContent = obj
+	if strings.HasPrefix(strings.TrimLeft(text, " \t\r\n"), "{") {
+		raw := output
+		if !utf8.Valid(raw) {
+			raw = []byte(text)
+		}
+		// Die Ausgabe selbst statt eines geparsten Abbilds: Das kostete bei
+		// vielen kleinen Werten ein Vielfaches ihrer Länge (#2321).
+		if json.Valid(raw) && zahlenLesbar(raw) {
+			res.StructuredContent = json.RawMessage(raw)
+		}
 	}
 	return res
+}
+
+// zahlenLesbar weist in gültigem JSON Zahlen jenseits von float64 ab: Der
+// Empfänger läse sonst das ganze Ergebnis nicht.
+func zahlenLesbar(raw []byte) bool {
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case c == '"':
+			for i++; raw[i] != '"'; i++ {
+				if raw[i] == '\\' {
+					i++
+				}
+			}
+		case c == '-' || (c >= '0' && c <= '9'):
+			ende := i + 1
+			for ende < len(raw) && strings.IndexByte("0123456789+-.eE", raw[ende]) >= 0 {
+				ende++
+			}
+			if _, err := strconv.ParseFloat(string(raw[i:ende]), 64); err != nil {
+				return false
+			}
+			i = ende - 1
+		}
+	}
+	return true
 }
 
 var errorTypeRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]{0,100}$`)
