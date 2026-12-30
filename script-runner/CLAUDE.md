@@ -77,7 +77,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/store/store.go`, `internal/store/wheels.go`, `internal/store/desktop.go` | Senke: Tree-Walk mit Hash-Nachrechnung jedes Objekts (M5); `LoadSkippingWheels`, `ListWheels`, `CopyBlob` für lokale Wheels (#1041), `DesktopPackage` für Desktop-Pakete (#1165) |
 | [laufkern/libs](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a) | Bibliothekskern. `internal/mediator/libs.go` verbindet ihn mit Pins und Git-Store. |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Halter je Platz (V1), Lauf, Weg B |
-| `internal/mediator/plaetze.go` | Platzvergabe, Zustand je Platz, Speicherschutz, ein Skript nicht neben sich ([doc/plaetze.md](doc/plaetze.md)) |
+| `internal/mediator/plaetze.go` | Platzvergabe, Zählung bis zur Auslieferung, Zustand je Platz, Speicherschutz, ein Skript nicht neben sich ([doc/plaetze.md](doc/plaetze.md)) |
 | `internal/mediator/schleuse.go` | Ausgabe-Schleuse: große Ergebnisse nacheinander, Schreibfrist je Antwort, keine Stapel-Anfragen (#2321) |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Opener je Lauf, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
 | `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
@@ -897,7 +897,7 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    `TestComposeUnknownAndForbiddenKeysPerService`. **Ressourcengrenzen (#1785):**
    Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
    `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
-   vermittler 1g/256 (#2321, [Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
+   vermittler 1536m/256 (#2321, [Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
    abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
    unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
    dazu `GOMEMLIMIT` 600 bzw. 400 MiB (#2179, #2321, `TestPaketpruefungHatSpeicherziel`): Beide
@@ -986,7 +986,10 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
     Ausgabe-Schleuse (`internal/mediator/schleuse.go`): Belegt wird vor
     `contract.Result`, freigegeben erst von der HTTP-Hülle nach der Antwort.
     Wer die Ausgabe an anderer Stelle kopiert oder parst, umgeht sie;
-    `contract.Result` parst sie deshalb nicht. Regeln und Messwerte:
+    `contract.Result` parst sie deshalb nicht. **Ein Lauf zählt in der
+    Platzvergabe, bis seine Antwort hinaus ist** (`ausgabeSchleuse.beiEnde` →
+    `platzPool.geliefert`): Sonst sammeln sich fertige Ergebnisse ohne Grenze.
+    Regeln und Messwerte:
     [doc/plaetze.md](doc/plaetze.md#speicher-des-vermittlers).
 
 ## Lauf-Protokoll (#1041 P2)

@@ -170,10 +170,12 @@ eigener Nutzerkennung, eigenen Arbeitsordnern und eigenem Socket.
   freien Speicher, das achte 4,25 GiB. Sonst antwortet der Läufer `busy`. Läuft
   nichts, startet das Skript immer. Bei acht Plätzen kommen im schlimmsten Fall
   4 GiB für die Sandboxen zum bisherigen Bedarf hinzu. Der Vermittler darf
-  seit den acht Plätzen bis 1 GiB belegen (vorher 512 MiB).
+  seit den acht Plätzen bis 1,5 GiB belegen (vorher 512 MiB). Das ist eine
+  Decke, keine Reservierung.
 - **Große Ausgaben:** Der Vermittler liefert große Ergebnisse nacheinander aus,
-  zusammen höchstens 16 MiB auf einmal. Der Platz des Laufs ist dabei schon
-  frei. Enden mehrere Läufe mit Ausgaben nahe der Obergrenze von 16 MiB kurz vor
+  zusammen höchstens 16 MiB auf einmal. Bis sein Ergebnis abgeholt ist,
+  zählt ein Lauf weiter zu den acht: Warten acht Ergebnisse, antwortet der
+  Läufer auf weitere Aufrufe nach 3 Sekunden `busy`. Enden mehrere Läufe mit Ausgaben nahe der Obergrenze von 16 MiB kurz vor
   ihrer Wandzeit, können die hinteren zu spät beim Gateway sein. Mit der
   Ausgabe-Grenze der Gateway-Vorgabe (1 MiB) tritt das nicht auf.
   ([Messwerte](doc/plaetze.md#speicher-des-vermittlers))

@@ -70,9 +70,19 @@ sperrt nicht.
 Reihenfolge:
 
 1. Gesamtsicht der Isolation,
-2. dasselbe Skript läuft nicht schon (außer mit Kopfzeile),
-3. Speicherschutz,
-4. freie, angemeldete Instanz.
+2. weniger belegte Läufe als Plätze (unten),
+3. dasselbe Skript läuft nicht schon (außer mit Kopfzeile),
+4. Speicherschutz,
+5. freie, angemeldete Instanz.
+
+**Ein Lauf zählt, bis sein Ergebnis ausgeliefert ist** (R1). Belegt ist, was
+arbeitet (noch kein EOF) oder dessen Antwort noch nicht hinaus ist, jeder Lauf
+einmal. So liegen nie mehr Ergebnisse im vermittler, als es Plätze gibt. Frei
+gibt die HTTP-Hülle der Ausgabe-Schleuse: genau einmal, wenn die Antwort
+geschrieben ist, bei Abbruch, an der Schreibfrist und per Panik, auch für jedes
+Ende ohne Ausgabe. Kleine Ergebnisse sind praktisch sofort hinaus. Nur diese
+Zählung bleibt stehen: Name des Skripts und Speicherschutz werden mit dem EOF
+frei, ein fertiges Ergebnis braucht keine 512 MiB.
 
 Ein Aufruf wartet insgesamt höchstens `BusyWait` (3 s), danach `busy`. An den
 Skriptcode ging dann nichts. **`BusyWait` nicht erhöhen:** Das Lauf-Token endet
@@ -102,8 +112,9 @@ Grenzen der Regel:
 ## Speicher des vermittlers
 
 Der vermittler hält je Lauf Auftrag, Werkzeugantworten und Ausgabe im
-Speicher und kodiert das Ergebnis für das Gateway. `mem_limit` ist `1g`,
-`GOMEMLIMIT` 600 MiB (vor den acht Plätzen 512 MiB und 400 MiB).
+Speicher und kodiert das Ergebnis für das Gateway. `mem_limit` ist `1536m`
+(eine Decke, keine Reservierung), `GOMEMLIMIT` 600 MiB (vor den acht Plätzen
+512 MiB und 400 MiB).
 
 **Ausgabe-Schleuse** (`internal/mediator/schleuse.go`): Ein Lauf darf die
 anderen nicht mitreißen. Große Ergebnisse werden deshalb nacheinander kodiert
@@ -115,8 +126,8 @@ und ausgeliefert.
 - Belegt wird vor `contract.Result`, frei gibt die HTTP-Hülle um den
   MCP-Handler, wenn die Antwort geschrieben oder die Anfrage beendet ist, auch
   per Panik. Das SDK kodiert erst nach der Rückkehr des Handlers.
-- Der Platz ist beim Warten schon frei. Das Warten endet mit dem Abbruch der
-  Anfrage.
+- Die Instanz ist beim Warten schon beendet; der Lauf zählt weiter (oben,
+  Vergabe). Das Warten endet mit dem Abbruch der Anfrage.
 - Je Antwort gilt ab ihrem ersten Byte eine Schreibfrist von 30 s. Ein
   Gateway, das nicht abholt, hält die Schleuse nicht länger.
 - Fehlerergebnisse tragen keine Ausgabe und warten nicht.
@@ -132,14 +143,25 @@ Ergebnis liest, erhält dieselben Werte wie vorher.
 
 Gemessen mit `probe/speicher_test.go` (runc, cgroup v1, 4 CPUs; acht Läufe
 zugleich, je Lauf größter Pin-Ordner 4 MiB, 250 kB Eingabe, zwei
-Werkzeugantworten knapp unter 8 MiB, 16 MiB Ausgabe). „Höchstwert“ ist der der
-cgroup des vermittlers bei `mem_limit` 1g:
+Werkzeugantworten knapp unter 8 MiB, 16 MiB Ausgabe). Werte: Höchstwert der
+cgroup des vermittlers **ohne Dateicache**, alle 10 ms abgetastet (eine kürzere
+Spitze kann durchrutschen; der Abtaster zählt sich mit). Die Sonde wird rot,
+wenn weniger als 15 % bis `mem_limit` frei bleiben. „Wellen“: fünf Wellen zu
+acht mit `escape`, `busy` wird wiederholt.
+
+| `mem_limit` | `text` | `escape` | `zahlen` | Wellen |
+|---|---|---|---|---|
+| 1536m (ausgeliefert, zwei Läufe) | 575 bis 603 MiB | 885 bis 938 MiB | 603 bis 604 MiB | 1038 bis 1063 MiB (höchstens 69 %) |
+| 1536m ohne die Zählung bis zur Auslieferung (R1) | — | — | — | 1380 MiB (89 %), Läufe mit `limit/sandbox_lost` |
+| 1g | 569 MiB | 995 MiB (97 %) | 603 MiB | **beendet** |
+
+Frühere Stände bei `mem_limit` 1g (Höchstwert der cgroup):
 
 | Stand | `text` | `escape` | `zahlen` |
 |---|---|---|---|
 | Schleuse, geparstes Abbild, `GOMEMLIMIT` 800 MiB | 589 MiB | **beendet** | 801 MiB |
 | dazu Ausgabe selbst als `structuredContent` | 575 MiB | **beendet** | 610 MiB |
-| dazu `GOMEMLIMIT` 600 MiB (ausgeliefert) | 536 MiB | 903 MiB | 599 MiB |
+| dazu `GOMEMLIMIT` 600 MiB | 536 MiB | 903 MiB | 599 MiB |
 
 Ohne Schleuse beendete der Kernel den vermittler schon bei zwei `escape`- oder
 drei `zahlen`-Ergebnissen dieser Größe. `escape` ist ein JSON-Objekt voller
@@ -150,7 +172,8 @@ JSON-Objekt mit Millionen kleiner Werte.
 **Lieferzeit** eines 16-MiB-Ergebnisses vom Skriptende bis zum letzten Byte
 (Test auf demselben Rechner, ohne Nebenlast): `text` 0,2 s, `zahlen` 0,9 s,
 `escape` 3,3 s. In der Sonde kam von acht gleichzeitigen das letzte nach 2 s,
-8 s und 32 s.
+8 s und 32 s. Die 40 `escape`-Läufe der Wellen dauerten 173 bis
+231 s, weil neue Läufe auf die Auslieferung der vorigen warten.
 
 **Benannte Grenze.** Lauf-Token und Relay des Gateways enden 5 s nach der
 Wandzeit. Enden mehrere Läufe mit Ausgaben nahe 16 MiB kurz davor, passen die
@@ -226,10 +249,11 @@ Nach außen heißt es „getrennte Container“, nie „vollständig getrennt“
 | Keine Vermischung von Eingabe, Werkzeugantwort, Ausgabe, Log, Token | `TestAchtGleichzeitigeLaeufeBleibenGetrennt` (mit `-race`) |
 | Zweite Verbindung, Abbruch, Absturz, Wandzeit treffen nur den eigenen Lauf | `TestZweiteVerbindungKostetNurDenEigenenLauf`, `TestAbbruchUndAbsturzLassenDieAnderenLaufen`, `TestWandzeitEinesLaufsLaesstDieAnderenLaufen`; Sonde `TestZweiteVerbindungNebenEinemAnderenLauf` |
 | Gesamtsicht der Isolation | `TestEinSchlechterPlatzSperrtDenGanzenLaeufer`, `TestGuterDannSchlechterPlatzSperrt`, `TestFehlenderPlatzSperrtNicht`; Sonde `TestEinSchlechterPlatzSperrtDenGanzenStack` |
+| Ein Lauf zählt bis zur Auslieferung | `TestNichtAusgelieferteErgebnisseSperrenDenNeuntenLauf`, `TestPlatzZaehltBisEOFUndAuslieferung`, `TestJedesEndeGibtDiePlatzzaehlungFrei`, `TestAusgabeWartetAnDerSchleuseUndDerLaufZaehltWeiter`, `TestSchleuseBeiEnde`; Sonde `TestVermittlerSpeicherUnterWellen` |
 | Zählen und Belegen ein Schritt | `TestSpeicherschutzBeiGleichzeitigenStarts`, `TestSpeicherschutzPrueftErneut`, `TestSpeicherReicht`, `TestParseMemAvailable` |
 | Dasselbe Skript, Probelauf | `TestGleichesSkriptNurMitKopfzeileZugleich`, `TestNameIstNachDemEndeWiederFrei`, `TestProbelaufZaehltUnterDemBasisSkript`, `TestParseRunHeadersParallel` |
 | Betriebsart | `TestPlaetzeEnv`, `TestRunInitSocketOrdner`, `TestOhneAngabeEinPlatzAmAltenSocket`, `TestPlatzBetriebOeffnetDenAltenSocketNicht`, `TestPlaetzeAusserhalbDerGrenzen`, `TestToolsListMeldetPlaetzeNurAbZwei`; Sonde `TestAlteComposeMitNeuemImageEinPlatz` |
-| Speicher des vermittlers, alle acht Ergebnisse kommen an | Sonde `TestVermittlerSpeicherUnterAchtGroesstenLaeufen` |
+| Speicher des vermittlers mit 15 % Abstand, alle Ergebnisse kommen an | Sonden `TestVermittlerSpeicherUnterAchtGroesstenLaeufen`, `TestVermittlerSpeicherUnterWellen` |
 | Schleuse: Gewicht, Reihenfolge, Abbruch im Warten, Freigabe, Schreibfrist, Stapel | `internal/mediator/schleuse_test.go` |
 | `structuredContent`: Regeln und Schreibweise | `TestStructuredContentNurBeiLesbaremObjekt`, `TestStructuredContentBehaeltDieSchreibweise`, `TestResultParstDieAusgabeNicht` |
 | Compose je Platz | `TestShippedComposeHasEightSlots`, `TestEverySlotIsCheckedOnItsOwn`, `TestSlotCountMatchesMediator`, `TestDockerfileHasUserPerSlot` |
