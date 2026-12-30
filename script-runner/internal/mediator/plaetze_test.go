@@ -327,12 +327,13 @@ func TestProbelaufZaehltUnterDemBasisSkript(t *testing.T) {
 	}
 	jobs := make(chan frame.Job, 1)
 	release := make(chan struct{})
+	erster := r.g
 	r.gUsed = true
 	go func() {
-		jobs <- r.g.job()
+		jobs <- erster.job()
 		<-release
-		r.g.exited(0)
-		_ = r.g.conn.Close()
+		erster.exited(0)
+		_ = erster.conn.Close()
 	}()
 	probe := make(chan *mcp.CallToolResult, 1)
 	grant := freigabe()
@@ -614,6 +615,14 @@ func runnerMeta(t *testing.T, e *env) map[string]any {
 
 func pruefeGesperrt(t *testing.T, e *env) {
 	t.Helper()
+	// Erst wenn der Abgleich die Pins kennt, heißt die Abweisung refused/state.
+	deadline := time.Now().Add(5 * time.Second)
+	for pins, _ := runnerMeta(t, e)["pins"].([]any); len(pins) < 2; pins, _ = runnerMeta(t, e)["pins"].([]any) {
+		if time.Now().After(deadline) {
+			t.Fatal("Pins nicht geladen")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	res := e.listTools()
 	if len(res.Tools) != 0 {
 		t.Fatalf("Werkzeuge trotz Sperre: %d", len(res.Tools))

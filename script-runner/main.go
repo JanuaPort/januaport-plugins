@@ -1,12 +1,12 @@
 // Command script-runner ist der Beisteller „Skript-Läufer“ für JanuaPort
 // Ein Binary für vier dauerhafte Dienste (apphost optional) und Volume-Init.
 //
-//	script-runner mediator   vermittler: MCP-Server für das Gateway, Senke, Slot
+//	script-runner mediator   vermittler: MCP-Server für das Gateway, Senke, Plätze
 //	script-runner guard [--kanal stdio]  Wächter: PID 1 der Sandbox, genau ein Lauf je Instanz
 //	script-runner sandbox go|rs  Wächter der Sandbox nach Schalter: go = guard, rs = Rust-Wächter (#1923)
 //	script-runner fetcher    abholer: prüft Pins gegen den Standard-Zweig und holt Objekte per ssh in den Store
 //
-//	script-runner init-libs  bereitet das Bibliotheks-Volume vor dem Sandbox-Start vor
+//	script-runner init-libs  bereitet Bibliotheks- und Socket-Ordner vor dem Sandbox-Start vor
 //	script-runner apphost    geprüfte Browser-Apps und privates tls-ask-Relay
 package main
 
@@ -40,8 +40,12 @@ const (
 	socketPath   = "/run/script-runner/sandbox.sock"
 	storeDir     = "/var/lib/script-runner"
 	libsDir      = "/libs/ready"
-	mcpAddr      = ":8090"
-	healthAddr   = ":8091"
+	socketsDir   = "/run/script-runner"
+	// plaetzeEnv nennt die Zahl der Plätze (JanuaPort/januaport#2321). Sie steht
+	// fest in der Compose; ohne sie gilt ein Platz am socketPath.
+	plaetzeEnv = "JNPT_SCRIPT_RUNNER_PLAETZE"
+	mcpAddr    = ":8090"
+	healthAddr = ":8091"
 )
 
 func main() {
@@ -73,8 +77,8 @@ func main() {
 	case "fetcher":
 		os.Exit(runFetcher())
 	case "init-libs":
-		if err := initLibs("/libs"); err != nil {
-			fmt.Fprintln(os.Stderr, "Bibliotheksordner nicht vorbereitet")
+		if err := runInit("/libs", socketsDir); err != nil {
+			fmt.Fprintln(os.Stderr, "Bibliotheks- oder Socket-Ordner nicht vorbereitet")
 			os.Exit(1)
 		}
 		return
@@ -123,6 +127,33 @@ func runApphost() int {
 	return code
 }
 
+// runInit bereitet vor den Sandboxen die Bibliotheks-Ordner vor und, mit
+// Plätzen, je Platz den Ordner seines Sockets: vom vermittler beschreibbar, für
+// die Sandbox nur zum Verbinden. Ohne Angabe (alte Compose) hat der Init keinen
+// Socket-Mount und rührt ihn nicht an.
+func runInit(libsRoot, socketsRoot string) error {
+	plaetze, err := plaetzeFromEnv()
+	if err != nil {
+		return err
+	}
+	if err := initLibs(libsRoot); err != nil {
+		return err
+	}
+	for n := 1; n <= plaetze; n++ {
+		if err := ensureDir(filepath.Join(socketsRoot, "platz-"+strconv.Itoa(n)), 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureDir(path string, mode os.FileMode) error {
+	if err := os.MkdirAll(path, mode); err != nil {
+		return err
+	}
+	return os.Chmod(path, mode)
+}
+
 // initLibs runs as 65532 on the full libs mount, before a subpath mount can
 // resolve ready. It is idempotent and preserves existing prepared libraries.
 func initLibs(root string) error {
@@ -130,11 +161,7 @@ func initLibs(root string) error {
 		name string
 		mode os.FileMode
 	}{{"ready", 0o755}, {"staging", 0o700}} {
-		path := filepath.Join(root, dir.name)
-		if err := os.MkdirAll(path, dir.mode); err != nil {
-			return err
-		}
-		if err := os.Chmod(path, dir.mode); err != nil {
+		if err := ensureDir(filepath.Join(root, dir.name), dir.mode); err != nil {
 			return err
 		}
 	}
@@ -152,13 +179,18 @@ func runMediator() int {
 		log.Error(err.Error())
 		return 1
 	}
+	plaetze, err := plaetzeFromEnv()
+	if err != nil {
+		log.Error(err.Error())
+		return 1
+	}
 	gateway := os.Getenv("JNPT_GATEWAY_URL")
 	if gateway == "" {
 		gateway = "http://jnpt:8484"
 	}
 	m, err := mediator.New(mediator.Config{
 		SocketPath: socketPath, KeyDir: keyDir, StoreDir: storeDir, LibsDir: libsDir, LibsStagingDir: "/libs/staging", GatewayURL: gateway, Logger: log,
-		MaxWallS: maxWallS, ProbeKeyPath: probeKeyPath,
+		MaxWallS: maxWallS, ProbeKeyPath: probeKeyPath, Plaetze: plaetze,
 	})
 	if err != nil {
 		log.Error("Start gescheitert")
@@ -211,6 +243,21 @@ func maxWallFromEnv() (int, error) {
 		return 0, errors.New("JNPT_SCRIPT_RUNNER_MAX_WALL_S nicht in 1..86400")
 	}
 	return seconds, nil
+}
+
+// plaetzeFromEnv: fehlt die Angabe, 0 (ein Platz am alten Socket); sonst genau
+// "1" bis "8". Jeder andere Wert beendet den Dienst, nie wird geraten oder aus
+// vorhandenen Ordnern abgeleitet.
+func plaetzeFromEnv() (int, error) {
+	value, ok := os.LookupEnv(plaetzeEnv)
+	if !ok {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 || n > mediator.MaxPlaetze || strconv.Itoa(n) != value {
+		return 0, errors.New(plaetzeEnv + " nicht in 1..8")
+	}
+	return n, nil
 }
 
 func runFetcher() int {

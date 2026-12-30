@@ -94,14 +94,15 @@ func (m *Mediator) callPinned(ctx context.Context, req *mcp.CallToolRequest, rh 
 	case len(req.Params.Arguments) > contract.MaxInputBytes:
 		return contract.Run{End: contract.EndRefused, Detail: contract.DetailInput}, nil, isolation
 	}
-	r, out := m.run(ctx, p, req.Params.Arguments, rh.RunToken, rh.Limits)
+	r, out := m.run(ctx, p, req.Params.Arguments, rh)
 	return r, out, isolation
 }
 
 // run führt einen Lauf auf einer frischen Instanz aus. Ende und Dauer misst
 // der vermittler selbst (M2); die Angaben des Wächters zählen nur für
 // ok/error innerhalb der Wandzeit.
-func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, runToken string, limits contract.RunLimits) (contract.Run, []byte) {
+func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, rh contract.RunHeaders) (contract.Run, []byte) {
+	runToken, limits := rh.RunToken, rh.Limits
 	// Der Zustand aus tools/list darf eine inzwischen widerrufene Freigabe
 	// nicht ausführbar halten (L3); die Zweigprüfung selbst macht der abholer.
 	if m.pinApproval(p).state != contract.StateReady {
@@ -130,9 +131,12 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 		}
 		defer release()
 	}
-	sc, ok := m.sb.acquire(ctx.Done(), m.cfg.BusyWait)
-	if !ok {
+	sc, v := m.sb.acquire(ctx.Done(), p.laufName(), rh.Parallel, m.cfg.BusyWait)
+	switch v {
+	case vergabeBusy:
 		return contract.Run{End: contract.EndBusy}, nil
+	case vergabeGesperrt:
+		return contract.Run{End: contract.EndRefused, Detail: contract.DetailState}, nil
 	}
 	if len(input) == 0 || string(input) == "null" {
 		input = json.RawMessage(`{}`)
@@ -171,6 +175,15 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 		run.ErrorAt = errorAt(p, tree, result.ErrorAt)
 	}
 	return run, result.Output
+}
+
+// laufName ist der Name, unter dem ein Lauf zählt: Ein Probelauf zählt als
+// Lauf seines Basis-Skripts.
+func (p pinState) laufName() string {
+	if p.probe != nil {
+		return p.probe.base
+	}
+	return p.pin.Name
 }
 
 func jobFiles(t store.Tree) []frame.File {

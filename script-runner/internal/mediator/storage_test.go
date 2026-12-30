@@ -275,7 +275,7 @@ func TestStorageRechecksAtCodeHandoffWithStoppedFetcher(t *testing.T) {
 			if err := x.e.m.pinSource(p).CheckStorage(); err == nil {
 				t.Fatal("sink accepted forbidden storage state", mode)
 			}
-			result, _ := x.e.m.run(context.Background(), p, []byte(`{}`), testRunToken, contract.RunLimits{WallS: 25, OutputBytes: 1048576, ToolCalls: 50})
+			result, _ := x.e.m.run(context.Background(), p, []byte(`{}`), contract.RunHeaders{RunToken: testRunToken, Limits: contract.RunLimits{WallS: 25, OutputBytes: 1048576, ToolCalls: 50}})
 			if result.End != contract.EndRefused || result.Detail != contract.DetailState {
 				t.Fatalf("cached approval executable after %s: %+v", mode, result)
 			}
@@ -296,7 +296,7 @@ func TestStorageExpiryWhileWaitingForSandbox(t *testing.T) {
 	_ = held
 	done := make(chan contract.Run, 1)
 	go func() {
-		r, _ := x.e.m.run(context.Background(), p, []byte(`{}`), testRunToken, contract.RunLimits{WallS: 25, OutputBytes: 1048576, ToolCalls: 50})
+		r, _ := x.e.m.run(context.Background(), p, []byte(`{}`), contract.RunHeaders{RunToken: testRunToken, Limits: contract.RunLimits{WallS: 25, OutputBytes: 1048576, ToolCalls: 50}})
 		done <- r
 	}()
 	time.Sleep(50 * time.Millisecond)

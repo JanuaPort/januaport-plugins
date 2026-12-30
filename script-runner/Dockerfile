@@ -43,8 +43,11 @@ RUN set -eu; \
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # git (Debian-Build, SHA-1 über sha1dc) und der ssh-Client für den abholer.
 # pip und ensurepip werden entfernt: im Lauf gibt es keine Installation (R12).
-# Zwei Nutzer ohne Login: 65532 für vermittler und abholer (Eigentümer der
-# Plugin-Ordner auf dem Host), 65533 für die Sandbox. /libs ist der
+# Nutzer ohne Login: 65532 für vermittler und abholer (Eigentümer der
+# Plugin-Ordner auf dem Host), 65533 für die Sandbox auf Platz 1 und 65502 bis
+# 65508 für die Plätze 2 bis 8 (JanuaPort/januaport#2321). Jeder Platz hat eine
+# eigene UID, damit kein Lauf Prozesse oder Dateien eines anderen anfassen kann;
+# alle mit Heimat /work, damit sich Skripte überall gleich verhalten. /libs ist der
 # Einhängepunkt des Volumes mit den entpackten Python-Bibliotheken
 # (JanuaPort/januaport#1041). #1096: Nur ready wird in die Sandbox gemountet,
 # staging bleibt privat. Der volle Mount im Init übernimmt Eigentümer 65532;
@@ -63,6 +66,9 @@ RUN apt-get update \
            /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.12 \
  && groupadd -g 65532 scriptrunner && useradd -u 65532 -g 65532 -M -d /nonexistent -s /usr/sbin/nologin scriptrunner \
  && groupadd -g 65533 sandbox && useradd -u 65533 -g 65533 -M -d /work -s /usr/sbin/nologin sandbox \
+ && for n in 65502 65503 65504 65505 65506 65507 65508; do \
+      groupadd -g "$n" "sandbox-$n" && useradd -u "$n" -g "$n" -M -d /work -s /usr/sbin/nologin "sandbox-$n" || exit 1; \
+    done \
  && install -d -o 65532 -g 65532 -m 0755 /run/script-runner /var/lib/script-runner /libs /libs/ready \
  && install -d -o 65532 -g 65532 -m 0700 /libs/staging
 COPY --from=build /out/script-runner /usr/local/bin/script-runner

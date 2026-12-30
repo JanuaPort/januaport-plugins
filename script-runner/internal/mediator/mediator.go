@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,13 +31,18 @@ import (
 // Config des vermittlers. Leere Dauern bekommen die Standards aus dem
 // Vertrag.
 type Config struct {
-	SocketPath        string       // Unix-Socket für den Wächter (Weg C)
-	KeyDir            string       // Plugin-Ordner mit runtime-key, pins.json und desktop-pins.json
-	StoreDir          string       // gemeinsames Volume mit dem abholer (Weg D)
-	LibsDir           string       // Volume mit den entpackten Python-Bibliotheken (#1041); leer = keine Bibliotheken
-	LibsStagingDir    string       // private sibling in the same volume, never mounted in sandbox (#1096)
-	LibsLimits        *libs.Limits // Grenzen des Entpackens; nil = libs.DefaultLimits
-	GatewayURL        string       // Basis für Weg B, ohne /mcp
+	SocketPath string // Unix-Socket für den Wächter (Weg C) im Betrieb ohne Plätze
+	// Plaetze 0: genau ein Platz am SocketPath (alte Compose). 1..8: je Platz ein
+	// Socket platz-<n>/sandbox.sock neben SocketPath; SocketPath bleibt zu
+	// (JanuaPort/januaport#2321).
+	Plaetze           int
+	MemAvailable      func() (int64, bool) // freier Speicher des Rechners; Standard /proc/meminfo
+	KeyDir            string               // Plugin-Ordner mit runtime-key, pins.json und desktop-pins.json
+	StoreDir          string               // gemeinsames Volume mit dem abholer (Weg D)
+	LibsDir           string               // Volume mit den entpackten Python-Bibliotheken (#1041); leer = keine Bibliotheken
+	LibsStagingDir    string               // private sibling in the same volume, never mounted in sandbox (#1096)
+	LibsLimits        *libs.Limits         // Grenzen des Entpackens; nil = libs.DefaultLimits
+	GatewayURL        string               // Basis für Weg B, ohne /mcp
 	Logger            *slog.Logger
 	BusyWait          time.Duration                   // Vertrag §5: 3 s
 	PollInterval      time.Duration                   // Abstand für beide Pin-Dateien, runtime-key, Store
@@ -54,7 +60,7 @@ type Mediator struct {
 	cfg   Config
 	store *store.Store
 	log   *slog.Logger
-	sb    *sandboxes
+	sb    *platzPool
 	libs  *libs.Manager // nil ohne LibsDir
 
 	mu           sync.Mutex
@@ -85,6 +91,12 @@ type Mediator struct {
 func New(cfg Config) (*Mediator, error) {
 	if cfg.SocketPath == "" || cfg.KeyDir == "" || cfg.StoreDir == "" || cfg.GatewayURL == "" {
 		return nil, errors.New("mediator: Konfiguration unvollständig")
+	}
+	if cfg.Plaetze < 0 || cfg.Plaetze > MaxPlaetze {
+		return nil, errors.New("mediator: Plätze nicht in 1..8")
+	}
+	if cfg.MemAvailable == nil {
+		cfg.MemAvailable = memAvailable
 	}
 	if cfg.MaxWallS == 0 {
 		cfg.MaxWallS = contract.MaxWallS
@@ -130,7 +142,7 @@ func New(cfg Config) (*Mediator, error) {
 	}
 	m.etl = newETLClient(cfg.GatewayURL)
 	m.core = newCoreProbe(m.etl, cfg.CoreProbeInterval, cfg.Logger)
-	m.sb = newSandboxes(m.onHello, m.log)
+	m.sb = newPlatzPool(max(cfg.Plaetze, 1), cfg.MemAvailable, m.setIsolation, m.log)
 	m.storageCourier = newStorageCourier(cfg.GatewayURL, filepath.Join(cfg.KeyDir, "runtime-key"), cfg.StoreDir, cfg.Now, cfg.Logger)
 	m.libs = openLibs(cfg)
 	// Erster Abgleich vor dem ersten Request: kein Fenster, in dem ein
@@ -139,21 +151,67 @@ func New(cfg Config) (*Mediator, error) {
 	return m, nil
 }
 
-// Serve betreibt den Socket für den Wächter und den Abgleich der Pins, bis
-// ctx endet.
-func (m *Mediator) Serve(ctx context.Context) error {
-	_ = os.Remove(m.cfg.SocketPath)
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: m.cfg.SocketPath, Net: "unix"})
+// socketPaths sind die Sockets der Plätze in Platz-Reihenfolge.
+func (m *Mediator) socketPaths() []string {
+	if m.cfg.Plaetze == 0 {
+		return []string{m.cfg.SocketPath}
+	}
+	dir, name := filepath.Split(m.cfg.SocketPath)
+	paths := make([]string, m.cfg.Plaetze)
+	for i := range paths {
+		paths[i] = filepath.Join(dir, "platz-"+strconv.Itoa(i+1), name)
+	}
+	return paths
+}
+
+func listenSandbox(path string) (*net.UnixListener, error) {
+	_ = os.Remove(path)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Der Wächter läuft mit eigener UID und braucht Schreibrecht am Socket;
 	// den Ordner sieht er nur read-only (M4).
-	if err := os.Chmod(m.cfg.SocketPath, 0o666); err != nil {
+	if err := os.Chmod(path, 0o666); err != nil {
 		_ = ln.Close()
-		return err
+		return nil, err
 	}
-	go func() { <-ctx.Done(); _ = ln.Close() }()
+	return ln, nil
+}
+
+// accept betreibt alle Plätze, bis ein Listener endet, und schließt dann alle.
+func (m *Mediator) accept(lns []*net.UnixListener) error {
+	ende := make(chan error, len(lns))
+	for i, ln := range lns {
+		go func() { ende <- m.sb.halter[i].accept(ln) }()
+	}
+	err := <-ende
+	closeAll(lns)
+	for range len(lns) - 1 {
+		<-ende
+	}
+	return err
+}
+
+func closeAll(lns []*net.UnixListener) {
+	for _, ln := range lns {
+		_ = ln.Close()
+	}
+}
+
+// Serve betreibt die Sockets für die Wächter und den Abgleich der Pins, bis
+// ctx endet.
+func (m *Mediator) Serve(ctx context.Context) error {
+	var lns []*net.UnixListener
+	for _, path := range m.socketPaths() {
+		ln, err := listenSandbox(path)
+		if err != nil {
+			closeAll(lns)
+			return err
+		}
+		lns = append(lns, ln)
+	}
+	go func() { <-ctx.Done(); closeAll(lns) }()
 	if m.libs != nil {
 		defer m.libs.Close()
 	}
@@ -165,7 +223,7 @@ func (m *Mediator) Serve(ctx context.Context) error {
 	storageDone := make(chan struct{})
 	go func() { defer close(storageDone); m.storageCourier.Run(storageCtx) }()
 	defer func() { cancelStorage(); <-storageDone }()
-	return m.sb.accept(ln)
+	return m.accept(lns)
 }
 
 func (m *Mediator) pollLoop(ctx context.Context) {
@@ -182,19 +240,12 @@ func (m *Mediator) pollLoop(ctx context.Context) {
 	}
 }
 
-// onHello übernimmt die Selbstauskunft einer frischen Instanz. Nutzbar ist
-// sie nur mit Seccomp-Modus 2 UND unserem Profil (S2, Fassung 3 B2,
-// fail-closed).
-func (m *Mediator) onHello(isolation string, seccomp int, profile string) bool {
-	ok := seccomp == 2 && profile == contract.ProfileJnpt && (isolation == contract.IsolationGVisor || isolation == contract.IsolationStandard)
+// setIsolation übernimmt die Gesamtsicht der Plätze für Gesundheit, tools/list
+// und Pin-Zustand.
+func (m *Mediator) setIsolation(isolation string) {
 	m.mu.Lock()
-	if ok {
-		m.isolation = isolation
-	} else {
-		m.isolation = contract.IsolationInvalid
-	}
+	m.isolation = isolation
 	m.mu.Unlock()
-	return ok
 }
 
 // Handler ist Weg A: POST /mcp und GET /desktop/package mit Bearer runtime-key (R13).
@@ -205,7 +256,7 @@ func (m *Mediator) Handler() http.Handler {
 	// PropagateRequestCancellation (JanuaPort/januaport#1040, SEC L1): Endet
 	// die POST-Anfrage des Gateways (Entzug beim Aufrufer, Relay
 	// abgebrochen), endet auch der Lauf — sonst liefe er bis zur Wandzeit und
-	// hielte den einzigen Platz. Ohne die Option koppelt der zustandslose
+	// hielte seinen Platz. Ohne die Option koppelt der zustandslose
 	// Server den Handler-Kontext von der Anfrage ab; ein
 	// notifications/cancelled erreicht ihn zustandslos nicht.
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
@@ -217,7 +268,8 @@ func (m *Mediator) Handler() http.Handler {
 }
 
 // HealthHandler ist der eigene Listener für /healthz. 200 heißt: Schlüssel
-// da und eine Sandbox mit Seccomp 2 hat sich gemeldet.
+// da, mindestens eine Sandbox mit Seccomp 2 hat sich gemeldet und kein
+// gemeldeter Platz ist schlecht oder abweichend.
 func (m *Mediator) HealthHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -279,6 +331,9 @@ func (m *Mediator) toolsList() *mcp.ListToolsResult {
 	res := contract.ToolsList(m.contractVersion(), listed, m.isolation, sched)
 	meta := res.Meta[contract.MetaRunner].(contract.RunnerMeta)
 	meta.MaxWallS = m.cfg.MaxWallS
+	if m.cfg.Plaetze > 1 {
+		meta.Plaetze = m.cfg.Plaetze
+	}
 	if _, ok := m.probeKey(); ok {
 		meta.Probe = 1
 	}

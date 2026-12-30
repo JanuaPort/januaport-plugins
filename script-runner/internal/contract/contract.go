@@ -48,6 +48,10 @@ const (
 	HeaderLibsPackage = "X-Jnpt-Bibliothekspaket"
 	// HeaderProbeGrant trägt die Probe-Freigabe (#1839): base64 von {manifest,sig}.
 	HeaderProbeGrant = "X-Jnpt-Probe-Grant"
+	// HeaderRunParallel erlaubt, dass dieser Lauf neben einem Lauf desselben
+	// Skripts startet (#2321): genau einmal mit Wert "1". Ohne sie ist er busy.
+	// Additiv, keine neue Vertragsfassung.
+	HeaderRunParallel = "X-Jnpt-Run-Parallel"
 )
 
 // Ende-Klassen (Vertrag §4).
@@ -293,6 +297,9 @@ type RunnerMeta struct {
 	// Probe = 1: Der Läufer führt Probeläufe gegen eine signierte Freigabe aus
 	// (#1839). Nur eine Fähigkeit, nie ein Recht; fehlt sie, gibt es keine Probe.
 	Probe int `json:"probe,omitempty"`
+	// Plaetze ist die Zahl der Plätze für gleichzeitige Läufe (#2321), nur bei
+	// mehr als einem.
+	Plaetze int `json:"plaetze,omitempty"`
 }
 
 // DesktopPinStatus is metadata for the Desktop-Läufer, never an MCP tool.
@@ -387,6 +394,7 @@ type RunHeaders struct {
 	RunID     string
 	PinCommit string
 	Limits    RunLimits
+	Parallel  bool // HeaderRunParallel genau einmal mit "1"
 }
 
 var (
@@ -416,5 +424,7 @@ func ParseRunHeaders(h http.Header) (RunHeaders, error) {
 		return RunHeaders{}, err
 	}
 	rh.Limits = limits
+	v := h.Values(HeaderRunParallel)
+	rh.Parallel = len(v) == 1 && v[0] == "1"
 	return rh, nil
 }

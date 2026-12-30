@@ -193,7 +193,7 @@ func TestStorageRenewalRejectsCachedOldCommit(t *testing.T) {
 	if err = storagepins.WriteFile(oldPath, oldBytes, storagepins.MaxPackageBytes); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := x.e.m.run(context.Background(), old, []byte(`{}`), testRunToken, contract.RunLimits{WallS: 1, OutputBytes: 1048576, ToolCalls: 50})
+	r, _ := x.e.m.run(context.Background(), old, []byte(`{}`), contract.RunHeaders{RunToken: testRunToken, Limits: contract.RunLimits{WallS: 1, OutputBytes: 1048576, ToolCalls: 50}})
 	if r.End != contract.EndRefused || r.Detail != contract.DetailState {
 		t.Fatalf("cached old commit authorized: %+v", r)
 	}
@@ -258,7 +258,7 @@ func TestStorageExpiryBetweenApprovalReadsRefusesRun(t *testing.T) {
 		return now
 	}
 	m := &Mediator{cfg: cfg, store: x.e.m.store, sb: x.e.m.sb, cache: map[cacheKey]verdict{}}
-	r, _ := m.run(context.Background(), p, []byte(`{}`), testRunToken, contract.RunLimits{WallS: 1, OutputBytes: 1048576, ToolCalls: 50})
+	r, _ := m.run(context.Background(), p, []byte(`{}`), contract.RunHeaders{RunToken: testRunToken, Limits: contract.RunLimits{WallS: 1, OutputBytes: 1048576, ToolCalls: 50}})
 	if r.End != contract.EndRefused || r.Detail != contract.DetailState || reads != 2 {
 		t.Fatalf("expiry between approval reads: %+v, reads=%d", r, reads)
 	}

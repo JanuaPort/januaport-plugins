@@ -1,13 +1,17 @@
 # Skript-Läufer (JanuaPort/januaport#928) — Beisteller neben dem Gateway.
 #
-# Drei dauerhafte Dienste und ein kurzer Init-Dienst aus einem Image:
+# Dauerhafte Dienste und ein kurzer Init-Dienst aus einem Image:
 #   script-runner          vermittler: MCP für das Gateway (nur im internen
 #                          Netz jnpt_plugins, Port 8090), kein Host-Port,
 #                          Gesundheit über den Docker-Healthcheck (8091)
-#   script-runner-sandbox  Wächter + Python: kein Netz, kein Schlüssel, genau
+#   script-runner-sandbox, -2 bis -8
+#                          acht Plätze für gleichzeitige Läufe (#2321), je ein
+#                          getrennter Container: Wächter + Python, kein Netz, kein
+#                          Schlüssel, eigener Socket-Ordner und eigene UID, genau
 #                          ein Lauf je Instanz, danach Neustart mit leerem tmpfs
 #   script-runner-fetcher  abholer: prüft Pins gegen den Standard-Zweig und holt Objekte per ssh, eigenes Netz
-#   script-runner-init     legt ready/staging an, beendet sich vor dem Sandbox-Start
+#   script-runner-init     legt ready/staging und die Socket-Ordner an, beendet
+#                          sich vor dem Sandbox-Start
 #
 # Ablage auf der Anlage: /opt/jnpt/plugins/script-runner/ (diese Datei, das
 # Seccomp-Profil unter seccomp/ und die .env mit JNPT_SCRIPT_RUNNER_IMAGE).
@@ -36,6 +40,9 @@ services:
     environment:
       JNPT_GATEWAY_URL: ${JNPT_GATEWAY_URL:-http://jnpt:8484}
       JNPT_SCRIPT_RUNNER_MAX_WALL_S: ${JNPT_SCRIPT_RUNNER_MAX_WALL_S:-86400}
+      # Zahl der Plätze = Zahl der Sandbox-Dienste unten (#2321). Fest hier, nie
+      # aus der .env; „Skripte gleichzeitig“ begrenzt der Admin im Gateway.
+      JNPT_SCRIPT_RUNNER_PLAETZE: "8"
       # Räumt vor mem_limit auf; große Pakete brauchen das (JanuaPort/januaport#2179).
       GOMEMLIMIT: 400MiB
     volumes:
@@ -62,11 +69,22 @@ services:
       timeout: 5s
       retries: 3
     # Der Deskriptor kennt genau einen SERVICE; `up -d script-runner` startet
-    # so auch Sandbox und abholer.
-    depends_on: [script-runner-sandbox, script-runner-fetcher]
+    # so auch alle Sandboxen und den abholer.
+    depends_on:
+      - script-runner-sandbox
+      - script-runner-sandbox-2
+      - script-runner-sandbox-3
+      - script-runner-sandbox-4
+      - script-runner-sandbox-5
+      - script-runner-sandbox-6
+      - script-runner-sandbox-7
+      - script-runner-sandbox-8
+      - script-runner-fetcher
     restart: unless-stopped
 
-  script-runner-sandbox:
+  # Platz 1 und Vorlage für die Plätze 2 bis 8 (#2321). Jeder Platz ist ein
+  # getrennter Container; abweichen dürfen nur UID, tmpfs und der Socket-Ordner.
+  script-runner-sandbox: &sandbox
     image: ${JNPT_SCRIPT_RUNNER_IMAGE:?JNPT_SCRIPT_RUNNER_IMAGE fehlt in /opt/jnpt/plugins/script-runner/.env}
     # Der Wächter der Sandbox, Standard go. rs ist der Rust-Wächter (Vorschau bis zur
     # SEC-Abnahme, JanuaPort/januaport#1923); `sandbox` nimmt nur go oder rs, jeder
@@ -99,14 +117,25 @@ services:
     # Genau ein Lauf je Instanz; der Wächter endet danach, Docker startet
     # DENSELBEN Container neu — mit leerem tmpfs (M3).
     restart: always
+    # Das Gateway hat Vorrang (#2321): weniger CPU-Anteile als der Standard 1024,
+    # und bei Speichermangel beendet der Kernel zuerst eine Sandbox.
+    cpu_shares: 512
+    oom_score_adj: 500
     tmpfs:
       # mode/uid/gid sind Pflicht: ohne sie legt Docker /work nach einem
       # Neustart als root:755 an, und die Sandbox kann nicht mehr schreiben (G2).
       - /work:size=64m,noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700
       - /tmp:size=16m,noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700
     volumes:
-      # Der Socket-Ordner, read-only (M4).
-      - sockets:/run/script-runner:ro
+      # Nur der Socket-Ordner DIESES Platzes, read-only (M4). Ein gemeinsamer
+      # Ordner ließe ein Skript als freie Sandbox den Auftrag eines anderen holen.
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume:
+          subpath: platz-1
+          nocopy: true
       # Der EINE zusätzliche Mount (#1041/#1096): nur fertige Bibliotheken;
       # staging bleibt außerhalb der Mount-Sicht. Beide liegen im selben Volume
       # für einen atomaren Rename. Init legt ready vor diesem Mount an; nocopy
@@ -115,13 +144,112 @@ services:
       # Die entpackten Bibliotheken sind nur
       # lesend und ohne noexec (native .so brauchen mmap mit PROT_EXEC). /work
       # und /tmp bleiben noexec; geladen wird per sys.path.append, nie über site.
-      - type: volume
+      - &bibliotheken
+        type: volume
         source: libs
         target: /libs
         read_only: true
         volume:
           subpath: ready
           nocopy: true
+
+  script-runner-sandbox-2:
+    <<: *sandbox
+    user: "65502:65502"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65502,gid=65502,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65502,gid=65502,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-2, nocopy: true}
+      - *bibliotheken
+
+  script-runner-sandbox-3:
+    <<: *sandbox
+    user: "65503:65503"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65503,gid=65503,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65503,gid=65503,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-3, nocopy: true}
+      - *bibliotheken
+
+  script-runner-sandbox-4:
+    <<: *sandbox
+    user: "65504:65504"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65504,gid=65504,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65504,gid=65504,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-4, nocopy: true}
+      - *bibliotheken
+
+  script-runner-sandbox-5:
+    <<: *sandbox
+    user: "65505:65505"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65505,gid=65505,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65505,gid=65505,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-5, nocopy: true}
+      - *bibliotheken
+
+  script-runner-sandbox-6:
+    <<: *sandbox
+    user: "65506:65506"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65506,gid=65506,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65506,gid=65506,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-6, nocopy: true}
+      - *bibliotheken
+
+  script-runner-sandbox-7:
+    <<: *sandbox
+    user: "65507:65507"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65507,gid=65507,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65507,gid=65507,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-7, nocopy: true}
+      - *bibliotheken
+
+  script-runner-sandbox-8:
+    <<: *sandbox
+    user: "65508:65508"
+    tmpfs:
+      - /work:size=64m,noexec,nosuid,nodev,uid=65508,gid=65508,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=65508,gid=65508,mode=0700
+    volumes:
+      - type: volume
+        source: sockets
+        target: /run/script-runner
+        read_only: true
+        volume: {subpath: platz-8, nocopy: true}
+      - *bibliotheken
 
   script-runner-fetcher:
     image: ${JNPT_SCRIPT_RUNNER_IMAGE:?JNPT_SCRIPT_RUNNER_IMAGE fehlt in /opt/jnpt/plugins/script-runner/.env}
@@ -153,18 +281,24 @@ services:
   script-runner-init:
     image: ${JNPT_SCRIPT_RUNNER_IMAGE:?JNPT_SCRIPT_RUNNER_IMAGE fehlt in /opt/jnpt/plugins/script-runner/.env}
     command: ["init-libs"]
+    environment:
+      # Wie beim vermittler: je Platz ein Socket-Ordner (#2321).
+      JNPT_SCRIPT_RUNNER_PLAETZE: "8"
     network_mode: none
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     user: "65532:65532"
-    # Grenzen (#1785): legt nur zwei Ordner an.
+    # Grenzen (#1785): legt nur Ordner an.
     mem_limit: 64m
     pids_limit: 32
     volumes:
-      # Voller Mount nur zum Initialisieren, kein Socket, Store oder Schlüssel.
+      # Volle Mounts nur zum Initialisieren (Ordner anlegen), kein Store, kein
+      # Schlüssel. Die Socket-Ordner gehören 65532 mit 0755: der vermittler legt
+      # die Sockets an, die Sandbox kann nur verbinden.
       - libs:/libs
+      - sockets:/run/script-runner
     restart: "no"
 
   script-runner-apphost:

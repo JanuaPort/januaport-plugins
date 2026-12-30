@@ -19,17 +19,19 @@ import (
 
 // Probelauf (JanuaPort/januaport#1839, SEC L1–L5, L7): Der Kern gibt für genau
 // einen Lauf eine signierte Freigabe aus. Der Vermittler prüft sie, holt das
-// Paket der neuen Fassung nur in den Speicher, führt es einmal über den einen
-// Slot aus und verwirft alles. Nie berührt werden m.pins, tools/list, Inbox,
+// Paket der neuen Fassung nur in den Speicher, führt es einmal auf einem Platz
+// aus und verwirft alles. Nie berührt werden m.pins, tools/list, Inbox,
 // state.json und highest_seq. Fehler sind feste Sätze ohne Feld-Echo.
 
 // maxProbeHeaderBytes: base64 von höchstens probegrant.MaxRawBytes.
 const maxProbeHeaderBytes = probegrant.MaxRawBytes/3*4 + 8
 
-// probeRun gehört einem Probelauf: das Paket im RAM und das Fristende der Freigabe.
+// probeRun gehört einem Probelauf: das Paket im RAM, das Fristende der Freigabe
+// und der Name des Basis-Skripts.
 type probeRun struct {
 	source  *store.Store
 	expires time.Time
+	base    string
 }
 
 func refused(detail string) (contract.Run, []byte) {
@@ -76,7 +78,7 @@ func (m *Mediator) currentIsolation() string {
 
 // callProbe führt einen Probelauf aus. Die Reihenfolge ist Absicht: erst die
 // Freigabe (Signatur, Frist), dann verbrauchen, dann alle Bindungen, dann erst
-// Basis, Slot und Netz. Eine Freigabe, die irgendeine Prüfung bestanden hat,
+// Basis, Platz und Netz. Eine Freigabe, die irgendeine Prüfung bestanden hat,
 // ist verbraucht.
 func (m *Mediator) callProbe(ctx context.Context, name string, args json.RawMessage, rh contract.RunHeaders, header http.Header) (contract.Run, []byte) {
 	value := header.Get(contract.HeaderProbeGrant)
@@ -115,7 +117,7 @@ func (m *Mediator) callProbe(ctx context.Context, name string, args json.RawMess
 	if !ok {
 		return refused(contract.DetailState)
 	}
-	return m.run(ctx, ps, args, rh.RunToken, rh.Limits)
+	return m.run(ctx, ps, args, rh)
 }
 
 // probeBase prüft den Basis-Pin: bekannt, ready, jetzt noch freigegeben, und
@@ -186,7 +188,7 @@ func (m *Mediator) probePin(ctx context.Context, v probegrant.Verified, base pin
 	}
 	return pinState{
 		pin:     pins.Pin{Name: g.Name, Commit: g.Commit, Path: g.Path},
-		probe:   &probeRun{source: source, expires: v.Expires},
+		probe:   &probeRun{source: source, expires: v.Expires, base: g.BaseName},
 		verdict: verdict{state: contract.StateReady, manifest: &man, manifestSHA: mf.BlobID, libs: libs, pkg: base.pkg, pkgTree: pkgTree, verified: true},
 	}, true
 }

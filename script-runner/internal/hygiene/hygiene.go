@@ -9,6 +9,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -30,12 +31,16 @@ const (
 	initializer = "script-runner-init"
 	apphost     = "script-runner-apphost"
 	socketMount = "sockets:/run/script-runner"
+	// maxPlaetze ist die Zahl der Plätze, die der vermittler höchstens kennt
+	// (JanuaPort/januaport#2321, mediator.MaxPlaetze).
+	maxPlaetze = 8
+	plaetzeEnv = "JNPT_SCRIPT_RUNNER_PLAETZE"
 	// sandboxSwitch ist das einzige Argument des Sandbox-Befehls (SEC T1): Der Wert aus der
 	// .env darf nur über den Unterbefehl `sandbox` wirken, der genau go und rs kennt.
 	sandboxSwitch = "${JNPT_SANDBOX_WAECHTER:-go}"
 	// libsMount ist der Volume mit den entpackten Python-Bibliotheken (#1041):
-	// beim vermittler beschreibbar, in der Sandbox read-only — der EINE
-	// zusätzliche Mount der Sandbox. Nur der kurzlebige Init sieht ihn ebenfalls voll.
+	// beim vermittler beschreibbar, in jeder Sandbox read-only — der EINE
+	// zusätzliche Mount einer Sandbox. Nur der kurzlebige Init sieht ihn ebenfalls voll.
 	libsMount = "libs:/libs"
 	keyDir    = "/run/jnpt/plugins/script-runner"
 	gitKeyDir = "/run/jnpt/plugins/script-runner-git"
@@ -82,6 +87,8 @@ type service struct {
 	MemLimit    string            `yaml:"mem_limit"`
 	MemswapLim  string            `yaml:"memswap_limit"`
 	Cpus        float64           `yaml:"cpus"`
+	CPUShares   int               `yaml:"cpu_shares"`
+	OomScoreAdj int               `yaml:"oom_score_adj"`
 	Runtime     string            `yaml:"runtime"`
 	Restart     string            `yaml:"restart"`
 	Tmpfs       []string          `yaml:"tmpfs"`
@@ -97,7 +104,8 @@ type service struct {
 	ExtraHosts  any               `yaml:"extra_hosts"`
 }
 
-// mounts accepts one long-form mount: the volume mount needed to hide staging (#1096).
+// mounts accepts the long-form volume mount: it hides staging (#1096) and gives
+// each sandbox only its own socket folder (#2321).
 // Its own decoder keeps KnownFields: node.Decode would silently accept keys.
 type mounts []string
 
@@ -106,6 +114,10 @@ func (ms *mounts) UnmarshalYAML(node *yaml.Node) error {
 		return fmt.Errorf("mounts: keine Liste")
 	}
 	for _, n := range node.Content {
+		// Die Plätze 2 bis 8 übernehmen den libs-Mount per Alias (#2321).
+		if n.Kind == yaml.AliasNode {
+			n = n.Alias
+		}
 		if n.Kind == yaml.ScalarNode && n.Tag == "!!str" {
 			*ms = append(*ms, n.Value)
 			continue
@@ -220,12 +232,19 @@ func CheckCompose(src []byte) []string {
 	if _, ok := c.Volumes["libs"]; !ok {
 		add("Volume libs fehlt")
 	}
-	for _, want := range []string{mediator, sandbox, fetcher, initializer, apphost} {
+	plaetze, ok := plaetzeOf(c.Services[mediator])
+	if !ok {
+		add("%s: %s ist nicht fest 1 bis %d", mediator, plaetzeEnv, maxPlaetze)
+	}
+	for _, want := range []string{mediator, fetcher, initializer, apphost} {
 		if _, ok := c.Services[want]; !ok {
 			add("Dienst %s fehlt", want)
 		}
 	}
 	for name, s := range c.Services {
+		if strings.HasPrefix(name, sandbox) && !slices.Contains(sandboxNames(plaetze), name) {
+			add("%s: Sandbox ohne Platz (%s=%d)", name, plaetzeEnv, plaetze)
+		}
 		v = append(v, checkCommon(name, s)...)
 		if name != fetcher && name != apphost {
 			v = append(v, checkNoEgress(name, s, c.Networks)...)
@@ -238,12 +257,55 @@ func CheckCompose(src []byte) []string {
 			}
 		}
 	}
-	v = append(v, checkMediator(c.Services[mediator], c.Networks)...)
-	v = append(v, checkSandbox(c.Services[sandbox])...)
+	v = append(v, checkMediator(c.Services[mediator], c.Networks, plaetze)...)
+	for n := 1; n <= plaetze; n++ {
+		s, ok := c.Services[sandboxName(n)]
+		if !ok {
+			add("Dienst %s fehlt", sandboxName(n))
+			continue
+		}
+		v = append(v, checkSandbox(n, s)...)
+	}
 	v = append(v, checkFetcher(c.Services[fetcher], c.Networks)...)
-	v = append(v, checkInit(c.Services[initializer])...)
+	v = append(v, checkInit(c.Services[initializer], plaetze)...)
 	v = append(v, checkApphost(c.Services[apphost], c.Networks)...)
 	return v
+}
+
+// plaetzeOf liest die Betriebsart des vermittlers: fest 1 bis maxPlaetze, nie
+// aus der .env. Ungültig heißt ein Platz, damit die übrigen Regeln weiter gelten.
+func plaetzeOf(s service) (int, bool) {
+	value := s.Environment[plaetzeEnv]
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 || n > maxPlaetze || strconv.Itoa(n) != value {
+		return 1, false
+	}
+	return n, true
+}
+
+// sandboxName: Platz 1 behält den Namen ohne Nummer.
+func sandboxName(n int) string {
+	if n == 1 {
+		return sandbox
+	}
+	return sandbox + "-" + strconv.Itoa(n)
+}
+
+func sandboxNames(plaetze int) []string {
+	var names []string
+	for n := 1; n <= plaetze; n++ {
+		names = append(names, sandboxName(n))
+	}
+	return names
+}
+
+// sandboxUID: jede Sandbox hat eine eigene UID unterhalb des vermittlers
+// (65532), Platz 1 behält 65533.
+func sandboxUID(n int) string {
+	if n == 1 {
+		return "65533"
+	}
+	return strconv.Itoa(65500 + n)
 }
 
 func checkApphost(s service, nets map[string]network) []string {
@@ -320,6 +382,7 @@ func checkResourceLimits(name string, s service) []string {
 
 // checkCommon gilt für jeden Dienst (SEC-Zeile 3, #885-Hygiene).
 func checkCommon(name string, s service) []string {
+	isSandbox := slices.Contains(sandboxNames(maxPlaetze), name)
 	var v []string
 	add := func(f string, a ...any) { v = append(v, name+": "+fmt.Sprintf(f, a...)) }
 	if !slices.Contains(s.SecurityOpt, "no-new-privileges:true") {
@@ -357,6 +420,9 @@ func checkCommon(name string, s service) []string {
 		add("volumes_from")
 	}
 	v = append(v, checkResourceLimits(name, s)...)
+	if !isSandbox && (s.CPUShares != 0 || s.OomScoreAdj != 0) {
+		add("cpu_shares/oom_score_adj (nur die Sandboxen treten zurück)")
+	}
 	if len(s.Devices) > 0 {
 		add("devices")
 	}
@@ -379,8 +445,11 @@ func checkCommon(name string, s service) []string {
 		if name != mediator && exposesKey(m, keyDir) {
 			add("Schlüsselordner des vermittlers eingehängt")
 		}
-		if name != mediator && name != sandbox && name != initializer && (strings.HasPrefix(m, "libs:") || strings.Contains(m, ":/libs")) {
+		if name != mediator && !isSandbox && name != initializer && (strings.HasPrefix(m, "libs:") || strings.Contains(m, ":/libs")) {
 			add("libs eingehängt (nur vermittler, Sandbox und Init)")
+		}
+		if name != mediator && !isSandbox && name != initializer && strings.HasPrefix(m, "sockets:") {
+			add("Socket-Volume eingehängt (nur vermittler, Sandbox und Init)")
 		}
 		if name != fetcher && exposesKey(m, gitKeyDir) {
 			add("Deploy-Key eingehängt")
@@ -442,10 +511,14 @@ func pathContains(parent, child string) bool {
 	}
 }
 
-func checkMediator(s service, nets map[string]network) []string {
+func checkMediator(s service, nets map[string]network, plaetze int) []string {
 	var v []string
-	if len(s.DependsOn) != 2 || s.DependsOn[sandbox] != "service_started" || s.DependsOn[fetcher] != "service_started" {
-		v = append(v, "script-runner: Sandbox/abholer-Abhängigkeit fehlt")
+	ok := len(s.DependsOn) == plaetze+1 && s.DependsOn[fetcher] == "service_started"
+	for n := 1; n <= plaetze; n++ {
+		ok = ok && s.DependsOn[sandboxName(n)] == "service_started"
+	}
+	if !ok {
+		v = append(v, "script-runner: Abhängigkeit von allen Sandboxen und dem abholer fehlt")
 	}
 	if len(s.Networks) != 1 || !isPluginNet(s.Networks[0], nets) {
 		v = append(v, "script-runner: nicht genau im externen Netz "+pluginNet)
@@ -462,10 +535,13 @@ func checkMediator(s service, nets map[string]network) []string {
 	return v
 }
 
-// checkSandbox ist Vertrag §6 Zeile für Zeile.
-func checkSandbox(s service) []string {
+// checkSandbox ist Vertrag §6 Zeile für Zeile, je Platz einzeln (#2321): UID,
+// tmpfs und Socket-Ordner gehören genau zu diesem Platz. Ein gemeinsamer
+// Socket-Ordner ließe eine freie Sandbox den Auftrag einer anderen holen.
+func checkSandbox(platz int, s service) []string {
 	var v []string
-	add := func(f string, a ...any) { v = append(v, sandbox+": "+fmt.Sprintf(f, a...)) }
+	name, uid := sandboxName(platz), sandboxUID(platz)
+	add := func(f string, a ...any) { v = append(v, name+": "+fmt.Sprintf(f, a...)) }
 	if !slices.Equal(s.Command, []string{"sandbox", sandboxSwitch}) && !slices.Equal(s.Command, []string{"guard"}) {
 		add("Befehl %q: erlaubt ist nur [sandbox %s] oder [guard]", s.Command, sandboxSwitch)
 	}
@@ -484,8 +560,16 @@ func checkSandbox(s service) []string {
 	if s.MemLimit != "512m" || s.MemswapLim != "512m" || s.Cpus != 1 {
 		add("Grenzen nicht 512m/512m/1 CPU")
 	}
-	if s.User != "65533:65533" {
-		add("user %q", s.User)
+	if s.User != uid+":"+uid {
+		add("user %q, want %s:%s", s.User, uid, uid)
+	}
+	// Vorrang fürs Gateway: weniger als der Standard 1024, und der Kernel
+	// beendet bei Speichermangel zuerst eine Sandbox.
+	if s.CPUShares <= 0 || s.CPUShares >= 1024 {
+		add("cpu_shares %d, want 1 bis 1023", s.CPUShares)
+	}
+	if s.OomScoreAdj <= 0 || s.OomScoreAdj > 1000 {
+		add("oom_score_adj %d, want 1 bis 1000", s.OomScoreAdj)
 	}
 	if s.Restart != "always" {
 		add("restart %q", s.Restart)
@@ -496,17 +580,21 @@ func checkSandbox(s service) []string {
 	if !slices.Contains(s.SecurityOpt, "seccomp=./seccomp/jnpt-sandbox-seccomp.json") {
 		add("Seccomp-Profil fehlt")
 	}
-	const opts = "noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700"
+	opts := "noexec,nosuid,nodev,uid=" + uid + ",gid=" + uid + ",mode=0700"
 	if !slices.Equal(s.Tmpfs, []string{"/work:size=64m," + opts, "/tmp:size=16m," + opts}) {
 		add("tmpfs nicht nach Vertrag §6")
 	}
-	if !slices.Equal(s.Volumes, []string{socketMount + ":ro", libsMount + ":ro:subpath=ready:nocopy"}) {
-		add("Mounts %v, want genau den Socket-Ordner und libs, beide read-only", s.Volumes)
+	want := []string{
+		socketMount + ":ro:subpath=platz-" + strconv.Itoa(platz) + ":nocopy",
+		libsMount + ":ro:subpath=ready:nocopy",
+	}
+	if !slices.Equal(s.Volumes, want) {
+		add("Mounts %v, want genau den eigenen Socket-Ordner und libs, beide read-only", s.Volumes)
 	}
 	return v
 }
 
-func checkInit(s service) []string {
+func checkInit(s service, plaetze int) []string {
 	var v []string
 	add := func(text string) { v = append(v, initializer+": "+text) }
 	if s.NetworkMode != "none" || len(s.Networks) != 0 {
@@ -521,13 +609,16 @@ func checkInit(s service) []string {
 	if s.Restart != "no" {
 		add("Init darf nicht neu starten")
 	}
-	if !slices.Equal(s.Volumes, []string{libsMount}) {
-		add("nur der volle libs-Mount ist erlaubt, kein Socket/Store/Schlüssel")
+	if !slices.Equal(s.Volumes, []string{libsMount, socketMount}) {
+		add("nur die vollen libs- und Socket-Mounts sind erlaubt, kein Store/Schlüssel")
 	}
 	if !slices.Equal(s.SecurityOpt, []string{"no-new-privileges:true"}) {
 		add("security_opt nicht wie ausgeliefert")
 	}
-	if len(s.Tmpfs) != 0 || len(s.Environment) != 0 || len(s.DependsOn) != 0 || s.Healthcheck != nil {
+	if len(s.Environment) != 1 || s.Environment[plaetzeEnv] != strconv.Itoa(plaetze) {
+		add("Environment ist nicht genau " + plaetzeEnv + " wie beim vermittler")
+	}
+	if len(s.Tmpfs) != 0 || len(s.DependsOn) != 0 || s.Healthcheck != nil {
 		add("Init trägt zusätzliche Laufzeit-Konfiguration")
 	}
 	return v

@@ -11,20 +11,47 @@ import (
 	"github.com/januaport/januaport-plugins/laufkern/frame"
 )
 
-// sandboxes hält HÖCHSTENS EINE Verbindung zum Wächter (Fassung 2, V1).
-// Eine neue nimmt er erst an, nachdem er von der vorigen EOF gelesen hat;
-// jede weitere schließt er sofort, und ein laufender Lauf endet dann als
-// limit/sandbox_lost.
+// sandboxes ist der Halter eines Platzes: HÖCHSTENS EINE Verbindung zum Wächter
+// (Fassung 2, V1). Eine neue nimmt er erst an, nachdem er von der vorigen EOF
+// gelesen hat; jede weitere schließt er sofort, und ein laufender Lauf endet dann
+// als limit/sandbox_lost. Jeder Platz hat seinen eigenen Socket (#2321).
 type sandboxes struct {
 	mu      sync.Mutex
 	current *sbConn
 	idle    chan *sbConn
 	onHello func(isolation string, seccomp int, profile string) bool
-	log     *slog.Logger
+	// geaendert meldet: eine Instanz ist belegbar oder ihr Platz frei.
+	geaendert func()
+	log       *slog.Logger
 }
 
-func newSandboxes(onHello func(string, int, string) bool, log *slog.Logger) *sandboxes {
-	return &sandboxes{idle: make(chan *sbConn, 1), onHello: onHello, log: log}
+func newSandboxes(onHello func(string, int, string) bool, geaendert func(), log *slog.Logger) *sandboxes {
+	return &sandboxes{idle: make(chan *sbConn, 1), onHello: onHello, geaendert: geaendert, log: log}
+}
+
+// beendet sagt, ob der Halter von dieser Instanz EOF gelesen hat: Dann ist sie
+// nachweislich leer.
+func (sc *sbConn) beendet() bool {
+	select {
+	case <-sc.eof:
+		return true
+	default:
+		return false
+	}
+}
+
+// nimm übergibt die registrierte, unbenutzte Instanz, ohne zu warten.
+func (s *sandboxes) nimm() (*sbConn, bool) {
+	for {
+		select {
+		case sc := <-s.idle:
+			if !sc.beendet() {
+				return sc, true
+			}
+		default:
+			return nil, false
+		}
+	}
 }
 
 // sbConn ist eine Verbindung = eine Instanz = höchstens ein Lauf (M4).
@@ -87,6 +114,7 @@ func (s *sandboxes) serve(sc *sbConn) {
 			s.current = nil
 		}
 		s.mu.Unlock()
+		s.geaendert()
 	}()
 	if !s.handshake(sc) {
 		_ = sc.c.CloseWrite()
@@ -105,7 +133,7 @@ func (s *sandboxes) serve(sc *sbConn) {
 	}
 }
 
-// handshake liest hello. Nur eine Instanz mit Seccomp 2 kommt in den Slot.
+// handshake liest hello. Nur eine Instanz mit Seccomp 2 kommt in den Platz.
 func (s *sandboxes) handshake(sc *sbConn) bool {
 	_ = sc.c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	payload, err := frame.Read(sc.c, frame.MaxFromSandbox)
@@ -146,28 +174,8 @@ func (s *sandboxes) handshake(sc *sbConn) bool {
 	case s.idle <- sc:
 	default:
 	}
+	s.geaendert()
 	return true
-}
-
-// acquire wartet höchstens wait auf eine registrierte, unbenutzte Instanz.
-func (s *sandboxes) acquire(done <-chan struct{}, wait time.Duration) (*sbConn, bool) {
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	for {
-		select {
-		case sc := <-s.idle:
-			select {
-			case <-sc.eof:
-				continue
-			default:
-				return sc, true
-			}
-		case <-timer.C:
-			return nil, false
-		case <-done:
-			return nil, false
-		}
-	}
 }
 
 func (sc *sbConn) attach() *socketAttachment {
