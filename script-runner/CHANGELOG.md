@@ -12,8 +12,11 @@ zusammen, und mit `up -d --remove-orphans`.
   selbst, wenn der Aufruf die Kopfzeile `X-Jnpt-Run-Parallel: 1` trägt (Gateway-Teil im Bau). Ein
   weiterer Lauf startet nur bei genug freiem Speicher. Wirkung beim Betreiber: bis zu acht Sandboxen
   statt einer, im schlimmsten Fall 4 GiB Arbeitsspeicher für die Skripte und bis 1 GiB für den
-  Vermittler (`mem_limit` 1g, `GOMEMLIMIT` 800 MiB, vorher 512m und 400 MiB); Docker Engine ab 26
-  und Compose ab 2.35 wie bisher.
+  Vermittler (`mem_limit` 1g, `GOMEMLIMIT` 600 MiB, vorher 512m und 400 MiB); Docker Engine ab 26
+  und Compose ab 2.35 wie bisher. Große Ergebnisse liefert der Vermittler nacheinander aus, damit
+  ein Lauf die anderen nicht mitreißt. `structuredContent` ist jetzt die Ausgabe selbst: gleiche
+  Werte, Schreibweise der Zahlen und Reihenfolge wie vom Skript. Anfragen mit mehreren Aufrufen
+  auf einmal weist der Vermittler ab; das Gateway stellt keine.
 
 - **JanuaPort/januaport#2202** — `description` und `input_schema` eines Desktop-Pins stehen in `desktop_pins`
   nur noch bis zusammen 16 KiB. Größere Angaben fehlen (`""` und `null`); der Pin bleibt bereit. Der Kern zeigt

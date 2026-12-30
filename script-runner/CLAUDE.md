@@ -78,6 +78,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | [laufkern/libs](../laufkern/CLAUDE.md#python-bibliotheken-2066-p1a) | Bibliothekskern. `internal/mediator/libs.go` verbindet ihn mit Pins und Git-Store. |
 | `internal/mediator/mediator.go`, `internal/mediator/run.go`, `internal/mediator/sandbox.go` | vermittler: MCP, Auth, Pins, Halter je Platz (V1), Lauf, Weg B |
 | `internal/mediator/plaetze.go` | Platzvergabe, Zustand je Platz, Speicherschutz, ein Skript nicht neben sich ([doc/plaetze.md](doc/plaetze.md)) |
+| `internal/mediator/schleuse.go` | Ausgabe-Schleuse: große Ergebnisse nacheinander, Schreibfrist je Antwort, keine Stapel-Anfragen (#2321) |
 | `internal/mediator/etl.go` | ETL-Rohstrom (#1215): Opener je Lauf, einziger HTTP-Client für `/api/etl/stream` und `/healthz` des Kerns, Versionsabfrage mit Rückfall |
 | `internal/guard/guard.go`, `internal/guard/guard_linux.go`, `internal/guard/guard_other.go`, `internal/guard/stdio_linux.go`, `sandbox.go` | Wächter (`guard_linux.go`; anderswo nur ein Platzhalter); `sandbox.go` wählt per Schalter `sandbox go|rs` den Go- oder den Rust-Wächter (`waechter-rs/`) |
 | `internal/fetcher/fetcher.go`, `internal/fetcher/storage.go` | abholer |
@@ -899,7 +900,7 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    vermittler 1g/256 (#2321, [Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
    abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
    unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
-   dazu `GOMEMLIMIT` 800 bzw. 400 MiB (#2179, `TestPaketpruefungHatSpeicherziel`): Beide
+   dazu `GOMEMLIMIT` 600 bzw. 400 MiB (#2179, #2321, `TestPaketpruefungHatSpeicherziel`): Beide
    öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie.
    Der apphost trägt `GOMEMLIMIT: 200MiB` (#2245). Die Box- und die EBICS-Compose
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
@@ -980,6 +981,13 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
     beide Richtungen. Die Freigabe schreibt nie in `m.pins`, Inbox, `state.json` oder `highest_seq`
     (L3); Bindungen und feste Sätze siehe „Probelauf (#1839)“. **Nie** einen Mount aus
     `script-runner-git`, `runner-pins.pub` oder den Deploy-Key an den Vermittler hängen.
+
+13. **Ein Lauf reißt die anderen nicht mit (#2321).** Ergebnisse passieren die
+    Ausgabe-Schleuse (`internal/mediator/schleuse.go`): Belegt wird vor
+    `contract.Result`, freigegeben erst von der HTTP-Hülle nach der Antwort.
+    Wer die Ausgabe an anderer Stelle kopiert oder parst, umgeht sie;
+    `contract.Result` parst sie deshalb nicht. Regeln und Messwerte:
+    [doc/plaetze.md](doc/plaetze.md#speicher-des-vermittlers).
 
 ## Lauf-Protokoll (#1041 P2)
 

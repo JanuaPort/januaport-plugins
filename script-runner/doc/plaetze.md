@@ -103,36 +103,60 @@ Grenzen der Regel:
 
 Der vermittler hält je Lauf Auftrag, Werkzeugantworten und Ausgabe im
 Speicher und kodiert das Ergebnis für das Gateway. `mem_limit` ist `1g`,
-`GOMEMLIMIT` 800 MiB (vorher 512 MiB und 400 MiB).
+`GOMEMLIMIT` 600 MiB (vor den acht Plätzen 512 MiB und 400 MiB).
 
-Gemessen mit `probe/speicher_test.go` (runc, cgroup v1, 4 CPUs; je Lauf
-größter Pin-Ordner 4 MiB, 250 kB Eingabe, zwei Werkzeugantworten knapp unter
-8 MiB). „Höchstwert“ ist der der cgroup des vermittlers:
+**Ausgabe-Schleuse** (`internal/mediator/schleuse.go`): Ein Lauf darf die
+anderen nicht mitreißen. Große Ergebnisse werden deshalb nacheinander kodiert
+und ausgeliefert.
 
-| Läufe, Ausgabe | 512m / 400 MiB | 1g / 800 MiB | ohne Grenze |
+- Gewicht ist die Länge der Ausgabe, zusammen höchstens 16 MiB (die größte
+  Ausgabe eines Laufs), in der Reihenfolge des Eintreffens. Kleine Ergebnisse
+  laufen nebeneinander durch; hinter einem großen warten auch sie.
+- Belegt wird vor `contract.Result`, frei gibt die HTTP-Hülle um den
+  MCP-Handler, wenn die Antwort geschrieben oder die Anfrage beendet ist, auch
+  per Panik. Das SDK kodiert erst nach der Rückkehr des Handlers.
+- Der Platz ist beim Warten schon frei. Das Warten endet mit dem Abbruch der
+  Anfrage.
+- Je Antwort gilt ab ihrem ersten Byte eine Schreibfrist von 30 s. Ein
+  Gateway, das nicht abholt, hält die Schleuse nicht länger.
+- Fehlerergebnisse tragen keine Ausgabe und warten nicht.
+- Stapel-Anfragen (mehrere Aufrufe in einer Anfrage) weist der vermittler mit
+  400 ab: Der zweite wartete auf den ersten derselben Antwort. Das Gateway
+  stapelt nie; MCP kennt Stapel seit 2025-06-18 nicht mehr.
+
+`structuredContent` ist die Ausgabe selbst, kein geparstes Abbild. Wann es
+erscheint, ist unverändert: nur bei einem JSON-Objekt, dessen Zahlen in
+float64 passen. Folge: Schreibweise der Zahlen, Reihenfolge der Schlüssel und
+doppelte Schlüssel stehen auf dem Draht wie vom Skript geschrieben. Wer das
+Ergebnis liest, erhält dieselben Werte wie vorher.
+
+Gemessen mit `probe/speicher_test.go` (runc, cgroup v1, 4 CPUs; acht Läufe
+zugleich, je Lauf größter Pin-Ordner 4 MiB, 250 kB Eingabe, zwei
+Werkzeugantworten knapp unter 8 MiB, 16 MiB Ausgabe). „Höchstwert“ ist der der
+cgroup des vermittlers bei `mem_limit` 1g:
+
+| Stand | `text` | `escape` | `zahlen` |
 |---|---|---|---|
-| 8 × 16 MiB Text | 428 MiB | 801 MiB | 910 MiB |
-| 8 × 1 MiB `escape` | 409 MiB | 566 MiB | nicht gemessen |
-| 8 × 1 MiB `zahlen` | 399 MiB | 524 MiB | nicht gemessen |
-| 1 × 16 MiB `escape` | **beendet** | 951 MiB | 1083 MiB |
-| 1 × 16 MiB `zahlen` | 480 MiB | 681 MiB | 756 MiB |
-| 2 × 16 MiB `escape` | nicht gemessen | **beendet** | nicht gemessen |
-| 2 × 16 MiB `zahlen` | nicht gemessen | 856 MiB | nicht gemessen |
-| 3 × 16 MiB `escape` / `zahlen` | nicht gemessen | **beendet** | nicht gemessen |
-| 8 × 16 MiB `zahlen` | nicht gemessen | nicht gemessen | 5868 MiB |
-| 8 × 16 MiB `escape` | nicht gemessen | nicht gemessen | über 6 GiB (beendet) |
+| Schleuse, geparstes Abbild, `GOMEMLIMIT` 800 MiB | 589 MiB | **beendet** | 801 MiB |
+| dazu Ausgabe selbst als `structuredContent` | 575 MiB | **beendet** | 610 MiB |
+| dazu `GOMEMLIMIT` 600 MiB (ausgeliefert) | 536 MiB | 903 MiB | 599 MiB |
 
-`escape` ist ein JSON-Objekt voller `<`: Es steht im Ergebnis zweimal (Text und
-`structuredContent`), und jedes Zeichen wird sechs Byte lang. `zahlen` ist ein
-JSON-Objekt mit Millionen kleiner Werte, das als Go-Wert ein Vielfaches seiner
-Textlänge braucht.
+Ohne Schleuse beendete der Kernel den vermittler schon bei zwei `escape`- oder
+drei `zahlen`-Ergebnissen dieser Größe. `escape` ist ein JSON-Objekt voller
+`<`: Es steht im Ergebnis zweimal (Text und `structuredContent`), und jedes
+Zeichen wird sechs Byte lang, zusammen 192 MiB je Antwort. `zahlen` ist ein
+JSON-Objekt mit Millionen kleiner Werte.
 
-**Offene Grenze.** Mehrere Läufe, die zugleich 16 MiB in einer dieser Formen
-ausgeben, beenden den vermittler und damit **alle** laufenden Skripte. Kein
-vertretbarer `mem_limit` deckt das. 16 MiB gibt es nur, wenn das Gateway die
-Ausgabe-Grenze so hoch setzt; seine Vorgabe ist 1 MiB. Abhilfe braucht eine
-Änderung am Weg des Ergebnisses (kein geparstes `structuredContent`, große
-Ergebnisse nacheinander kodieren) oder eine kleinere Decke der Ausgabe.
+**Lieferzeit** eines 16-MiB-Ergebnisses vom Skriptende bis zum letzten Byte
+(Test auf demselben Rechner, ohne Nebenlast): `text` 0,2 s, `zahlen` 0,9 s,
+`escape` 3,3 s. In der Sonde kam von acht gleichzeitigen das letzte nach 2 s,
+8 s und 32 s.
+
+**Benannte Grenze.** Lauf-Token und Relay des Gateways enden 5 s nach der
+Wandzeit. Enden mehrere Läufe mit Ausgaben nahe 16 MiB kurz davor, passen die
+hinteren nicht mehr in diese Frist; bei acht `escape`-Ergebnissen dauert es ein
+Mehrfaches davon. Der vermittler bleibt dabei oben. 16 MiB gibt es nur, wenn
+das Gateway die Ausgabe-Grenze so hoch setzt; seine Vorgabe ist 1 MiB.
 
 ## Dasselbe Skript zweimal
 
@@ -205,7 +229,9 @@ Nach außen heißt es „getrennte Container“, nie „vollständig getrennt“
 | Zählen und Belegen ein Schritt | `TestSpeicherschutzBeiGleichzeitigenStarts`, `TestSpeicherschutzPrueftErneut`, `TestSpeicherReicht`, `TestParseMemAvailable` |
 | Dasselbe Skript, Probelauf | `TestGleichesSkriptNurMitKopfzeileZugleich`, `TestNameIstNachDemEndeWiederFrei`, `TestProbelaufZaehltUnterDemBasisSkript`, `TestParseRunHeadersParallel` |
 | Betriebsart | `TestPlaetzeEnv`, `TestRunInitSocketOrdner`, `TestOhneAngabeEinPlatzAmAltenSocket`, `TestPlatzBetriebOeffnetDenAltenSocketNicht`, `TestPlaetzeAusserhalbDerGrenzen`, `TestToolsListMeldetPlaetzeNurAbZwei`; Sonde `TestAlteComposeMitNeuemImageEinPlatz` |
-| Speicher des vermittlers | Sonde `TestVermittlerSpeicherUnterAchtGroesstenLaeufen` |
+| Speicher des vermittlers, alle acht Ergebnisse kommen an | Sonde `TestVermittlerSpeicherUnterAchtGroesstenLaeufen` |
+| Schleuse: Gewicht, Reihenfolge, Abbruch im Warten, Freigabe, Schreibfrist, Stapel | `internal/mediator/schleuse_test.go` |
+| `structuredContent`: Regeln und Schreibweise | `TestStructuredContentNurBeiLesbaremObjekt`, `TestStructuredContentBehaeltDieSchreibweise`, `TestResultParstDieAusgabeNicht` |
 | Compose je Platz | `TestShippedComposeHasEightSlots`, `TestEverySlotIsCheckedOnItsOwn`, `TestSlotCountMatchesMediator`, `TestDockerfileHasUserPerSlot` |
 
 **Isolationsprobe** (`probe/isolation_test.go`, Skript `probe/scripts/iso/`):
