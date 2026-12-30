@@ -51,9 +51,13 @@ docker exec "$dind" sh -ec 'kill -HUP "$(pidof dockerd)"; for i in $(seq 1 20); 
 docker save "$img" p2-928-sshd:test p2-928-probe-runner:test | docker exec -i "$dind" docker load -q >/dev/null
 docker exec "$dind" mkdir -p /src
 tar -C "$here" -cf - . | docker exec -i "$dind" tar -C /src -xf -
-docker exec "$dind" docker network create p2-928-mcp >/dev/null
-
-docker exec "$dind" docker run --rm --name p2-928-probe-runner --network p2-928-mcp --network-alias jnpt \
+# Wie run.sh: Der Test-Läufer hängt an „out“ (Module) und mit Alias „jnpt“ am
+# internen Netz, das compose.probe.yml als externes Netz erwartet.
+docker exec "$dind" docker network create p2-928-out >/dev/null
+docker exec "$dind" docker network create --internal p2-928-plugins >/dev/null
+docker exec "$dind" docker create --name p2-928-probe-runner --network p2-928-out \
   -v /var/run/docker.sock:/var/run/docker.sock -v /src:/src -w /src \
   -e P2_IMAGE="$img" -e P2_SSHD_IMAGE=p2-928-sshd:test -e JNPT_SCRIPT_RUNNER_RUNTIME=runsc-jnpt \
-  p2-928-probe-runner:test go test -tags docker -count=1 -v -timeout 30m "$@" ./probe/
+  p2-928-probe-runner:test go test -tags docker -count=1 -v -timeout 30m "$@" ./probe/ >/dev/null
+docker exec "$dind" docker network connect --alias jnpt p2-928-plugins p2-928-probe-runner
+docker exec "$dind" docker start -a p2-928-probe-runner

@@ -1,0 +1,9 @@
+name: gross
+description: Messung des Vermittler-Speichers unter acht größten Läufen (JanuaPort/januaport#2321, A6).
+entry: main.py
+input_schema:
+  type: object
+tools:
+  - gross_antwort
+  - iso_barriere
+timeout_s: 300

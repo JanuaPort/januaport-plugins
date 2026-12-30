@@ -105,6 +105,7 @@ func startStubGateway() *stubGateway {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{}`}}}, nil
 		})
 	addIsoTool(server)
+	addGrossTool(server)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	go func() {
 		_ = http.ListenAndServe(":8484", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -208,6 +209,9 @@ func setup() error {
 	if out, err := run("cp", "-r", "scripts/.", repo); err != nil {
 		return fmt.Errorf("cp: %v %s", err, out)
 	}
+	if err := addGrossFixture(repo); err != nil {
+		return err
+	}
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main", "."},
 		{"add", "-A"},
@@ -268,7 +272,7 @@ var pinNames = []string{"ok_echo", "proc_probe", "sleeper", "residue", "seccomp_
 	"socket_dir", "second_conn", "forkbomb", "raise_canary", "memhog", "quick", "abbruch",
 	"numpy_ok", "libs_readonly", "no_pip", "log_canary", "etl_probe",
 	"waechter_fds", "waechter_signale", "waechter_env", "waechter_zombies", "waechter_ende",
-	"waechter_rahmen", "waechter_halten", "waechter_pids", "iso"}
+	"waechter_rahmen", "waechter_halten", "waechter_pids", "iso", "gross"}
 
 // invalidPinNames sind Pins, die ungültig bleiben müssen (#1041).
 var invalidPinNames = []string{"libs_tampered", "libs_tampered_shared"}
