@@ -43,8 +43,9 @@ services:
       # Zahl der Plätze = Zahl der Sandbox-Dienste unten (#2321). Fest hier, nie
       # aus der .env; „Skripte gleichzeitig“ begrenzt der Admin im Gateway.
       JNPT_SCRIPT_RUNNER_PLAETZE: "8"
-      # Räumt vor mem_limit auf; große Pakete brauchen das (JanuaPort/januaport#2179).
-      GOMEMLIMIT: 800MiB
+      # Räumt vor mem_limit auf; große Pakete brauchen das (JanuaPort/januaport#2179),
+      # und große Ergebnisse brauchen den Abstand bis mem_limit (#2321).
+      GOMEMLIMIT: 600MiB
     volumes:
       # runtime-key, pins.json und der öffentliche Prüfschlüssel der
       # Probe-Freigabe (probe-grant.pub, #2110); ein ORDNER-Mount, damit eine
