@@ -1186,7 +1186,8 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
   (ohne Schlüssel kein Aufruf), Frist 35 s, keine Umleitung. Jeder Termin in
   einer eigenen Goroutine: Der Abgleich wartet nie auf das Gateway.
 - **Antworten:** `200 {"end":…}` → `last_run` (der Termin, UTC) und `last_end`
-  (feste Klasse, sonst `unknown`); `busy` zählt `skipped_busy`;
+  (feste Klasse, sonst `unknown`); `busy` zählt `skipped_busy`; `laeuft`
+  (angenommen, wartet oder arbeitet noch, #2321) ist weder Fehler noch `busy`;
   `paused/token|pin` und `refused/pin|commit|state` spiegeln die Pause des
   Kerns (`state: paused`, `reason`). `409` → nur Code `schedule_refused` mit
   Zähler; Netzfehler, Frist, anderer Status → Code `schedule_failed`. Nie

@@ -253,6 +253,16 @@ Objektdatenbanken und verlangt byte-gleiche Ausgabe von `DesktopPackage`.
 Die Formatbeispiele enthalten bewusst kein startbares Manifest; die
 HTTP-Prüfung nutzt zusätzlich vollständige Desktop-Pins.
 
+## Antwort auf einen geplanten Termin
+
+`POST /api/plugin/script-runner/schedules/{name}/run` antwortet bei Status 200
+mit `{"end":…}`. Der Läufer übernimmt nur Werte aus einer festen Menge
+(`knownEnds` in `internal/ticker/ticker.go`) in `schedules[].last_end`, alles
+andere wird `unknown`. `laeuft` heißt: Der Termin ist angenommen, der Lauf
+wartet oder arbeitet noch (JanuaPort/januaport#2321). Das ist weder ein Fehler
+noch `busy`, `skipped_busy` zählt nicht hoch; das spätere Ende des Laufs erfährt
+der Läufer über diese Antwort nicht.
+
 ## Ausgabe, Aufrufe und Rahmen
 
 Der vermittler misst die Summen selbst (M2/M4). Die Ausgabegrenze ist inklusiv;

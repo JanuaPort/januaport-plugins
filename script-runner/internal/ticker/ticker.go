@@ -228,15 +228,17 @@ func (it *item) status() contract.ScheduleStatus {
 	return s
 }
 
-// knownEnds ist die feste Menge, die der Kern als Ende eines geplanten
-// Laufs meldet (Vertrag §4 plus die Pausen des Kerns). Alles andere wird
-// „unknown“ — nie Text aus der Antwort.
+// knownEnds ist die feste Menge, die der Kern als Antwort auf einen
+// geplanten Termin meldet (Vertrag §4, die Pausen des Kerns und „laeuft“ für
+// einen angenommenen Termin, der noch wartet oder arbeitet). Alles andere
+// wird „unknown“ — nie Text aus der Antwort.
 var knownEnds = map[string]bool{
 	"ok": true, "error/exit": true, "error/exception": true,
 	"limit/output": true, "limit/frame": true, "limit/tool_calls": true, "limit/memory": true, "limit/sandbox_lost": true,
 	"timeout": true, "busy": true, "internal": true,
 	"refused/pin": true, "refused/commit": true, "refused/state": true, "refused/input": true,
 	"paused/token": true, "paused/pin": true,
+	"laeuft": true,
 }
 
 func fixedEnd(end string) string {
