@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"errors"
 	"io"
 	"os"
 
@@ -90,15 +91,16 @@ func (r *runState) sendLog(s string) error {
 	return nil
 }
 
-func (r *runState) pumpLog(src io.Reader) {
+// true: bis EOF gelesen und alles bis zur Log-Grenze gesendet.
+func (r *runState) pumpLog(src io.Reader) bool {
 	buf := make([]byte, 64<<10)
 	for {
 		n, err := src.Read(buf)
 		if n > 0 && r.sendLog(string(buf[:n])) != nil {
-			return
+			return false
 		}
 		if err != nil {
-			return
+			return errors.Is(err, io.EOF)
 		}
 	}
 }

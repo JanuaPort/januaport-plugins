@@ -1,6 +1,6 @@
 //! Ablauf des Wächters: auf den job warten, das Skript starten, drei Pumpen,
-//! Ende melden. Nichts hier ruft `kill(-1)` im Lauf selbst: das bleibt dem
-//! Abschluss nach dem Lauf (`ende`).
+//! Ende melden. `kill(-1)` fällt im Lauf erst nach dem Ende des Skripts, damit
+//! die Ausgabe sicher zu Ende geht (#2334); Ernten bleibt dem Abschluss (`ende`).
 
 use crate::base64;
 use crate::draht::{
@@ -27,9 +27,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-/// Gnadenfrist für den Rest der Ausgabe nach dem Ende des Skripts. Enkelprozesse,
-/// die stdout offen halten, sterben gleich danach mit `kill(-1)`.
-const GNADENFRIST: Duration = Duration::from_millis(200);
+/// Obergrenze, in der nach dem Ende des Skripts alles beim vermittler sein muss
+/// (#2334, wie `AusgabeFrist` im Go-Wächter): Offen ist höchstens eine Pipe voll,
+/// wie schnell sie abfließt, bestimmt allein der vermittler.
+const AUSGABE_FRIST: Duration = Duration::from_secs(10);
 /// Obergrenze fürs Ernten nach `kill(-1)`.
 const ERNTE_FRIST: Duration = Duration::from_secs(2);
 /// Stapelgröße der Hilfsfäden: Die Puffer liegen auf dem Heap.
@@ -137,7 +138,8 @@ fn starte<F: FnOnce() + Send + 'static>(f: F) -> bool {
 }
 
 /// stdout in Abschnitten; ein angebrochenes UTF-8-Zeichen wandert in den nächsten.
-fn pumpe_ausgabe<R: Read>(gemeinsam: &Gemeinsam, mut stdout: R) {
+/// `true`: bis zum Ende gelesen und alles gesendet.
+fn pumpe_ausgabe<R: Read>(gemeinsam: &Gemeinsam, mut stdout: R) -> bool {
     let mut puffer = vec![0u8; 64 << 10];
     let mut rest: Vec<u8> = Vec::new();
     loop {
@@ -152,22 +154,23 @@ fn pumpe_ausgabe<R: Read>(gemeinsam: &Gemeinsam, mut stdout: R) {
                         data: &text,
                     };
                     if gemeinsam.senden_json(&rahmen).is_err() {
-                        return;
+                        return false;
                     }
                     rest.drain(..schnitt);
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            _ => {
+            ende => {
+                let mut gesendet = true;
                 if !rest.is_empty() {
                     let text = utf8::repariere(&rest);
                     let rahmen = Output {
                         r#type: TYP_OUTPUT,
                         data: &text,
                     };
-                    let _ = gemeinsam.senden_json(&rahmen);
+                    gesendet = gemeinsam.senden_json(&rahmen).is_ok();
                 }
-                return;
+                return gesendet && ende.is_ok();
             }
         }
     }
@@ -210,7 +213,8 @@ fn pumpe_bootstrap<R: Read>(
     mut kanal: R,
     ziel: &Mutex<UnixStream>,
     ende: &mpsc::Sender<Ereignis>,
-) {
+) -> bool {
+    // `false`: Gelesenes ließ sich nicht weitergeben.
     let mut log = LogPuffer::neu();
     while let Ok(nutzlast) = lies_rahmen(&mut kanal, MAX_JOB_RAHMEN) {
         // Gelesen wird wie in Go (U+FFFD statt Abweisung); durchgereicht wird roh.
@@ -232,7 +236,7 @@ fn pumpe_bootstrap<R: Read>(
                             data: &daten,
                         };
                         if gemeinsam.senden_json(&rahmen).is_err() {
-                            return;
+                            return false;
                         }
                     }
                 }
@@ -240,7 +244,7 @@ fn pumpe_bootstrap<R: Read>(
             TYP_TOOL_CALL | TYP_ETL_OPEN | TYP_ETL_NEXT => {
                 // Der Wächter liest den Strom nicht und kennt nur die Richtung.
                 if gemeinsam.senden(&nutzlast).is_err() {
-                    return;
+                    return false;
                 }
             }
             "objekt_open" if objekt_absagen(ziel, &nutzlast).is_ok() => {}
@@ -248,7 +252,7 @@ fn pumpe_bootstrap<R: Read>(
                 // Leerrahmen löst beim Vermittler limit/frame aus.
                 let _ = gemeinsam.senden(&[]);
                 let _ = ende.send(Ereignis::VerbindungEnde);
-                return;
+                return false;
             }
             TYP_ERROR => {
                 if let Ok(fehler) = serde_json::from_slice::<SkriptFehler>(&lesbar) {
@@ -258,6 +262,7 @@ fn pumpe_bootstrap<R: Read>(
             _ => {}
         }
     }
+    true
 }
 
 /// Reicht `tool_result` und `etl_chunk`/`etl_end` an den Bootstrap durch. Endet die
@@ -429,8 +434,9 @@ fn starte_lauf(
     let stdin = kind.stdin.take();
     let stdout = kind.stdout.take();
     let (ereignis_tx, ereignis_rx) = mpsc::channel::<Ereignis>();
-    let (aus_fertig_tx, aus_fertig) = mpsc::channel::<()>();
-    let (boot_fertig_tx, boot_fertig) = mpsc::channel::<()>();
+    // Jeder Leser meldet, ob er seinen Strom bis zum Ende weitergegeben hat.
+    let (aus_fertig_tx, aus_fertig) = mpsc::channel::<bool>();
+    let (boot_fertig_tx, boot_fertig) = mpsc::channel::<bool>();
 
     let bootstrap_lesen = unsere.try_clone().ok();
     let bootstrap_schreiben = unsere.try_clone().ok();
@@ -449,16 +455,15 @@ fn starte_lauf(
     }) && starte({
         let gemeinsam = Arc::clone(gemeinsam);
         move || {
-            let _fertig = aus_fertig_tx;
-            pumpe_ausgabe(&gemeinsam, stdout);
+            let _ = aus_fertig_tx.send(pumpe_ausgabe(&gemeinsam, stdout));
         }
     }) && starte({
         let gemeinsam = Arc::clone(gemeinsam);
         let ziel = Arc::clone(&ziel);
         let ende = ereignis_tx.clone();
         move || {
-            let _fertig = boot_fertig_tx;
-            pumpe_bootstrap(&gemeinsam, bootstrap_lesen, &ziel, &ende);
+            let ganz = pumpe_bootstrap(&gemeinsam, bootstrap_lesen, &ziel, &ende);
+            let _ = boot_fertig_tx.send(ganz);
         }
     }) && starte({
         let ereignis_tx = ereignis_tx.clone();
@@ -477,13 +482,23 @@ fn starte_lauf(
 
     let ergebnis = match ereignis_rx.recv() {
         Ok(Ereignis::KindEnde(status)) => {
-            warte_auf_ausgabe(&aus_fertig, &boot_fertig);
-            let fehler = sperre(&gemeinsam.fehler).clone();
-            let exited = match status {
-                Ok(status) => exited_aus_status(status, fehler.as_ref()),
-                Err(_) => Exited::mit_code(-1),
-            };
-            Some((false, Some(exited)))
+            // Erst alle übrigen Prozesse des Laufs: Damit ist jedes Schreibende
+            // zu. kill(-1) nur als Init; die Tests laufen in-process.
+            if std::process::id() == 1 {
+                system::kill_alle();
+            }
+            if ausgabe_vollstaendig([&aus_fertig, &boot_fertig]) {
+                let fehler = sperre(&gemeinsam.fehler).clone();
+                let exited = match status {
+                    Ok(status) => exited_aus_status(status, fehler.as_ref()),
+                    Err(_) => Exited::mit_code(-1),
+                };
+                Some((false, Some(exited)))
+            } else {
+                // Ohne exited meldet der vermittler limit/sandbox_lost, nie ok.
+                eprintln!("guard: Ausgabe unvollständig");
+                Some((true, None))
+            }
         }
         Ok(Ereignis::VerbindungEnde) | Err(_) => Some((true, None)),
     };
@@ -491,12 +506,13 @@ fn starte_lauf(
     ergebnis
 }
 
-/// Kurze Gnadenfrist, gemeinsam für beide Leser.
-fn warte_auf_ausgabe(ausgabe: &Receiver<()>, bootstrap: &Receiver<()>) {
-    let frist = Instant::now() + GNADENFRIST;
-    for fertig in [ausgabe, bootstrap] {
-        let _ = fertig.recv_timeout(frist.saturating_duration_since(Instant::now()));
-    }
+/// Wartet, bis beide Leser ihren Strom bis zum Ende gesendet haben, zusammen
+/// höchstens `AUSGABE_FRIST`.
+fn ausgabe_vollstaendig(leser: [&Receiver<bool>; 2]) -> bool {
+    let frist = Instant::now() + AUSGABE_FRIST;
+    leser
+        .iter()
+        .all(|l| l.recv_timeout(frist.saturating_duration_since(Instant::now())) == Ok(true))
 }
 
 #[cfg(test)]

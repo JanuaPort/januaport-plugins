@@ -4,7 +4,6 @@ package guard
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -227,17 +226,17 @@ func (r *runState) run(cfg Config, job frame.Job) {
 		return
 	}
 
-	outDone := make(chan struct{})
+	// Jeder Leser meldet, ob er seinen Strom bis zum Ende weitergegeben hat.
+	outDone := make(chan bool, 1)
 	go func() {
-		defer close(outDone)
 		if cfg.Stdio {
-			r.pumpLog(stdout)
+			outDone <- r.pumpLog(stdout)
 		} else {
-			r.pumpOutput(stdout)
+			outDone <- r.pumpOutput(stdout)
 		}
 	}()
-	bootDone := make(chan struct{})
-	go func() { r.pumpBootstrap(ours); close(bootDone) }()
+	bootDone := make(chan bool, 1)
+	go func() { bootDone <- r.pumpBootstrap(ours) }()
 	connDone := make(chan struct{})
 	go func() {
 		defer close(connDone)
@@ -252,16 +251,23 @@ func (r *runState) run(cfg Config, job frame.Job) {
 
 	select {
 	case err := <-waitDone:
-		// Kurze Gnadenfrist für den Rest der Ausgabe; Enkelprozesse, die
-		// stdout offen halten, sterben gleich mit kill(-1).
-		grace, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-		for _, done := range []chan struct{}{outDone, bootDone} {
-			select {
-			case <-done:
-			case <-grace.Done():
-			}
+		// Erst alle übrigen Prozesse des Laufs beenden: Damit ist jedes
+		// Schreibende zu und das Ende der Ausgabe kommt sicher (#2334).
+		killUebrige()
+		// Im Kanal stdio heißt EOF der Gegenstelle: aufgeben. Am Socket
+		// liest der vermittler auch nach seinem Abbruch weiter.
+		var abbruch <-chan struct{}
+		if cfg.Stdio {
+			abbruch = connDone
 		}
-		cancel()
+		if !vollstaendig(abbruch, outDone, bootDone) {
+			// Ohne exited meldet der vermittler limit/sandbox_lost, nie ok.
+			r.aborted = true
+			if !cfg.Stdio {
+				fmt.Fprintln(os.Stderr, "guard: Ausgabe unvollständig")
+			}
+			return
+		}
 		if cfg.Stdio {
 			select {
 			case <-connDone:
@@ -277,6 +283,33 @@ func (r *runState) run(cfg Config, job frame.Job) {
 			r.exited = r.exitFrame(cmd, <-waitDone)
 		}
 	}
+}
+
+// killUebrige beendet alle übrigen Prozesse. kill(-1) trifft nur als Init des
+// eigenen PID-Namensraums das Richtige; in-process in Tests tut es nichts.
+func killUebrige() {
+	if os.Getpid() == 1 {
+		_ = syscall.Kill(-1, syscall.SIGKILL)
+	}
+}
+
+// vollstaendig wartet, bis jeder Leser seinen Strom bis zum Ende gelesen und
+// gesendet hat, zusammen höchstens AusgabeFrist. abbruch beendet das Warten.
+func vollstaendig(abbruch <-chan struct{}, leser ...<-chan bool) bool {
+	frist := time.After(AusgabeFrist)
+	for _, l := range leser {
+		select {
+		case ganz := <-l:
+			if !ganz {
+				return false
+			}
+		case <-abbruch:
+			return false
+		case <-frist:
+			return false
+		}
+	}
+	return true
 }
 
 // exitFrame baut das exited aus dem Prozessstatus und der Fehlermeldung des
@@ -300,8 +333,8 @@ func (r *runState) exitFrame(cmd *exec.Cmd, _ error) *frame.Exited {
 }
 
 // pumpOutput schickt stdout in Abschnitten; ein angebrochenes UTF-8-Zeichen
-// wandert in den nächsten Abschnitt.
-func (r *runState) pumpOutput(stdout io.Reader) {
+// wandert in den nächsten Abschnitt. true: bis EOF gelesen und alles gesendet.
+func (r *runState) pumpOutput(stdout io.Reader) bool {
 	buf := make([]byte, 64<<10)
 	var carry []byte
 	for {
@@ -311,25 +344,27 @@ func (r *runState) pumpOutput(stdout io.Reader) {
 			cut := incompleteTail(data)
 			carry = append([]byte(nil), data[cut:]...)
 			if cut > 0 && r.send(frame.Output{Type: frame.TypeOutput, Data: string(data[:cut])}) != nil {
-				return
+				return false
 			}
 		}
 		if err != nil {
-			if len(carry) > 0 {
-				_ = r.send(frame.Output{Type: frame.TypeOutput, Data: string(carry)})
+			if len(carry) > 0 && r.send(frame.Output{Type: frame.TypeOutput, Data: string(carry)}) != nil {
+				return false
 			}
-			return
+			return errors.Is(err, io.EOF)
 		}
 	}
 }
 
 // pumpBootstrap forwards tool_call, ETL and object requests, and
 // the bounded log, and retains the sanitized error metadata. The explicit log is the only extra text channel (M6).
-func (r *runState) pumpBootstrap(ch io.Reader) {
+// false: something read from the script could not be passed on.
+func (r *runState) pumpBootstrap(ch io.Reader) bool {
 	for {
 		payload, err := frame.Read(ch, MaxJobFrame)
 		if err != nil {
-			return
+			// Das Ende des Kanals; ein angebrochener Rahmen ist Sache des Skripts.
+			return true
 		}
 		typ, err := frame.TypeOf(payload)
 		if err != nil {
@@ -347,7 +382,7 @@ func (r *runState) pumpBootstrap(ch io.Reader) {
 			if json.Unmarshal(payload, &msg) == nil {
 				// Cap and repair UTF-8 BEFORE retaining/forwarding (SEC B2).
 				if r.sendLog(msg.Data) != nil {
-					return
+					return false
 				}
 			}
 		case frame.TypeObjektOpen, frame.TypeObjektNext, frame.TypeObjektClose:
@@ -362,7 +397,7 @@ func (r *runState) pumpBootstrap(ch io.Reader) {
 			err := writeRaw(r.conn, payload)
 			r.writeMu.Unlock()
 			if err != nil {
-				return
+				return false
 			}
 		case frame.TypeError:
 			var se frame.ScriptError
@@ -437,7 +472,7 @@ func (r *runState) SendExited() {
 	defer r.writeMu.Unlock()
 	_ = frame.Write(r.conn, r.exited)
 	if stream, ok := r.conn.(*pipes); ok {
-		// Nach Ablauf der Gnadenfrist können Pumpen noch auf writeMu warten.
+		// Nach exited gehört nichts mehr in den Strom.
 		stream.Writer = io.Discard
 	}
 }

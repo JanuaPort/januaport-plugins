@@ -27,6 +27,13 @@ import (
 // zurück (Messung B1).
 const MinLifetime = 10500 * time.Millisecond
 
+// AusgabeFrist ist die Obergrenze, in der nach dem Ende des Skripts alles beim
+// vermittler sein muss (#2334). Die übrigen Prozesse sind dann schon tot, offen
+// ist höchstens eine Pipe voll (bis 1 MiB); wie schnell sie abfließt, bestimmt
+// allein der vermittler. 10 s liegen weit über jedem Stau unter Last; wer dann
+// noch nicht liest, liest nicht mehr.
+const AusgabeFrist = 10 * time.Second
+
 // MaxJobFrame ist die Grenze des Wächters für den job-Rahmen und für
 // Rahmen des Bootstraps. Die Grenzen des Vertrags setzt der vermittler durch.
 const MaxJobFrame = frame.MaxJobFrame
