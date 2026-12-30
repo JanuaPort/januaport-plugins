@@ -55,7 +55,7 @@ func belegen(s *ausgabeSchleuse, ctx context.Context, n int) <-chan error {
 // frei prüft, dass die ganze Kapazität wieder verfügbar ist.
 func frei(t *testing.T, s *ausgabeSchleuse) {
 	t.Helper()
-	ctx, fertig := s.anfrage(context.Background(), httptest.NewRecorder())
+	ctx, fertig := s.anfrage(context.Background())
 	defer fertig()
 	if err := kommt(t, belegen(s, ctx, contract.MaxOutputBytes), "ganze Kapazität"); err != nil {
 		t.Fatal(err)
@@ -76,9 +76,9 @@ func TestSchleuseGewichtetNachAusgabeLaenge(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newAusgabeSchleuse(time.Minute)
-			a, fertigA := s.anfrage(context.Background(), httptest.NewRecorder())
+			a, fertigA := s.anfrage(context.Background())
 			defer fertigA()
-			b, fertigB := s.anfrage(context.Background(), httptest.NewRecorder())
+			b, fertigB := s.anfrage(context.Background())
 			defer fertigB()
 			if err := kommt(t, belegen(s, a, tc.erste), "erste"); err != nil {
 				t.Fatal(err)
@@ -98,7 +98,7 @@ func TestSchleuseGewichtetNachAusgabeLaenge(t *testing.T) {
 func TestSchleuseBedientInReihenfolge(t *testing.T) {
 	s := newAusgabeSchleuse(time.Minute)
 	ctx := func() (context.Context, func()) {
-		return s.anfrage(context.Background(), httptest.NewRecorder())
+		return s.anfrage(context.Background())
 	}
 	halter, halterFertig := ctx()
 	if err := s.belegen(halter, contract.MaxOutputBytes); err != nil {
@@ -135,13 +135,13 @@ func TestSchleuseWartenEndet(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newAusgabeSchleuse(time.Minute)
-			halter, halterFertig := s.anfrage(context.Background(), httptest.NewRecorder())
+			halter, halterFertig := s.anfrage(context.Background())
 			if err := s.belegen(halter, contract.MaxOutputBytes); err != nil {
 				t.Fatal(err)
 			}
 			anfrage, abbrechen := context.WithCancel(context.Background())
 			defer abbrechen()
-			ctx, fertig := s.anfrage(anfrage, httptest.NewRecorder())
+			ctx, fertig := s.anfrage(anfrage)
 			defer fertig()
 			handler := context.WithoutCancel(ctx)
 			if tc.handlerEndet {
@@ -164,7 +164,7 @@ func TestSchleuseWartenEndet(t *testing.T) {
 
 func TestSchleuseGibtGenauEinmalFrei(t *testing.T) {
 	s := newAusgabeSchleuse(time.Minute)
-	ctx, fertig := s.anfrage(context.Background(), httptest.NewRecorder())
+	ctx, fertig := s.anfrage(context.Background())
 	if err := s.belegen(ctx, einMiB); err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func (e *env) ausgabeLauf(instance, text string) chan struct{} {
 func TestAusgabeWartetAnDerSchleuseUndPlatzIstFrei(t *testing.T) {
 	e := newEnv(t, nil)
 	e.writePins(e.quickPin())
-	halter, halterFertig := e.m.ausgaben.anfrage(context.Background(), httptest.NewRecorder())
+	halter, halterFertig := e.m.ausgaben.anfrage(context.Background())
 	defer halterFertig()
 	if err := e.m.ausgaben.belegen(halter, contract.MaxOutputBytes); err != nil {
 		t.Fatal(err)
@@ -361,7 +361,7 @@ func TestAusgabeWartetAnDerSchleuseUndPlatzIstFrei(t *testing.T) {
 func TestAbbruchImWartenBeendetDieAnfrage(t *testing.T) {
 	e := newEnv(t, nil)
 	e.writePins(e.quickPin())
-	halter, halterFertig := e.m.ausgaben.anfrage(context.Background(), httptest.NewRecorder())
+	halter, halterFertig := e.m.ausgaben.anfrage(context.Background())
 	defer halterFertig()
 	if err := e.m.ausgaben.belegen(halter, contract.MaxOutputBytes); err != nil {
 		t.Fatal(err)
