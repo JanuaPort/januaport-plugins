@@ -78,8 +78,9 @@ func (m *Mediator) callTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		attrs = append(attrs, "probe", true)
 	}
 	m.log.Info("run", attrs...)
-	// Nur ein gelungener Lauf trägt seine Ausgabe in die Antwort. Der Platz
-	// ist hier schon frei; gewartet wird mit der Ausgabe allein.
+	// Nur ein gelungener Lauf trägt seine Ausgabe in die Antwort. Die Instanz
+	// ist hier schon beendet; in der Platzzählung bleibt der Lauf bis zur
+	// Auslieferung.
 	if r.End == contract.EndOK {
 		if err := m.ausgaben.belegen(ctx, len(out)); err != nil {
 			return nil, err
@@ -145,6 +146,8 @@ func (m *Mediator) run(ctx context.Context, p pinState, input json.RawMessage, r
 	case vergabeGesperrt:
 		return contract.Run{End: contract.EndRefused, Detail: contract.DetailState}, nil
 	}
+	// Der Lauf zählt, bis seine Antwort hinaus ist (R1, #2321).
+	m.ausgaben.beiEnde(ctx, func() { m.sb.geliefert(sc) })
 	if len(input) == 0 || string(input) == "null" {
 		input = json.RawMessage(`{}`)
 	}

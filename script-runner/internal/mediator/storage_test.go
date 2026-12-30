@@ -293,7 +293,8 @@ func TestStorageExpiryWhileWaitingForSandbox(t *testing.T) {
 	if v != vergabeOK {
 		t.Fatal("hold slot")
 	}
-	_ = held
+	// Ohne Anfrage gibt es nichts auszuliefern; bis zum EOF zählt er trotzdem.
+	x.e.m.sb.geliefert(held)
 	done := make(chan contract.Run, 1)
 	go func() {
 		r, _ := x.e.m.run(context.Background(), p, []byte(`{}`), contract.RunHeaders{RunToken: testRunToken, Limits: contract.RunLimits{WallS: 25, OutputBytes: 1048576, ToolCalls: 50}})

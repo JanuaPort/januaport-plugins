@@ -37,6 +37,8 @@ type ausgabeTraeger struct {
 	mu     sync.Mutex
 	belegt int64
 	ende   bool
+	// danach läuft einmal am Ende der Anfrage.
+	danach []func()
 }
 
 type traegerKey struct{}
@@ -83,13 +85,37 @@ func (s *ausgabeSchleuse) belegen(ctx context.Context, n int) error {
 	return nil
 }
 
-func (s *ausgabeSchleuse) frei(t *ausgabeTraeger) {
+// beiEnde ruft f genau einmal, wenn die Anfrage von ctx beendet ist: die
+// Antwort geschrieben, abgebrochen oder an der Schreibfrist gescheitert. Ist
+// sie schon zu Ende oder gibt es keine, sofort.
+func (s *ausgabeSchleuse) beiEnde(ctx context.Context, f func()) {
+	if t, ok := ctx.Value(traegerKey{}).(*ausgabeTraeger); ok && t.merke(f) {
+		return
+	}
+	f()
+}
+
+// merke hebt f bis zum Ende der Anfrage auf; false, wenn sie schon zu Ende ist.
+func (t *ausgabeTraeger) merke(f func()) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if !t.ende {
+		t.danach = append(t.danach, f)
+	}
+	return !t.ende
+}
+
+func (s *ausgabeSchleuse) frei(t *ausgabeTraeger) {
+	t.mu.Lock()
 	t.ende = true
-	if t.belegt > 0 {
-		s.sem.Release(t.belegt)
-		t.belegt = 0
+	belegt, danach := t.belegt, t.danach
+	t.belegt, t.danach = 0, nil
+	t.mu.Unlock()
+	if belegt > 0 {
+		s.sem.Release(belegt)
+	}
+	for _, f := range danach {
+		f()
 	}
 }
 

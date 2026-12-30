@@ -17,6 +17,10 @@ import (
 // einen eigenen Halter mit eigenem Socket; V1 gilt je Platz. Vergeben wird
 // unter EINER Sperre, damit Zählen und Belegen ein Schritt sind (A7).
 
+// Eine zweite Zählung hält, was ein Lauf im vermittler noch belegt (R1): Er
+// zählt, bis sein Ergebnis ausgeliefert ist, damit nie mehr Ergebnisse im
+// Speicher liegen als es Plätze gibt.
+
 // MaxPlaetze ist die technische Decke.
 const MaxPlaetze = 8
 
@@ -51,12 +55,14 @@ type platzPool struct {
 	stand []string
 	// laeufe zählt je belegter Verbindung den Skriptnamen. Ein Eintrag fällt
 	// erst mit dem EOF der Instanz, also wenn ihr Prozessbaum tot ist.
-	laeufe  map[*sbConn]string
+	laeufe map[*sbConn]string
+	// offen sind die Läufe, deren Ergebnis noch nicht ausgeliefert ist.
+	offen   map[*sbConn]struct{}
 	wechsel chan struct{}
 }
 
 func newPlatzPool(n int, frei func() (int64, bool), melde func(string), log *slog.Logger) *platzPool {
-	p := &platzPool{frei: frei, melde: melde, stand: make([]string, n), laeufe: map[*sbConn]string{}, wechsel: make(chan struct{})}
+	p := &platzPool{frei: frei, melde: melde, stand: make([]string, n), laeufe: map[*sbConn]string{}, offen: map[*sbConn]struct{}{}, wechsel: make(chan struct{})}
 	for i := range n {
 		hello := func(isolation string, seccomp int, profile string) bool {
 			return p.hello(i, isolation, seccomp, profile)
@@ -132,8 +138,28 @@ func (p *platzPool) acquire(done <-chan struct{}, name string, parallel bool, wa
 	}
 }
 
-// versuche vergibt in einem Schritt. Reihenfolge: Isolation, dann Name, dann
-// Speicher, dann freier Platz. Ein nicht-nil Kanal heißt: warten.
+// geliefert nimmt den Lauf auf sc aus der Zählung der offenen Ergebnisse.
+func (p *platzPool) geliefert(sc *sbConn) {
+	p.mu.Lock()
+	delete(p.offen, sc)
+	p.mu.Unlock()
+	p.geaendert()
+}
+
+// belegtLocked zählt jeden Lauf einmal, der arbeitet oder dessen Ergebnis
+// noch nicht ausgeliefert ist.
+func (p *platzPool) belegtLocked() int {
+	n := len(p.laeufe)
+	for sc := range p.offen {
+		if _, arbeitet := p.laeufe[sc]; !arbeitet {
+			n++
+		}
+	}
+	return n
+}
+
+// versuche vergibt in einem Schritt. Reihenfolge: Isolation, dann Zählung,
+// Name, Speicher, freier Platz. Ein nicht-nil Kanal heißt: warten.
 func (p *platzPool) versuche(name string, parallel bool) (*sbConn, vergabe, <-chan struct{}) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -145,10 +171,11 @@ func (p *platzPool) versuche(name string, parallel bool) (*sbConn, vergabe, <-ch
 	if p.gesamtLocked() == contract.IsolationInvalid {
 		return nil, vergabeGesperrt, nil
 	}
-	if (parallel || !p.laeuftLocked(name)) && speicherReicht(len(p.laeufe), p.frei) {
+	if p.belegtLocked() < len(p.halter) && (parallel || !p.laeuftLocked(name)) && speicherReicht(len(p.laeufe), p.frei) {
 		for _, h := range p.halter {
 			if sc, ok := h.nimm(); ok {
 				p.laeufe[sc] = name
+				p.offen[sc] = struct{}{}
 				return sc, vergabeOK, nil
 			}
 		}
