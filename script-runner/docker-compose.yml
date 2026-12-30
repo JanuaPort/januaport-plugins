@@ -34,8 +34,8 @@ services:
     user: "65532:65532"
     # Grenzen (JanuaPort/januaport#1785): pids_limit zählt Threads. mem_limit und
     # GOMEMLIMIT tragen acht größte Läufe zugleich (#2321, A6, Messwerte in
-    # doc/plaetze.md).
-    mem_limit: 1g
+    # doc/plaetze.md). mem_limit ist eine Decke, keine Reservierung.
+    mem_limit: 1536m
     pids_limit: 256
     environment:
       JNPT_GATEWAY_URL: ${JNPT_GATEWAY_URL:-http://jnpt:8484}
