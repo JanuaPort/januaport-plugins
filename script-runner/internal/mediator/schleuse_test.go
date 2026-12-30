@@ -386,7 +386,7 @@ func TestAbbruchImWartenBeendetDieAnfrage(t *testing.T) {
 	<-done
 	wartet(t, beendet, "Anfrage vor der Schleuse")
 	abbrechen()
-	kommt(t, beendet, "Anfrage nach Abbruch")
+	_ = kommt(t, beendet, "Anfrage nach Abbruch")
 	halterFertig()
 	frei(t, e.m.ausgaben)
 }
