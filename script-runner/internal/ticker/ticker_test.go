@@ -226,6 +226,7 @@ func TestRecordMirrorsAnswers(t *testing.T) {
 		{"Pause Pin", Outcome{Kind: Ran, End: "paused/pin"}, "paused/pin", contract.SchedulePaused, contract.ScheduleReasonPin, 0},
 		{"refused/commit", Outcome{Kind: Ran, End: "refused/commit"}, "refused/commit", contract.SchedulePaused, contract.ScheduleReasonPin, 0},
 		{"refused/state", Outcome{Kind: Ran, End: "refused/state"}, "refused/state", contract.SchedulePaused, contract.ScheduleReasonPin, 0},
+		{"läuft noch: weder Fehler noch busy", Outcome{Kind: Ran, End: "laeuft"}, "laeuft", contract.ScheduleReady, "", 0},
 		{"Freitext", Outcome{Kind: Ran, End: "KANARIE geheim\nzeile"}, "unknown", contract.ScheduleReady, "", 0},
 		{"unbekanntes detail", Outcome{Kind: Ran, End: "error/KANARIE"}, "unknown", contract.ScheduleReady, "", 0},
 		{"409", Outcome{Kind: Refused}, "", contract.ScheduleReady, "", 0},
