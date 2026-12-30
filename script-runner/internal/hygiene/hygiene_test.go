@@ -35,7 +35,7 @@ func TestPaketpruefungHatSpeicherziel(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(readCompose(t)), &c); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string][2]string{mediator: {"800MiB", "1g"}, fetcher: {"400MiB", "512m"}, apphost: {"200MiB", "256m"}} {
+	for name, want := range map[string][2]string{mediator: {"600MiB", "1g"}, fetcher: {"400MiB", "512m"}, apphost: {"200MiB", "256m"}} {
 		s := c.Services[name]
 		if got := [2]string{s.Environment["GOMEMLIMIT"], s.MemLimit}; got != want {
 			t.Errorf("%s: GOMEMLIMIT und mem_limit %q, erwartet %q", name, got, want)
