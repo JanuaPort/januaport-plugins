@@ -80,7 +80,7 @@ func TestComposeMutationsAreCaught(t *testing.T) {
 		{"externes Volume", "  store: {}\n", "  store:\n    external: true\n"},
 		{"pids_limit anders", "pids_limit: 128", "pids_limit: 4096"},
 		{"ipc fehlt", "    ipc: none\n", ""},
-		{"tmpfs ohne mode", "/work:size=64m,noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700", "/work:size=64m,noexec,nosuid,nodev"},
+		{"tmpfs ohne mode", "/work:size=64m,noexec,nosuid,nodev,uid=64001,gid=64001,mode=0700", "/work:size=64m,noexec,nosuid,nodev"},
 		{"Socket-Ordner rw", sockelMount + "        target: /run/script-runner\n        read_only: true\n", sockelMount + "        target: /run/script-runner\n        read_only: false\n"},
 		{"Deploy-Key im mediator", "      - /run/jnpt/plugins/script-runner:/run/jnpt/plugins/script-runner:ro\n", "      - /run/jnpt/plugins/script-runner:/run/jnpt/plugins/script-runner:ro\n      - /run/jnpt/plugins/script-runner-git:/k:ro\n"},
 		{"abholer im jnpt_default", "  egress: {}\n", "  egress:\n    external: true\n    name: jnpt_default\n"},

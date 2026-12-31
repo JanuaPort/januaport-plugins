@@ -9,11 +9,13 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
-// JanuaPort/januaport#2321 P1: acht Sandboxen, jede einzeln geprüft. Kein
+// JanuaPort/januaport#2321 und #2346: jede Sandbox einzeln geprüft. Kein
 // gemeinsamer Socket-Ordner, eigene UID je Platz, Anzahl gleich
-// JNPT_SCRIPT_RUNNER_PLAETZE.
+// JNPT_SCRIPT_RUNNER_PLAETZE. Ausgeliefert sind 8 Plätze.
 
 func platzName(n int) string {
 	if n == 1 {
@@ -22,12 +24,9 @@ func platzName(n int) string {
 	return fmt.Sprintf("script-runner-sandbox-%d", n)
 }
 
-func platzUID(n int) int {
-	if n == 1 {
-		return 65533
-	}
-	return 65500 + n
-}
+// platzUID: ein zusammenhängender Bereich, der 65532 bis 65535 nicht berührt
+// (SEC N1 zu #2346).
+func platzUID(n int) int { return 64000 + n }
 
 // mitPlaetzen schreibt die aufgelöste Compose neu, nachdem f sie verändert hat.
 func mitPlaetzen(t *testing.T, f func(ss map[string]map[string]any)) []byte {
@@ -130,6 +129,8 @@ func TestEverySlotIsCheckedOnItsOwn(t *testing.T) {
 			"UID doppelt": func(s map[string]any, ss map[string]map[string]any) {
 				s["user"], s["tmpfs"] = ss[other]["user"], ss[other]["tmpfs"]
 			},
+			"UID aus #2321":  func(s map[string]any, _ map[string]map[string]any) { setUID(s, 65500+n) },
+			"cpu_shares 256": func(s map[string]any, _ map[string]map[string]any) { s["cpu_shares"] = 256 },
 			"UID des vermittlers": func(s map[string]any, _ map[string]map[string]any) {
 				setUID(s, 65532)
 			},
@@ -198,7 +199,7 @@ func TestSlotCountMatchesMediator(t *testing.T) {
 			if err := yaml.Unmarshal(b, &s); err != nil {
 				panic(err)
 			}
-			setUID(s, 65509)
+			setUID(s, 64009)
 			sockets(s)["volume"] = map[string]any{"subpath": "platz-9", "nocopy": true}
 			ss["script-runner-sandbox-9"] = s
 		},
@@ -206,8 +207,12 @@ func TestSlotCountMatchesMediator(t *testing.T) {
 			s := ss["script-runner-fetcher"]
 			s["volumes"] = append(s["volumes"].([]any), "sockets:/run/script-runner:ro")
 		},
-		"cpu_shares am vermittler": func(ss map[string]map[string]any) { ss["script-runner"]["cpu_shares"] = 2048 },
-		"oom am vermittler":        func(ss map[string]map[string]any) { ss["script-runner"]["oom_score_adj"] = -900 },
+		"cpu_shares am vermittler":  func(ss map[string]map[string]any) { ss["script-runner"]["cpu_shares"] = 2048 },
+		"mem_limit ohne die Plätze": func(ss map[string]map[string]any) { ss["script-runner"]["mem_limit"] = "1g" },
+		"GOMEMLIMIT ohne die Plätze": func(ss map[string]map[string]any) {
+			ss["script-runner"]["environment"].(map[string]any)["GOMEMLIMIT"] = "400MiB"
+		},
+		"oom am vermittler": func(ss map[string]map[string]any) { ss["script-runner"]["oom_score_adj"] = -900 },
 	}
 	for n := 1; n <= 8; n++ {
 		name := platzName(n)
@@ -230,7 +235,8 @@ func TestSlotCountMatchesMediator(t *testing.T) {
 }
 
 // Jede UID hat im Image einen Nutzer mit Heimat /work, damit sich Skripte in
-// jedem Platz gleich verhalten (pwd.getpwuid, ~).
+// jedem Platz gleich verhalten (pwd.getpwuid, ~). 65533 bleibt für die alte
+// Compose mit neuem Image (SEC N1 zu #2346).
 func TestDockerfileHasUserPerSlot(t *testing.T) {
 	b, err := os.ReadFile("../../Dockerfile")
 	if err != nil {
@@ -238,13 +244,15 @@ func TestDockerfileHasUserPerSlot(t *testing.T) {
 	}
 	s := string(b)
 	if !strings.Contains(s, "useradd -u 65533 -g 65533 -M -d /work ") {
-		t.Error("kein Nutzer für Platz 1")
+		t.Error("kein Nutzer 65533 für die alte Compose")
 	}
-	var uids []string
-	for n := 2; n <= 8; n++ {
-		uids = append(uids, fmt.Sprint(platzUID(n)))
+	bereich := fmt.Sprintf("for(u=%d;u<=%d;u++)", platzUID(1), platzUID(contract.MaxPlaetze))
+	for _, datei := range []string{">> /etc/passwd", ">> /etc/group"} {
+		if !regexp.MustCompile(regexp.QuoteMeta(bereich) + `[^\n]*` + datei).MatchString(s) {
+			t.Errorf("keine Einträge %s für %s", datei, bereich)
+		}
 	}
-	if !strings.Contains(s, "for n in "+strings.Join(uids, " ")+"; do") || !strings.Contains(s, `useradd -u "$n" -g "$n" -M -d /work `) {
-		t.Errorf("keine Nutzer für die UIDs %v", uids)
+	if !strings.Contains(s, "/work:/usr/sbin/nologin") {
+		t.Error("Heimat /work ohne Login fehlt")
 	}
 }

@@ -8,7 +8,7 @@ import (
 
 // JanuaPort/januaport#2321 P1: Die Betriebsart steht ausdrücklich in der
 // Compose. Fehlt die Angabe, gilt ein Platz (0 = alter Socket); jeder andere
-// Wert als 1..8 beendet den Dienst.
+// Wert als 1..1000 (#2346) beendet den Dienst.
 func TestPlaetzeEnv(t *testing.T) {
 	t.Run("fehlt", func(t *testing.T) {
 		t.Setenv("JNPT_SCRIPT_RUNNER_PLAETZE", "")
@@ -19,7 +19,7 @@ func TestPlaetzeEnv(t *testing.T) {
 			t.Fatalf("got=%d err=%v", n, err)
 		}
 	})
-	for value, want := range map[string]int{"1": 1, "2": 2, "8": 8} {
+	for value, want := range map[string]int{"1": 1, "2": 2, "8": 8, "9": 9, "1000": 1000} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv("JNPT_SCRIPT_RUNNER_PLAETZE", value)
 			if n, err := plaetzeFromEnv(); n != want || err != nil {
@@ -27,10 +27,10 @@ func TestPlaetzeEnv(t *testing.T) {
 			}
 		})
 	}
-	for _, value := range []string{"", "0", "9", "-1", "+3", "03", " 3", "3 ", "acht", "1.5", "999999999999999999999"} {
+	for _, value := range []string{"", "0", "1001", "-1", "+3", "03", " 3", "3 ", "acht", "1.5", "999999999999999999999"} {
 		t.Run("ungueltig/"+value, func(t *testing.T) {
 			t.Setenv("JNPT_SCRIPT_RUNNER_PLAETZE", value)
-			if _, err := plaetzeFromEnv(); err == nil || err.Error() != "JNPT_SCRIPT_RUNNER_PLAETZE nicht in 1..8" {
+			if _, err := plaetzeFromEnv(); err == nil || err.Error() != "JNPT_SCRIPT_RUNNER_PLAETZE nicht in 1..1000" {
 				t.Fatal(err)
 			}
 			if code := runMediator(); code != 1 {

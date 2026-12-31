@@ -475,6 +475,12 @@ func TestSpeicherReicht(t *testing.T) {
 		{2, 1792*mib - 1, true, false},
 		{7, 4352 * mib, true, true},
 		{7, 4352*mib - 1, true, false},
+		// Ab dem neunten Lauf zählt der Anteil des vermittlers mit (#2346, SEC N2):
+		// 9*512 + 256 + 128 und 16*512 + 256 + 8*128.
+		{8, 4992 * mib, true, true},
+		{8, 4992*mib - 1, true, false},
+		{15, 9472 * mib, true, true},
+		{15, 9472*mib - 1, true, false},
 	} {
 		got := speicherReicht(tt.laufende, func() (int64, bool) { return tt.frei, tt.ok })
 		if got != tt.want {
@@ -856,12 +862,46 @@ func TestPlatzBetriebOeffnetDenAltenSocketNicht(t *testing.T) {
 }
 
 func TestPlaetzeAusserhalbDerGrenzen(t *testing.T) {
-	for _, n := range []int{-1, 9, 100} {
+	for _, n := range []int{-1, 1001, 1 << 20} {
 		_, err := New(Config{SocketPath: "/nope/sandbox.sock", KeyDir: t.TempDir(), StoreDir: t.TempDir(), GatewayURL: "http://127.0.0.1:1", Plaetze: n})
 		if err == nil {
 			t.Errorf("Plaetze %d angenommen", n)
 		}
 	}
+}
+
+// #2346: 1000 Plätze melden sich alle an und bedienen; nichts davon wächst
+// quadratisch oder stößt an eine feste Zahl.
+func TestTausendPlaetze(t *testing.T) {
+	e := newEnv(t, nil, withPlaetze(1000))
+	e.writePins(e.quickPin())
+	start := time.Now()
+	hs := make([]*gehalten, 1000)
+	for i := range hs {
+		hs[i] = e.halte(t, e.platzSock(i+1), fmt.Sprintf("t%d", i+1))
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for i := range hs {
+		for h := e.m.sb.halter[i]; ; time.Sleep(5 * time.Millisecond) {
+			h.mu.Lock()
+			da := h.current != nil
+			h.mu.Unlock()
+			if da {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("Platz %d nicht angemeldet", i+1)
+			}
+		}
+	}
+	t.Logf("1000 Anmeldungen in %v", time.Since(start))
+	e.waitReady("invoice_check")
+	start = time.Now()
+	call := e.rufe(context.Background(), "invoice_check", map[string]any{}, e.fx.commit, nil)
+	hs[0].job(t)
+	t.Logf("Vergabe bei 1000 Plätzen in %v", time.Since(start))
+	hs[0].beende()
+	assertEnd(t, warte(t, call), contract.EndOK, "")
 }
 
 // tools/list meldet die Zahl der Plätze nur, wenn es mehr als einen gibt.
