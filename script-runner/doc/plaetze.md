@@ -263,7 +263,8 @@ nötig.
 **`auto`** = (MemTotal − 2 GiB) / 656 MiB, abgerundet, 1 bis 1000. 2 GiB für
 Gateway, Abholer, Sockel des vermittlers und Reserve; je Platz 512 MiB Skript,
 128 MiB vermittler und 16 MiB ruhende Sandbox. MemTotal unlesbar: 1 Platz mit
-Hinweis. Beispiele: 4 GiB → 2, 8 GiB → 8, 16 GiB → 21, 32 GiB → 45.
+Hinweis. Beispiele (Rechner mit 4, 8, 16 und 32 GiB, deren MemTotal etwas
+darunter liegt): 2, 8, 21 und 45 Plätze.
 
 **Ruhende Sandbox, gemessen** (32 Stück, runc, cgroup v1, gegen einen
 Ersatz-Socket): Abnahme von `MemAvailable` 8,2 MiB je Container; davon PSS des
