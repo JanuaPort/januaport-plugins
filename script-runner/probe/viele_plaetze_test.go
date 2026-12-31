@@ -103,12 +103,14 @@ func TestGatewayAntwortetUnterVollast(t *testing.T) {
 	fertig := make(chan ergebnis, k)
 	for i := range k {
 		go func() {
-			// 3 s Anlauf und 15 s Messung, unter der Wandzeit von 25 s.
+			// 3 s Anlauf und 15 s Messung; die Wandzeit zählt auch das Warten
+			// an der Barriere, deshalb höher als die Vorgabe.
 			var res *mcp.CallToolResult
 			var m map[string]any
 			err := solangeBusy(func() (string, error) {
 				var err error
-				res, m, err = langerAufruf("rechnen", map[string]any{"marke": "r" + strconv.Itoa(i), "sekunden": 20}, true)
+				res, m, err = langerAufruf("rechnen", map[string]any{"marke": "r" + strconv.Itoa(i), "sekunden": 20}, true,
+					"wall_s=60;output_bytes=1048576;tool_calls=10")
 				return fmt.Sprint(m["end"]), err
 			})
 			e := ergebnis{err: err}

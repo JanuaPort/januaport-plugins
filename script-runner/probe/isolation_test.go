@@ -110,9 +110,13 @@ type isoErgebnis struct {
 }
 
 // langerAufruf ist ein Aufruf mit Frist für die Barriere; parallel setzt die
-// Kopfzeile, ohne die dasselbe Skript nur einmal zugleich läuft.
-func langerAufruf(name string, args map[string]any, parallel bool) (*mcp.CallToolResult, map[string]any, error) {
+// Kopfzeile, ohne die dasselbe Skript nur einmal zugleich läuft. grenzen setzt
+// X-Jnpt-Run-Limits, ohne sie gilt die Wandzeit von 25 s.
+func langerAufruf(name string, args map[string]any, parallel bool, grenzen ...string) (*mcp.CallToolResult, map[string]any, error) {
 	h := http.Header{}
+	for _, g := range grenzen {
+		h.Set("X-Jnpt-Run-Limits", g)
+	}
 	h.Set("Authorization", "Bearer "+runtimeKey)
 	h.Set("X-Jnpt-Run-Token", runToken)
 	h.Set("X-Jnpt-Run-Id", runID)
