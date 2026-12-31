@@ -17,6 +17,14 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 
 ## Unveröffentlicht
 
+**Vorgesehen als Fassung 2.0.0** (JanuaPort/januaport#2341), weil der blanke Erstabruf
+wegfällt (siehe „Kompatibilität“). Datum, Digest und bindender Scan kommen beim Release dazu.
+
+**Sicherheit — Neubau gegen bekannte Schwachstellen (JanuaPort/januaport#2341).** Das
+Image 1.0.1 trägt nach heutigem Stand (Trivy 0.77.0, 31.12.2026) 18 behebbare Befunde der
+Stufe HIGH in openssl, libxml2, sqlite-libs und busybox. Der Neubau spielt die
+Alpine-Korrekturen ein.
+
 **Betrieb — Speicher- und Prozessgrenze in der Compose (JanuaPort/januaport#1785).**
 `docker-compose.ebics-abholer.yml` setzt `mem_limit: 512m` und `pids_limit: 64`. Das Image
 bleibt unverändert; die Grenze wirkt mit der Compose, nicht im Image.
@@ -46,11 +54,10 @@ gespeicherten Bankschlüssel nie maschinell gegen das Schreiben der Bank geprüf
 E002 Zeichen für Zeichen mit dem Schreiben der Bank vergleichen. Bei einer Abweichung:
 keine Auszüge mehr abholen, Bank anrufen.
 
-**Basis angehoben auf `php:8.5.13-cli-alpine3.24` (per Digest gepinnt).** Der K-Scan der
-Basis 8.5.12 meldete am 09.12. 19 behebbare HIGH-Befunde (u. a. libxml2, openssl 3.5.9,
-sqlite-libs 3.53.4, busybox `ssl_client`); nach der K-Scan-Regel behebt sie ein Neubau.
-Da auch 8.5.13 die Alpine-Fixes noch nicht enthält, zieht die Laufzeit-Stufe sie per
-`apk upgrade --no-cache` nach.
+**Basis angehoben auf `php:8.5.14-cli-alpine3.24` (per Digest gepinnt), vorher 8.5.12.**
+PHP 8.5.14 vom 17.12.2026 bringt eigene Sicherheitskorrekturen mit. Das offizielle
+Image enthält noch nicht alle Alpine-Korrekturen (am 31.12. offen: sqlite-libs und busybox);
+die Laufzeit-Stufe zieht sie per `apk upgrade --no-cache` nach.
 
 **Kompatibilität:** Der blanke Aufruf `php /app/hpb.php` ohne Argumente wird abgewiesen.
 Betreiber-Skripte und Runbooks, die ihn für den Erstabruf nutzen, müssen die beiden

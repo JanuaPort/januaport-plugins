@@ -35,13 +35,13 @@ RUN composer install --no-dev --no-interaction --prefer-dist --no-progress \
 # ── erweiterungen ───────────────────────────────────────────────────────────
 # bcmath: die RSA-Arithmetik der Bibliothek · zip: der camt-Container der Bank.
 # Compiler und Header bleiben in dieser Stufe zurueck.
-FROM php:8.5.13-cli-alpine3.24@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db AS erweiterungen
+FROM php:8.5.14-cli-alpine3.24@sha256:84510bc31e0f5190a2cd4e3cf9846aeac199b09ea36bb2ce4f5f68762ff337ec AS erweiterungen
 
 RUN apk add --no-cache $PHPIZE_DEPS libzip-dev \
     && docker-php-ext-install bcmath zip
 
 # ── Laufzeit ────────────────────────────────────────────────────────────────
-FROM php:8.5.13-cli-alpine3.24@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db
+FROM php:8.5.14-cli-alpine3.24@sha256:84510bc31e0f5190a2cd4e3cf9846aeac199b09ea36bb2ce4f5f68762ff337ec
 
 # libzip ist die einzige Laufzeit-Bibliothek, die die zip-Erweiterung braucht.
 # apk upgrade: Das offizielle php-Image hinkt den Alpine-Sicherheitsfixes hinterher
