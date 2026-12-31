@@ -182,9 +182,11 @@ Arbeitsspeicher, technisch sind 1000 möglich.
   vor ihrer Wandzeit, können die hinteren zu spät beim Gateway sein. Mit der
   Ausgabe-Grenze der Gateway-Vorgabe (1 MiB) ist das deutlich entspannter.
   ([Messwerte](doc/plaetze.md#speicher-des-vermittlers))
-- **CPU:** Jeder Lauf bekommt höchstens einen Kern. Alle Plätze zusammen haben
-  höchstens das Vierfache des CPU-Anteils des Gateways, ein einzelner höchstens
-  die Hälfte; bei Speichermangel werden Sandboxen zuerst beendet.
+- **CPU:** Jeder Lauf bekommt höchstens einen Kern. Unter Volllast bekommt
+  das Gateway mehr CPU als jeder einzelne Platz. Alle Plätze zusammen dürfen
+  mehr als das Gateway: unter cgroup v1 höchstens das Vierfache, unter cgroup v2
+  je nach runc mehr (gerechnet knapp sechsfach bei 21 Plätzen, neunfach bei 100).
+  Antwortet das Gateway zu langsam, geben Sie ihm ein höheres `cpu_shares`; bei Speichermangel werden Sandboxen zuerst beendet.
 - **Fällt ein Platz aus der Reihe** (er meldet ein falsches Seccomp-Profil oder
   eine andere Isolation als die übrigen), nimmt der ganze Läufer keine neuen
   Läufe an, bis dieser Platz sich richtig meldet.
@@ -209,7 +211,8 @@ ohne Netz und ohne Mount, und schreiben Sie erst eine neue Datei:
 ```sh
 cd /opt/jnpt/plugins/script-runner
 IMAGE=$(sed -n 's/^JNPT_SCRIPT_RUNNER_IMAGE=//p' .env)
-docker run --rm --network none --read-only --cap-drop ALL \
+case "$IMAGE" in *@sha256:*) ;; *) echo "Kein fester Digest in .env"; false ;; esac \
+  && docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges "$IMAGE" compose > docker-compose.yml.neu \
   && docker compose -f docker-compose.yml.neu config -q \
   && diff -u docker-compose.yml docker-compose.yml.neu
@@ -221,11 +224,13 @@ Passt alles, ersetzen und starten. `--remove-orphans` beendet die Sandboxen, die
 es in der neuen Datei nicht mehr gibt:
 
 ```sh
-mv docker-compose.yml.neu docker-compose.yml \
+cp -p docker-compose.yml docker-compose.yml.alt \
+  && mv docker-compose.yml.neu docker-compose.yml \
   && docker compose -f docker-compose.yml up -d --remove-orphans
 ```
 
-Schlägt der erste Schritt fehl, bleibt die laufende Datei unberührt. Auf der
+Schlägt der erste Schritt fehl, bleibt die laufende Datei unberührt. Zurück geht es mit
+`docker-compose.yml.alt` und demselben `up`-Befehl. Auf der
 JanuaPort-Box gehört bei `config` und `up` zusätzlich
 `-f docker-compose.script-runner.box.yml` dazu.
 

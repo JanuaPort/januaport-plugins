@@ -305,7 +305,8 @@ func istPlatz(name string, plaetze int) bool {
 func sandboxUID(n int) string { return strconv.Itoa(64000 + n) }
 
 // cpuShares: alle Plätze zusammen höchstens 4096, je Platz höchstens 512,
-// damit das Gateway unter Volllast antwortet (SEC N3, #2346).
+// damit das Gateway unter Volllast antwortet (SEC N3, #2346). Unter cgroup v2
+// wiegen kleine Werte mehr (SEC A1, doc/plaetze.md).
 func cpuShares(plaetze int) int { return min(512, max(2, 4096/plaetze)) }
 
 func checkApphost(s service, nets map[string]network) []string {

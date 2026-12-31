@@ -203,7 +203,8 @@ func MemLimit(n int) string {
 // GoMemLimit wächst wie mem_limit.
 func GoMemLimit(n int) string { return fmt.Sprintf("%dMiB", max(600, 75*n)) }
 
-// CPUShares: alle Plätze zusammen höchstens 4096, je Platz höchstens 512.
+// CPUShares: alle Plätze zusammen höchstens 4096, je Platz höchstens 512. Unter
+// cgroup v2 wiegen kleine Werte mehr (SEC A1, doc/plaetze.md).
 func CPUShares(n int) int { return min(512, max(2, 4096/n)) }
 
 // UID je Platz: ein zusammenhängender Bereich unter 65532 (SEC N1).

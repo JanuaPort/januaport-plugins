@@ -251,7 +251,8 @@ Socket-Ordner.
   Dienste (65532, 65533). Das Image trägt alle 1000 Einträge in `passwd` und
   `group` (mit `awk` erzeugt; 1000-mal `useradd` dauerte 16 s). Der Nutzer
   `sandbox` (65533) bleibt, damit die Compose vor #2321 mit neuem Abbild
-  weiter mit einem Platz läuft.
+  weiter mit einem Platz läuft. systemd vergibt aus 61184 bis 65519 Nutzer für
+  `DynamicUser`; wegen der getrennten Namensräume ist keine Wirkung zu erwarten.
 - Jede Sandbox hängt **nur** ihren Unterordner ein (`volume.subpath`,
   `read_only`, `nocopy`), am bisherigen Ziel `/run/script-runner`. Die Wächter
   (Go und Rust) sind dadurch unverändert. Ein gemeinsamer Ordner ließe ein
@@ -261,8 +262,22 @@ Socket-Ordner.
 - Der Init-Dienst legt `platz-<n>` an (0755, UID 65532), bevor eine Sandbox
   startet. Der vermittler legt darin den Socket mit 0666 an; die Sandbox sieht
   den Ordner nur lesend und kann nur verbinden.
-- `cpu_shares` = min(512, max(2, 4096/n)) (Standard 1024): Alle Plätze zusammen
-  haben höchstens das Vierfache des Gateway-Anteils, einer höchstens die Hälfte.
+- `cpu_shares` = min(512, max(2, 4096/n)) (Standard 1024): Unter
+  **cgroup v1** haben alle Plätze zusammen höchstens das Vierfache des
+  Gateway-Anteils, einer höchstens die Hälfte. Unter **cgroup v2** rechnet runc
+  in `cpu.weight` um, und kleine Werte werden dabei zu hoch (gerechnet von
+  SECURITY, JanuaPort/januaport#2346, alle Plätze zusammen gegen ein Gateway ohne
+  eigene Angabe):
+
+  | Plätze | v1 | v2, runc bis 1.3.1 | v2, runc ab 1.3.2 |
+  |---|---|---|---|
+  | 8 | 4,0-fach | 1,6 | 4,7 |
+  | 21 | 4,0 | 1,7 | 5,9 |
+  | 100 | 3,9 | 2,0 | 9,0 |
+  | 1000 | 3,9 | 10,0 | 20,0 |
+
+  Reicht das dem Gateway nicht, bekommt es ein höheres `cpu_shares`; die Formel
+  hier bleibt.
   Grenze: Ab n = 2048 trüge der Mindestwert 2 nicht mehr, 1000 liegt darunter.
   `oom_score_adj: 500` lässt den Kernel bei Speichermangel zuerst eine Sandbox
   beenden.

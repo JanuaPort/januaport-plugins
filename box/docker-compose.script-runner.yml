@@ -124,8 +124,9 @@ services:
     # DENSELBEN Container neu — mit leerem tmpfs (M3).
     restart: always
     # Das Gateway hat Vorrang (#2321): weniger CPU-Anteile als der Standard 1024,
-    # alle Plätze zusammen höchstens 4096 (#2346), und bei Speichermangel beendet
-    # der Kernel zuerst eine Sandbox.
+    # alle Plätze zusammen höchstens 4096 (#2346; unter cgroup v2 zählt das je nach
+    # runc mehr als das Vierfache des Gateways, siehe doc/plaetze.md). Bei
+    # Speichermangel beendet der Kernel zuerst eine Sandbox.
     cpu_shares: 512
     oom_score_adj: 500
     tmpfs:
