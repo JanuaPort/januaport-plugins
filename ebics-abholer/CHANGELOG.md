@@ -17,8 +17,25 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 
 ## Unveröffentlicht
 
-**Vorgesehen als Fassung 2.0.0** (JanuaPort/januaport#2341), weil der blanke Erstabruf
-wegfällt (siehe „Kompatibilität“). Datum, Digest und bindender Scan kommen beim Release dazu.
+## 2.0.0 — 2026-12-31
+
+Fassung 2.0.0 (JanuaPort/januaport#2341), Major, weil der blanke Erstabruf wegfällt (siehe „Kompatibilität“).
+
+| Feld | Wert |
+|---|---|
+| Image | `ghcr.io/januaport/ebics` |
+| Version | `2.0.0` (Tag `ebics-abholer/v2.0.0` → `3abaf0e`, Release-Lauf 52920594248) |
+| Digest (OCI-Index) | `sha256:4b1829bd17e1b43cf176732510c68918d26585a74dc04b785646fc70c462434d` |
+| Plattformen | `linux/amd64`, `linux/arm64` |
+| Art | Job (einmaliger Lauf per systemd-Timer), kein Dienst |
+| Basis | `php:8.5.14-cli-alpine3.24` (per Digest gepinnt), Composer nur in der Bau-Stufe |
+| Geprüft mit | Teststrecke im Image ohne Netz (Release-Lauf, je Plattform); **kein Abruf gegen eine Bank mit dieser Fassung**, die Pilot-Anlage läuft weiter mit 1.0.1 |
+| Datum | 31. Dezember 2026 |
+
+**Bindender Scan (31. Dezember 2026, Release-Lauf 52920594248):** Trivy 0.75.0 gegen
+genau `ghcr.io/januaport/ebics@sha256:4b1829bd17e1…` je Plattform, CRITICAL/HIGH mit Fix:
+**0 Befunde** für `linux/amd64` und `linux/arm64` (Alpine 3.24.4 und
+`composer/installed.json`). Ausnahmen in `.trivyignore`: keine.
 
 **Sicherheit — Neubau gegen bekannte Schwachstellen (JanuaPort/januaport#2341).** Das
 Image 1.0.1 trägt nach heutigem Stand (Trivy 0.77.0, 31.12.2026) 18 behebbare Befunde der
