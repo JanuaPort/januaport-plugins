@@ -180,6 +180,8 @@ zugleich wie Plätze; Höchstwert ohne Dateicache, in Klammern der Anteil an
 
 | Plätze | `mem_limit` | `text` | `escape` | `zahlen` | Wellen | Prozesse und Threads |
 |---|---|---|---|---|---|---|
+| 1 | 1536m | 131 (8 %) | 808 (52 %) | 338 (22 %) | 815 (53 %) | höchstens 18 |
+| 2 | 1536m | 224 (14 %) | 820 (53 %) | 380 (24 %) | 997 (64 %) | höchstens 18 |
 | 8 | 1536m | 602 (39 %) | 1006 (65 %) | 604 (39 %) | 1134 (73 %) | höchstens 27 |
 | 16 | 2560m | 1030 (40 %) | 1406 (55 %) | 1029 (40 %) | 1428 (55 %) | höchstens 34 |
 | 20 | 3072m | 1254 (40 %) | 1683 (54 %) | 1158 (37 %) | 1699 (55 %) | höchstens 38 |
