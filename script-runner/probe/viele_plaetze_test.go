@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // ersatzGateway beantwortet jede Anfrage mit rund 20 ms Rechenzeit.
@@ -55,6 +57,17 @@ func stand(z []time.Duration) string {
 		z[len(z)/2].Round(time.Millisecond), z[len(z)*95/100].Round(time.Millisecond), z[len(z)-1].Round(time.Millisecond))
 }
 
+// solangeBusy wiederholt einen Aufruf, bis ein Platz frei ist: Nach einem Lauf
+// startet eine Sandbox frühestens 10,5 s nach ihrem letzten Start neu.
+func solangeBusy(aufruf func() (string, error)) error {
+	for ende := time.Now().Add(2 * time.Minute); ; time.Sleep(200 * time.Millisecond) {
+		end, err := aufruf()
+		if err != nil || end != "busy" || time.Now().After(ende) {
+			return err
+		}
+	}
+}
+
 // gleichzeitig: so viele Läufe hält dieser Rechner sicher zugleich (der
 // Speicherschutz lässt nicht mehr zu).
 func gleichzeitig() int { return envZahl("P2_LAEUFE", min(plaetze, 16)) }
@@ -90,7 +103,14 @@ func TestGatewayAntwortetUnterVollast(t *testing.T) {
 	fertig := make(chan ergebnis, k)
 	for i := range k {
 		go func() {
-			res, m, err := langerAufruf("rechnen", map[string]any{"marke": "r" + strconv.Itoa(i), "sekunden": 25}, true)
+			// 3 s Anlauf und 15 s Messung, unter der Wandzeit von 25 s.
+			var res *mcp.CallToolResult
+			var m map[string]any
+			err := solangeBusy(func() (string, error) {
+				var err error
+				res, m, err = langerAufruf("rechnen", map[string]any{"marke": "r" + strconv.Itoa(i), "sekunden": 20}, true)
+				return fmt.Sprint(m["end"]), err
+			})
 			e := ergebnis{err: err}
 			if err == nil {
 				e.end = fmt.Sprint(m["end"], " ", strings.TrimSpace(text(res)))
@@ -124,7 +144,13 @@ func TestLieferzeitVieleErgebnisse(t *testing.T) {
 			fertig := make(chan error, k)
 			for i := range k {
 				go func() {
-					end, n, err := grosserLauf(isoMarke("liefer"+strconv.Itoa(i)), art, 1<<20)
+					var end string
+					var n int
+					err := solangeBusy(func() (string, error) {
+						var err error
+						end, n, err = grosserLauf(isoMarke("liefer"+strconv.Itoa(i)), art, 1<<20)
+						return end, err
+					})
 					if err == nil && (end != "ok" || n < 1<<20-128) {
 						err = fmt.Errorf("%s, %d Byte", end, n)
 					}
