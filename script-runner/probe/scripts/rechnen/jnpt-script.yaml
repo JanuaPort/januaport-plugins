@@ -1,0 +1,8 @@
+name: rechnen
+description: Sonde rechnen (JanuaPort/januaport#2346).
+entry: main.py
+input_schema:
+  type: object
+tools:
+  - iso_barriere
+timeout_s: 60

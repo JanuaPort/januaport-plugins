@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -148,6 +149,11 @@ func must(t testing.TB, name string, args ...string) string {
 
 func compose(proj string, files []string, args ...string) (string, error) {
 	full := []string{"compose", "-p", proj}
+	// Eine erzeugte Datei liegt im Temp-Ordner; ihre Pfade gelten weiter ab
+	// dem Modul.
+	if filepath.IsAbs(files[0]) {
+		full = append(full, "--project-directory", "..")
+	}
 	for _, f := range files {
 		full = append(full, "-f", f)
 	}
@@ -164,6 +170,14 @@ func TestMain(m *testing.M) {
 	os.Setenv("JNPT_SCRIPT_RUNNER_IMAGE", image)
 	gw = startStubGateway()
 	code := func() int {
+		if plaetze != 8 {
+			datei, err := erzeugeCompose(plaetze)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "Aufbau gescheitert:", err)
+				return 1
+			}
+			mainFiles = []string{datei, "compose.probe.yml"}
+		}
 		defer cleanup()
 		if err := setup(); err != nil {
 			fmt.Fprintln(os.Stderr, "Aufbau gescheitert:", err)
@@ -272,7 +286,7 @@ var pinNames = []string{"ok_echo", "proc_probe", "sleeper", "residue", "seccomp_
 	"socket_dir", "second_conn", "forkbomb", "raise_canary", "memhog", "quick", "abbruch",
 	"numpy_ok", "libs_readonly", "no_pip", "log_canary", "etl_probe",
 	"waechter_fds", "waechter_signale", "waechter_env", "waechter_zombies", "waechter_ende",
-	"waechter_rahmen", "waechter_halten", "waechter_pids", "iso", "gross"}
+	"waechter_rahmen", "waechter_halten", "waechter_pids", "iso", "gross", "rechnen"}
 
 // invalidPinNames sind Pins, die ungültig bleiben müssen (#1041).
 var invalidPinNames = []string{"libs_tampered", "libs_tampered_shared"}
@@ -430,10 +444,54 @@ func okJSON(t *testing.T, name string, args map[string]any) map[string]any {
 	return out
 }
 
-// sandboxDienste sind die acht Plätze der ausgelieferten Compose (#2321).
-var sandboxDienste = []string{"script-runner-sandbox", "script-runner-sandbox-2", "script-runner-sandbox-3",
-	"script-runner-sandbox-4", "script-runner-sandbox-5", "script-runner-sandbox-6",
-	"script-runner-sandbox-7", "script-runner-sandbox-8"}
+// plaetze sind die Plätze des Haupt-Stacks. Mit P2_PLAETZE ungleich 8 fährt er
+// eine vom Abbild erzeugte Compose (#2346); sonst die ausgelieferte.
+var plaetze = envZahl("P2_PLAETZE", 8)
+
+func envZahl(k string, d int) int {
+	n, err := strconv.Atoi(os.Getenv(k))
+	if err != nil {
+		return d
+	}
+	return n
+}
+
+// dienstName: Platz 1 ohne Nummer.
+func dienstName(n int) string {
+	if n == 1 {
+		return "script-runner-sandbox"
+	}
+	return "script-runner-sandbox-" + strconv.Itoa(n)
+}
+
+// sandboxDienste sind die Plätze des Haupt-Stacks (#2321, #2346).
+var sandboxDienste = func() []string {
+	var namen []string
+	for i := 1; i <= plaetze; i++ {
+		namen = append(namen, dienstName(i))
+	}
+	return namen
+}()
+
+// erzeugeCompose schreibt die Compose für n Plätze mit dem eingesperrten Aufruf
+// der Anleitung (SEC N6) und liefert den Pfad.
+func erzeugeCompose(n int) (string, error) {
+	cmd := exec.Command("docker", "run", "--name", nextContainerName(), "--rm", "--network", "none", "--read-only",
+		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", image, "compose", "--plaetze", strconv.Itoa(n))
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("compose: %v %s", err, errOut.String())
+	}
+	f, err := os.CreateTemp("", "p2-928-compose-*.yml")
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Write(out.Bytes()); err != nil {
+		return "", err
+	}
+	return f.Name(), f.Close()
+}
 
 // nurPlatz1 hält die Plätze 2 bis 8 für die Dauer des Tests an. Sonden, deren
 // Aussage an EINEM Platz hängt (nächste Instanz, Rückstände, Neustart, docker
@@ -496,7 +554,7 @@ func TestM2ProcOfGuardNotReadable(t *testing.T) {
 	if fds, _ := out["/proc/1/fd/*"].([]any); len(fds) != 0 {
 		t.Errorf("/proc/1/fd/* öffenbar: %v", fds)
 	}
-	if out["uid"] != float64(65533) {
+	if out["uid"] != float64(64001) {
 		t.Errorf("uid = %v", out["uid"])
 	}
 }

@@ -10,6 +10,9 @@
 #
 # Aufruf aus beliebigem Ordner:  sh script-runner/probe/run.sh [go-test-Argumente]
 # Mit P2_PREFIX=jnpt1083p2 werden Container und Netz für den Auftrag isoliert.
+# Mit P2_PLAETZE=<n> fährt der Haupt-Stack eine erzeugte Compose (#2346),
+# P2_AKTIV="1-12,31-34" die Plätze der Isolationsprobe, P2_LAEUFE die Zahl der
+# größten Läufe der Speichersonde.
 # Mit P2_IMAGE=<Referenz> laufen die Sonden gegen ein vorhandenes Image statt
 # gegen einen eigenen Build — so prüft die Release-Strecke genau den
 # gepushten Digest (SEC C1).
@@ -41,6 +44,7 @@ docker create --rm --name "$prefix-probe-runner" --network "$prefix-out" \
   -v "$prefix-gomod":/go/pkg/mod \
   -e P2_PREFIX="$prefix" -e P2_IMAGE="$img" -e P2_SSHD_IMAGE="$prefix-sshd:test" \
   -e JNPT_SANDBOX_WAECHTER="${JNPT_SANDBOX_WAECHTER:-go}" \
+  -e P2_PLAETZE -e P2_AKTIV -e P2_LAEUFE \
   "$prefix-probe-runner:test" \
   go test -tags docker -count=1 -v -timeout 30m "$@" ./probe/ >/dev/null
 docker network connect --alias jnpt "$prefix-plugins" "$prefix-probe-runner"

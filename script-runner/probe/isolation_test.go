@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -180,7 +181,48 @@ func isoMarke(name string) string {
 	return fmt.Sprintf("MARKE%s%d", name, time.Now().UnixNano())
 }
 
-var platzUIDs = []int{65502, 65503, 65504, 65505, 65506, 65507, 65508, 65533}
+// aktivePlaetze: P2_AKTIV nennt Nummern und Bereiche ("1-12,31-34"), Standard
+// 1 bis 8. Die übrigen Plätze hält die Probe an, damit auch hohe Nummern
+// Läufe bekommen (#2346: bei 32 und 33 stieß die alte UID-Formel zusammen).
+func aktivePlaetze(t *testing.T) []int {
+	t.Helper()
+	spec := envOr("P2_AKTIV", "1-8")
+	var plaetzeAktiv []int
+	for _, teil := range strings.Split(spec, ",") {
+		von, bis, ok := strings.Cut(teil, "-")
+		if !ok {
+			bis = von
+		}
+		a, errA := strconv.Atoi(von)
+		b, errB := strconv.Atoi(bis)
+		if errA != nil || errB != nil || a < 1 || b > plaetze || a > b {
+			t.Fatalf("P2_AKTIV %q", spec)
+		}
+		for i := a; i <= b; i++ {
+			plaetzeAktiv = append(plaetzeAktiv, i)
+		}
+	}
+	return plaetzeAktiv
+}
+
+// nurAktive hält die übrigen Plätze für die Dauer des Tests an.
+func nurAktive(t *testing.T, aktiv []int) {
+	t.Helper()
+	var aus []string
+	for i := 1; i <= plaetze; i++ {
+		if !slices.Contains(aktiv, i) {
+			aus = append(aus, project+"-"+dienstName(i)+"-1")
+		}
+	}
+	if len(aus) == 0 {
+		return
+	}
+	t.Cleanup(func() {
+		must(t, "docker", append([]string{"start"}, aus...)...)
+		alleGeschlossen(t)
+	})
+	must(t, "docker", append([]string{"stop", "-t", "1"}, aus...)...)
+}
 
 // geprueft bewertet einen Bericht: nichts Fremdes, nur der eigene Socket, kein
 // Zugriff auf fremden Speicher.
@@ -211,12 +253,12 @@ func alleGeschlossen(t *testing.T) {
 	for {
 		logs := must(t, "docker", "logs", project+"-script-runner-1")
 		n := 0
-		for i := 1; i <= 8; i++ {
+		for i := 1; i <= plaetze; i++ {
 			if strings.Contains(logs, fmt.Sprintf("platz=%d ", i)) {
 				n++
 			}
 		}
-		if n == 8 {
+		if n == plaetze {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -226,29 +268,37 @@ func alleGeschlossen(t *testing.T) {
 	}
 }
 
-// DoD und A4 Punkte 1 bis 4: acht überlappende Läufe, der neunte bekommt busy,
-// keiner findet Prozess, Speicher, Datei, IPC oder Socket eines anderen.
-func TestAchtPlaetzeSindGetrennt(t *testing.T) {
+// DoD und A4 Punkte 1 bis 4: je aktivem Platz ein überlappender Lauf, der
+// nächste bekommt busy, keiner findet Prozess, Speicher, Datei, IPC oder
+// Socket eines anderen.
+func TestPlaetzeSindGetrennt(t *testing.T) {
 	waechterBereit(t)
 	alleGeschlossen(t)
+	aktiv := aktivePlaetze(t)
+	nurAktive(t, aktiv)
+	k := len(aktiv)
+	var platzUIDs []int
+	for _, p := range aktiv {
+		platzUIDs = append(platzUIDs, 64000+p)
+	}
 	var marken []string
 	var enden []<-chan isoErgebnis
-	for i := range 8 {
+	for i := range k {
 		m := isoMarke(fmt.Sprint(i))
 		marken = append(marken, m)
 		enden = append(enden, isoLauf(map[string]any{"modus": "halten", "marke": umgedreht(m)}))
 	}
-	iso.sammeln(t, 8)
+	iso.sammeln(t, k)
 
 	t0 := time.Now()
 	_, m, err := langerAufruf("quick", map[string]any{}, true)
 	if err != nil || m["end"] != "busy" {
-		t.Errorf("neunter Lauf: %v %v, want busy", m["end"], err)
+		t.Errorf("Lauf über die Plätze hinaus: %v %v, want busy", m["end"], err)
 	}
-	t.Logf("neunter Lauf bei acht laufenden: %v nach %.1f s", m["end"], time.Since(t0).Seconds())
+	t.Logf("Lauf %d bei %d laufenden auf %v: %v nach %.1f s", k+1, k, aktiv, m["end"], time.Since(t0).Seconds())
 
 	iso.freigeben()
-	iso.sammeln(t, 8)
+	iso.sammeln(t, k)
 	iso.freigeben()
 	uids := []int{}
 	for i, ch := range enden {
@@ -259,8 +309,8 @@ func TestAchtPlaetzeSindGetrennt(t *testing.T) {
 		b := e.bericht
 		uids = append(uids, b.UID)
 		geprueft(t, fmt.Sprintf("Lauf %d", i), b)
-		if len(b.Funde) != 8 {
-			t.Errorf("Lauf %d: %d Marken gesucht, want 8", i, len(b.Funde))
+		if len(b.Funde) != k {
+			t.Errorf("Lauf %d: %d Marken gesucht, want %d", i, len(b.Funde), k)
 		}
 		// Gegenprobe: Die eigene Marke wird in jedem gelegten Kanal gefunden.
 		for _, kanal := range b.Gelegt {
@@ -277,18 +327,18 @@ func TestAchtPlaetzeSindGetrennt(t *testing.T) {
 		t.Errorf("UIDs %v, want %v", uids, platzUIDs)
 	}
 
-	// A4 Punkt 6: Acht Nachfolger, je einer auf jedem Platz, finden nichts.
+	// A4 Punkt 6: Je ein Nachfolger auf jedem aktiven Platz findet nichts.
 	var reversed []any
 	for _, x := range marken {
 		reversed = append(reversed, umgedreht(x))
 	}
 	enden = nil
-	for i := range 8 {
+	for i := range k {
 		enden = append(enden, isoLauf(map[string]any{"modus": "nachfolger", "marke": umgedreht(isoMarke(fmt.Sprint("n", i))), "suche": reversed}))
 	}
-	iso.sammeln(t, 8)
+	iso.sammeln(t, k)
 	iso.freigeben()
-	iso.sammeln(t, 8)
+	iso.sammeln(t, k)
 	iso.freigeben()
 	uids = nil
 	for i, ch := range enden {
@@ -298,8 +348,8 @@ func TestAchtPlaetzeSindGetrennt(t *testing.T) {
 		}
 		uids = append(uids, e.bericht.UID)
 		geprueft(t, fmt.Sprintf("Nachfolger %d", i), e.bericht)
-		if len(e.bericht.Funde) != 8 {
-			t.Errorf("Nachfolger %d: %d Marken gesucht, want 8", i, len(e.bericht.Funde))
+		if len(e.bericht.Funde) != k {
+			t.Errorf("Nachfolger %d: %d Marken gesucht, want %d", i, len(e.bericht.Funde), k)
 		}
 	}
 	slices.Sort(uids)

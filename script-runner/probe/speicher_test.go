@@ -1,8 +1,9 @@
 //go:build docker
 
-// Speicher des vermittlers unter acht größten Läufen (JanuaPort/januaport#2321,
-// SEC A6): größter Pin-Ordner, größte Eingabe und Werkzeugantworten an der
-// Grenze, alle acht zugleich und unter den Grenzen der ausgelieferten Compose.
+// Speicher des vermittlers unter größten Läufen auf allen Plätzen
+// (JanuaPort/januaport#2321 SEC A6, #2346 SEC N2): größter Pin-Ordner, größte
+// Eingabe und Werkzeugantworten an der Grenze, alle zugleich und unter den
+// Grenzen der Compose (ausgeliefert oder mit P2_PLAETZE erzeugt).
 // Die Sonde verlangt, dass der vermittler durchhält, alle Ergebnisse ankommen
 // und mindestens 15 % bis mem_limit frei bleiben (R2). Ausgabe je 16 MiB (die größte Ausgabe
 // eines Laufs) als schlichter Text und in den zwei ungünstigsten Formen: die
@@ -33,8 +34,11 @@ const (
 	grossAusgabe = 16 << 20
 	grossAntwort = 8<<20 - 16<<10
 	grossEingabe = 250_000
-	grossLaeufe  = 8
 )
+
+// grossLaeufe sind die gleichzeitigen größten Läufe: P2_LAEUFE, sonst je Platz
+// einer.
+var grossLaeufe = envZahl("P2_LAEUFE", plaetze)
 
 // addGrossFixture füllt den Pin-Ordner "gross" bis knapp an die 4-MiB-Grenze;
 // die Füllung entsteht erst hier, nicht im Repository.
@@ -98,8 +102,8 @@ func grosserLauf(marke, art string, ausgabe int) (string, int, error) {
 
 // abtaster läuft im Behälter des vermittlers und liest alle 10 ms, was seine
 // cgroup außer Dateicache belegt (cgroup v1 und v2): Das kann der Kernel bei
-// Knappheit nicht freimachen. Er zählt sich selbst mit (wenige MiB, vorsichtig)
-// und endet mit seiner Eingabe.
+// Knappheit nicht freimachen. Daneben die Zahl seiner Prozesse und Threads. Er
+// zählt sich selbst mit (wenige MiB, vorsichtig) und endet mit seiner Eingabe.
 const abtaster = `
 import os, select, sys
 v1 = "/sys/fs/cgroup/memory/"
@@ -114,15 +118,21 @@ def lies():
     with open(stat) as f:
         werte = dict(z.split() for z in f)
     return belegt - sum(int(werte[k]) for k in felder)
-hoechst = lies()
+def pids():
+    for p in ("/sys/fs/cgroup/pids/pids.current", "/sys/fs/cgroup/pids.current"):
+        if os.path.exists(p):
+            with open(p) as f:
+                return int(f.read())
+    return 0
+hoechst, faeden = lies(), pids()
 print("bereit", flush=True)
 while not select.select([sys.stdin], [], [], 0.01)[0]:
-    hoechst = max(hoechst, lies())
-print(hoechst)
+    hoechst, faeden = max(hoechst, lies()), max(faeden, pids())
+print(hoechst, faeden)
 `
 
 // abtasten startet den abtaster; der Aufruf der Rückgabe beendet ihn und
-// liefert den Höchstwert in Byte.
+// liefert den Höchstwert in Byte und protokolliert die höchste Zahl der Threads.
 func abtasten(t *testing.T, container string) func() int {
 	t.Helper()
 	cmd := exec.Command("docker", "exec", "-i", container, "python3", "-I", "-c", abtaster)
@@ -150,10 +160,11 @@ func abtasten(t *testing.T, container string) func() int {
 			t.Log("Abtaster ohne Wert")
 			return 0
 		}
-		n, err := strconv.Atoi(zeilen.Text())
-		if err != nil {
+		var n, faeden int
+		if _, err := fmt.Sscan(zeilen.Text(), &n, &faeden); err != nil {
 			t.Fatalf("Abtastwert unlesbar: %q", zeilen.Text())
 		}
+		t.Logf("höchstens %d Prozesse und Threads im vermittler", faeden)
 		return n
 	}
 }
@@ -192,7 +203,7 @@ func pruefeDurchgehalten(t *testing.T, container string) {
 }
 
 // frischerVermittler startet ihn neu (die Höchstwerte zählen ab hier) und
-// wartet, bis sich alle acht Plätze beim neuen Prozess gemeldet haben.
+// wartet, bis sich alle Plätze beim neuen Prozess gemeldet haben.
 func frischerVermittler(t *testing.T, container string) {
 	t.Helper()
 	must(t, "docker", "restart", container)
@@ -204,12 +215,12 @@ func frischerVermittler(t *testing.T, container string) {
 	for {
 		logs := must(t, "docker", "logs", "--since", seit, container)
 		n := 0
-		for i := 1; i <= grossLaeufe; i++ {
+		for i := 1; i <= plaetze; i++ {
 			if strings.Contains(logs, fmt.Sprintf("platz=%d ", i)) {
 				n++
 			}
 		}
-		if n == grossLaeufe {
+		if n == plaetze {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -219,7 +230,7 @@ func frischerVermittler(t *testing.T, container string) {
 	}
 }
 
-func TestVermittlerSpeicherUnterAchtGroesstenLaeufen(t *testing.T) {
+func TestVermittlerSpeicherUnterGroesstenLaeufen(t *testing.T) {
 	container := project + "-script-runner-1"
 	for _, art := range []string{"text", "escape", "zahlen"} {
 		t.Run(art, func(t *testing.T) {
@@ -251,8 +262,8 @@ func TestVermittlerSpeicherUnterAchtGroesstenLaeufen(t *testing.T) {
 					t.Errorf("Lauf: %s, %d Byte, %v", e.end, e.bytes, e.err)
 				}
 			}
-			t.Logf("A6 %s, 8 × 16 MiB: erstes Ergebnis nach %.1f s, alle acht nach %.1f s",
-				art, erstes.Seconds(), time.Since(start).Seconds())
+			t.Logf("A6 %s, %d × 16 MiB: erstes Ergebnis nach %.1f s, alle nach %.1f s",
+				art, grossLaeufe, erstes.Seconds(), time.Since(start).Seconds())
 			pruefeSpeicher(t, container, "A6 "+art, hoechst())
 			pruefeDurchgehalten(t, container)
 		})
