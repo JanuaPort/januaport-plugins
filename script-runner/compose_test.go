@@ -58,7 +58,7 @@ func (r rechner) proc(t *testing.T) string {
 	return dir
 }
 
-func compose(t *testing.T, r rechner, args ...string) (stdout, stderr string, code int) {
+func erzeuge(t *testing.T, r rechner, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	code = runCompose(args, r.proc(t), &out, &errOut)
@@ -93,7 +93,7 @@ func kopf(t *testing.T, out string) string {
 // Die ausgelieferte Datei ist `--plaetze 8`: alles außer der Rechnung oben
 // byte-gleich.
 func TestComposeAchtIstDieAusgelieferteDatei(t *testing.T) {
-	out, stderr, code := compose(t, alterKernel, "--plaetze", "8")
+	out, stderr, code := erzeuge(t, alterKernel, "--plaetze", "8")
 	if code != 0 {
 		t.Fatalf("Exit %d: %s", code, stderr)
 	}
@@ -133,7 +133,7 @@ func TestComposeJeZahlDerPlaetze(t *testing.T) {
 		{1000, "128512m", "75000MiB", 4},
 	} {
 		t.Run(strconv.Itoa(tt.n), func(t *testing.T) {
-			out, stderr, code := compose(t, alterKernel, "--plaetze", strconv.Itoa(tt.n))
+			out, stderr, code := erzeuge(t, alterKernel, "--plaetze", strconv.Itoa(tt.n))
 			if code != 0 {
 				t.Fatalf("Exit %d: %s", code, stderr)
 			}
@@ -227,7 +227,7 @@ func TestComposeUngueltigeEingabe(t *testing.T) {
 		{"--plaetze"}, {"--box"}, {"--plaetze", "8", "9"}, {"8"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			out, stderr, code := compose(t, alterKernel, args...)
+			out, stderr, code := erzeuge(t, alterKernel, args...)
 			if code != 1 || out != "" || stderr == "" {
 				t.Fatalf("Exit %d, stdout %d Byte, stderr %q", code, len(out), stderr)
 			}
@@ -237,11 +237,11 @@ func TestComposeUngueltigeEingabe(t *testing.T) {
 
 // N6.3: Nichts aus der Umgebung landet in der Datei.
 func TestComposeOhneUmgebung(t *testing.T) {
-	ohne, _, _ := compose(t, alterKernel, "--plaetze", "3")
+	ohne, _, _ := erzeuge(t, alterKernel, "--plaetze", "3")
 	t.Setenv("JNPT_SCRIPT_RUNNER_PLAETZE", "5")
 	t.Setenv("JNPT_SCRIPT_RUNNER_IMAGE", "evil/image")
 	t.Setenv("JNPT_SANDBOX_WAECHTER", "rs")
-	mit, _, code := compose(t, alterKernel, "--plaetze", "3")
+	mit, _, code := erzeuge(t, alterKernel, "--plaetze", "3")
 	if code != 0 || mit == "" || mit != ohne {
 		t.Fatalf("Exit %d, Ausgabe hängt an der Umgebung", code)
 	}
@@ -278,7 +278,7 @@ func TestComposeAuto(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, args := range [][]string{nil, {"--plaetze", "auto"}} {
-				out, stderr, code := compose(t, alterKernel.mit(tt.memKB), args...)
+				out, stderr, code := erzeuge(t, alterKernel.mit(tt.memKB), args...)
 				if code != 0 {
 					t.Fatalf("Exit %d: %s", code, stderr)
 				}
@@ -295,7 +295,7 @@ func TestComposeAuto(t *testing.T) {
 
 // N5: Ist MemTotal unlesbar, entsteht ein Platz, mit Hinweis.
 func TestComposeAutoOhneMemTotal(t *testing.T) {
-	out, stderr, code := compose(t, alterKernel.mit(0))
+	out, stderr, code := erzeuge(t, alterKernel.mit(0))
 	if code != 0 || plaetzeIn(t, out) != 1 {
 		t.Fatalf("Exit %d, %s", code, stderr)
 	}
@@ -320,17 +320,17 @@ func TestComposeProzessgrenze(t *testing.T) {
 		{"threads-max 20000", wenigThreads, 124, "124", "125"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			out, stderr, code := compose(t, tt.r)
+			out, stderr, code := erzeuge(t, tt.r)
 			if code != 0 || plaetzeIn(t, out) != tt.auto {
 				t.Fatalf("auto: Exit %d, %s", code, stderr)
 			}
 			if k := kopf(t, out); !strings.Contains(k, "gesenkt") {
 				t.Errorf("Senkung nicht im Kopf: %q", k)
 			}
-			if _, stderr, code := compose(t, tt.r, "--plaetze", tt.noch); code != 0 {
+			if _, stderr, code := erzeuge(t, tt.r, "--plaetze", tt.noch); code != 0 {
 				t.Fatalf("--plaetze %s: %s", tt.noch, stderr)
 			}
-			out, stderr, code = compose(t, tt.r, "--plaetze", tt.zu)
+			out, stderr, code = erzeuge(t, tt.r, "--plaetze", tt.zu)
 			if code != 1 || out != "" || !strings.Contains(stderr, "pid_max") {
 				t.Fatalf("--plaetze %s: Exit %d, %d Byte, %q", tt.zu, code, len(out), stderr)
 			}
@@ -347,14 +347,14 @@ func TestComposePidMaxUnsichtbar(t *testing.T) {
 		t.Run("Kernel "+kernel, func(t *testing.T) {
 			r := neu
 			r.kernel = kernel
-			out, stderr, code := compose(t, r)
+			out, stderr, code := erzeuge(t, r)
 			if code != 0 || plaetzeIn(t, out) != 224 {
 				t.Fatalf("auto: Exit %d, %s", code, stderr)
 			}
 			if k := kopf(t, out); !strings.Contains(k, "32768") || !strings.Contains(k, "6.14") {
 				t.Errorf("Lücke nicht im Kopf: %q", k)
 			}
-			out, stderr, code = compose(t, r, "--plaetze", "500")
+			out, stderr, code = erzeuge(t, r, "--plaetze", "500")
 			if code != 0 || plaetzeIn(t, out) != 500 {
 				t.Fatalf("500: Exit %d, %s", code, stderr)
 			}
@@ -367,7 +367,7 @@ func TestComposePidMaxUnsichtbar(t *testing.T) {
 	t.Run("Kernel 6.13 zeigt den Rechner", func(t *testing.T) {
 		r := neu
 		r.kernel = "6.13.9"
-		out, stderr, code := compose(t, r)
+		out, stderr, code := erzeuge(t, r)
 		if code != 0 || plaetzeIn(t, out) != 1000 {
 			t.Fatalf("Exit %d, %s", code, stderr)
 		}
@@ -382,11 +382,11 @@ func TestComposeOhneProzessgrenze(t *testing.T) {
 		"pid_max Unsinn":    {memKB: 64 * gib, pidMax: "viel", threadsMax: "100000", kernel: "6.8.0"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, stderr, code := compose(t, r)
+			out, stderr, code := erzeuge(t, r)
 			if code != 0 || plaetzeIn(t, out) != 1 {
 				t.Fatalf("auto: Exit %d, %s", code, stderr)
 			}
-			out, stderr, code = compose(t, r, "--plaetze", "2")
+			out, stderr, code = erzeuge(t, r, "--plaetze", "2")
 			if code != 1 || out != "" || !strings.Contains(stderr, "nicht lesbar") {
 				t.Fatalf("2: Exit %d, %q", code, stderr)
 			}

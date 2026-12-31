@@ -4,14 +4,18 @@
 #   script-runner          vermittler: MCP für das Gateway (nur im internen
 #                          Netz jnpt_plugins, Port 8090), kein Host-Port,
 #                          Gesundheit über den Docker-Healthcheck (8091)
-#   script-runner-sandbox, -2 bis -8
-#                          acht Plätze für gleichzeitige Läufe (#2321), je ein
-#                          getrennter Container: Wächter + Python, kein Netz, kein
+#   script-runner-sandbox  Platz 1, jeder weitere Platz ist der Dienst
+#                          script-runner-sandbox-<n> (#2321): je ein getrennter
+#                          Container mit Wächter + Python, kein Netz, kein
 #                          Schlüssel, eigener Socket-Ordner und eigene UID, genau
 #                          ein Lauf je Instanz, danach Neustart mit leerem tmpfs
 #   script-runner-fetcher  abholer: prüft Pins gegen den Standard-Zweig und holt Objekte per ssh, eigenes Netz
 #   script-runner-init     legt ready/staging und die Socket-Ordner an, beendet
 #                          sich vor dem Sandbox-Start
+#
+# Plätze in dieser Datei: 8
+# Eine andere Zahl erzeugt `script-runner compose` aus dieser Vorlage
+# (JanuaPort/januaport#2346, README „Zahl der Plätze“).
 #
 # Ablage auf der Anlage: /opt/jnpt/plugins/script-runner/ (diese Datei, das
 # Seccomp-Profil unter seccomp/ und die .env mit JNPT_SCRIPT_RUNNER_IMAGE).
@@ -33,8 +37,9 @@ services:
     cap_drop: [ALL]
     user: "65532:65532"
     # Grenzen (JanuaPort/januaport#1785): pids_limit zählt Threads. mem_limit und
-    # GOMEMLIMIT tragen acht größte Läufe zugleich (#2321, A6, Messwerte in
-    # doc/plaetze.md). mem_limit ist eine Decke, keine Reservierung.
+    # GOMEMLIMIT wachsen mit der Zahl der Plätze, für größte Läufe auf allen
+    # zugleich (#2321, A6; #2346, Messwerte in doc/plaetze.md). mem_limit ist
+    # eine Decke, keine Reservierung.
     mem_limit: 1536m
     pids_limit: 256
     environment:
@@ -83,7 +88,7 @@ services:
       - script-runner-fetcher
     restart: unless-stopped
 
-  # Platz 1 und Vorlage für die Plätze 2 bis 8 (#2321). Jeder Platz ist ein
+  # Platz 1 und Vorlage für die weiteren Plätze (#2321). Jeder Platz ist ein
   # getrennter Container; abweichen dürfen nur UID, tmpfs und der Socket-Ordner.
   script-runner-sandbox: &sandbox
     image: ${JNPT_SCRIPT_RUNNER_IMAGE:?JNPT_SCRIPT_RUNNER_IMAGE fehlt in /opt/jnpt/plugins/script-runner/.env}
@@ -108,7 +113,7 @@ services:
     mem_limit: 512m
     memswap_limit: 512m
     cpus: 1
-    user: "65533:65533"
+    user: "64001:64001"
     # Auf Anlagen mit gVisor: runsc-jnpt, ein EIGENER Runtime-Eintrag in
     # daemon.json mit runtimeArgs ["--oci-seccomp", "--host-uds=open"]
     # (deploy/daemon.json.example, Vertrag F3 B1). Ohne --oci-seccomp greift
@@ -119,14 +124,15 @@ services:
     # DENSELBEN Container neu — mit leerem tmpfs (M3).
     restart: always
     # Das Gateway hat Vorrang (#2321): weniger CPU-Anteile als der Standard 1024,
-    # und bei Speichermangel beendet der Kernel zuerst eine Sandbox.
+    # alle Plätze zusammen höchstens 4096 (#2346), und bei Speichermangel beendet
+    # der Kernel zuerst eine Sandbox.
     cpu_shares: 512
     oom_score_adj: 500
     tmpfs:
       # mode/uid/gid sind Pflicht: ohne sie legt Docker /work nach einem
       # Neustart als root:755 an, und die Sandbox kann nicht mehr schreiben (G2).
-      - /work:size=64m,noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65533,gid=65533,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64001,gid=64001,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64001,gid=64001,mode=0700
     volumes:
       # Nur der Socket-Ordner DIESES Platzes, read-only (M4). Ein gemeinsamer
       # Ordner ließe ein Skript als freie Sandbox den Auftrag eines anderen holen.
@@ -156,10 +162,10 @@ services:
 
   script-runner-sandbox-2:
     <<: *sandbox
-    user: "65502:65502"
+    user: "64002:64002"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65502,gid=65502,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65502,gid=65502,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64002,gid=64002,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64002,gid=64002,mode=0700
     volumes:
       - type: volume
         source: sockets
@@ -170,10 +176,10 @@ services:
 
   script-runner-sandbox-3:
     <<: *sandbox
-    user: "65503:65503"
+    user: "64003:64003"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65503,gid=65503,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65503,gid=65503,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64003,gid=64003,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64003,gid=64003,mode=0700
     volumes:
       - type: volume
         source: sockets
@@ -184,10 +190,10 @@ services:
 
   script-runner-sandbox-4:
     <<: *sandbox
-    user: "65504:65504"
+    user: "64004:64004"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65504,gid=65504,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65504,gid=65504,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64004,gid=64004,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64004,gid=64004,mode=0700
     volumes:
       - type: volume
         source: sockets
@@ -198,10 +204,10 @@ services:
 
   script-runner-sandbox-5:
     <<: *sandbox
-    user: "65505:65505"
+    user: "64005:64005"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65505,gid=65505,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65505,gid=65505,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64005,gid=64005,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64005,gid=64005,mode=0700
     volumes:
       - type: volume
         source: sockets
@@ -212,10 +218,10 @@ services:
 
   script-runner-sandbox-6:
     <<: *sandbox
-    user: "65506:65506"
+    user: "64006:64006"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65506,gid=65506,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65506,gid=65506,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64006,gid=64006,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64006,gid=64006,mode=0700
     volumes:
       - type: volume
         source: sockets
@@ -226,10 +232,10 @@ services:
 
   script-runner-sandbox-7:
     <<: *sandbox
-    user: "65507:65507"
+    user: "64007:64007"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65507,gid=65507,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65507,gid=65507,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64007,gid=64007,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64007,gid=64007,mode=0700
     volumes:
       - type: volume
         source: sockets
@@ -240,10 +246,10 @@ services:
 
   script-runner-sandbox-8:
     <<: *sandbox
-    user: "65508:65508"
+    user: "64008:64008"
     tmpfs:
-      - /work:size=64m,noexec,nosuid,nodev,uid=65508,gid=65508,mode=0700
-      - /tmp:size=16m,noexec,nosuid,nodev,uid=65508,gid=65508,mode=0700
+      - /work:size=64m,noexec,nosuid,nodev,uid=64008,gid=64008,mode=0700
+      - /tmp:size=16m,noexec,nosuid,nodev,uid=64008,gid=64008,mode=0700
     volumes:
       - type: volume
         source: sockets

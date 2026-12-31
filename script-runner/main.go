@@ -8,6 +8,7 @@
 //
 //	script-runner init-libs  bereitet Bibliotheks- und Socket-Ordner vor dem Sandbox-Start vor
 //	script-runner apphost    geprüfte Browser-Apps und privates tls-ask-Relay
+//	script-runner compose [--plaetze auto|<n>]  vollständige Compose für n Plätze nach stdout
 package main
 
 import (
@@ -60,6 +61,9 @@ func main() {
 		}
 		os.Exit(runApphost())
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "compose" {
+		os.Exit(runCompose(os.Args[2:], "/proc", os.Stdout, os.Stderr))
+	}
 	// Vor jeder weiteren Prüfung: Als Sandbox-Befehl der Compose ist es die erste Handlung.
 	if len(os.Args) >= 2 && os.Args[1] == "sandbox" {
 		os.Exit(runSandbox(os.Args[2:], defaultSandboxStart()))
@@ -68,7 +72,7 @@ func main() {
 		os.Exit(runSandbox(append([]string{"go"}, os.Args[2:]...), defaultSandboxStart()))
 	}
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "Aufruf: script-runner mediator|guard|sandbox|fetcher|init-libs|apphost")
+		fmt.Fprintln(os.Stderr, "Aufruf: script-runner mediator|guard|sandbox|fetcher|init-libs|apphost|compose")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -246,7 +250,7 @@ func maxWallFromEnv() (int, error) {
 }
 
 // plaetzeFromEnv: fehlt die Angabe, 0 (ein Platz am alten Socket); sonst genau
-// "1" bis "8". Jeder andere Wert beendet den Dienst, nie wird geraten oder aus
+// "1" bis contract.MaxPlaetze. Jeder andere Wert beendet den Dienst, nie wird geraten oder aus
 // vorhandenen Ordnern abgeleitet.
 func plaetzeFromEnv() (int, error) {
 	value, ok := os.LookupEnv(plaetzeEnv)
@@ -254,8 +258,8 @@ func plaetzeFromEnv() (int, error) {
 		return 0, nil
 	}
 	n, err := strconv.Atoi(value)
-	if err != nil || n < 1 || n > mediator.MaxPlaetze || strconv.Itoa(n) != value {
-		return 0, errors.New(plaetzeEnv + " nicht in 1..8")
+	if err != nil || n < 1 || n > contract.MaxPlaetze || strconv.Itoa(n) != value {
+		return 0, fmt.Errorf("%s nicht in 1..%d", plaetzeEnv, contract.MaxPlaetze)
 	}
 	return n, nil
 }

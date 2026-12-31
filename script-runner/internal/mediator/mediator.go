@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -32,7 +33,7 @@ import (
 // Vertrag.
 type Config struct {
 	SocketPath string // Unix-Socket für den Wächter (Weg C) im Betrieb ohne Plätze
-	// Plaetze 0: genau ein Platz am SocketPath (alte Compose). 1..8: je Platz ein
+	// Plaetze 0: genau ein Platz am SocketPath (alte Compose). 1..contract.MaxPlaetze: je Platz ein
 	// Socket platz-<n>/sandbox.sock neben SocketPath; SocketPath bleibt zu
 	// (JanuaPort/januaport#2321).
 	Plaetze           int
@@ -93,8 +94,8 @@ func New(cfg Config) (*Mediator, error) {
 	if cfg.SocketPath == "" || cfg.KeyDir == "" || cfg.StoreDir == "" || cfg.GatewayURL == "" {
 		return nil, errors.New("mediator: Konfiguration unvollständig")
 	}
-	if cfg.Plaetze < 0 || cfg.Plaetze > MaxPlaetze {
-		return nil, errors.New("mediator: Plätze nicht in 1..8")
+	if cfg.Plaetze < 0 || cfg.Plaetze > contract.MaxPlaetze {
+		return nil, fmt.Errorf("mediator: Plätze nicht in 1..%d", contract.MaxPlaetze)
 	}
 	if cfg.MemAvailable == nil {
 		cfg.MemAvailable = memAvailable

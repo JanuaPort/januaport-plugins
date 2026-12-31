@@ -21,9 +21,6 @@ import (
 // zählt, bis sein Ergebnis ausgeliefert ist, damit nie mehr Ergebnisse im
 // Speicher liegen als es Plätze gibt.
 
-// MaxPlaetze ist die technische Decke.
-const MaxPlaetze = 8
-
 const (
 	// speicherJeLauf ist das mem_limit einer Sandbox, speicherReserve bleibt
 	// dem Rest des Rechners.
@@ -193,14 +190,17 @@ func (p *platzPool) laeuftLocked(name string) bool {
 }
 
 // speicherReicht: Läuft nichts, startet der Lauf immer. Sonst muss der freie
-// Speicher für alle laufenden Skripte plus dieses reichen; ist er unlesbar,
-// läuft eines nach dem anderen.
+// Speicher für alle laufenden Skripte plus dieses reichen, ab dem neunten samt
+// dem Anteil des vermittlers (SEC N2 zu #2346); ist er unlesbar, läuft eines
+// nach dem anderen.
 func speicherReicht(laufende int, frei func() (int64, bool)) bool {
 	if laufende <= 0 {
 		return true
 	}
 	b, ok := frei()
-	return ok && b >= int64(laufende+1)*speicherJeLauf+speicherReserve
+	n := int64(laufende + 1)
+	anteil := max(n-contract.PlaetzeImSockel, 0) * contract.VermittlerJePlatz
+	return ok && b >= n*speicherJeLauf+speicherReserve+anteil
 }
 
 // memAvailable liest MemAvailable des Rechners aus /proc/meminfo.

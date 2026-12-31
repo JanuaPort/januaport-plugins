@@ -1,6 +1,7 @@
-// Package hygiene prüft die ausgelieferte Compose gegen Vertrag §6, die
+// Package hygiene prüft die Compose des Läufers gegen Vertrag §6, die
 // SEC-Zeile 3 und die Compose-Hygiene der Plugins (JanuaPort/januaport#885).
-// Es ist ein Wächter für Tests, kein Laufzeitcode.
+// Ein Wächter für Tests und die Selbstprüfung des Generators (`compose`,
+// JanuaPort/januaport#2346); die Regeln sind unabhängig von ihm formuliert.
 package hygiene
 
 import (
@@ -13,6 +14,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
 )
 
 // DeniedSyscalls ist die SEC-Liste plus die Ergänzungen aus P0 (Messkommentar
@@ -31,10 +34,7 @@ const (
 	initializer = "script-runner-init"
 	apphost     = "script-runner-apphost"
 	socketMount = "sockets:/run/script-runner"
-	// maxPlaetze ist die Zahl der Plätze, die der vermittler höchstens kennt
-	// (JanuaPort/januaport#2321, mediator.MaxPlaetze).
-	maxPlaetze = 8
-	plaetzeEnv = "JNPT_SCRIPT_RUNNER_PLAETZE"
+	plaetzeEnv  = "JNPT_SCRIPT_RUNNER_PLAETZE"
 	// sandboxSwitch ist das einzige Argument des Sandbox-Befehls (SEC T1): Der Wert aus der
 	// .env darf nur über den Unterbefehl `sandbox` wirken, der genau go und rs kennt.
 	sandboxSwitch = "${JNPT_SANDBOX_WAECHTER:-go}"
@@ -234,7 +234,7 @@ func CheckCompose(src []byte) []string {
 	}
 	plaetze, ok := plaetzeOf(c.Services[mediator])
 	if !ok {
-		add("%s: %s ist nicht fest 1 bis %d", mediator, plaetzeEnv, maxPlaetze)
+		add("%s: %s ist nicht fest 1 bis %d", mediator, plaetzeEnv, contract.MaxPlaetze)
 	}
 	for _, want := range []string{mediator, fetcher, initializer, apphost} {
 		if _, ok := c.Services[want]; !ok {
@@ -242,7 +242,7 @@ func CheckCompose(src []byte) []string {
 		}
 	}
 	for name, s := range c.Services {
-		if strings.HasPrefix(name, sandbox) && !slices.Contains(sandboxNames(plaetze), name) {
+		if strings.HasPrefix(name, sandbox) && !istPlatz(name, plaetze) {
 			add("%s: Sandbox ohne Platz (%s=%d)", name, plaetzeEnv, plaetze)
 		}
 		v = append(v, checkCommon(name, s)...)
@@ -264,7 +264,7 @@ func CheckCompose(src []byte) []string {
 			add("Dienst %s fehlt", sandboxName(n))
 			continue
 		}
-		v = append(v, checkSandbox(n, s)...)
+		v = append(v, checkSandbox(n, plaetze, s)...)
 	}
 	v = append(v, checkFetcher(c.Services[fetcher], c.Networks)...)
 	v = append(v, checkInit(c.Services[initializer], plaetze)...)
@@ -272,12 +272,12 @@ func CheckCompose(src []byte) []string {
 	return v
 }
 
-// plaetzeOf liest die Betriebsart des vermittlers: fest 1 bis maxPlaetze, nie
+// plaetzeOf liest die Betriebsart des vermittlers: fest 1 bis contract.MaxPlaetze, nie
 // aus der .env. Ungültig heißt ein Platz, damit die übrigen Regeln weiter gelten.
 func plaetzeOf(s service) (int, bool) {
 	value := s.Environment[plaetzeEnv]
 	n, err := strconv.Atoi(value)
-	if err != nil || n < 1 || n > maxPlaetze || strconv.Itoa(n) != value {
+	if err != nil || n < 1 || n > contract.MaxPlaetze || strconv.Itoa(n) != value {
 		return 1, false
 	}
 	return n, true
@@ -291,22 +291,22 @@ func sandboxName(n int) string {
 	return sandbox + "-" + strconv.Itoa(n)
 }
 
-func sandboxNames(plaetze int) []string {
-	var names []string
-	for n := 1; n <= plaetze; n++ {
-		names = append(names, sandboxName(n))
+// istPlatz: name ist der Dienst eines der Plätze 1 bis plaetze.
+func istPlatz(name string, plaetze int) bool {
+	if name == sandbox {
+		return true
 	}
-	return names
+	n, err := strconv.Atoi(strings.TrimPrefix(name, sandbox+"-"))
+	return err == nil && n >= 2 && n <= plaetze && sandboxName(n) == name
 }
 
-// sandboxUID: jede Sandbox hat eine eigene UID unterhalb des vermittlers
-// (65532), Platz 1 behält 65533.
-func sandboxUID(n int) string {
-	if n == 1 {
-		return "65533"
-	}
-	return strconv.Itoa(65500 + n)
-}
+// sandboxUID: jede Sandbox hat eine eigene UID aus einem zusammenhängenden
+// Bereich, der die reservierten 65532 bis 65535 nicht berührt (SEC N1, #2346).
+func sandboxUID(n int) string { return strconv.Itoa(64000 + n) }
+
+// cpuShares: alle Plätze zusammen höchstens 4096, je Platz höchstens 512,
+// damit das Gateway unter Volllast antwortet (SEC N3, #2346).
+func cpuShares(plaetze int) int { return min(512, max(2, 4096/plaetze)) }
 
 func checkApphost(s service, nets map[string]network) []string {
 	var v []string
@@ -382,7 +382,7 @@ func checkResourceLimits(name string, s service) []string {
 
 // checkCommon gilt für jeden Dienst (SEC-Zeile 3, #885-Hygiene).
 func checkCommon(name string, s service) []string {
-	isSandbox := slices.Contains(sandboxNames(maxPlaetze), name)
+	isSandbox := istPlatz(name, contract.MaxPlaetze)
 	var v []string
 	add := func(f string, a ...any) { v = append(v, name+": "+fmt.Sprintf(f, a...)) }
 	if !slices.Contains(s.SecurityOpt, "no-new-privileges:true") {
@@ -513,6 +513,12 @@ func pathContains(parent, child string) bool {
 
 func checkMediator(s service, nets map[string]network, plaetze int) []string {
 	var v []string
+	// SEC N2 (#2346): Der vermittler hält je Lauf Daten, seine Grenze wächst
+	// mit den Plätzen (bei 8: 1536m und 600MiB).
+	mem, golimit := fmt.Sprintf("%dm", 512+128*plaetze), fmt.Sprintf("%dMiB", max(400, 75*plaetze))
+	if s.MemLimit != mem || s.Environment["GOMEMLIMIT"] != golimit {
+		v = append(v, fmt.Sprintf("script-runner: mem_limit/GOMEMLIMIT %s/%s, want %s/%s", s.MemLimit, s.Environment["GOMEMLIMIT"], mem, golimit))
+	}
 	ok := len(s.DependsOn) == plaetze+1 && s.DependsOn[fetcher] == "service_started"
 	for n := 1; n <= plaetze; n++ {
 		ok = ok && s.DependsOn[sandboxName(n)] == "service_started"
@@ -538,7 +544,7 @@ func checkMediator(s service, nets map[string]network, plaetze int) []string {
 // checkSandbox ist Vertrag §6 Zeile für Zeile, je Platz einzeln (#2321): UID,
 // tmpfs und Socket-Ordner gehören genau zu diesem Platz. Ein gemeinsamer
 // Socket-Ordner ließe eine freie Sandbox den Auftrag einer anderen holen.
-func checkSandbox(platz int, s service) []string {
+func checkSandbox(platz, plaetze int, s service) []string {
 	var v []string
 	name, uid := sandboxName(platz), sandboxUID(platz)
 	add := func(f string, a ...any) { v = append(v, name+": "+fmt.Sprintf(f, a...)) }
@@ -565,8 +571,8 @@ func checkSandbox(platz int, s service) []string {
 	}
 	// Vorrang fürs Gateway: weniger als der Standard 1024, und der Kernel
 	// beendet bei Speichermangel zuerst eine Sandbox.
-	if s.CPUShares <= 0 || s.CPUShares >= 1024 {
-		add("cpu_shares %d, want 1 bis 1023", s.CPUShares)
+	if want := cpuShares(plaetze); s.CPUShares != want {
+		add("cpu_shares %d, want %d", s.CPUShares, want)
 	}
 	if s.OomScoreAdj <= 0 || s.OomScoreAdj > 1000 {
 		add("oom_score_adj %d, want 1 bis 1000", s.OomScoreAdj)

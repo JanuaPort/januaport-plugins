@@ -62,6 +62,8 @@ func TestR5RustWaechterReachesImageAsExactlyOneFile(t *testing.T) {
 	// Erlaubt sind genau diese Quellen der COPY-Zeilen aus dem Build-Kontext.
 	erlaubt := map[string]bool{
 		"go.mod": true, "go.sum": true, "main.go": true, "sandbox.go": true, "internal": true, "sandbox/bootstrap.py": true,
+		// compose.go und seine eingebettete Vorlage (#2346).
+		"compose.go": true, "docker-compose.yml": true,
 		"waechter-rs/Cargo.toml": true, "waechter-rs/Cargo.lock": true, "waechter-rs/rust-toolchain.toml": true, "waechter-rs/src": true,
 	}
 	for _, st := range dockerStages(t) {
