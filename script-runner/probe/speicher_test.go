@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -234,6 +235,9 @@ func TestVermittlerSpeicherUnterGroesstenLaeufen(t *testing.T) {
 	container := project + "-script-runner-1"
 	for _, art := range []string{"text", "escape", "zahlen"} {
 		t.Run(art, func(t *testing.T) {
+			// Die Probe selbst hält die Ergebnisse der vorigen Runde; der
+			// Speicherschutz zählt sie mit, bis sie an den Rechner zurückgehen.
+			debug.FreeOSMemory()
 			frischerVermittler(t, container)
 			hoechst := abtasten(t, container)
 			type ergebnis struct {
@@ -245,7 +249,18 @@ func TestVermittlerSpeicherUnterGroesstenLaeufen(t *testing.T) {
 			for i := range grossLaeufe {
 				go func() {
 					var e ergebnis
-					e.end, e.bytes, e.err = grosserLauf(isoMarke("gross"+strconv.Itoa(i)), art, grossAusgabe)
+					var busy int
+					err := solangeBusy(func() (string, error) {
+						var err error
+						e.end, e.bytes, err = grosserLauf(isoMarke("gross"+strconv.Itoa(i)), art, grossAusgabe)
+						if e.end == "busy" {
+							if busy++; busy == 1 {
+								t.Logf("busy, der Rechner hat %d MiB verfügbar", verfuegbarMiB())
+							}
+						}
+						return e.end, err
+					})
+					e.err = err
 					fertig <- e
 				}()
 			}
@@ -320,4 +335,16 @@ func TestVermittlerSpeicherUnterWellen(t *testing.T) {
 		wellen, grossLaeufe, time.Since(start).Seconds(), busy.Load())
 	pruefeSpeicher(t, container, "R1 Wellen", hoechst())
 	pruefeDurchgehalten(t, container)
+}
+
+// verfuegbarMiB ist MemAvailable des Rechners, wie es der Speicherschutz liest.
+func verfuegbarMiB() int {
+	b, _ := os.ReadFile("/proc/meminfo")
+	for line := range strings.Lines(string(b)) {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "MemAvailable:" {
+			kb, _ := strconv.Atoi(f[1])
+			return kb / 1024
+		}
+	}
+	return 0
 }
