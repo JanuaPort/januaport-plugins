@@ -260,9 +260,15 @@ auf den Kopfkommentar bytegleich zur ausgelieferten Datei. Die Box nutzt
 dieselbe Datei plus ihre eigene Überlagerung, ein Schalter dafür ist nicht
 nötig.
 
-**`auto`** = (MemTotal − 2 GiB) / 656 MiB, abgerundet, 1 bis 1000. 2 GiB für
+**`auto`** = (MemTotal − 2 GiB) / 666 MiB, abgerundet, 1 bis 1000. 2 GiB für
 Gateway, Abholer, Sockel des vermittlers und Reserve; je Platz 512 MiB Skript,
-128 MiB vermittler und 16 MiB ruhende Sandbox. MemTotal unlesbar: 1 Platz mit
+128 MiB vermittler, 16 MiB ruhende Sandbox und 10 MiB Gateway je
+gleichzeitigem Lauf. Der Speicherschutz beim Start rechnet den Gateway-Anteil
+nicht mit: Er steckt im gemessenen `MemAvailable`, sobald die Läufe arbeiten.
+
+**Gateway je Lauf, gemessen** (Koordinator-Messung zu #2346): Grundlast 72 MiB
+RSS; 100 gleichzeitige Läufe mit Werkzeugantworten um 1 MiB brachten 746 bis
+1079 MiB, also rund 10 MiB je Lauf; ruhende Läufe rund 1 MiB. MemTotal unlesbar: 1 Platz mit
 Hinweis. Beispiele (Rechner mit 4, 8, 16 und 32 GiB, deren MemTotal etwas
 darunter liegt): 2, 8, 21 und 45 Plätze.
 

@@ -194,7 +194,7 @@ Arbeitsspeicher, technisch sind 1000 möglich.
 `script-runner compose` schreibt die **vollständige** `docker-compose.yml` für
 die gewünschte Zahl. Ohne Angabe (oder mit `--plaetze auto`) rechnet er sie aus
 dem Arbeitsspeicher des Rechners: abzüglich 2 GiB für Gateway, Abholer,
-Vermittler und Reserve, dann je Platz 656 MiB (ein 8-GiB-Rechner bekommt etwa
+Vermittler und Reserve, dann je Platz 666 MiB (ein 8-GiB-Rechner bekommt etwa
 8 Plätze, 16 GiB etwa 21, 32 GiB etwa 45). Mit `--plaetze <n>` (1 bis 1000)
 entscheiden Sie selbst. Die Rechnung steht als Kommentar oben in der Datei.
 

@@ -23,13 +23,15 @@ const mib = 1 << 20
 
 // auto rechnet vorsichtig (SEC N5): abzug ist für Gateway, Abholer, Sockel des
 // vermittlers und Reserve (je 512 MiB), jePlatz für ein laufendes Skript
-// (512 MiB), den Anteil des vermittlers und die ruhende Sandbox (gemessen rund
-// 10 MiB, doc/plaetze.md).
+// (512 MiB), den Anteil des vermittlers, die ruhende Sandbox (gemessen rund
+// 10 MiB) und das Gateway, das je gleichzeitigem Lauf rund 10 MiB braucht
+// (doc/plaetze.md).
 const (
-	abzug     = 2048 * mib
-	ruhend    = 16 * mib
-	jePlatz   = 512*mib + contract.VermittlerJePlatz + ruhend
-	skriptMiB = 512
+	abzug        = 2048 * mib
+	ruhend       = 16 * mib
+	gatewayJeRun = 10 * mib
+	jePlatz      = 512*mib + contract.VermittlerJePlatz + ruhend + gatewayJeRun
+	skriptMiB    = 512
 )
 
 // Prozesse und Threads (SEC N4): je Platz sein pids_limit, dazu eine Reserve
@@ -144,8 +146,9 @@ func auto(r Rechner, sichtbar bool, version string) Wahl {
 
 	if r.MemTotal > 0 {
 		w.add("Plätze: %d (auto). Rechnung: (%.1f GiB Arbeitsspeicher - %d MiB für Gateway, Abholer,", n, float64(r.MemTotal)/(1<<30), abzug/mib)
-		w.add("Sockel des vermittlers und Reserve) / %d MiB je Platz (Skript %d, vermittler %d, ruhende Sandbox %d).",
+		w.add("Sockel des vermittlers und Reserve) / %d MiB je Platz (Skript %d, vermittler %d, ruhende Sandbox %d,",
 			jePlatz/mib, skriptMiB, contract.VermittlerJePlatz/mib, ruhend/mib)
+		w.add("Gateway %d je gleichzeitigem Lauf).", gatewayJeRun/mib)
 	} else {
 		w.warne("Plätze: %d (auto). MemTotal nicht lesbar; mehr mit --plaetze <n>.", n)
 	}
