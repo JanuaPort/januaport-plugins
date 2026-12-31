@@ -173,6 +173,30 @@ Frühere Stände bei `mem_limit` 1g (Höchstwert der cgroup):
 | dazu Ausgabe selbst als `structuredContent` | 575 MiB | **beendet** | 610 MiB |
 | dazu `GOMEMLIMIT` 600 MiB | 536 MiB | 903 MiB | 599 MiB |
 
+**Mehr Plätze** (#2346, derselbe Aufbau mit erzeugter Compose, so viele Läufe
+zugleich wie Plätze; Höchstwert ohne Dateicache, in Klammern der Anteil an
+`mem_limit`). Rechner: 15,7 GiB, 4 CPUs.
+
+| Plätze | `mem_limit` | `text` | `escape` | `zahlen` | Wellen | Prozesse und Threads |
+|---|---|---|---|---|---|---|
+| 8 | 1536m | 602 (39 %) | 1006 (65 %) | 604 (39 %) | 1134 (73 %) | höchstens 27 |
+| 16 | 2560m | 1030 (40 %) | 1406 (55 %) | 1029 (40 %) | 1428 (55 %) | höchstens 34 |
+| 20 | 3072m | 1254 (40 %) | 1683 (54 %) | 1158 (37 %) | 1699 (55 %) | höchstens 38 |
+| 24 (22 zugleich) | 3584m | 1223 (34 %) | 1933 (53 %) | nicht gemessen | 2039 (56 %) | höchstens 40 |
+
+20 Plätze sind der höchste Stand, bei dem hier alle Läufe zugleich kamen. Bei
+22 (nur `zahlen`) und 24 (alle drei) antwortete der Speicherschutz den letzten
+`busy`: Die Gateway-Ersatz-Probe läuft auf demselben Rechner und hält die
+Ergebnisse, es blieben 9,7 bis 11,8 GiB verfügbar. In den Wellen wird `busy`
+wiederholt, dort laufen nie alle zugleich. Für n über 24 ist die Formel
+**hochgerechnet, nicht gemessen**: Die Decke wächst mit 128 MiB je Platz,
+gemessen wuchs der Höchstwert mit rund 40 bis 85 MiB je Platz. `pids_limit: 256`
+bleibt (höchstens 40).
+
+**Gateway-Ersatz neben rechnenden Läufen** (SEC N3, rund 20 ms Rechenzeit je
+Anfrage, p95 ohne Last 22 bis 38 ms): 8 Läufe 81 bis 90 ms, 16 auf 16 Plätzen
+46 ms, 22 auf 24 Plätzen 46 ms, höchstens je 110 ms.
+
 Ohne Schleuse beendete der Kernel den vermittler schon bei zwei `escape`- oder
 drei `zahlen`-Ergebnissen dieser Größe. `escape` ist ein JSON-Objekt voller
 `<`: Es steht im Ergebnis zweimal (Text und `structuredContent`), und jedes
@@ -189,7 +213,12 @@ JSON-Objekt mit Millionen kleiner Werte.
 Wandzeit. Enden mehrere Läufe mit Ausgaben nahe 16 MiB kurz davor, passen die
 hinteren nicht mehr in diese Frist; bei acht `escape`-Ergebnissen dauert es ein
 Mehrfaches davon. Der vermittler bleibt dabei oben. 16 MiB gibt es nur, wenn
-das Gateway die Ausgabe-Grenze so hoch setzt; seine Vorgabe ist 1 MiB.
+das Gateway die Ausgabe-Grenze so hoch setzt; seine Vorgabe ist 1 MiB. Mit
+1 MiB kam das letzte von 8, 16 und 16 gleichzeitigen Ergebnissen (8, 16 und
+20 Plätze) als `text` nach 0,1 s, als `escape` nach 2,5 bis 2,9 s; bei 16 auf
+24 Plätzen nach 0,3 s und 6,1 s. Hochgerechnet dauern sehr viele `escape`-Läufe
+von 1 MiB, die zugleich enden, je 0,2 bis 0,4 s je Ergebnis, das letzte von
+200 also rund eine Minute.
 
 ## Dasselbe Skript zweimal
 
