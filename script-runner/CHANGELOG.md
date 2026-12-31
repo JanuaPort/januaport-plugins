@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+## 1.7.0 — 2026-12-31 (JanuaPort/januaport#2321, #2334, #2346, #2202, #2307, #2339)
+
+**Reihenfolge:** zuerst das Gateway ab 1.26.0, dann diesen Skript-Läufer mit Image und Compose zusammen. Die Plätze vergibt erst das Gateway ab 1.26.0 (JanuaPort/januaport#2321).
+
 **Beim Update: Die neue `docker-compose.yml` muss mit ausgerollt werden, ein
 neues Image allein genügt nicht.** Mit alter Compose läuft der Läufer wie bisher
 mit einem Platz. Zurück auf eine ältere Fassung geht nur mit Image und Compose
@@ -41,6 +45,8 @@ zusammen, und mit `up -d --remove-orphans`.
 - **JanuaPort/januaport#2307** — App-Dienst: Wer sich an einer App abmeldet und den Tab sofort schließt, ist
   jetzt auch am Gateway abgemeldet. Bisher konnte die Sitzung dort bis zu 15 Minuten Leerlauf stehen bleiben;
   der App-Dienst nahm sie schon vorher nicht mehr an. Wirkung beim Betreiber: keine, nichts umzustellen.
+
+- **JanuaPort/januaport#2339** — Abhängigkeit `golang.org/x/sync` auf 0.25.0. Wirkung beim Betreiber: keine.
 
 ## 1.6.0 — 2026-12-27 (JanuaPort/januaport#2224, #2179, #2245)
 
