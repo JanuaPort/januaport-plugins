@@ -6,7 +6,7 @@ Beisteller für die Schleife Modell ↔ Werkzeuge, JanuaPort/januaport#1099 B1,
 Apache 2.0 wie das Repository. Ein statisches Go-Binary, ein Dienst.
 Anthropic Messages und OpenAI Chat Completions sind die implementierten
 Adapter seit 0.2.0 (JanuaPort/januaport#1193, Epic #1191); OpenAI Responses (`/v1/responses`) kommt mit 1.1.0
-(JanuaPort/januaport#1846). Aktuell 1.1.1, Tag `agent-runner-v1.1.1`.
+(JanuaPort/januaport#1846). Aktuell 1.2.0, Tag `agent-runner-v1.2.0`.
 Zeitpläne/Ticker gehören zu Release B. Betreiberanleitung: `README.md`.
 
 OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älterer Kern schickt kein Protokoll, dann gilt Anthropic.

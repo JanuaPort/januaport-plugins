@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.2.0 — 2026-12-31 (JanuaPort/januaport#2305, #1786, #2166)
+
 - **JanuaPort/januaport#2305** — Werkzeugaufrufe von Ollama brachen jeden Lauf mit `error/gateway` ab: Ollama nennt
   je Aufruf zusätzlich `index`, und die strenge Prüfung lehnte die ganze Antwort ab. Der OpenAI-Adapter behält beim
   Lesen jetzt je Aufruf nur `id`, `type` und `function` (`name`, `arguments`); Zusatzfelder erreichen die Historie
