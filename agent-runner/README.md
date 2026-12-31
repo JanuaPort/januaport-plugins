@@ -5,7 +5,7 @@ Tag `agent-runner-v1.2.0`, braucht Kern ab 1.2.0, für Responses-Läufe über me
 
 **Live belegt bis 1.1.1** (Anthropic, OpenAI Chat, OpenAI Responses). Ollama ist am 29.12.2026 auf einer Test-VM belegt,
 mit dem Testbau `3c634be`, dessen Produktcode bis auf die Versionsnummer in 1.2.0 steckt (JanuaPort/januaport#2304);
-ein Lauf mit dem veröffentlichten Image 1.2.0 steht noch aus. Werkzeugaufrufe mit Ollama brauchen 1.2.0 (#2305). Der Beisteller führt ein vom Kern
+das veröffentlichte Image 1.2.0 ist am 31.12.2026 auf einer Test-VM mit Ollama belegt (JanuaPort/januaport#2305, c-8254107416). Werkzeugaufrufe mit Ollama brauchen 1.2.0 (#2305). Der Beisteller führt ein vom Kern
 freigegebenes Agenten-Profil aus: Modell aufrufen, Werkzeuge ausführen,
 Ergebnisse anhängen. Modell und Werkzeuge laufen über JanuaPort. Der Läufer
 kennt den Modell-Schlüssel nicht und hat im ausgelieferten Netz keinen
