@@ -117,15 +117,17 @@ func ersteAbweichung(a, b string) string {
 }
 
 // Jede erzeugte Datei besteht die Compose-Hygiene; die Werte je Platz sind hier
-// von Hand gerechnet, nicht aus dem Generator übernommen.
+// von Hand gerechnet, nicht aus dem Generator übernommen. Unter acht Plätzen
+// bleibt die Grenze des vermittlers bei der von acht: Ein einziges großes
+// Ergebnis braucht schon mehr als 768m (Sonde bei einem und zwei Plätzen).
 func TestComposeJeZahlDerPlaetze(t *testing.T) {
 	for _, tt := range []struct {
 		n                 int
 		memLimit, goLimit string
 		cpuShares         int
 	}{
-		{1, "640m", "400MiB", 512},
-		{3, "896m", "400MiB", 512},
+		{1, "1536m", "600MiB", 512},
+		{3, "1536m", "600MiB", 512},
 		{8, "1536m", "600MiB", 512},
 		{9, "1664m", "675MiB", 455},
 		{16, "2560m", "1200MiB", 256},
