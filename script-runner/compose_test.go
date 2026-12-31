@@ -257,9 +257,10 @@ func plaetzeIn(t *testing.T, out string) int {
 	return n
 }
 
-// N5: auto = (MemTotal - 2048 MiB) / 656 MiB, mindestens 1, höchstens 1000.
-// 2048 MiB: Gateway, Abholer, Sockel des vermittlers, Reserve je 512. 656 MiB
-// je Platz: Skript 512, Anteil des vermittlers 128, ruhende Sandbox 16.
+// N5: auto = (MemTotal - 2048 MiB) / 666 MiB, mindestens 1, höchstens 1000.
+// 2048 MiB: Gateway, Abholer, Sockel des vermittlers, Reserve je 512. 666 MiB
+// je Platz: Skript 512, Anteil des vermittlers 128, ruhende Sandbox 16, Gateway
+// je gleichzeitigem Lauf 10.
 func TestComposeAuto(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -270,8 +271,8 @@ func TestComposeAuto(t *testing.T) {
 		{"1 GiB", gib, 1},
 		{"2 GiB", 2 * gib, 1},
 		{"4 GiB", 4 * gib, 3},
-		{"genau fünf", (2048 + 5*656) * mib, 5},
-		{"ein kB unter fünf", (2048+5*656)*mib - 1, 4},
+		{"genau fünf", (2048 + 5*666) * mib, 5},
+		{"ein kB unter fünf", (2048+5*666)*mib - 1, 4},
 		{"8 GiB", 8 * gib, 9},
 		{"32 GiB", 32 * gib, 46},
 		{"1 TiB", 1024 * gib, 1000},
@@ -285,7 +286,7 @@ func TestComposeAuto(t *testing.T) {
 				if n := plaetzeIn(t, out); n != tt.want {
 					t.Fatalf("%v: %d Plätze, want %d", args, n, tt.want)
 				}
-				if k := kopf(t, out); !strings.Contains(k, fmt.Sprintf("Plätze: %d ", tt.want)) || !strings.Contains(k, "656 MiB") {
+				if k := kopf(t, out); !strings.Contains(k, fmt.Sprintf("Plätze: %d ", tt.want)) || !strings.Contains(k, "666 MiB") || !strings.Contains(k, "Gateway 10") {
 					t.Errorf("Rechnung fehlt im Kopf: %q", k)
 				}
 			}
