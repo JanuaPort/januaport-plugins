@@ -193,12 +193,15 @@ func (w *Wahl) pidHinweis() {
 
 // MemLimit, GoMemLimit und CPUShares sind die Werte, die von n abhängen
 // (SEC N2, N3). internal/hygiene rechnet sie unabhängig nach.
+//
+// Unter acht Plätzen bleibt die Grenze bei der von acht: Schon ein großes
+// Ergebnis braucht mehr als 768m (gemessen bei 1 und 2 Plätzen).
 func MemLimit(n int) string {
-	return fmt.Sprintf("%dm", 512+n*(contract.VermittlerJePlatz/mib))
+	return fmt.Sprintf("%dm", 512+max(n, contract.PlaetzeImSockel)*(contract.VermittlerJePlatz/mib))
 }
 
-// GoMemLimit wächst wie mem_limit, mindestens 400 MiB (große Pakete, #2179).
-func GoMemLimit(n int) string { return fmt.Sprintf("%dMiB", max(400, 75*n)) }
+// GoMemLimit wächst wie mem_limit.
+func GoMemLimit(n int) string { return fmt.Sprintf("%dMiB", max(600, 75*n)) }
 
 // CPUShares: alle Plätze zusammen höchstens 4096, je Platz höchstens 512.
 func CPUShares(n int) int { return min(512, max(2, 4096/n)) }

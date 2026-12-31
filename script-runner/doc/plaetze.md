@@ -120,11 +120,12 @@ Grenzen der Regel:
 
 Der vermittler hält je Lauf Auftrag, Werkzeugantworten und Ausgabe im
 Speicher und kodiert das Ergebnis für das Gateway. Seine Decke wächst mit der
-Zahl der Plätze n: `mem_limit` = 512 + 128·n MiB, `GOMEMLIMIT` =
-max(400, 75·n) MiB. Bei n = 8 sind das wie bisher `1536m` und 600 MiB. Unter
-acht Plätzen liegt die Decke darunter (n = 1: 640m, n = 3: 896m); die
-Ausgabe-Schleuse deckelt große Ergebnisse unabhängig von n. Die Decke ist keine
-Reservierung.
+Zahl der Plätze n: `mem_limit` = max(1536, 512 + 128·n) MiB, `GOMEMLIMIT` =
+max(600, 75·n) MiB. Bis acht Plätze sind das wie bisher `1536m` und 600 MiB. Darunter sinkt die
+Decke **nicht**: Schon ein einziges großes `escape`-Ergebnis braucht mehr als
+768m. Gemessen mit einer linearen Formel: bei einem Platz 632 von 640 MiB, bei
+zweien 764 von 768 MiB, in den Wellen wurde der vermittler beendet. Die Decke
+ist keine Reservierung.
 
 **Ausgabe-Schleuse** (`internal/mediator/schleuse.go`): Ein Lauf darf die
 anderen nicht mitreißen. Große Ergebnisse werden deshalb nacheinander kodiert

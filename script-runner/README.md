@@ -171,8 +171,8 @@ Arbeitsspeicher, technisch sind 1000 möglich.
   dazu 256 MiB Reserve, ab dem neunten zusätzlich je 128 MiB für den
   Vermittler. Das zweite gleichzeitige Skript braucht also 1,25 GiB freien
   Speicher, das achte 4,25 GiB, das sechzehnte 9,25 GiB. Sonst antwortet der
-  Läufer `busy`. Läuft nichts, startet das Skript immer. Der Vermittler darf je
-  Platz 128 MiB und dazu 512 MiB belegen (bei acht Plätzen 1,5 GiB). Das ist
+  Läufer `busy`. Läuft nichts, startet das Skript immer. Der Vermittler darf bis acht
+  Plätze 1,5 GiB belegen, ab neun je Platz 128 MiB und dazu 512 MiB. Das ist
   eine Decke, keine Reservierung.
 - **Große Ausgaben:** Der Vermittler liefert große Ergebnisse nacheinander aus,
   zusammen höchstens 16 MiB auf einmal. Bis sein Ergebnis abgeholt ist,

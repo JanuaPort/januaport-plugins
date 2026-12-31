@@ -11,7 +11,7 @@ zusammen, und mit `up -d --remove-orphans`.
   [--plaetze auto|<n>]` schreibt die vollständige `docker-compose.yml`; `auto` rechnet aus dem
   Arbeitsspeicher. Die ausgelieferte Datei hat weiter acht Plätze. Alle Sandboxen laufen als
   Nutzer 64001 aufwärts (in veröffentlichten Fassungen: 65533). `mem_limit` und `GOMEMLIMIT` des
-  Vermittlers wachsen mit der Zahl (512 MiB plus 128 MiB je Platz), `cpu_shares` je Platz sinkt ab
+  Vermittlers wachsen ab neun Plätzen mit der Zahl (512 MiB plus 128 MiB je Platz), `cpu_shares` je Platz sinkt ab
   neun Plätzen. Ab dem neunten gleichzeitigen Lauf verlangt der Speicherschutz je Lauf 128 MiB
   zusätzlich. Wirkung beim Betreiber: nur, wer eine andere Zahl will, erzeugt die Datei neu, und
   dann nach jedem Update ([README](README.md#zahl-der-plätze)).

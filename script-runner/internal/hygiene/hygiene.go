@@ -514,8 +514,8 @@ func pathContains(parent, child string) bool {
 func checkMediator(s service, nets map[string]network, plaetze int) []string {
 	var v []string
 	// SEC N2 (#2346): Der vermittler hält je Lauf Daten, seine Grenze wächst
-	// mit den Plätzen (bei 8: 1536m und 600MiB).
-	mem, golimit := fmt.Sprintf("%dm", 512+128*plaetze), fmt.Sprintf("%dMiB", max(400, 75*plaetze))
+	// ab neun Plätzen; bis acht gelten 1536m und 600MiB.
+	mem, golimit := fmt.Sprintf("%dm", max(1536, 512+128*plaetze)), fmt.Sprintf("%dMiB", max(600, 75*plaetze))
 	if s.MemLimit != mem || s.Environment["GOMEMLIMIT"] != golimit {
 		v = append(v, fmt.Sprintf("script-runner: mem_limit/GOMEMLIMIT %s/%s, want %s/%s", s.MemLimit, s.Environment["GOMEMLIMIT"], mem, golimit))
 	}
