@@ -3,7 +3,9 @@
 Tag `agent-runner-v1.2.0`, braucht Kern ab 1.2.0, für Responses-Läufe über mehrere Runden ab 1.4.0. Seit 0.2.3 meldet `serverInfo` die richtige Version
 (JanuaPort/januaport#1436); 0.2.2 meldete noch 0.2.1.
 
-**Gebaut, Live-Durchstich ausstehend.** Der Beisteller führt ein vom Kern
+**Live belegt bis 1.1.1** (Anthropic, OpenAI Chat, OpenAI Responses). Ollama ist am 29.12.2026 auf einer Test-VM belegt,
+mit dem Testbau `3c634be`, dessen Produktcode bis auf die Versionsnummer in 1.2.0 steckt (JanuaPort/januaport#2304);
+ein Lauf mit dem veröffentlichten Image 1.2.0 steht noch aus. Werkzeugaufrufe mit Ollama brauchen 1.2.0 (#2305). Der Beisteller führt ein vom Kern
 freigegebenes Agenten-Profil aus: Modell aufrufen, Werkzeuge ausführen,
 Ergebnisse anhängen. Modell und Werkzeuge laufen über JanuaPort. Der Läufer
 kennt den Modell-Schlüssel nicht und hat im ausgelieferten Netz keinen
@@ -16,7 +18,7 @@ OpenAI, Azure, Mistral, Ollama und vLLM. Der Kern übergibt dafür
 Ein unbekannter oder explizit leerer Protokollwert ergibt vor dem Lauf einen
 festen Fehler ohne Wiedergabe des Werts. Contract bleibt 1; `tools/list`
 meldet zusätzlich `protocols: ["anthropic","openai"]`.
-Anbieterquellen zum Token-Feld und die noch unbelegte Ollama-Unterstützung
+Anbieterquellen zum Token-Feld und die bei Ollama unbelegte Begrenzung der Ausgabe
 stehen im [Draht-Vertrag](contract/README.md#openai-chat-completions).
 
 OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älterer Kern schickt kein Protokoll, dann gilt Anthropic.
@@ -30,7 +32,7 @@ Kern ignoriert `protocols_ext`, alle bisherigen Profile laufen weiter; nur die R
 nutzbar. Der Läufer sendet nur `input`, `instructions`, `tools`, `tool_choice` und `max_output_tokens`; `store:false` und
 `include` setzt der Kern. Die Antwort-Items (auch das verschlüsselte Reasoning) gehen unverändert in die nächste Runde.
 `incomplete` und `failed` enden den Lauf ohne Wiederholung. Details und Grenzen: [Draht-Vertrag](contract/README.md#openai-responses).
-**Nicht live belegt:** Die Formen stammen aus den SDK-Typen von openai-python; der Live-Beleg am Showcase steht aus.
+**Live belegt am 15.12.2026** mit 1.1.1 und Kern 1.4.0 (JanuaPort/januaport#1846, c-7730017216); die Goldens stammen weiter aus den SDK-Typen von openai-python.
 
 ## Start
 
@@ -42,8 +44,8 @@ für UID/GID 65532 lesbar sein; der Schlüsselordner wird nur lesend gemountet.
 Der Ordner-Mount unterstützt atomare Schlüsselrotation.
 
 ```sh
-docker build -t agent-runner:1.1.1 .
-export JNPT_AGENT_RUNNER_IMAGE=agent-runner:1.1.1
+docker build -t agent-runner:1.2.0 .
+export JNPT_AGENT_RUNNER_IMAGE=agent-runner:1.2.0
 docker compose -f docker-compose.yml up -d
 docker compose -f docker-compose.yml ps
 ```
@@ -55,7 +57,8 @@ Provenance → Sonden gegen den gepushten Digest samt Config-Digest-Vergleich
 (SEC C1) → Image-Tag `X.Y.Z` auf denselben Digest. Trivy liefert einen Bericht
 als Artefakt, kein Gate. Die Kuratierung unter 0.1.0 in `CHANGELOG.md` füllt
 das Gate nach dem Release aus, einschließlich Prüfung mit JanuaPort v0.80.0.
-Ein veröffentlichtes Image und ein Katalogeintrag stehen noch aus.
+Veröffentlichtes Image: `ghcr.io/januaport/agent-runner:1.2.0`, Digest
+`sha256:b92866c21011bc335bfc809bcb8993488555d18277013a2c546956c432cb1662`.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
