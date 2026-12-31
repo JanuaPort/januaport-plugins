@@ -1,9 +1,11 @@
-# Plätze: gleichzeitige Läufe (JanuaPort/januaport#2321)
+# Plätze: gleichzeitige Läufe (JanuaPort/januaport#2321, #2346)
 
 Für Agenten, die am Läufer arbeiten. Betreiber lesen [README.md](../README.md);
 der Draht steht in [contract/README.md](../contract/README.md).
 
-Der Läufer hat **acht Plätze**. Je Platz läuft höchstens ein Skript. Jeder Platz
+Die Compose setzt die Zahl der **Plätze**: ausgeliefert acht, technisch 1 bis
+1000 (`contract.MaxPlaetze`); die wirkliche Grenze setzt der Arbeitsspeicher. Je
+Platz läuft höchstens ein Skript. Jeder Platz
 ist ein **getrennter Container** mit eigener UID, eigenem tmpfs und eigenem
 Socket-Ordner. Der vermittler ist der gemeinsame Teil: Er hält je Platz eine
 eigene Verbindung und vergibt die Läufe.
@@ -16,6 +18,8 @@ eigene Verbindung und vergibt die Läufe.
 | Kopfzeile, Name eines Laufs | `internal/contract/contract.go`, `internal/mediator/run.go`, `internal/mediator/probe.go` |
 | Betriebsart, Socket-Ordner | `main.go` (`plaetzeFromEnv`, `runInit`) |
 | Sandbox-Dienste | `docker-compose.yml`, gleich `box/docker-compose.script-runner.yml` |
+| Compose für n Plätze | `internal/compose/compose.go`, Unterbefehl `compose.go` |
+| Konstanten `MaxPlaetze`, `VermittlerJePlatz` | `internal/contract/plaetze.go` |
 | Prüfung der Compose | `internal/hygiene/hygiene.go` |
 
 ## Betriebsart
@@ -26,15 +30,15 @@ Sandbox-Diensten derselben Datei passen.
 
 - Fehlt die Angabe (alte Compose): ein Platz am Socket
   `/run/script-runner/sandbox.sock`.
-- `1` bis `8`: Sockets `/run/script-runner/platz-<n>/sandbox.sock`. Der alte
+- `1` bis `1000`: Sockets `/run/script-runner/platz-<n>/sandbox.sock`. Der alte
   Socket wird nicht geöffnet.
-- Jeder andere Wert, auch leer, `08` oder `9`: Der Dienst endet.
+- Jeder andere Wert, auch leer, `08` oder `1001`: Der Dienst endet.
 
 Die Betriebsart wird **nie aus vorhandenen Ordnern abgeleitet**. Das Volume
 `sockets` überlebt einen Rückweg auf die alte Compose, samt den Ordnern.
 
-Der Admin begrenzt „Skripte gleichzeitig“ im Gateway, nicht hier. Acht ist die
-technische Decke.
+Der Admin begrenzt „Skripte gleichzeitig“ im Gateway, nicht hier. 1000 ist eine
+rein technische Decke, eine Konstante für vermittler, `main` und Hygiene.
 
 ## V1 je Platz
 
@@ -59,7 +63,7 @@ Zustand der Pins zeigen die **Gesamtsicht**:
 - Hat kein Platz gemeldet: `invalid`.
 
 Die Meldung bleibt über das Ende der Verbindung hinaus stehen. Ein schlechter
-Platz sperrt, bis er sich richtig meldet; sechs oder sieben gute Plätze heben
+Platz sperrt, bis er sich richtig meldet; noch so viele gute Plätze heben
 das nicht auf. Solange gesperrt ist, beginnt auch auf einem guten Platz kein
 neuer Lauf (`refused/state`). Ein Platz, der sich nie meldet, fehlt nur; er
 sperrt nicht.
@@ -96,7 +100,10 @@ gibt es nicht.
 ## Speicherschutz
 
 Ein weiterer Lauf beginnt nur, wenn `MemAvailable` aus `/proc/meminfo`
-mindestens `(laufende + 1) * 512 MiB + 256 MiB` beträgt. Läuft nichts, startet
+mindestens `(laufende + 1) * 512 MiB + 256 MiB` beträgt, ab dem neunten Lauf
+zusätzlich je 128 MiB für den Anteil des vermittlers
+(`max(laufende + 1 - 8, 0) * 128 MiB`; bis acht wie vor #2346, weil der Sockel
+des vermittlers im gemessenen Wert steckt). Läuft nichts, startet
 der Lauf immer (sonst stünde der Läufer auf einem kleinen Rechner still). Ist
 der Wert unlesbar, läuft eines nach dem anderen.
 
@@ -112,9 +119,12 @@ Grenzen der Regel:
 ## Speicher des vermittlers
 
 Der vermittler hält je Lauf Auftrag, Werkzeugantworten und Ausgabe im
-Speicher und kodiert das Ergebnis für das Gateway. `mem_limit` ist `1536m`
-(eine Decke, keine Reservierung), `GOMEMLIMIT` 600 MiB (vor den acht Plätzen
-512 MiB und 400 MiB).
+Speicher und kodiert das Ergebnis für das Gateway. Seine Decke wächst mit der
+Zahl der Plätze n: `mem_limit` = 512 + 128·n MiB, `GOMEMLIMIT` =
+max(400, 75·n) MiB. Bei n = 8 sind das wie bisher `1536m` und 600 MiB. Unter
+acht Plätzen liegt die Decke darunter (n = 1: 640m, n = 3: 896m); die
+Ausgabe-Schleuse deckelt große Ergebnisse unabhängig von n. Die Decke ist keine
+Reservierung.
 
 **Ausgabe-Schleuse** (`internal/mediator/schleuse.go`): Ein Lauf darf die
 anderen nicht mitreißen. Große Ergebnisse werden deshalb nacheinander kodiert
@@ -197,14 +207,19 @@ Vertragsnummer bleibt.
 ## Compose, UIDs, Ordner
 
 Platz 1 heißt weiter `script-runner-sandbox` und ist die Vorlage (YAML-Anker)
-für `-2` bis `-8`. Abweichen dürfen nur `user`, die beiden tmpfs und der
+für `-2` bis `-n`. Abweichen dürfen nur `user`, die beiden tmpfs und der
 Socket-Ordner.
 
 | Platz | Dienst | UID/GID | Unterordner im Volume `sockets` |
 |---|---|---|---|
-| 1 | `script-runner-sandbox` | 65533 | `platz-1` |
-| 2 bis 8 | `script-runner-sandbox-2` bis `-8` | 65502 bis 65508 | `platz-2` bis `platz-8` |
+| 1 | `script-runner-sandbox` | 64001 | `platz-1` |
+| n (2 bis 1000) | `script-runner-sandbox-<n>` | 64000+n | `platz-<n>` |
 
+- Der Bereich 64001 bis 65000 liegt unter `nobody` und den Nummern der übrigen
+  Dienste (65532, 65533). Das Image trägt alle 1000 Einträge in `passwd` und
+  `group` (mit `awk` erzeugt; 1000-mal `useradd` dauerte 16 s). Der Nutzer
+  `sandbox` (65533) bleibt, damit die Compose vor #2321 mit neuem Abbild
+  weiter mit einem Platz läuft.
 - Jede Sandbox hängt **nur** ihren Unterordner ein (`volume.subpath`,
   `read_only`, `nocopy`), am bisherigen Ziel `/run/script-runner`. Die Wächter
   (Go und Rust) sind dadurch unverändert. Ein gemeinsamer Ordner ließe ein
@@ -214,18 +229,83 @@ Socket-Ordner.
 - Der Init-Dienst legt `platz-<n>` an (0755, UID 65532), bevor eine Sandbox
   startet. Der vermittler legt darin den Socket mit 0666 an; die Sandbox sieht
   den Ordner nur lesend und kann nur verbinden.
-- `cpu_shares: 512` (Standard 1024) gibt dem Gateway Vorrang,
+- `cpu_shares` = min(512, max(2, 4096/n)) (Standard 1024): Alle Plätze zusammen
+  haben höchstens das Vierfache des Gateway-Anteils, einer höchstens die Hälfte.
+  Grenze: Ab n = 2048 trüge der Mindestwert 2 nicht mehr, 1000 liegt darunter.
   `oom_score_adj: 500` lässt den Kernel bei Speichermangel zuerst eine Sandbox
   beenden.
-- `internal/hygiene` prüft jede der acht Sandboxen einzeln: eigener
-  Unterordner, eindeutige UID passend zu beiden tmpfs, Anzahl gleich
-  `JNPT_SCRIPT_RUNNER_PLAETZE`.
+- `internal/hygiene` prüft jede Sandbox einzeln: eigener Unterordner, UID
+  64000+n passend zu beiden tmpfs, `cpu_shares`, `mem_limit` und `GOMEMLIMIT`
+  des vermittlers, Anzahl gleich `JNPT_SCRIPT_RUNNER_PLAETZE`.
 - Voraussetzung wie für `/libs`: Docker Engine ab 26, Compose ab 2.35.
 
 **Update und Rückweg:** Abbild und Compose gehören zusammen. Zurück auf eine
-Fassung ohne Plätze geht nur mit beiden, und mit `up -d --remove-orphans`, sonst
-laufen `-2` bis `-8` weiter. Ein neues Abbild mit alter Compose läuft mit einem
-Platz.
+Fassung ohne Plätze oder auf weniger Plätze nur mit `up -d --remove-orphans`,
+sonst laufen die überzähligen Sandboxen weiter. Ein neues Abbild mit alter
+Compose läuft mit einem Platz. Eine erzeugte Datei gehört nach jedem Update
+neu erzeugt.
+
+## Erzeugte Compose (`script-runner compose`)
+
+`compose [--plaetze auto|<n>]` schreibt die vollständige Datei nach stdout,
+Hinweise nach stderr; bei jedem Fehler Exit 1 und nichts auf stdout. Vorlage ist
+die per `go:embed` eingebettete `docker-compose.yml`. Ersetzt werden nur die
+Dienste `-2` bis `-n`, `depends_on`, `JNPT_SCRIPT_RUNNER_PLAETZE` (vermittler
+und Init), `mem_limit` und `GOMEMLIMIT` des vermittlers, `cpu_shares` und die
+Zeile „Plätze in dieser Datei“; davor steht die Rechnung als Kommentar. Jede
+Stelle muss genau so oft da sein, und das Ergebnis muss `internal/hygiene`
+bestehen, sonst gibt es keine Ausgabe (SEC N6). Außer der Zahl und den Werten
+aus `/proc` geht nichts ein, keine Umgebung, keine Pins. `--plaetze 8` ist bis
+auf den Kopfkommentar bytegleich zur ausgelieferten Datei. Die Box nutzt
+dieselbe Datei plus ihre eigene Überlagerung, ein Schalter dafür ist nicht
+nötig.
+
+**`auto`** = (MemTotal − 2 GiB) / 656 MiB, abgerundet, 1 bis 1000. 2 GiB für
+Gateway, Abholer, Sockel des vermittlers und Reserve; je Platz 512 MiB Skript,
+128 MiB vermittler und 16 MiB ruhende Sandbox. MemTotal unlesbar: 1 Platz mit
+Hinweis. Beispiele: 4 GiB → 2, 8 GiB → 8, 16 GiB → 21, 32 GiB → 45.
+
+**Ruhende Sandbox, gemessen** (32 Stück, runc, cgroup v1, gegen einen
+Ersatz-Socket): Abnahme von `MemAvailable` 8,2 MiB je Container; davon PSS des
+`containerd-shim` 4,4 MiB, cgroup des Containers 4,3 MiB (dockerd und
+containerd zusammen 172 MiB PSS, nicht je Platz aufgeteilt). Gerechnet wird mit
+16 MiB.
+
+**Prozesse (SEC N4).** Je Platz `pids_limit: 128`, dazu 4096 für Rechner und
+übrige Dienste; n Plätze brauchen `kernel.pid_max` und `kernel.threads-max` ab
+128·n + 4096. Eine ausdrückliche Zahl darüber wird mit diesem Satz abgelehnt,
+`auto` senkt auf das Erlaubte und sagt es im Kommentar. Die nötige Grenze steht
+immer im Kopf und auf stderr.
+
+**Lücke ab Linux 6.14.** `kernel.pid_max` gilt dort je PID-Namensraum. Ein
+Container liest nicht den Wert des Rechners (gemessen mit 6.18: Rechner 32768,
+eingesperrter Container 4194304); `threads-max` ist global (beide 128533). Der
+Generator kann die Grenze des Rechners dann nicht prüfen:
+
+- `auto` rechnet ab 6.14 oder bei unlesbarer Fassung höchstens mit 32768, also
+  höchstens 224 Plätze, und sagt das im Kommentar.
+- Eine ausdrückliche Zahl prüft er gegen die sichtbaren Werte; der nötige
+  `pid_max` steht im Kopf und auf stderr, die Anleitung prüft ihn mit
+  `sysctl -n kernel.pid_max` auf dem Rechner, **bevor** die Datei ersetzt wird.
+- Wer den Schritt auslässt, bekommt bei Volllast Skripte, die keine Prozesse
+  oder Threads mehr starten (`EAGAIN`). Die Trennung der Plätze berührt das
+  nicht.
+
+## Was mit n wächst
+
+Je Platz im vermittler: ein Listener, eine Goroutine am `accept`, eine
+Verbindung mit ihrer Lese-Goroutine und ihren Deskriptoren. Go hebt das weiche
+Limit offener Dateien beim Start auf das harte an, und wartende Verbindungen
+belegen keinen Thread (Netzwerk-Poller). `pids_limit: 256` bleibt unverändert;
+die Speichersonden schreiben den gemessenen Höchstwert von `pids.current` mit.
+
+Vergabe und Gesamtsicht sind linear in n. Ein frei werdender Platz weckt alle
+Wartenden; jeder prüft einmal (linear), die Wartenden sind durch die
+gleichzeitigen Anfragen und `BusyWait` (3 s) begrenzt. `/proc/meminfo` wird nur
+gelesen, solange noch ein Platz frei ist. Unit-Messung
+(`TestTausendPlaetze`): 1000 Plätze angemeldet in 139 ms, eine Vergabe 5 ms.
+Die erzeugte Datei für 1000 Plätze hat 461 kB; `docker compose config -q`
+braucht dafür 3,3 s.
 
 ## Was die Trennung nicht leistet
 
@@ -245,7 +325,7 @@ Nach außen heißt es „getrennte Container“, nie „vollständig getrennt“
 
 | Zusage | Test |
 |---|---|
-| Acht Läufe überlappen, der neunte bekommt nach 3 s `busy` | `TestAchtLaeufeUeberlappenDerNeunteBekommtBusy`, `TestWartenderBekommtDenFreiGewordenenPlatz`; Sonde `TestAchtPlaetzeSindGetrennt` |
+| n Läufe überlappen, der nächste bekommt nach 3 s `busy` | `TestAchtLaeufeUeberlappenDerNeunteBekommtBusy`, `TestWartenderBekommtDenFreiGewordenenPlatz`, `TestTausendPlaetze`; Sonde `TestPlaetzeSindGetrennt` |
 | Keine Vermischung von Eingabe, Werkzeugantwort, Ausgabe, Log, Token | `TestAchtGleichzeitigeLaeufeBleibenGetrennt` (mit `-race`) |
 | Zweite Verbindung, Abbruch, Absturz, Wandzeit treffen nur den eigenen Lauf | `TestZweiteVerbindungKostetNurDenEigenenLauf`, `TestAbbruchUndAbsturzLassenDieAnderenLaufen`, `TestWandzeitEinesLaufsLaesstDieAnderenLaufen`; Sonde `TestZweiteVerbindungNebenEinemAnderenLauf` |
 | Gesamtsicht der Isolation | `TestEinSchlechterPlatzSperrtDenGanzenLaeufer`, `TestGuterDannSchlechterPlatzSperrt`, `TestFehlenderPlatzSperrtNicht`; Sonde `TestEinSchlechterPlatzSperrtDenGanzenStack` |
@@ -253,13 +333,17 @@ Nach außen heißt es „getrennte Container“, nie „vollständig getrennt“
 | Zählen und Belegen ein Schritt | `TestSpeicherschutzBeiGleichzeitigenStarts`, `TestSpeicherschutzPrueftErneut`, `TestSpeicherReicht`, `TestParseMemAvailable` |
 | Dasselbe Skript, Probelauf | `TestGleichesSkriptNurMitKopfzeileZugleich`, `TestNameIstNachDemEndeWiederFrei`, `TestProbelaufZaehltUnterDemBasisSkript`, `TestParseRunHeadersParallel` |
 | Betriebsart | `TestPlaetzeEnv`, `TestRunInitSocketOrdner`, `TestOhneAngabeEinPlatzAmAltenSocket`, `TestPlatzBetriebOeffnetDenAltenSocketNicht`, `TestPlaetzeAusserhalbDerGrenzen`, `TestToolsListMeldetPlaetzeNurAbZwei`; Sonde `TestAlteComposeMitNeuemImageEinPlatz` |
-| Speicher des vermittlers mit 15 % Abstand, alle Ergebnisse kommen an | Sonden `TestVermittlerSpeicherUnterAchtGroesstenLaeufen`, `TestVermittlerSpeicherUnterWellen` |
+| Speicher des vermittlers mit 15 % Abstand, alle Ergebnisse kommen an | Sonden `TestVermittlerSpeicherUnterGroesstenLaeufen`, `TestVermittlerSpeicherUnterWellen` |
 | Schleuse: Gewicht, Reihenfolge, Abbruch im Warten, Freigabe, Schreibfrist, Stapel | `internal/mediator/schleuse_test.go` |
 | `structuredContent`: Regeln und Schreibweise | `TestStructuredContentNurBeiLesbaremObjekt`, `TestStructuredContentBehaeltDieSchreibweise`, `TestResultParstDieAusgabeNicht` |
 | Compose je Platz | `TestShippedComposeHasEightSlots`, `TestEverySlotIsCheckedOnItsOwn`, `TestSlotCountMatchesMediator`, `TestDockerfileHasUserPerSlot` |
+| Erzeugte Compose für n = 1, 3, 8, 9, 16, 100, 1000 | `TestComposeJeZahlDerPlaetze`, `TestComposeAchtIstDieAusgelieferteDatei`, `TestErzeugePrueftSichSelbst`, `TestErzeugeVerlangtJedeStelle` |
+| Eingabe, `auto`, Prozessgrenze | `TestComposeUngueltigeEingabe`, `TestComposeOhneUmgebung`, `TestComposeAuto`, `TestComposeAutoOhneMemTotal`, `TestComposeProzessgrenze`, `TestComposePidMaxUnsichtbar`, `TestComposeOhneProzessgrenze` |
+| Vorrang des Gateways, Lieferzeit, Rückweg | Sonden `TestGatewayAntwortetUnterVollast`, `TestLieferzeitVieleErgebnisse`, `TestZurueckAufWenigerPlaetze` |
 
 **Isolationsprobe** (`probe/isolation_test.go`, Skript `probe/scripts/iso/`):
-Sieben Läufe legen eine Marke ab und halten, ein achter sucht sie in Prozessen
+Alle aktiven Plätze bis auf einen legen eine Marke ab und halten, der letzte
+sucht sie in Prozessen
 (`/proc`, `cmdline`, `environ`, `mem`, `root`), per `ptrace`,
 `process_vm_readv`, `pidfd` und Signal, in `/dev/shm`, System-V, POSIX mq,
 abstrakten Unix-Sockets, in `/work`, `/tmp`, im ganzen sichtbaren Baum und an
@@ -270,5 +354,7 @@ Netz-Namespace, gemeinsame Ordner), dann muss die Suche anschlagen. Ändert sich
 die Suche, gehören beide Kontrollen weiter dazu: Eine Suche, die nichts findet,
 belegt allein nichts.
 
-Sonden, deren Aussage genau eine Instanz braucht, halten die Plätze 2 bis 8 an
-(`nurPlatz1`).
+Sonden, deren Aussage genau eine Instanz braucht, halten alle Plätze außer
+dem ersten an (`nurPlatz1`). `P2_PLAETZE` fährt die Sonden mit einer erzeugten
+Compose, `P2_AKTIV` (etwa `1-12,31-34`) lässt nur diese Plätze laufen,
+`P2_LAEUFE` begrenzt die gleichzeitigen großen Läufe.

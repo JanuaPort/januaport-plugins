@@ -22,12 +22,12 @@ Läufer wird also nicht gesperrt.
 
 ## Wie es arbeitet
 
-Ein Vermittler, ein Abholer, acht Sandboxen, optional der Apphost und ein kurzer Init-Dienst aus einem Image, neben dem Gateway:
+Ein Vermittler, ein Abholer, je Platz eine Sandbox, optional der Apphost und ein kurzer Init-Dienst aus einem Image, neben dem Gateway:
 
 | Dienst | Aufgabe | Netz |
 |---|---|---|
 | `script-runner` | nimmt Aufrufe vom Gateway an, holt Speicherlisten und -pakete als Bote, hält die Pins, übergibt den Code an die Sandbox, leitet Werkzeugaufrufe des Skripts an JanuaPort weiter | nur das interne Netz `jnpt_plugins` (kein Ausgang, nur das Gateway daneben), kein Host-Port |
-| `script-runner-sandbox`, `-2` bis `-8` | acht [Plätze](#gleichzeitige-läufe): je ein getrennter Container, führt **einen** Lauf aus und wird danach mit leerem Arbeitsspeicher neu gestartet | **kein Netz** |
+| `script-runner-sandbox`, `-2`, `-3`, … | die [Plätze](#gleichzeitige-läufe), ausgeliefert acht, [einstellbar](#zahl-der-plätze): je ein getrennter Container, führt **einen** Lauf aus und wird danach mit leerem Arbeitsspeicher neu gestartet | **kein Netz** |
 | `script-runner-fetcher` | prüft Git-Pins gegen den Standard-Zweig und holt Objekte per ssh mit einem Nur-Lese-Deploy-Key; prüft Speicherlisten und Pakete unabhängig davon (#1277 S4b) | eigenes Netz mit Ausgang, kein Weg zum Gateway |
 | `script-runner-init` | legt die Bibliotheks- und Socket-Ordner an und beendet sich erfolgreich, bevor die Sandboxen starten | **kein Netz**, nur die Volumes `libs` und `sockets` |
 | `script-runner-apphost` | liefert geprüfte Browser-Apps, bindet die Anmeldung an den Browser und reicht MCP sowie TLS-Freigaben an den privaten Gateway-Listener weiter | ausschließlich `jnpt_apps`, Profil `apps`, kein Host-Port |
@@ -117,7 +117,7 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 | Lauf-Protokoll | ≤ 64 KiB einschließlich `\n[gekürzt]\n`; Platz für die Marke wird reserviert |
 | Werkzeugaufrufe je Lauf | Gateway-Vorgabe, gekürzt auf höchstens 10 000 |
 | Ergebnis eines Werkzeugaufrufs | ≤ 8 MiB abzüglich Umschlag; ein größeres Ergebnis kommt als Werkzeugfehler („Werkzeugergebnis zu groß“) beim Skript an, der Lauf geht weiter |
-| Gleichzeitige Läufe | bis zu 8, je Lauf ein getrennter Container; dasselbe Skript nur mit Erlaubnis eines Admins zweimal zugleich ([Einzelheiten](#gleichzeitige-läufe)) |
+| Gleichzeitige Läufe | so viele wie Plätze (ausgeliefert 8, [1 bis 1000](#zahl-der-plätze)), je Lauf ein getrennter Container; dasselbe Skript nur mit Erlaubnis eines Admins zweimal zugleich ([Einzelheiten](#gleichzeitige-läufe)) |
 | Läufe in Folge | etwa 6 je Minute und Platz; ist nichts frei, wartet der Läufer bis zu 3 Sekunden und antwortet dann „belegt, in etwa 10 Sekunden erneut versuchen“ |
 | Gepinnter Ordner | ≤ 4 MiB, ≤ 1000 Dateien, ≤ 4096 Ordner, ≤ 64 Ebenen tief, Ordnerlisten zusammen ≤ 4 MiB (der Code, ohne `wheels/`) |
 | Bibliotheken | nur mit `requirements`: Wheels für Python 3.12 auf manylinux x86_64; ≤ 300 MiB und ≤ 30 000 Dateien je Lock installiert, ≤ 2 GiB für alle Locks; ein Thread für BLAS/OpenMP |
@@ -153,38 +153,87 @@ Profil, bedient der Läufer nicht.
 
 ## Gleichzeitige Läufe
 
-Der Läufer hat acht Plätze. Jeder Platz ist ein getrennter Container mit
-eigener Nutzerkennung, eigenen Arbeitsordnern und eigenem Socket.
+Jeder Platz ist ein getrennter Container mit eigener Nutzerkennung, eigenen
+Arbeitsordnern und eigenem Socket. Ausgeliefert sind acht Plätze; wie viele es
+sind, [stellen Sie ein](#zahl-der-plätze). Die Obergrenze setzt der
+Arbeitsspeicher, technisch sind 1000 möglich.
 
 - **Verschiedene Skripte** laufen sofort nebeneinander.
 - **Dasselbe Skript** läuft nicht neben sich selbst; der zweite Aufruf bekommt
   `busy`. Ein Admin kann das im Gateway je Skript erlauben.
-- **Weniger als acht** stellt der Admin im Gateway ein („Skripte gleichzeitig“).
-  Am Läufer ist dafür nichts zu ändern.
+- **Ein Limit setzen** kann der Admin im Gateway („Skripte gleichzeitig“), ohne
+  am Läufer etwas zu ändern.
 - **Stand der beiden Einstellungen:** im Bau. Sie kommen mit dem Gateway-Teil
-  von JanuaPort/januaport#2321. Bis dahin laufen verschiedene Skripte
+  von JanuaPort/januaport#2321 und #2346. Bis dahin laufen verschiedene Skripte
   nebeneinander, dasselbe nie.
 - **Speicher:** Jedes Skript darf bis zu 512 MiB belegen. Ein weiteres startet
   nur, wenn der Rechner für alle laufenden und das neue je 512 MiB frei hat,
-  dazu 256 MiB Reserve. Das zweite gleichzeitige Skript braucht also 1,25 GiB
-  freien Speicher, das achte 4,25 GiB. Sonst antwortet der Läufer `busy`. Läuft
-  nichts, startet das Skript immer. Bei acht Plätzen kommen im schlimmsten Fall
-  4 GiB für die Sandboxen zum bisherigen Bedarf hinzu. Der Vermittler darf
-  seit den acht Plätzen bis 1,5 GiB belegen (vorher 512 MiB). Das ist eine
-  Decke, keine Reservierung.
+  dazu 256 MiB Reserve, ab dem neunten zusätzlich je 128 MiB für den
+  Vermittler. Das zweite gleichzeitige Skript braucht also 1,25 GiB freien
+  Speicher, das achte 4,25 GiB, das sechzehnte 9,25 GiB. Sonst antwortet der
+  Läufer `busy`. Läuft nichts, startet das Skript immer. Der Vermittler darf je
+  Platz 128 MiB und dazu 512 MiB belegen (bei acht Plätzen 1,5 GiB). Das ist
+  eine Decke, keine Reservierung.
 - **Große Ausgaben:** Der Vermittler liefert große Ergebnisse nacheinander aus,
   zusammen höchstens 16 MiB auf einmal. Bis sein Ergebnis abgeholt ist,
-  zählt ein Lauf weiter zu den acht: Warten acht Ergebnisse, antwortet der
-  Läufer auf weitere Aufrufe nach 3 Sekunden `busy`. Enden mehrere Läufe mit Ausgaben nahe der Obergrenze von 16 MiB kurz vor
-  ihrer Wandzeit, können die hinteren zu spät beim Gateway sein. Mit der
-  Ausgabe-Grenze der Gateway-Vorgabe (1 MiB) tritt das nicht auf.
+  belegt ein Lauf weiter seinen Platz in der Zählung: Warten so viele Ergebnisse,
+  wie es Plätze gibt, antwortet der Läufer auf weitere Aufrufe nach 3 Sekunden
+  `busy`. Enden mehrere Läufe mit Ausgaben nahe der Obergrenze von 16 MiB kurz
+  vor ihrer Wandzeit, können die hinteren zu spät beim Gateway sein. Mit der
+  Ausgabe-Grenze der Gateway-Vorgabe (1 MiB) ist das deutlich entspannter.
   ([Messwerte](doc/plaetze.md#speicher-des-vermittlers))
-- **CPU:** Jeder Lauf bekommt höchstens einen Kern. Die Sandboxen haben
-  weniger CPU-Vorrang als das Gateway und werden bei Speichermangel zuerst
-  beendet.
+- **CPU:** Jeder Lauf bekommt höchstens einen Kern. Alle Plätze zusammen haben
+  höchstens das Vierfache des CPU-Anteils des Gateways, ein einzelner höchstens
+  die Hälfte; bei Speichermangel werden Sandboxen zuerst beendet.
 - **Fällt ein Platz aus der Reihe** (er meldet ein falsches Seccomp-Profil oder
   eine andere Isolation als die übrigen), nimmt der ganze Läufer keine neuen
   Läufe an, bis dieser Platz sich richtig meldet.
+
+### Zahl der Plätze
+
+`script-runner compose` schreibt die **vollständige** `docker-compose.yml` für
+die gewünschte Zahl. Ohne Angabe (oder mit `--plaetze auto`) rechnet er sie aus
+dem Arbeitsspeicher des Rechners: abzüglich 2 GiB für Gateway, Abholer,
+Vermittler und Reserve, dann je Platz 656 MiB (ein 8-GiB-Rechner bekommt etwa
+8 Plätze, 16 GiB etwa 21, 32 GiB etwa 45). Mit `--plaetze <n>` (1 bis 1000)
+entscheiden Sie selbst. Die Rechnung steht als Kommentar oben in der Datei.
+
+Neu erzeugen, wenn sich der Arbeitsspeicher ändert, wenn Sie eine andere Zahl
+wollen oder **nach jedem Update des Läufers**: Ein neues Abbild bringt seine
+eigene Compose mit, und die ausgelieferte Datei hat wieder acht Plätze.
+
+Die Ausgabe bestimmt, was Docker auf dem Rechner startet. Rufen Sie den Befehl
+deshalb nur so auf, mit dem festen Digest aus dem Release (er steht in `.env`),
+ohne Netz und ohne Mount, und schreiben Sie erst eine neue Datei:
+
+```sh
+cd /opt/jnpt/plugins/script-runner
+IMAGE=$(sed -n 's/^JNPT_SCRIPT_RUNNER_IMAGE=//p' .env)
+docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges "$IMAGE" compose > docker-compose.yml.neu \
+  && docker compose -f docker-compose.yml.neu config -q \
+  && diff -u docker-compose.yml docker-compose.yml.neu
+head -12 docker-compose.yml.neu   # Zahl, Rechnung, nötiges kernel.pid_max
+sysctl -n kernel.pid_max          # muss mindestens so groß sein
+```
+
+Passt alles, ersetzen und starten. `--remove-orphans` beendet die Sandboxen, die
+es in der neuen Datei nicht mehr gibt:
+
+```sh
+mv docker-compose.yml.neu docker-compose.yml \
+  && docker compose -f docker-compose.yml up -d --remove-orphans
+```
+
+Schlägt der erste Schritt fehl, bleibt die laufende Datei unberührt. Auf der
+JanuaPort-Box gehört bei `config` und `up` zusätzlich
+`-f docker-compose.script-runner.box.yml` dazu.
+
+**Grenze durch Prozesse.** Je Platz sind 128 Prozesse erlaubt. Der Befehl lehnt
+eine Zahl ab, für die `kernel.pid_max` oder `kernel.threads-max` nicht reichen
+(je Platz 128, dazu 4096). Ab Linux 6.14 sieht er `kernel.pid_max` des Rechners
+nicht: `auto` rechnet dann mit 32768 (höchstens 224 Plätze); eine größere Zahl
+geben Sie ausdrücklich an und prüfen den Wert wie oben selbst.
 
 **Benannte Grenze.** Die Läufe liegen in getrennten Containern, nicht auf
 getrennten Rechnern. Unter runc teilen sie Kernel und CPUs; das Laufzeitverhalten
@@ -509,12 +558,13 @@ meine-auswertung/
 - **Update und Rückweg:** Image und `docker-compose.yml` gehören zusammen, ein
   Image-Wechsel allein bringt keine weiteren Plätze (mit alter Compose läuft
   der Läufer mit einem). Zurück auf eine Fassung ohne Plätze geht nur mit
-  beiden, und mit `up -d --remove-orphans`, sonst laufen die Sandboxen `-2` bis
-  `-8` weiter.
+  beiden, und mit `up -d --remove-orphans`, sonst laufen die Sandboxen `-2`,
+  `-3`, … weiter. Eine andere Zahl als acht [erzeugen Sie](#zahl-der-plätze)
+  nach jedem Update neu.
 - **Umgebung:** `JNPT_SCRIPT_RUNNER_IMAGE` (Pflicht), `JNPT_SCRIPT_RUNNER_RUNTIME`
   (Standard `runc`, mit gVisor `runsc-jnpt`), `JNPT_GATEWAY_URL` (Standard
   `http://jnpt:8484`). Die Zahl der Plätze (`JNPT_SCRIPT_RUNNER_PLAETZE`) steht
-  fest in der Compose und gehört nicht in die `.env`.
+  fest in der Compose ([Zahl der Plätze](#zahl-der-plätze)) und gehört nicht in die `.env`.
 - **Wächter der Sandboxen (`JNPT_SANDBOX_WAECHTER`):** Das Image enthält zwei Wächter mit
   demselben Socket-Vertrag, den Go-Wächter und einen Rust-Wächter (`jnpt-waechter`). Ohne
   Einstellung läuft der Go-Wächter (`go`); ändern Sie nichts, ändert sich nichts.

@@ -15,15 +15,16 @@ sowie Nachtrag 2a in JanuaPort/januaport#928; lokal `contract/README.md`) und da
 Bedrohungsmodell von SEC (T1–T12, R1–R13, M1–M7, V1–V3); die Nummern in
 Kommentaren und Tests verweisen darauf.
 
-**Ein statisches Go-Binary, ein Image; Vermittler, Abholer, acht Sandboxen, optional der Apphost und ein Init-Dienst** (Unterbefehle).
-Die acht Plätze für gleichzeitige Läufe samt Invarianten: [doc/plaetze.md](doc/plaetze.md).
+**Ein statisches Go-Binary, ein Image; Vermittler, Abholer, je Platz eine Sandbox, optional der Apphost und ein Init-Dienst** (Unterbefehle).
+Die Plätze für gleichzeitige Läufe (ausgeliefert 8, 1 bis 1000, #2346) samt Invarianten: [doc/plaetze.md](doc/plaetze.md).
 
 | Unterbefehl | Dienst | Verantwortung |
 |---|---|---|
-| `mediator` | `script-runner` | vermittler: MCP-Server für das Gateway (Weg A, `:8090` im internen Netz `jnpt_plugins`), reicht ab Vertragsfassung 3 den ETL-Rohstrom des Kerns stückweise an die Sandbox (#1215), prüft `runtime-key` (R13), liest `pins.json` und `desktop-pins.json`, Speicherbote und Leser von `speicher/state.json` (#1277 S4b), einzige Senke für Code (R6, M5), vergibt die acht Plätze, misst Wandzeit und Größen selbst (M2, M4), ruft innere Werkzeuge mit dem Lauf-Token (Weg B), `/healthz` auf `:8091`; Taktgeber für Zeitpläne (#1039 S1, liest `schedules.json`, löst über das Gateway aus) |
-| `guard` | `script-runner-sandbox`, `-2` bis `-8` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Socket-Instanz 10,5 s (B1) |
+| `mediator` | `script-runner` | vermittler: MCP-Server für das Gateway (Weg A, `:8090` im internen Netz `jnpt_plugins`), reicht ab Vertragsfassung 3 den ETL-Rohstrom des Kerns stückweise an die Sandbox (#1215), prüft `runtime-key` (R13), liest `pins.json` und `desktop-pins.json`, Speicherbote und Leser von `speicher/state.json` (#1277 S4b), einzige Senke für Code (R6, M5), vergibt die Plätze, misst Wandzeit und Größen selbst (M2, M4), ruft innere Werkzeuge mit dem Lauf-Token (Weg B), `/healthz` auf `:8091`; Taktgeber für Zeitpläne (#1039 S1, liest `schedules.json`, löst über das Gateway aus) |
+| `guard` | `script-runner-sandbox`, `-2` bis `-n` | Wächter: PID 1 der Sandbox, `PR_SET_DUMPABLE 0`, meldet `hello`, nimmt **genau einen** job, startet `python -I`, räumt den Prozessbaum ab (V1/V3), hält die Socket-Instanz 10,5 s (B1) |
 | `fetcher` | `script-runner-fetcher` | abholer: prüft Git-Pins gegen den Standard-Zweig und holt Objekte per ssh in den Bare-Store, prüft `wanted/` und `repo_url` selbst (V2, M7); unabhängige Speicherprüfung alle 5 s (#1277 S4b) |
 | `apphost` | `script-runner-apphost` | optionales Profil `apps`, Browser `:8080`, internes tls-ask-Relay `:8081`, ausschließlich `jnpt_apps`, nur RAM und eigener Schlüsselordner |
+| `compose` | keiner (einmaliger Aufruf) | schreibt die vollständige Compose für n Plätze nach stdout ([doc/plaetze.md](doc/plaetze.md#erzeugte-compose-script-runner-compose)) |
 | `init-libs` | `script-runner-init` | kurzlebiger Volume-Init als 65532, ohne Netz; legt `ready` (0755), `staging` (0700) und je Platz den Socket-Ordner an und beendet sich vor dem Sandbox-Start |
 
 **Nicht hier, mit Absicht:** Katalogeintrag und Signatur (die liegt auf dem
@@ -86,7 +87,8 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/apphost/secretrules.go`, `contract/golden/app_geheimnisregeln.json` | Benannte Geheimnisregeln des Apphost mit Wortgrenze und Mindestlängen, `RejectedError{Datei, Regel}`; Golden-Vektoren, die der Kern bytegleich übernimmt (#1942) |
 | `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf, Ordnerlisten höchstens 4 MiB (#2179) |
 | `internal/storagepins/pins.go`, `internal/storagepins/state.go`, `internal/storagepins/reader.go`, `internal/storagepins/io_linux.go`, `internal/storagepins/io_other.go` | signierte Speicherliste, gehärteter Dateiadapter, atomarer Höchststand und Speicherfreigaben |
-| `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen. |
+| `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen; zur Laufzeit Selbstprüfung des Generators. |
+| `compose.go`, `internal/compose/compose.go`, `internal/contract/plaetze.go` | Unterbefehl `compose`: Vorlage ist die eingebettete `docker-compose.yml`, `auto` aus `/proc`; `MaxPlaetze` |
 | `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `objekt_lesen`, `ObjektFehler`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |
 | `sandbox/test_etl_sdk.py`, `sandbox/sdk_test.go` | Tests des Python-SDK (Standardbibliothek, Fake-Kanal); `sdk_test.go` startet sie, ohne Python übersprungen |
 | `seccomp/jnpt-sandbox-seccomp.json`, `seccomp/moby-default.json`, `seccomp/derive.py` | Profil, Quelle (moby) und Herleitung `derive.py` |
@@ -900,10 +902,11 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    `TestComposeUnknownAndForbiddenKeysPerService`. **Ressourcengrenzen (#1785):**
    Jeder Dienst trägt `mem_limit` (Zahl mit `m`/`g`) und `pids_limit` (> 0);
    `checkResourceLimits` in `checkCommon` meldet Fehlendes und Unbegrenztes. Werte:
-   vermittler 1536m/256 (#2321, [Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
+   vermittler 1536m/256 bei acht Plätzen, `mem_limit` und `GOMEMLIMIT` wachsen mit n
+   (#2346, [Formel und Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
    abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
    unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
-   dazu `GOMEMLIMIT` 600 bzw. 400 MiB (#2179, #2321, `TestPaketpruefungHatSpeicherziel`): Beide
+   dazu `GOMEMLIMIT` 600 (bei acht Plätzen) bzw. 400 MiB (#2179, #2321, `TestPaketpruefungHatSpeicherziel`): Beide
    öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie.
    Der apphost trägt `GOMEMLIMIT: 200MiB` (#2245). Die Box- und die EBICS-Compose
    prüft `ressourcen_test.go` mit derselben Regel (Datei lesen, ohne Struct).
@@ -1100,7 +1103,7 @@ Beim Verschieben zwischen Elternordnern benötigt Linux Schreibrecht am
 Wurzelordner (Änderung von `..`). Nach der Manifestprüfung wird daher nur
 dieser Ordner vorübergehend 0700, atomar umbenannt, am Ziel 0555 gesetzt und
 mit beiden Elternordnern per fsync gesichert. Währenddessen ist der fertige
-Inhalt für Sandbox-UID 65533 unzugänglich; `ready` folgt erst danach. Bei
+Inhalt für die Sandbox-UIDs (64000+n) unzugänglich; `ready` folgt erst danach. Bei
 einem Fehler wird auch das bereits umbenannte Verzeichnis entfernt.
 
 **Kaltstart:** Docker legt bei einem Subpath-Mount den Unterordner nicht aus
@@ -1349,7 +1352,7 @@ Diese Auslegungen aus dem Bau von P2 hat LEAD in Fassung 3 bestätigt —
   read-only-Container; dass er kein `.pyc` ablegen kann, stört Python nicht.
 - **Nutzer 65532 für vermittler und abholer:** Die Plugin-Ordner auf dem Host
   gehören 65532 mit 0750; `cap_drop: ALL` nimmt root die Leserechte. Die
-  Sandbox läuft als 65533.
+  Sandboxen laufen als 64000+n (65533 nur noch für eine Compose vor #2321).
 - **TOFU für den Host-Schlüssel** (`StrictHostKeyChecking=accept-new`,
   `known_hosts` im Store). Die Integrität hängt am Commit-Hash und an der
   Nachrechnung in der Senke, nicht am Kanal.

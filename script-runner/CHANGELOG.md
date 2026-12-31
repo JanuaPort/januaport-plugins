@@ -7,20 +7,29 @@ neues Image allein genügt nicht.** Mit alter Compose läuft der Läufer wie bis
 mit einem Platz. Zurück auf eine ältere Fassung geht nur mit Image und Compose
 zusammen, und mit `up -d --remove-orphans`.
 
+- **JanuaPort/januaport#2346** — Die Zahl der Plätze ist wählbar, 1 bis 1000. `script-runner compose
+  [--plaetze auto|<n>]` schreibt die vollständige `docker-compose.yml`; `auto` rechnet aus dem
+  Arbeitsspeicher. Die ausgelieferte Datei hat weiter acht Plätze. Alle Sandboxen laufen als
+  Nutzer 64001 aufwärts (in veröffentlichten Fassungen: 65533). `mem_limit` und `GOMEMLIMIT` des
+  Vermittlers wachsen mit der Zahl (512 MiB plus 128 MiB je Platz), `cpu_shares` je Platz sinkt ab
+  neun Plätzen. Ab dem neunten gleichzeitigen Lauf verlangt der Speicherschutz je Lauf 128 MiB
+  zusätzlich. Wirkung beim Betreiber: nur, wer eine andere Zahl will, erzeugt die Datei neu, und
+  dann nach jedem Update ([README](README.md#zahl-der-plätze)).
+
 - **JanuaPort/januaport#2334** — Unter Last konnte einem Ergebnis das Ende fehlen, und der Lauf
   meldete trotzdem `ok`. Beide Wächter beenden jetzt nach dem Skript erst alle übrigen Prozesse und
   liefern dann die Ausgabe vollständig aus (höchstens 10 s). Gelingt das nicht, endet der Lauf als
   `limit/sandbox_lost`. Wirkung beim Betreiber: keine; Kindprozesse, die ein Skript laufen lässt,
   enden jetzt sofort mit ihm statt bis zu 200 ms später.
 
-- **JanuaPort/januaport#2321** — Skripte laufen gleichzeitig: acht Plätze, je Platz ein getrennter
+- **JanuaPort/januaport#2321** — Skripte laufen gleichzeitig: je Platz ein getrennter
   Container mit eigener Nutzerkennung und eigenem Socket. Dasselbe Skript läuft nur dann neben sich
   selbst, wenn der Aufruf die Kopfzeile `X-Jnpt-Run-Parallel: 1` trägt (Gateway-Teil im Bau). Ein
-  weiterer Lauf startet nur bei genug freiem Speicher. Wirkung beim Betreiber: bis zu acht Sandboxen
-  statt einer, im schlimmsten Fall 4 GiB Arbeitsspeicher für die Skripte und bis 1,5 GiB für den
+  weiterer Lauf startet nur bei genug freiem Speicher. Wirkung beim Betreiber: ausgeliefert acht Sandboxen
+  statt einer, dann im schlimmsten Fall 4 GiB Arbeitsspeicher für die Skripte und bis 1,5 GiB für den
   Vermittler (`mem_limit` 1536m, `GOMEMLIMIT` 600 MiB, vorher 512m und 400 MiB); Docker Engine ab 26
   und Compose ab 2.35 wie bisher. Große Ergebnisse liefert der Vermittler nacheinander aus, damit
-  ein Lauf die anderen nicht mitreißt; bis ein Ergebnis abgeholt ist, zählt sein Lauf zu den acht. `structuredContent` ist jetzt die Ausgabe selbst: gleiche
+  ein Lauf die anderen nicht mitreißt; bis ein Ergebnis abgeholt ist, belegt sein Lauf weiter seinen Platz in der Zählung. `structuredContent` ist jetzt die Ausgabe selbst: gleiche
   Werte, Schreibweise der Zahlen und Reihenfolge wie vom Skript. Anfragen mit mehreren Aufrufen
   auf einmal weist der Vermittler ab; das Gateway stellt keine.
 

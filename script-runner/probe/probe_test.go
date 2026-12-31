@@ -493,7 +493,7 @@ func erzeugeCompose(n int) (string, error) {
 	return f.Name(), f.Close()
 }
 
-// nurPlatz1 hält die Plätze 2 bis 8 für die Dauer des Tests an. Sonden, deren
+// nurPlatz1 hält alle Plätze außer dem ersten für die Dauer des Tests an. Sonden, deren
 // Aussage an EINEM Platz hängt (nächste Instanz, Rückstände, Neustart, docker
 // stop des laufenden Containers), liefen sonst auf einem anderen Platz und
 // bewiesen nichts.

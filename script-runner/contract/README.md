@@ -60,7 +60,8 @@ werden durch diese Kopfzeile nicht geändert.
 X-Jnpt-Run-Parallel: 1
 ```
 
-Der Läufer hat bis zu acht Plätze. Verschiedene Skripte laufen ohne Angabe
+Der Läufer hat so viele Plätze, wie seine Compose setzt (1 bis 1000,
+JanuaPort/januaport#2346). Verschiedene Skripte laufen ohne Angabe
 nebeneinander. Ein zweiter Lauf **desselben Pin-Namens** beginnt nur, wenn sein
 `tools/call` diese Kopfzeile genau einmal mit dem Wert `1` trägt; sonst wartet er
 höchstens 3 s und endet mit `busy`, ohne dass etwas an den Skriptcode geht. Jeder
@@ -73,7 +74,7 @@ Kopfzeile bekommt für dasselbe Skript weiter `busy`, ein Läufer ohne Plätze
 liest sie nicht.
 
 `_meta["januaport.ai/runner"].plaetze` (additiv, nur bei mehr als einem Platz)
-nennt die Zahl der Plätze. `isolation` ist die Gesamtsicht: `invalid`, sobald
+nennt die Zahl der Plätze, 2 bis 1000. `isolation` ist die Gesamtsicht: `invalid`, sobald
 ein gemeldeter Platz schlecht ist oder abweicht. Einzelheiten:
 [doc/plaetze.md](../doc/plaetze.md).
 
