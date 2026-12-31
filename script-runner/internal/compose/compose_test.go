@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/januaport/januaport-plugins/script-runner/internal/hygiene"
 )
 
 func vorlage(t *testing.T) string {
@@ -39,6 +41,38 @@ func TestErzeugeVerlangtJedeStelle(t *testing.T) {
 			out, err := Erzeuge([]byte(strings.Replace(vorlage(t), stelle, "\n", 1)), Wahl{Plaetze: 3})
 			if err == nil || out != nil {
 				t.Fatalf("Ausgabe %d Byte, Fehler %v", len(out), err)
+			}
+		})
+	}
+}
+
+// Die Auflagen je Platz gelten auch jenseits der acht ausgelieferten Plätze:
+// Ein Fehler an einem hohen Platz einer erzeugten Datei wird gemeldet.
+func TestHygienePrueftJedenPlatzEinerErzeugtenDatei(t *testing.T) {
+	out, err := Erzeuge([]byte(vorlage(t)), Wahl{Plaetze: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	datei := string(out)
+	ersetze := func(alt, neu string) string {
+		if !strings.Contains(datei, alt) {
+			t.Fatalf("erzeugte Datei ohne %q", alt)
+		}
+		return strings.Replace(datei, alt, neu, 1)
+	}
+	for name, fall := range map[string]struct{ datei, meldung string }{
+		"Dienst 57 fehlt":     {ersetze(dienst(57), ""), "script-runner-sandbox-57"},
+		"Dienst 100 fehlt":    {ersetze(dienst(100), ""), "script-runner-sandbox-100"},
+		"Dienst 101 zu viel":  {ersetze(abholer, dienst(101)+abholer), "script-runner-sandbox-101"},
+		"UID an Platz 57":     {ersetze(`user: "64057:64057"`, `user: "64056:64056"`), "script-runner-sandbox-57"},
+		"tmpfs an Platz 57":   {ersetze("uid=64057,", "uid=64001,"), "script-runner-sandbox-57"},
+		"Ordner an Platz 57":  {ersetze("subpath: platz-57,", "subpath: platz-56,"), "script-runner-sandbox-57"},
+		"Abhängigkeit zu 100": {ersetze("      - script-runner-sandbox-100\n", ""), "Abhängigkeit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := hygiene.CheckCompose([]byte(fall.datei))
+			if !strings.Contains(strings.Join(v, "\n"), fall.meldung) {
+				t.Fatalf("nicht gemeldet: %q", v)
 			}
 		})
 	}
