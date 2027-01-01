@@ -22,12 +22,12 @@ import (
 	"github.com/januaport/januaport-plugins/script-runner/internal/gitref"
 )
 
-// Max ist die Grenze v1; weitere Zeitpläne werden ignoriert und gezählt.
+// Max ist die technische Decke; weitere Zeitpläne werden ignoriert und gezählt.
 const Max = contract.MaxSchedules
 
-// MaxFileBytes ist die Lesegrenze für schedules.json (SEC R4 H1). 20 Zeitpläne
-// brauchen weniger als 5 KiB; eine größere Datei gilt als ungültig.
-const MaxFileBytes = 64 << 10
+// MaxFileBytes ist die Lesegrenze für schedules.json (SEC R4 H1). 1000 Zeitpläne
+// mit den längsten Namen brauchen rund 600 KiB; eine größere Datei gilt als ungültig.
+const MaxFileBytes = 1 << 20
 
 // ErrInvalid sagt nur „ungültig“ — nie, was in der Datei stand.
 var ErrInvalid = errors.New("schedules.json ungültig")

@@ -1,6 +1,7 @@
 package mediator
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/januaport/januaport-plugins/script-runner/internal/contract"
@@ -46,6 +48,27 @@ func (m *Mediator) tickSchedules(ctx context.Context) {
 	}
 }
 
+// parsedSchedules ist das Ergebnis zum zuletzt geparsten Inhalt. Nur aus pollLoop.
+type parsedSchedules struct {
+	raw  []byte
+	file schedules.File
+	err  error
+}
+
+// parseSchedules parst nur bei geändertem Inhalt: Die Datei wird alle 2 s gelesen, und
+// jede Zeile lädt ihre Zeitzone. Parse hängt allein vom Inhalt ab, der Zwischenstand
+// kann deshalb nicht veralten.
+func (m *Mediator) parseSchedules(b []byte) (schedules.File, error) {
+	if m.sched.raw == nil || !bytes.Equal(b, m.sched.raw) {
+		f, err := schedules.Parse(b)
+		m.sched = parsedSchedules{raw: b, file: f, err: err}
+	}
+	f := m.sched.file
+	// Der Abgleich setzt External je Eintrag; der Zwischenstand bleibt unberührt.
+	f.Entries = slices.Clone(f.Entries)
+	return f, m.sched.err
+}
+
 // readSchedules liefert die Zeitpläne; fehlt die Datei oder ist sie
 // ungültig, gibt es keine (fail-closed). Geloggt wird nur ein Wechsel.
 func (m *Mediator) readSchedules() []schedules.Entry {
@@ -56,7 +79,7 @@ func (m *Mediator) readSchedules() []schedules.Entry {
 	}
 	var f schedules.File
 	if err == nil {
-		f, err = schedules.Parse(b)
+		f, err = m.parseSchedules(b)
 	}
 	if err != nil {
 		m.noteSchedules(codeSchedulesInvalid, 0)
