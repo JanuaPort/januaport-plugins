@@ -73,6 +73,16 @@ zugleich. Die Vertragskennung ändert sich nicht: Ein Gateway ohne die
 Kopfzeile bekommt für dasselbe Skript weiter `busy`, ein Läufer ohne Plätze
 liest sie nicht.
 
+`_meta["januaport.ai/runner"].max_schedules` (additiv, ab der Version nach 1.7.0
+immer gesetzt, Wert 1000, JanuaPort/januaport#2371) nennt, wie viele Zeitpläne der
+Läufer aus `schedules.json` nimmt; die Datei liest er bis 1 MiB, `schedules`
+meldet höchstens so viele Einträge. Ohne den Schlüssel nimmt ein Läufer 20 und
+liest 64 KiB. Ein Gateway, das ihn nicht kennt, überliest ihn; die Vertragskennung
+ändert sich nicht. `golden/tools_list_wall.json` trägt das Feld, die übrigen
+Goldens bleiben unverändert (sie beschreiben die Form ohne die Meldungen des
+Vermittlers). Das Gateway liest je Antwort höchstens 1 MiB; 1000 Zeitpläne mit den
+längsten Werten belegen davon rund 300 KB, der Rest bleibt für Pins und Werkzeuge.
+
 `_meta["januaport.ai/runner"].plaetze` (additiv, nur bei mehr als einem Platz)
 nennt die Zahl der Plätze, 2 bis 1000. `isolation` ist die Gesamtsicht: `invalid`, sobald
 ein gemeldeter Platz schlecht ist oder abweicht. Einzelheiten:
