@@ -62,7 +62,7 @@ func checkCompose(b string) error {
 	if !reflect.DeepEqual(s.Environment, map[string]string{"JNPT_GATEWAY_URL": "${JNPT_GATEWAY_URL:-http://jnpt:8484}"}) {
 		return fmt.Errorf("environment")
 	}
-	if s.MemLimit != "256m" || s.PidsLimit != 64 || !reflect.DeepEqual(s.Healthcheck.Test, []string{"CMD", "/agent-runner", "healthcheck"}) {
+	if s.MemLimit != "1g" || s.PidsLimit != 64 || !reflect.DeepEqual(s.Healthcheck.Test, []string{"CMD", "/agent-runner", "healthcheck"}) {
 		return fmt.Errorf("resources/health")
 	}
 	return nil
