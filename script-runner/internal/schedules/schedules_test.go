@@ -1,9 +1,11 @@
 package schedules
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -114,21 +116,58 @@ func TestParseAcceptsSpacingOfFiveMinutes(t *testing.T) {
 	}
 }
 
-// Höchstens 20 Zeitpläne; weitere werden ignoriert und gezählt.
-func TestParseKeepsTwentyAndCountsRest(t *testing.T) {
-	rows := make([]string, 0, 25)
-	for i := 0; i < 25; i++ {
-		rows = append(rows, row(fmt.Sprintf("s%02d", i), "0 8 * * *", "UTC"))
+// Höchstens 1000 Zeitpläne (JanuaPort/januaport#2371); weitere werden ignoriert und gezählt.
+func TestParseKeepsThousandAndCountsRest(t *testing.T) {
+	rows := make([]string, 0, 1001)
+	for i := 0; i < 1001; i++ {
+		rows = append(rows, row(fmt.Sprintf("s%04d", i), "0 8 * * *", "UTC"))
 	}
 	f, err := Parse(file(rows...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Entries) != Max || f.Ignored != 5 || Max != 20 {
+	if len(f.Entries) != Max || f.Ignored != 1 || Max != 1000 {
 		t.Fatalf("%d Einträge, %d ignoriert", len(f.Entries), f.Ignored)
 	}
-	if f.Entries[0].Name != "s00" || f.Entries[19].Name != "s19" {
-		t.Fatalf("Reihenfolge: %s … %s", f.Entries[0].Name, f.Entries[19].Name)
+	if f.Entries[0].Name != "s0000" || f.Entries[999].Name != "s0999" {
+		t.Fatalf("Reihenfolge: %s … %s", f.Entries[0].Name, f.Entries[999].Name)
+	}
+}
+
+// Die Lesegrenze trägt die volle Zahl auch mit den längsten Werten, so geschrieben, wie
+// der Kern die Datei schreibt (eingerückt): Name und Pin 48, Commit 64, alle Werte eines
+// Cron-Felds einzeln aufgezählt, längste Zeitzone.
+func TestThousandLongestRowsFitTheReadLimit(t *testing.T) {
+	list := func(from, to, step int) string {
+		var values []string
+		for v := from; v <= to; v += step {
+			values = append(values, strconv.Itoa(v))
+		}
+		return strings.Join(values, ",")
+	}
+	cron := strings.Join([]string{list(0, 55, 5), list(0, 23, 1), list(1, 31, 1), list(1, 12, 1), list(0, 6, 1)}, " ")
+	type line struct {
+		Name     string `json:"name"`
+		Pin      string `json:"pin"`
+		Commit   string `json:"commit"`
+		Cron     string `json:"cron"`
+		Timezone string `json:"timezone"`
+		Enabled  bool   `json:"enabled"`
+	}
+	lines := make([]line, Max)
+	for i := range lines {
+		lines[i] = line{fmt.Sprintf("%048d", i), strings.Repeat("p", 48), strings.Repeat("a", 64), cron, "America/Argentina/ComodRivadavia", false}
+	}
+	raw, err := json.MarshalIndent(map[string]any{"version": 1, "schedules": lines}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if MaxFileBytes != 1<<20 || len(raw) > MaxFileBytes {
+		t.Fatalf("Datei %d Byte, Lesegrenze %d", len(raw), MaxFileBytes)
+	}
+	f, err := Parse(raw)
+	if err != nil || len(f.Entries) != 1000 || f.Ignored != 0 {
+		t.Fatalf("%d Einträge, %d ignoriert, %v", len(f.Entries), f.Ignored, err)
 	}
 }
 
