@@ -22,11 +22,14 @@ type Config struct {
 	KeyFile    string
 	MaxWallS   int
 	Log        io.Writer
+	// ReadFile liest das Speicherlimit der cgroup; nil heißt os.ReadFile.
+	ReadFile func(string) ([]byte, error)
 }
 type Runner struct {
 	cfg       Config
 	log       *runlog.Writer
 	transport *http.Transport
+	plaetze   int
 }
 
 func New(cfg Config) (*Runner, error) {
@@ -42,7 +45,10 @@ func New(cfg Config) (*Runner, error) {
 	cfg.MaxWallS = wall
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil
-	return &Runner{cfg: cfg, log: runlog.New(cfg.Log), transport: tr}, nil
+	if cfg.ReadFile == nil {
+		cfg.ReadFile = os.ReadFile
+	}
+	return &Runner{cfg: cfg, log: runlog.New(cfg.Log), transport: tr, plaetze: plaetzeFromCgroup(cfg.ReadFile)}, nil
 }
 func (r *Runner) key() string {
 	f, e := os.Open(r.cfg.KeyFile)
@@ -66,7 +72,7 @@ func (r *Runner) Handler() http.Handler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch method {
 			case "tools/list":
-				return &mcp.ListToolsResult{Meta: mcp.Meta{"januaport.ai/runner": map[string]any{"contract": 1, "max_wall_s": r.cfg.MaxWallS, "protocols": []string{"anthropic", "openai"}, "protocols_ext": []string{protocolOpenAIResponses}}}, Tools: []*mcp.Tool{{Name: "run_agent", Description: "Führt ein freigegebenes Agenten-Profil über den Kern aus.", InputSchema: map[string]any{"type": "object", "required": []string{"contract", "gateway", "input", "instructions", "limits", "model", "run"}}}}}, nil
+				return &mcp.ListToolsResult{Meta: mcp.Meta{"januaport.ai/runner": map[string]any{"contract": 1, "max_wall_s": r.cfg.MaxWallS, "protocols": []string{"anthropic", "openai"}, "protocols_ext": []string{protocolOpenAIResponses}, "plaetze": r.plaetze}}, Tools: []*mcp.Tool{{Name: "run_agent", Description: "Führt ein freigegebenes Agenten-Profil über den Kern aus.", InputSchema: map[string]any{"type": "object", "required": []string{"contract", "gateway", "input", "instructions", "limits", "model", "run"}}}}}, nil
 			case "tools/call":
 				call, ok := req.(*mcp.CallToolRequest)
 				if !ok || call.Params.Name != "run_agent" || call.Extra == nil {
