@@ -28,11 +28,12 @@ const (
 )
 
 const (
-	textSucheEingabe    = `Bitte "suche" als Text mit mindestens einem Suchwort angeben.`
+	textSucheEingabe    = `Bitte "suche" als Text angeben, oder weglassen für die Liste aller Namen.`
 	textAufrufEingabe   = `Bitte "name" als Text und "argumente" als JSON-Objekt angeben.`
 	textNichtImLauf     = "Dieses Werkzeug gibt es in diesem Lauf nicht. Bitte mit werkzeuge_suchen ein passendes suchen."
 	textErstLesen       = "Nicht ausgeführt: Die Beschreibung dieses Werkzeugs war noch nicht bekannt. Hier ist sie. Bitte den Aufruf danach neu stellen."
-	textKeinTreffer     = "Kein Werkzeug gefunden. Bitte andere Wörter versuchen, auch englische. Gruppen: "
+	textKeinTreffer     = "Kein Werkzeug gefunden. Bitte andere Wörter versuchen, auch englische, oder ohne Suchwort alle Namen ansehen. Gruppen: "
+	textAlleNamen       = "Alle Namen, ohne Beschreibung. Die Beschreibung liefert eine Suche mit dem genauen Namen."
 	textSchonBekannt    = "Beschreibung steht schon weiter oben."
 	textAufrufAnleitung = "Aufruf mit werkzeug_aufrufen, name und argumente."
 )
@@ -81,9 +82,10 @@ func (n *nachlader) eigene() []anthropic.Tool {
 		{
 			Name: suchenName,
 			Description: fmt.Sprintf("Findet unter %d weiteren Werkzeugen dieses Laufs die passenden, höchstens %d je Suche, mit Beschreibung und Eingabeschema. "+
-				"Namen und Beschreibungen sind oft englisch, deshalb Suchwörter in beiden Sprachen nennen, etwa \"Benutzer anlegen create user\". Gruppen nach Namensanfang: %s.",
+				"Die Namen sind englisch, die Beschreibungen oft auch, deshalb Suchwörter in beiden Sprachen nennen, etwa \"Benutzer anlegen create user\". "+
+				"Passt kein Treffer, ohne Suchwort aufrufen: Das nennt alle Namen. Passt auch dort keiner, gibt es das Werkzeug in diesem Lauf nicht. Gruppen nach Namensanfang: %s.",
 				len(n.katalog.names)-len(n.direkt), maxTreffer, n.gruppenText()),
-			InputSchema: json.RawMessage(`{"type":"object","properties":{"suche":{"type":"string","description":"Suchwörter oder ein genauer Werkzeugname"}},"required":["suche"],"additionalProperties":false}`),
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"suche":{"type":"string","description":"Suchwörter oder ein genauer Werkzeugname; weglassen für alle Namen"}},"additionalProperties":false}`),
 		},
 		{
 			Name:        aufrufenName,
@@ -158,8 +160,11 @@ func (n *nachlader) sucheFuer(input json.RawMessage) *antwort {
 	var in struct {
 		Suche string `json:"suche"`
 	}
-	if json.Unmarshal(input, &in) != nil || strings.TrimSpace(in.Suche) == "" {
+	if json.Unmarshal(input, &in) != nil {
 		return eigeneAntwort(textSucheEingabe, true)
+	}
+	if strings.TrimSpace(in.Suche) == "" {
+		return eigeneAntwort(textAlleNamen+"\n"+strings.Join(n.alleNamen(), "\n"), false)
 	}
 	hits := n.katalog.suche(in.Suche)
 	if len(hits) == 0 {
@@ -175,6 +180,18 @@ func (n *nachlader) sucheFuer(input json.RawMessage) *antwort {
 		lines = append(lines, beschreibung(t))
 	}
 	return eigeneAntwort(strings.Join(lines, "\n"), false)
+}
+
+// alleNamen macht ein Werkzeug auffindbar, das keine Suche trifft. Bekannt wird es dadurch
+// nicht: Vor dem ersten Aufruf liest das Modell weiter die Beschreibung.
+func (n *nachlader) alleNamen() []string {
+	out := []string{}
+	for _, name := range n.katalog.names {
+		if !n.direkt[name] {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func beschreibung(t anthropic.Tool) string {

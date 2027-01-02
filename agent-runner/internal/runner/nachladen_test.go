@@ -234,7 +234,7 @@ func TestAusserhalbDesProfils(t *testing.T) {
 
 func TestUngueltigeEingabenDerLaeuferWerkzeuge(t *testing.T) {
 	for _, c := range []modellAufruf{
-		{"werkzeuge_suchen", `{}`}, {"werkzeuge_suchen", `{"suche":""}`}, {"werkzeuge_suchen", `{"suche":7}`},
+		{"werkzeuge_suchen", `{"suche":7}`},
 		{"werkzeug_aufrufen", `{}`}, {"werkzeug_aufrufen", `{"name":["erp_list_things"]}`},
 		{"werkzeug_aufrufen", `{"name":"erp_list_things","argumente":"text"}`}, {"werkzeug_aufrufen", `{"name":"erp_list_things","argumente":[1]}`},
 	} {
@@ -244,6 +244,27 @@ func TestUngueltigeEingabenDerLaeuferWerkzeuge(t *testing.T) {
 			end(t, out, "error", 3)
 			if f.calls != 0 || line["tool_calls"] != float64(0) || !strings.Contains(jsonText(f.requests[2]["messages"]), `is_error":true`) {
 				t.Fatal(line)
+			}
+		})
+	}
+}
+
+// Ohne Suchwort kommen alle Namen des Laufs; ein Aufruf danach liefert erst die Beschreibung.
+func TestSucheOhneWortNenntAlleNamen(t *testing.T) {
+	for _, args := range []string{`{}`, `{"suche":""}`, `{"suche":"  "}`} {
+		t.Run(args, func(t *testing.T) {
+			f := &fakeCore{list: grosseListe(250), model: skript("anthropic", []modellAufruf{{"werkzeuge_suchen", args}}, []modellAufruf{aufruf})}
+			out, _ := laufe(t, "anthropic", f, nil)
+			end(t, out, "error", 3)
+			namen := jsonText(f.requests[1]["messages"])
+			if strings.Count(namen, "crm_filler_") != 247 || !strings.Contains(namen, "erp_list_things") || strings.Contains(namen, "memory_read") {
+				t.Fatal(namen)
+			}
+			if strings.Contains(namen, "eingabeschema") || strings.Contains(namen, "Filler tool") {
+				t.Fatal("Beschreibungen in der Namensliste")
+			}
+			if f.calls != 0 || !strings.Contains(jsonText(f.requests[2]["messages"]), "Lists things.") {
+				t.Fatal("ohne bekannte Beschreibung ausgeführt, oder sie kam nicht")
 			}
 		})
 	}
