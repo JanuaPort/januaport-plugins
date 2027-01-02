@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.0 — 2027-01-02 (JanuaPort/januaport#2368, #2370)
+
 - **Läufe bis 24 Stunden** (JanuaPort/januaport#2368). `JNPT_AGENT_MAX_WALL_S` erlaubt 1 bis 86400 Sekunden, leer
   und 0 heißen 86400 (bisher höchstens und ab Werk 300). `tools/list` meldet den Wert als `max_wall_s`; die
   HTTP-Schreibfrist folgt daraus. Wie lange ein Lauf dauern darf, stellt weiter das Profil im Kern ein.

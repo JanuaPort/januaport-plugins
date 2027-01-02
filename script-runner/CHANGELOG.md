@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.8.0 — 2027-01-02 (JanuaPort/januaport#2371)
+
 - **JanuaPort/januaport#2371** — Der Läufer nimmt 1000 Zeitpläne statt 20 und liest `schedules.json` bis 1 MiB statt
   64 KiB. Er meldet die Zahl als `max_schedules`; mehr als 20 legt erst ein Gateway mit #2371 an, ein älteres
   Gateway überliest den Schlüssel. Bei unverändertem Inhalt wird die Datei nicht neu geparst.

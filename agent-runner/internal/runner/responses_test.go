@@ -503,8 +503,8 @@ func TestAdvertisesResponsesOnlyInProtocolsExt(t *testing.T) {
 }
 
 func TestVersionAndChangelogNameResponses(t *testing.T) {
-	if Version != "1.2.0" {
-		t.Fatalf("Version %s, erwartet 1.2.0", Version)
+	if Version != "1.3.0" {
+		t.Fatalf("Version %s, erwartet 1.3.0", Version)
 	}
 	b, err := os.ReadFile("../../CHANGELOG.md")
 	if err != nil || !strings.Contains(string(b), "## 1.1.0") || !strings.Contains(string(b), "Kern mit #1846") {

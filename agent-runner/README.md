@@ -1,6 +1,6 @@
-# Agenten-Läufer 1.2.0
+# Agenten-Läufer 1.3.0
 
-Tag `agent-runner-v1.2.0`, braucht Kern ab 1.2.0, für Responses-Läufe über mehrere Runden ab 1.4.0. Seit 0.2.3 meldet `serverInfo` die richtige Version
+Tag `agent-runner-v1.3.0`, braucht Kern ab 1.2.0, für Responses-Läufe über mehrere Runden ab 1.4.0. Seit 0.2.3 meldet `serverInfo` die richtige Version
 (JanuaPort/januaport#1436); 0.2.2 meldete noch 0.2.1.
 
 **Live belegt bis 1.1.1** (Anthropic, OpenAI Chat, OpenAI Responses). Ollama ist am 29.12.2026 auf einer Test-VM belegt,
