@@ -87,7 +87,16 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		}
 		seen[cursor] = true
 	}
-	history := newConversation(a, tools)
+	// Nur über der Grenze: Bis dahin bleibt jede Anfrage wie bisher (#2382).
+	var lader *nachlader
+	visible := tools
+	if brauchtSuche(tools) {
+		var ok bool
+		if lader, visible, ok = newNachlader(tools); !ok {
+			return finish("error", "rejected", "")
+		}
+	}
+	history := newConversation(a, visible)
 	remainingTokensOut := a.Limits.TokensOut
 	// Nur der letzte Werkzeug-Schritt zählt: Ein Fehler, nach dem ein Schritt ohne
 	// Fehler folgt, ist Erholung. Das Merkmal ist isError, nie ein Inhalt.
@@ -132,7 +141,11 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		// weist die Antwort ab, bevor ein anderer eine Wirkung hatte.
 		ids := map[string]bool{}
 		for _, b := range response.Calls {
-			if !allowed[b.Name] || ids[b.ID] {
+			known := allowed[b.Name]
+			if lader != nil {
+				known = lader.zulaessig(b.Name)
+			}
+			if !known || ids[b.ID] {
 				return finish("error", "rejected", "")
 			}
 			ids[b.ID] = true
@@ -145,17 +158,29 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		results := []toolResult{}
 		stepFailed := false
 		for _, b := range response.Calls {
-			if record.ToolCalls >= a.Limits.ToolCalls {
+			var own *antwort
+			if lader != nil {
+				if b.Name == suchenName {
+					record.Searches++
+				}
+				b, own = lader.loese(b)
+			}
+			if own == nil && record.ToolCalls >= a.Limits.ToolCalls {
 				return finish("limit", "tool_calls", "")
 			}
 			if ctx.Err() != nil {
 				return finish("cancelled", "", "")
 			}
-			record.ToolCalls++
-			record.Tools = append(record.Tools, b.Name)
 			var input map[string]json.RawMessage
 			var raw json.RawMessage
-			if json.Unmarshal(b.Input, &input) != nil || input == nil {
+			if own == nil {
+				record.ToolCalls++
+				record.Tools = append(record.Tools, b.Name)
+			}
+			if own != nil {
+				raw = own.raw
+				stepFailed = stepFailed || own.fehler
+			} else if json.Unmarshal(b.Input, &input) != nil || input == nil {
 				// OpenAI arguments are a JSON string. Give the model a fixed
 				// MCP-style error result instead of sending invalid tool input.
 				raw = json.RawMessage(`{"isError":true,"content":[{"type":"text","text":"Werkzeug-Eingabe ist kein gültiges JSON-Objekt."}]}`)
@@ -185,6 +210,9 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		}
 		lastStepFailed = stepFailed
 		history.appendResults(results)
+		if lader != nil {
+			lader.schrittFertig()
+		}
 	}
 	return finish("limit", "steps", "")
 }

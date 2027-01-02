@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+**Mindest-Kern für Profile mit mehr als 200 Werkzeugen:** der Kern mit der Ausnahme im Modell-Durchgang
+(JanuaPort/januaport#2382). Erst der Kern, dann der Läufer. Kleinere Profile laufen an jedem Kern wie bisher.
+
+- **Werkzeuge bei Bedarf** (JanuaPort/januaport#2382). Über 200 Werkzeugen (Basis-Werkzeuge nicht mitgezählt) stehen
+  nur noch die Basis-Werkzeuge und zwei eigene in der Anfrage: `werkzeuge_suchen` nennt höchstens 10 Treffer mit
+  Beschreibung und Schema, `werkzeug_aufrufen` ruft einen davon auf. Der Kern sieht immer den echten Namen. Die
+  Werkzeugliste bleibt den ganzen Lauf gleich, weil neuere Claude-Modelle ihre Denkschritte daran binden.
+- **Neue Meldung `max_tools: 1000`** in `tools/list`. Die Container-Zeile nennt zusätzlich `searches`, nur die Zahl.
+
 ## 1.3.0 — 2027-01-02 (JanuaPort/januaport#2368, #2370)
 
 - **Läufe bis 24 Stunden** (JanuaPort/januaport#2368). `JNPT_AGENT_MAX_WALL_S` erlaubt 1 bis 86400 Sekunden, leer

@@ -23,6 +23,8 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/runner/contract.go` | Eingang, Lauf-Header, feste Ende-Sätze je Klasse und je Grenz-/Fehlerdetail |
 | `internal/runner/server.go` | MCP, runtime-key, genau `run_agent`, `/healthz` |
 | `internal/runner/loop.go` | Historie, Grenzen (auch Summe der Werkzeugergebnisse), MCP-Sitzung, Werkzeugfreigabe und Wertung des letzten Werkzeug-Schritts |
+| `internal/runner/nachladen.go` | Werkzeuge bei Bedarf (#2382): `brauchtSuche`, `nachlader` mit `werkzeuge_suchen` und `werkzeug_aufrufen` |
+| `internal/runner/katalog.go` | Suche über Name und Beschreibung, Gruppen nach Namensanfang, Liste der Basis-Werkzeuge |
 | `internal/runner/gateway.go` | Modell-Durchgang, Lauf-Token, beschränkter HTTP-Transport |
 | `internal/runner/conversation.go` | Protokollwahl, Adapter und angehängte Historie (`anthropicConversation`, `openAIConversation`, `responsesConversation`); je Protokoll `minOutputTokens` und `modelBytes` |
 | `internal/openai/adapter.go` | Chat-Completions-Projektion, Prüfung und Werkzeugtexte; `ParseResponse` verkleinert Nachricht und jeden Werkzeugaufruf auf die Vertragsfelder (Ollama: `index`, #2305), `Validate` bleibt für Ausgehendes streng |
@@ -38,6 +40,27 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `internal/hygiene/release_test.go` | Release-Auslöser, Rechte, SHA-Pins und Digest-Bindung |
 | `Dockerfile`, `docker-compose.yml` | Definieren statisches Laufzeitimage und Dienstverdrahtung. |
 
+## Werkzeuge bei Bedarf (JanuaPort/januaport#2382)
+
+- **Ab 201 Werkzeugen** ohne Basis-Werkzeuge (`MaxDirectTools`); darunter bleibt jede Anfrage byte-gleich. Der Kern
+  lässt die zwei Namen erst über derselben Zahl deklarierter Werkzeuge zu.
+- **Die Werkzeugliste ändert sich im Lauf nie.** Claude Opus 5.6 und Sonnet 5.6 weisen eine geänderte Liste mit 400
+  ab, sobald Denkschritte in der Historie stehen (Anbieter-Doku
+  <https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks#what-counts-as-an-edit>,
+  nicht selbst gemessen). Außerdem bliebe der Zwischenspeicher nicht gültig. Beschreibungen kommen darum als Ergebnis.
+- **Nie ungesehen ausgeführt:** Kennt das Modell die Beschreibung noch nicht, bekommt es sie, der Kern wird nicht
+  gerufen. Das gilt auch für einen Aufruf in derselben Antwort wie die Suche (`schrittFertig`).
+- **Rechte prüft allein der Kern.** Der Katalog enthält nur, was `tools/list` des Laufs nannte. Ein Name außerhalb
+  ergibt über `werkzeug_aufrufen` einen Fehlertext, direkt auf oberster Ebene weist er die ganze Antwort ab.
+- **Zählung:** Suche und Beschreibung kosten einen Schritt, aber keinen Werkzeugaufruf. Protokoll und `tools` nennen
+  den echten Namen, `searches` nur die Zahl der Suchen.
+- **Falsche Argumente** meldet der Kern als `isError` mit den Parameternamen. Das Schema steht schon in der Historie
+  und wird nicht wiederholt.
+- **Die Basis-Werkzeuge** stehen fest in `katalog.go` (`internal/policy/basetools.go` im Kern-Repo). Kommt dort eines
+  dazu, hier nachziehen: Es wäre sonst nur über die Suche zu finden.
+- **Gemessen** an den 315 Werkzeugen des Admin-MCP 1.28.0: 342 KB volle Liste, rund 1 KB mit Suche, 11 bis 18 KB je
+  Suche. Mit echtem Modell noch nicht gemessen (Trefferquote, Tokens je Schritt).
+
 ## Draht-Vertrag
 
 Die sieben ursprünglichen Kern-Dateien unter `contract/golden/` bleiben
@@ -52,7 +75,7 @@ Weg A: `POST /mcp`, Bearer runtime-key. `tools/call run_agent` trägt
 überein. Der Token steht nicht in arguments. `model.protocol` ist optional: fehlt es,
 gilt Anthropic; angegeben sind nur `anthropic`, `openai` und (ab 1.1.0) `openai-responses` zulässig. Leere,
 null und unbekannte Werte scheitern vor dem Lauf mit festem Fehler.
-`tools/list` meldet Contract 1, max_wall_s, `plaetze` (ganze Zahl 1..1000, immer gesetzt, auch bei 1) und
+`tools/list` meldet Contract 1, max_wall_s, `plaetze` (ganze Zahl 1..1000, immer gesetzt, auch bei 1), `max_tools` (1000, #2382) und
 `protocols: ["anthropic","openai"]` sowie (ab 1.1.0) `protocols_ext: ["openai-responses"]`. Das Responses-Protokoll
 steht bewusst nur im neuen Schlüssel: Ein älterer Kern ignoriert ihn, während ein unbekannter Wert in `protocols`
 dort die ganze Meldung ungültig machte und jedes Chat-Profil träfe (Plan #1846, Aushandlung versionsfest). MCP-SDK 1.7.0, zustandslos,

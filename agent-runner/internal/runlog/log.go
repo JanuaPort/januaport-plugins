@@ -11,8 +11,10 @@ type Record struct {
 	Steps     int      `json:"steps"`
 	ToolCalls int      `json:"tool_calls"`
 	Tools     []string `json:"tools"`
-	End       string   `json:"end"`
-	Detail    string   `json:"detail,omitempty"`
+	// Suchen des Modells im Läufer (#2382): eine Zahl, nie die Suchwörter.
+	Searches int    `json:"searches,omitempty"`
+	End      string `json:"end"`
+	Detail   string `json:"detail,omitempty"`
 	// Nur in der Container-Zeile, nie im Ergebnis an den Kern (#1650): ein fester Grund
 	// des Läufers und der Zahlenstatus des Anbieters aus dem Kern-Umschlag.
 	Reason         string `json:"reason,omitempty"`

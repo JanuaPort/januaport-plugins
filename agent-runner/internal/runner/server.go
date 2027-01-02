@@ -72,7 +72,7 @@ func (r *Runner) Handler() http.Handler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch method {
 			case "tools/list":
-				return &mcp.ListToolsResult{Meta: mcp.Meta{"januaport.ai/runner": map[string]any{"contract": 1, "max_wall_s": r.cfg.MaxWallS, "protocols": []string{"anthropic", "openai"}, "protocols_ext": []string{protocolOpenAIResponses}, "plaetze": r.plaetze}}, Tools: []*mcp.Tool{{Name: "run_agent", Description: "Führt ein freigegebenes Agenten-Profil über den Kern aus.", InputSchema: map[string]any{"type": "object", "required": []string{"contract", "gateway", "input", "instructions", "limits", "model", "run"}}}}}, nil
+				return &mcp.ListToolsResult{Meta: mcp.Meta{"januaport.ai/runner": map[string]any{"contract": 1, "max_wall_s": r.cfg.MaxWallS, "protocols": []string{"anthropic", "openai"}, "protocols_ext": []string{protocolOpenAIResponses}, "plaetze": r.plaetze, "max_tools": MaxTools}}, Tools: []*mcp.Tool{{Name: "run_agent", Description: "Führt ein freigegebenes Agenten-Profil über den Kern aus.", InputSchema: map[string]any{"type": "object", "required": []string{"contract", "gateway", "input", "instructions", "limits", "model", "run"}}}}}, nil
 			case "tools/call":
 				call, ok := req.(*mcp.CallToolRequest)
 				if !ok || call.Params.Name != "run_agent" || call.Extra == nil {
