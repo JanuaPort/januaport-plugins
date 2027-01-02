@@ -17,6 +17,25 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 
 ## Unveröffentlicht
 
+Nichts.
+
+## 2.0.1 — 2027-01-02
+
+Fassung 2.0.1 (JanuaPort/januaport#2386): neue Versuche nach einem Verbindungsabbruch.
+
+| Feld | Wert |
+|---|---|
+| Image | `ghcr.io/januaport/ebics` |
+| Version | `2.0.1` (Tag `ebics-abholer/v2.0.1`; Commit und Release-Lauf trägt GATE nach dem Bau ein) |
+| Digest (OCI-Index) | offen, trägt GATE nach dem Bau ein |
+| Plattformen | `linux/amd64`, `linux/arm64` |
+| Art | Job (einmaliger Lauf per systemd-Timer), kein Dienst |
+| Basis | `php:8.5.14-cli-alpine3.24` (per Digest gepinnt), Composer nur in der Bau-Stufe |
+| Geprüft mit | Teststrecke im Image ohne Netz (128 Fälle) und sieben Abläufe gegen eine nachgestellte Bank mit TLS und echten Verbindungsabbrüchen; **kein Abruf gegen eine echte Bank mit dieser Fassung** |
+| Datum | 2. Januar 2027 |
+
+**Bindender Scan:** offen, trägt GATE nach dem Bau ein.
+
 - **Neue Versuche nach einem Verbindungsabbruch (JanuaPort/januaport#2386).** Reißt die
   Verbindung zur Bank ab oder kommt sie nicht zustande, versucht es derselbe Lauf nach
   15, 60 und 180 Sekunden neu, jedes Mal mit einem frischen Auftrag. Bei einem
@@ -25,6 +44,10 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 - Bricht die Verbindung erst bei der Quittung ab, nennt der Lauf die abgelegten Dateien
   (Exit 2) und holt sie nicht im selben Lauf ein zweites Mal.
 - Exit-Codes, Zeitgeber und Konfiguration bleiben unverändert.
+- Ein Lauf kann dadurch einige Minuten dauern. Vor einem Abruf von Hand mit
+  `systemctl status ebics-abholer` nachsehen, ob er noch läuft.
+
+**Umstieg von 2.0.0:** nur das Image tauschen.
 
 ## 2.0.0 — 2026-12-31
 
