@@ -36,24 +36,26 @@ type Config struct {
 	// Plaetze 0: genau ein Platz am SocketPath (alte Compose). 1..contract.MaxPlaetze: je Platz ein
 	// Socket platz-<n>/sandbox.sock neben SocketPath; SocketPath bleibt zu
 	// (JanuaPort/januaport#2321).
-	Plaetze           int
-	MemAvailable      func() (int64, bool) // freier Speicher des Rechners; Standard /proc/meminfo
-	KeyDir            string               // Plugin-Ordner mit runtime-key, pins.json und desktop-pins.json
-	StoreDir          string               // gemeinsames Volume mit dem abholer (Weg D)
-	LibsDir           string               // Volume mit den entpackten Python-Bibliotheken (#1041); leer = keine Bibliotheken
-	LibsStagingDir    string               // private sibling in the same volume, never mounted in sandbox (#1096)
-	LibsLimits        *libs.Limits         // Grenzen des Entpackens; nil = libs.DefaultLimits
-	GatewayURL        string               // Basis für Weg B, ohne /mcp
-	Logger            *slog.Logger
-	BusyWait          time.Duration                   // Vertrag §5: 3 s
-	PollInterval      time.Duration                   // Abstand für beide Pin-Dateien, runtime-key, Store
-	Now               func() time.Time                // Uhr des Taktgebers (#1039); Standard time.Now
-	TriggerTimeout    time.Duration                   // HTTP-Frist des Auslöse-Aufrufs; Standard 35 s
-	CoreProbeInterval time.Duration                   // Abstand der Versionsabfrage am Kern (/healthz); Standard 30 s
-	MaxWallS          int                             // gemeldete und eingehaltene Wandzeitdecke; 0 = contract.MaxWallS
-	NewWallTimer      func(time.Duration) *time.Timer // Lauf-Uhr; Standard time.NewTimer
-	ProbeKeyPath      string                          // öffentlicher Prüfschlüssel der Probe-Freigabe (#1839), nur lesend; leer = keine Probe
-	PinLoadTimeout    time.Duration                   // Frist für das Laden eines Pins im Abgleich; Standard 60 s
+	Plaetze int
+	// SpeicherJePlatzMiB ist das mem_limit je Sandbox; 0 heißt 512.
+	SpeicherJePlatzMiB int
+	MemAvailable       func() (int64, bool) // freier Speicher des Rechners; Standard /proc/meminfo
+	KeyDir             string               // Plugin-Ordner mit runtime-key, pins.json und desktop-pins.json
+	StoreDir           string               // gemeinsames Volume mit dem abholer (Weg D)
+	LibsDir            string               // Volume mit den entpackten Python-Bibliotheken (#1041); leer = keine Bibliotheken
+	LibsStagingDir     string               // private sibling in the same volume, never mounted in sandbox (#1096)
+	LibsLimits         *libs.Limits         // Grenzen des Entpackens; nil = libs.DefaultLimits
+	GatewayURL         string               // Basis für Weg B, ohne /mcp
+	Logger             *slog.Logger
+	BusyWait           time.Duration                   // Vertrag §5: 3 s
+	PollInterval       time.Duration                   // Abstand für beide Pin-Dateien, runtime-key, Store
+	Now                func() time.Time                // Uhr des Taktgebers (#1039); Standard time.Now
+	TriggerTimeout     time.Duration                   // HTTP-Frist des Auslöse-Aufrufs; Standard 35 s
+	CoreProbeInterval  time.Duration                   // Abstand der Versionsabfrage am Kern (/healthz); Standard 30 s
+	MaxWallS           int                             // gemeldete und eingehaltene Wandzeitdecke; 0 = contract.MaxWallS
+	NewWallTimer       func(time.Duration) *time.Timer // Lauf-Uhr; Standard time.NewTimer
+	ProbeKeyPath       string                          // öffentlicher Prüfschlüssel der Probe-Freigabe (#1839), nur lesend; leer = keine Probe
+	PinLoadTimeout     time.Duration                   // Frist für das Laden eines Pins im Abgleich; Standard 60 s
 }
 
 // Mediator ist der vermittler.
@@ -97,6 +99,12 @@ func New(cfg Config) (*Mediator, error) {
 	}
 	if cfg.Plaetze < 0 || cfg.Plaetze > contract.MaxPlaetze {
 		return nil, fmt.Errorf("mediator: Plätze nicht in 1..%d", contract.MaxPlaetze)
+	}
+	if cfg.SpeicherJePlatzMiB == 0 {
+		cfg.SpeicherJePlatzMiB = contract.DefaultSpeicherMiB
+	}
+	if _, _, ok := contract.Speicherstufe(cfg.SpeicherJePlatzMiB); !ok {
+		return nil, errors.New("mediator: Speicher je Platz nicht 512, 1024 oder 2048")
 	}
 	if cfg.MemAvailable == nil {
 		cfg.MemAvailable = memAvailable
@@ -147,6 +155,7 @@ func New(cfg Config) (*Mediator, error) {
 	m.etl = newETLClient(cfg.GatewayURL)
 	m.core = newCoreProbe(m.etl, cfg.CoreProbeInterval, cfg.Logger)
 	m.sb = newPlatzPool(max(cfg.Plaetze, 1), cfg.MemAvailable, m.setIsolation, m.log)
+	m.sb.jeLauf = int64(cfg.SpeicherJePlatzMiB) << 20
 	m.storageCourier = newStorageCourier(cfg.GatewayURL, filepath.Join(cfg.KeyDir, "runtime-key"), cfg.StoreDir, cfg.Now, cfg.Logger)
 	m.libs = openLibs(cfg)
 	// Erster Abgleich vor dem ersten Request: kein Fenster, in dem ein
@@ -336,6 +345,7 @@ func (m *Mediator) toolsList() *mcp.ListToolsResult {
 	meta := res.Meta[contract.MetaRunner].(contract.RunnerMeta)
 	meta.MaxWallS = m.cfg.MaxWallS
 	meta.MaxSchedules = contract.MaxSchedules
+	meta.MinIntervalMinutes = contract.MinIntervalMinutes
 	if m.cfg.Plaetze > 1 {
 		meta.Plaetze = m.cfg.Plaetze
 	}

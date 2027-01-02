@@ -55,7 +55,7 @@ func (p pinState) listed() contract.ListedPin {
 		lp.InputSchema = p.manifest.InputSchema
 		lp.Script = &contract.ScriptMeta{
 			Path: p.pin.Path, DeclaredTools: p.manifest.Tools,
-			TimeoutS: p.manifest.TimeoutS, ManifestSHA: p.manifestSHA,
+			TimeoutS: p.manifest.TimeoutS, TimeoutDefault: !p.manifest.HasTimeout, ManifestSHA: p.manifestSHA,
 		}
 	}
 	return lp

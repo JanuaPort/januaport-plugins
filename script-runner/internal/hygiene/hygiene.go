@@ -35,6 +35,7 @@ const (
 	apphost     = "script-runner-apphost"
 	socketMount = "sockets:/run/script-runner"
 	plaetzeEnv  = "JNPT_SCRIPT_RUNNER_PLAETZE"
+	speicherEnv = "JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ"
 	// sandboxSwitch ist das einzige Argument des Sandbox-Befehls (SEC T1): Der Wert aus der
 	// .env darf nur über den Unterbefehl `sandbox` wirken, der genau go und rs kennt.
 	sandboxSwitch = "${JNPT_SANDBOX_WAECHTER:-go}"
@@ -236,6 +237,10 @@ func CheckCompose(src []byte) []string {
 	if !ok {
 		add("%s: %s ist nicht fest 1 bis %d", mediator, plaetzeEnv, contract.MaxPlaetze)
 	}
+	speicher, ok := speicherOf(c.Services[mediator])
+	if !ok {
+		add("%s: %s ist nicht 512, 1024 oder 2048", mediator, speicherEnv)
+	}
 	for _, want := range []string{mediator, fetcher, initializer, apphost} {
 		if _, ok := c.Services[want]; !ok {
 			add("Dienst %s fehlt", want)
@@ -264,7 +269,7 @@ func CheckCompose(src []byte) []string {
 			add("Dienst %s fehlt", sandboxName(n))
 			continue
 		}
-		v = append(v, checkSandbox(n, plaetze, s)...)
+		v = append(v, checkSandbox(n, plaetze, speicher, s)...)
 	}
 	v = append(v, checkFetcher(c.Services[fetcher], c.Networks)...)
 	v = append(v, checkInit(c.Services[initializer], plaetze)...)
@@ -281,6 +286,19 @@ func plaetzeOf(s service) (int, bool) {
 		return 1, false
 	}
 	return n, true
+}
+
+// speicherOf liest den Speicher je Platz beim vermittler: fehlt die Angabe,
+// gilt die Vorgabe, sonst nur ein Wert der Liste.
+func speicherOf(s service) (int, bool) {
+	value, ok := s.Environment[speicherEnv]
+	if !ok {
+		return contract.DefaultSpeicherMiB, true
+	}
+	if n, ok := contract.ParseSpeicher(value); ok {
+		return n, true
+	}
+	return contract.DefaultSpeicherMiB, false
 }
 
 // sandboxName: Platz 1 behält den Namen ohne Nummer.
@@ -545,7 +563,7 @@ func checkMediator(s service, nets map[string]network, plaetze int) []string {
 // checkSandbox ist Vertrag §6 Zeile für Zeile, je Platz einzeln (#2321): UID,
 // tmpfs und Socket-Ordner gehören genau zu diesem Platz. Ein gemeinsamer
 // Socket-Ordner ließe eine freie Sandbox den Auftrag einer anderen holen.
-func checkSandbox(platz, plaetze int, s service) []string {
+func checkSandbox(platz, plaetze, speicher int, s service) []string {
 	var v []string
 	name, uid := sandboxName(platz), sandboxUID(platz)
 	add := func(f string, a ...any) { v = append(v, name+": "+fmt.Sprintf(f, a...)) }
@@ -564,8 +582,9 @@ func checkSandbox(platz, plaetze int, s service) []string {
 	if s.PidsLimit != 128 {
 		add("pids_limit %d, want 128", s.PidsLimit)
 	}
-	if s.MemLimit != "512m" || s.MemswapLim != "512m" || s.Cpus != 1 {
-		add("Grenzen nicht 512m/512m/1 CPU")
+	cpus, work, _ := contract.Speicherstufe(speicher)
+	if mem := fmt.Sprintf("%dm", speicher); s.MemLimit != mem || s.MemswapLim != mem || s.Cpus != float64(cpus) {
+		add("Grenzen nicht %s/%s/%d CPU", mem, mem, cpus)
 	}
 	if s.User != uid+":"+uid {
 		add("user %q, want %s:%s", s.User, uid, uid)
@@ -588,7 +607,7 @@ func checkSandbox(platz, plaetze int, s service) []string {
 		add("Seccomp-Profil fehlt")
 	}
 	opts := "noexec,nosuid,nodev,uid=" + uid + ",gid=" + uid + ",mode=0700"
-	if !slices.Equal(s.Tmpfs, []string{"/work:size=64m," + opts, "/tmp:size=16m," + opts}) {
+	if !slices.Equal(s.Tmpfs, []string{fmt.Sprintf("/work:size=%dm,", work) + opts, "/tmp:size=16m," + opts}) {
 		add("tmpfs nicht nach Vertrag §6")
 	}
 	want := []string{

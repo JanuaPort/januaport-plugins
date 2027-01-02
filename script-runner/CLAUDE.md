@@ -88,7 +88,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | `internal/gitobjects/copied_contract.go`, `internal/gitobjects/package.go`, `internal/gitobjects/objects.go` | geprüfte Kopie des Paketvertrags: SHA-256, sortierte Objekte, vollständiger Baum ohne Git-Aufruf, Ordnerlisten höchstens 4 MiB (#2179) |
 | `internal/storagepins/pins.go`, `internal/storagepins/state.go`, `internal/storagepins/reader.go`, `internal/storagepins/io_linux.go`, `internal/storagepins/io_other.go` | signierte Speicherliste, gehärteter Dateiadapter, atomarer Höchststand und Speicherfreigaben |
 | `internal/hygiene/hygiene.go` | Prüft Compose-Dienste, Netze, Mounts und Schlüsselgrenzen; zur Laufzeit Selbstprüfung des Generators. |
-| `compose.go`, `internal/compose/compose.go`, `internal/contract/plaetze.go` | Unterbefehl `compose`: Vorlage ist die eingebettete `docker-compose.yml`, `auto` aus `/proc`; `MaxPlaetze` |
+| `compose.go`, `internal/compose/compose.go`, `internal/contract/plaetze.go` | Unterbefehl `compose`: Vorlage ist die eingebettete `docker-compose.yml`, `auto` aus `/proc`; `MaxPlaetze`, `Speicherstufe` (#2378: feste Liste 512/1024/2048 MiB; `--speicher-je-platz`, `JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ` nur bei Abweichung, Hygiene prüft exakt, ohne Angabe byte-gleich) |
 | `sandbox/bootstrap.py` | Python-Seite: Modul `januaport` (`call`, `log`, `objekt_lesen`, `ObjektFehler`, `etl_stream`, `StreamEnded`, `StreamRefused`), Fehlermeldung ohne Text, `sys.path.append` der Bibliotheken (#1041) |
 | `sandbox/test_etl_sdk.py`, `sandbox/sdk_test.go` | Tests des Python-SDK (Standardbibliothek, Fake-Kanal); `sdk_test.go` startet sie, ohne Python übersprungen |
 | `seccomp/jnpt-sandbox-seccomp.json`, `seccomp/moby-default.json`, `seccomp/derive.py` | Profil, Quelle (moby) und Herleitung `derive.py` |
@@ -225,8 +225,10 @@ ohne Vorschlag entscheidet der Header. Beide liegen unter der technischen
 Metadaten-Ersatzwert `contract.DefaultWallS` (25 s); `HasTimeout` unterscheidet
 ihn von einer ausdrücklich gesetzten Manifestgrenze. Nur diese begrenzt den
 Lauf zusätzlich zur Kopfzeile und `JNPT_SCRIPT_RUNNER_MAX_WALL_S`.
-Ohne `timeout_s` meldet der Läufer 25 s; längere Läufe wählt der Aufrufer ausdrücklich.
-Dafür dient `start_script_run(wall_s=…)`. Der synchrone Kern-Weg behandelt
+Ohne `timeout_s` meldet der Läufer 25 s und `timeout_default: true`
+(JanuaPort/januaport#2378, `ScriptMeta.TimeoutDefault` = `!HasTimeout`). Daran erkennt das Gateway, dass niemand
+gewählt hat; eine gesetzte 25 trägt das Feld nicht. Längere Läufe im Chat wählt der Aufrufer mit
+`start_script_run(wall_s=…)`. Der direkte Aufruf behandelt
 das Werkzeug-Metadatum als ausdrückliche Wahl; die technische Decke als
 Ersatzwert würde daher an Freigabe oder Anlagenobergrenze scheitern.
 Das optionale Feld akzeptiert ausschließlich ganze Sekunden in 1..86400;
@@ -905,7 +907,7 @@ nicht von `isolation` ab; `/healthz` behält seine lokale Sandbox-Bedeutung.
    vermittler 1536m/256 bis acht Plätze, `mem_limit` und `GOMEMLIMIT` wachsen ab neun mit n
    (#2346, [Formel und Messwerte](doc/plaetze.md#speicher-des-vermittlers)),
    abholer 512m/128, init 64m/32, apphost 256m/128, Sandbox
-   unverändert 512m/128 (Höhe prüft `checkSandbox`). vermittler und abholer tragen
+   512m/128 oder nach Speicherstufe 1024m/2048m (Höhe prüft `checkSandbox` gegen die Angabe beim vermittler). vermittler und abholer tragen
    dazu `GOMEMLIMIT` 600 (bis acht Plätze) bzw. 400 MiB (#2179, #2321, `TestPaketpruefungHatSpeicherziel`): Beide
    öffnen Pakete bis 128 MiB, und `gitobjects.Objects` hasht deshalb ohne Kopie.
    Der apphost trägt `GOMEMLIMIT: 200MiB` (#2245). Die Box- und die EBICS-Compose
@@ -1196,7 +1198,8 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
   teilen sich diese Grenze mit ihnen (1000 längste Einträge: rund 300 KB).
 - **Cron:** derselbe Parser wie der Kern (`robfig/cron/v3`, fünf Felder,
   Wochentags- und Monatsnamen), Pflicht-Zeitzone (IANA, nie `Local`),
-  Mindestabstand fünf Minuten — dieselben Regeln wie `scriptschedule.parse`.
+  kleinster Abstand eine Minute (#2377, gemeldet als `min_interval_minutes: 1`) —
+  dieselben Regeln wie `scriptschedule.parse`.
   `time/tzdata` ist eingebettet; das Image bringt keine Zonendateien mit.
 - **Auslösen:** nur lokale Skript-Pins, `enabled:true` und Pin `ready` (wie in `tools/list`, also
   nie bei `isolation: invalid`) mit genau dem Commit des Zeitplans.
@@ -1225,7 +1228,7 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
    ruft während des offenen Aufrufs Weg A — hielte der Taktgeber den Platz,
    käme `busy`), `TestTickerNeverSendsJobToSandbox` (wahrscheinlichste
    Verletzung: Job direkt über Weg C), `TestTriggerWithBusySlotDoesNotBlock`.
-2. **Kein Nachholen.** Ausgelöst wird nur der jüngste Termin und nur in den
+2. **Kein Nachholen im Läufer** (JanuaPort holt seit #2377 auf Wunsch selbst nach). Ausgelöst wird nur der jüngste Termin und nur in den
    ersten 25 s (unter der Kern-Toleranz von 30 s). Ältere zählen in `missed`.
    Termine vor dem ersten Abgleich eines Zeitplans (Neustart) kennt der
    Taktgeber nicht: weder Lauf noch Zählung. `TestNoCatchUpAfterGap`,

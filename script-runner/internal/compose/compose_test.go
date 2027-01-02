@@ -77,3 +77,35 @@ func TestHygienePrueftJedenPlatzEinerErzeugtenDatei(t *testing.T) {
 		})
 	}
 }
+
+// JanuaPort/januaport#2378: Die Hygiene prüft die Sandbox exakt gegen die Stufe,
+// die der vermittler nennt; ohne Angabe gilt 512.
+func TestHygienePruefDieSpeicherstufe(t *testing.T) {
+	out, err := Erzeuge([]byte(vorlage(t)), Wahl{Plaetze: 3, Speicher: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	datei := string(out)
+	const env = "      JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ: \"1024\"\n"
+	ersetze := func(alt, neu string) string {
+		if !strings.Contains(datei, alt) {
+			t.Fatalf("erzeugte Datei ohne %q", alt)
+		}
+		return strings.Replace(datei, alt, neu, 1)
+	}
+	for name, fall := range map[string]struct{ datei, meldung string }{
+		"Wert außerhalb der Liste": {ersetze(env, strings.Replace(env, "1024", "1536", 1)), "JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ"},
+		"Angabe fehlt":             {ersetze(env, ""), "script-runner-sandbox: Grenzen"},
+		"andere Stufe":             {ersetze(env, strings.Replace(env, "1024", "2048", 1)), "script-runner-sandbox: Grenzen"},
+		"ein Platz klein":          {ersetze("    mem_limit: 1024m\n    memswap_limit: 1024m\n", "    mem_limit: 512m\n    memswap_limit: 512m\n"), "script-runner-sandbox: Grenzen"},
+		"eine CPU":                 {ersetze("    cpus: 2\n", "    cpus: 1\n"), "script-runner-sandbox: Grenzen"},
+		"Arbeitsplatz":             {ersetze("/work:size=128m,", "/work:size=64m,"), "tmpfs"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := hygiene.CheckCompose([]byte(fall.datei))
+			if !strings.Contains(strings.Join(v, "\n"), fall.meldung) {
+				t.Fatalf("nicht gemeldet: %q", v)
+			}
+		})
+	}
+}

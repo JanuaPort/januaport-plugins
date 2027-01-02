@@ -83,6 +83,11 @@ Goldens bleiben unverändert (sie beschreiben die Form ohne die Meldungen des
 Vermittlers). Das Gateway liest je Antwort höchstens 1 MiB; 1000 Zeitpläne mit den
 längsten Werten belegen davon rund 300 KB, der Rest bleibt für Pins und Werkzeuge.
 
+`_meta["januaport.ai/runner"].min_interval_minutes` (additiv, ab der Version nach 1.7.0 immer
+gesetzt, Wert 1, JanuaPort/januaport#2377) nennt den kleinsten Abstand, den der Läufer in
+`schedules.json` annimmt. Ohne den Schlüssel legt das Gateway Server-Pläne nur ab fünf Minuten an;
+ein Gateway, das ihn nicht kennt, überliest ihn. Die Vertragskennung ändert sich nicht.
+
 `_meta["januaport.ai/runner"].plaetze` (additiv, nur bei mehr als einem Platz)
 nennt die Zahl der Plätze, 2 bis 1000. `isolation` ist die Gesamtsicht: `invalid`, sobald
 ein gemeldeter Platz schlecht ist oder abweicht. Einzelheiten:
