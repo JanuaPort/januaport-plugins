@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2371** — Der Läufer nimmt 1000 Zeitpläne statt 20 und liest `schedules.json` bis 1 MiB statt
+  64 KiB. Er meldet die Zahl als `max_schedules`; mehr als 20 legt erst ein Gateway mit #2371 an, ein älteres
+  Gateway überliest den Schlüssel. Bei unverändertem Inhalt wird die Datei nicht neu geparst.
+  **Vor einem Rückschritt auf 1.7.0 oder älter** die Zeitpläne auf höchstens 20 verringern: Ein alter Läufer
+  verwirft eine Datei über 64 KiB ganz, dann läuft kein Zeitplan ([README](README.md#betrieb)).
+
 ## 1.7.0 — 2026-12-31 (JanuaPort/januaport#2321, #2334, #2346, #2202, #2307, #2339)
 
 **Reihenfolge:** zuerst das Gateway ab 1.26.0, dann diesen Skript-Läufer mit Image und Compose zusammen. Die Plätze vergibt erst das Gateway ab 1.26.0 (JanuaPort/januaport#2321).

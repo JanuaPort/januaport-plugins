@@ -199,7 +199,7 @@ func TestToolResultSumBelowLimitContinuesAtAdapter(t *testing.T) {
 
 // Messtest: Die Heap-Spitze bleibt auch bei vielen großen Ergebnissen klein.
 // Zuvor (ohne Summengrenze) gemessen: 10 Aufrufe 295 MiB, 40 Aufrufe 1164 MiB;
-// der Container hat mem_limit 256m. Mit dem Prozess des Fake-Kerns und knappem GC gemessen: ohne Grenze
+// der Container hatte damals mem_limit 256m. Mit dem Prozess des Fake-Kerns und knappem GC gemessen: ohne Grenze
 // 234 bis 210 MiB bei 10 und 932 bis 839 MiB bei 40 Aufrufen.
 func TestToolResultSumPeakHeapAtAdapter(t *testing.T) {
 	const heapCap = 64 << 20

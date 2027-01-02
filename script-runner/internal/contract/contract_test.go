@@ -278,7 +278,7 @@ func TestToolsListWithoutSchedulesHasNoKey(t *testing.T) {
 
 // Invariante 8: _meta.schedules passt zum Kernparser — genau die acht Felder
 // von scriptschedule.Observation (ohne das kerninterne `reported`), Zustände
-// und Gründe aus der festen Menge, Zeiten RFC3339 in UTC, höchstens 20.
+// und Gründe aus der festen Menge, Zeiten RFC3339 in UTC, höchstens MaxSchedules.
 func TestSchedulesGoldenMatchesCoreParser(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(goldenDir, "tools_list_schedules.json"))
 	if err != nil {

@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+- **Läufe bis 24 Stunden** (JanuaPort/januaport#2368). `JNPT_AGENT_MAX_WALL_S` erlaubt 1 bis 86400 Sekunden, leer
+  und 0 heißen 86400 (bisher höchstens und ab Werk 300). `tools/list` meldet den Wert als `max_wall_s`; die
+  HTTP-Schreibfrist folgt daraus. Wie lange ein Lauf dauern darf, stellt weiter das Profil im Kern ein.
+- **Neue Meldung `plaetze`** (JanuaPort/januaport#2370): (Speicherlimit des Containers − 32 MiB) / 64 MiB, 1 bis
+  1000, ohne Limit 15, einmal beim Start ermittelt. Ein Kern, der den Schlüssel nicht liest, ignoriert ihn.
+- **Compose: `mem_limit` 1g statt 256m**, also 15 Plätze. Gemessen höchstens 668 MiB bei 15 gleichzeitigen Läufen
+  mit großen Antworten (README „Speicher bei parallelen Läufen“).
+
 ## 1.2.0 — 2026-12-31 (JanuaPort/januaport#2305, #1786, #2166)
 
 - **JanuaPort/januaport#2305** — Werkzeugaufrufe von Ollama brachen jeden Lauf mit `error/gateway` ab: Ollama nennt

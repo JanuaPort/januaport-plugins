@@ -11,7 +11,10 @@ die sieben ursprünglichen JSON-Dateien bleiben unverändert.
 ## Eingang und Meldung
 
 MCP `tools/list`: genau ein Werkzeug `run_agent`; Ergebnis-Metadaten
-`_meta["januaport.ai/runner"] = {contract: 1, max_wall_s: 300, protocols: ["anthropic","openai"], protocols_ext: ["openai-responses"]}` im Standard.
+`_meta["januaport.ai/runner"] = {contract: 1, max_wall_s: 86400, protocols: ["anthropic","openai"], protocols_ext: ["openai-responses"], plaetze: 15}` im Standard
+(bis 1.2.0: `max_wall_s: 300`, ohne `plaetze`). `plaetze` ist eine ganze Zahl von 1 bis 1000 aus dem Speicherlimit
+des Containers (README „Speicher bei parallelen Läufen“, JanuaPort/januaport#2370); er steht immer da, auch bei 1,
+denn ein fehlender Schlüssel heißt „älterer Läufer“. Ein Kern, der ihn nicht liest, ignoriert ihn.
 `protocols_ext` (ab 1.1.0, #1846) trägt die Protokolle, die ein älterer Kern nicht kennt: Er ignoriert den Schlüssel,
 während ein unbekannter Wert in `protocols` die ganze Meldung ungültig machte.
 Die gemeldete ganzzahlige Wandzeit wird selbst eingehalten, der Kern nimmt

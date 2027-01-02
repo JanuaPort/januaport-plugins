@@ -164,7 +164,7 @@ func TestConfigAndKeyFailClosed(t *testing.T) {
 			t.Fatal(url)
 		}
 	}
-	for _, wall := range []int{-1, 301} {
+	for _, wall := range []int{-1, 86401} {
 		if _, e := New(Config{GatewayURL: "http://jnpt:8484", MaxWallS: wall}); e == nil {
 			t.Fatal(wall)
 		}

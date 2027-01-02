@@ -293,7 +293,9 @@ type PinPackage struct {
 // Zeitpläne (#1039, Kernvertrag docs/skript-zeitplaene.md). Zustände und
 // Gründe sind die feste Menge, die der Kernparser annimmt.
 const (
-	MaxSchedules = 20
+	// MaxSchedules ist eine technische Decke (JanuaPort/januaport#2371): Auch mit den
+	// längsten Werten bleiben Datei und Meldung unter 1 MiB.
+	MaxSchedules = 1000
 
 	ScheduleReady    = "ready"
 	SchedulePaused   = "paused"
@@ -333,6 +335,9 @@ type RunnerMeta struct {
 	// Plaetze ist die Zahl der Plätze für gleichzeitige Läufe (#2321), nur bei
 	// mehr als einem.
 	Plaetze int `json:"plaetze,omitempty"`
+	// MaxSchedules sagt dem Kern, wie viele Zeitpläne der Läufer nimmt (#2371).
+	// Ohne den Schlüssel nimmt er 20; ein Kern, der ihn nicht kennt, überliest ihn.
+	MaxSchedules int `json:"max_schedules,omitempty"`
 }
 
 // DesktopPinStatus is metadata for the Desktop-Läufer, never an MCP tool.

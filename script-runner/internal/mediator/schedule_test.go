@@ -343,26 +343,26 @@ func TestMissingSchedulesFileMeansNone(t *testing.T) {
 	}
 }
 
-// Höchstens 20 Zeitpläne; weitere werden ignoriert und mit Zählwert geloggt.
-func TestOverTwentySchedulesIgnoredAndLogged(t *testing.T) {
+// Höchstens 1000 Zeitpläne; weitere werden ignoriert und mit Zählwert geloggt.
+func TestOverThousandSchedulesIgnoredAndLogged(t *testing.T) {
 	e := newEnv(t, nil)
 	e.writePins(e.quickPin())
 	_ = dialGuard(t, e.sock, "a1", 2)
 	e.waitReady("quick")
-	rows := make([]string, 0, 23)
-	for i := 0; i < 23; i++ {
-		rows = append(rows, scheduleRow(fmt.Sprintf("s%02d", i), "quick", e.fx.commit, "0 8 * * *", "UTC", true))
+	rows := make([]string, 0, 1001)
+	for i := 0; i < 1001; i++ {
+		rows = append(rows, scheduleRow(fmt.Sprintf("s%04d", i), "quick", e.fx.commit, "0 8 * * *", "UTC", true))
 	}
 	e.writeSchedules(rows...)
 	waitUntil(t, 5*time.Second, "Zeitpläne gemeldet", func() bool {
 		list, _ := e.schedules()
 		return len(list) > 0
 	})
-	if list, _ := e.schedules(); len(list) != 20 {
+	if list, _ := e.schedules(); len(list) != 1000 {
 		t.Fatalf("%d Zeitpläne gemeldet", len(list))
 	}
 	logs := e.logs.String()
-	if !strings.Contains(logs, codeSchedulesOverLimit) || !strings.Contains(logs, "ignored=3") {
+	if !strings.Contains(logs, codeSchedulesOverLimit) || !strings.Contains(logs, "ignored=1\n") {
 		t.Fatalf("Log = %s", logs)
 	}
 }
@@ -468,14 +468,14 @@ func TestAnswerFreeTextNeverMirrored(t *testing.T) {
 	}
 }
 
-// SEC R4 H1: schedules.json wird höchstens mit 64 KiB gelesen. Eine größere
-// Datei — hier gültiges JSON, mit Leerzeichen auf 64 KiB + 1 Byte gebracht —
-// ergibt fail-closed keine Zeitpläne und den festen Code; genau 64 KiB gehen.
-func TestSchedulesFileOverSixtyFourKiBFailsClosed(t *testing.T) {
+// SEC R4 H1: schedules.json wird höchstens mit 1 MiB gelesen (JanuaPort/januaport#2371).
+// Eine größere Datei — hier gültiges JSON, mit Leerzeichen auf 1 MiB + 1 Byte gebracht —
+// ergibt fail-closed keine Zeitpläne und den festen Code; genau 1 MiB geht.
+func TestSchedulesFileOverOneMiBFailsClosed(t *testing.T) {
 	core := newFakeCore(t, answer("ok"))
 	e, clk, _ := scheduled(t, core)
 	valid := `{"version":1,"schedules":[` + scheduleRow("q", "quick", e.fx.commit, "0 8 * * *", "UTC", true) + `]}`
-	const limit = 64 << 10
+	const limit = 1 << 20
 	e.writeSchedulesRaw(valid + strings.Repeat(" ", limit+1-len(valid)))
 	waitUntil(t, 5*time.Second, "Zeitpläne entfernt", func() bool {
 		_, ok := e.schedules()

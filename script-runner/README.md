@@ -626,9 +626,21 @@ meine-auswertung/
   wurde, läuft nicht später; er wird gezählt. Jeder Zeitplan hat eine eigene
   Zeitzone (IANA, z. B. `Europe/Berlin`); ein Termin in der Sommerzeit-Lücke
   (letzter Sonntag im März, 02:00–03:00) entfällt und wird gezählt, einer in
-  der doppelten Stunde im Oktober läuft zweimal. Höchstens 20 Zeitpläne,
-  Mindestabstand fünf Minuten. Ein Neustart des Läufers setzt seine Zähler
-  zurück; den letzten Lauf kennt JanuaPort.
+  der doppelten Stunde im Oktober läuft zweimal. Mindestabstand fünf Minuten.
+  Ein Neustart des Läufers setzt seine Zähler zurück; den letzten Lauf kennt
+  JanuaPort.
+- **Zahl der Zeitpläne** (JanuaPort/januaport#2371): Ab der Version nach 1.7.0 nimmt
+  der Läufer 1000 (bis 1.7.0: 20) und liest höchstens 1 MiB `schedules.json`
+  (bis 1.7.0: 64 KiB). Das ist eine technische Decke; was darüber liegt, überliest
+  er und zählt es im Log (`schedules_over_limit`). Er meldet die Zahl als
+  `max_schedules`. Mehr als 20 legt erst ein Gateway mit #2371 an (im Bau,
+  Version folgt). Fällige Termine meldet der Läufer alle zugleich; wie viele Läufe
+  nebeneinander laufen, begrenzen Plätze und Gateway.
+- **Vor einem Rückschritt auf 1.7.0 oder älter die Zeitpläne in JanuaPort auf
+  höchstens 20 verringern.** Ein alter Läufer nimmt nur die ersten 20, und eine
+  Datei über 64 KiB verwirft er ganz: Dann läuft **kein** Zeitplan (Log
+  `schedules_invalid`). Das trifft je nach Länge der Namen ab etwa 200 bis 350
+  Zeitplänen zu.
 
 ## Verantwortung
 

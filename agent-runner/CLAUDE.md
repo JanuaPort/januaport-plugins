@@ -18,6 +18,8 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 | `main.go` | HTTP auf 8090 (`newHTTPServer`, Fristen aus `runner.WriteTimeout`), Prozess-Abbruch, Healthcheck-Unterbefehl |
 | `internal/runner/version.go` | `Version`: die einzige Quelle für serverInfo und clientInfo |
 | `internal/runner/timeouts.go` | `ParseWallS` (wirksame Wandzeit aus der Umgebung), `WriteTimeout` (Lese- + Wandzeit + Aufräumfrist) |
+| `internal/runner/plaetze.go` | `plaetze` aus dem Speicherlimit der cgroup (v2, sonst v1), einmal in `New`; Dateizugriff über `Config.ReadFile` (#2370) |
+| `internal/runner/speicher_bench_test.go` | Messung VmHWM/Heap bei 15 gleichzeitigen Läufen (Läufer im Kindprozess, `TestMain`); nur als Benchmark |
 | `internal/runner/contract.go` | Eingang, Lauf-Header, feste Ende-Sätze je Klasse und je Grenz-/Fehlerdetail |
 | `internal/runner/server.go` | MCP, runtime-key, genau `run_agent`, `/healthz` |
 | `internal/runner/loop.go` | Historie, Grenzen (auch Summe der Werkzeugergebnisse), MCP-Sitzung, Werkzeugfreigabe und Wertung des letzten Werkzeug-Schritts |
@@ -50,7 +52,7 @@ Weg A: `POST /mcp`, Bearer runtime-key. `tools/call run_agent` trägt
 überein. Der Token steht nicht in arguments. `model.protocol` ist optional: fehlt es,
 gilt Anthropic; angegeben sind nur `anthropic`, `openai` und (ab 1.1.0) `openai-responses` zulässig. Leere,
 null und unbekannte Werte scheitern vor dem Lauf mit festem Fehler.
-`tools/list` meldet Contract 1, max_wall_s und
+`tools/list` meldet Contract 1, max_wall_s, `plaetze` (ganze Zahl 1..1000, immer gesetzt, auch bei 1) und
 `protocols: ["anthropic","openai"]` sowie (ab 1.1.0) `protocols_ext: ["openai-responses"]`. Das Responses-Protokoll
 steht bewusst nur im neuen Schlüssel: Ein älterer Kern ignoriert ihn, während ein unbekannter Wert in `protocols`
 dort die ganze Meldung ungültig machte und jedes Chat-Profil träfe (Plan #1846, Aushandlung versionsfest). MCP-SDK 1.7.0, zustandslos,
@@ -88,14 +90,15 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 | JanuaPort/januaport#1782: Die Summe aller Werkzeugergebnisse eines Laufs, wie sie in die Historie gehen, ist auf 4 MiB (`MaxToolResultBytes`) begrenzt; wer sie überschreitet, beendet den Lauf lokal als `limit/tokens_in`, vor dem nächsten `CallTool` und vor dem nächsten Modellaufruf; genau 4 MiB bleiben erlaubt, das sprengende Ergebnis wird verworfen. Die Heap-Spitze bleibt unter 64 MiB (gemessen 19 bis 27 MiB im Prozess mit Fake-Kern; ohne Grenze 234 MiB bei 10 und 932 MiB bei 40 Aufrufen). Im Protokoll nur der feste Code (AG8) | `TestToolResultSumLimitAtAdapter`, `TestToolResultSumBelowLimitContinuesAtAdapter`, `TestToolResultSumPeakHeapAtAdapter`, `TestFixedMessagePerDetail` |
 | JanuaPort/januaport#1786: `structuredContent` entfällt in allen drei Protokollen nur, wenn ein `text`-Block des Werkzeugergebnisses denselben JSON-Wert trägt (mit `UseNumber` dekodiert; Schlüsselreihenfolge und Leerraum egal, die Schreibweise einer Zahl nicht). Sonst geht es mit, auch neben einer Kurzfassung im Text: Es darf keine Information verloren gehen | `TestToolResultStructuredContent` (Anthropic und OpenAI), `TestToolResultTextProjection`, `TestToolResult` |
 | Alle Werkzeugaufrufe einer Antwort (Name, ID) werden geprüft, bevor einer läuft; ein unzulässiger weist die ganze Antwort ab (`error/rejected`), ohne Wirkung vorher (#1438) | `TestInvalidCallRejectsWholeAnswerBeforeAnyExecution`, `TestToolListAndMultiToolGuards`, `TestOpenAIToolAuthorizationAndLimits` |
-| Die HTTP-Schreibfrist folgt aus der wirksamen Wandzeit (0 = Standard 300 s), plus Lesefrist und Aufräumfrist; ungültige Werte scheitern beim Start (#1431) | `TestParseWallS`, `TestWriteTimeoutCoversReadWallAndCleanup`, `TestNewHTTPServerTimeouts` |
+| Die HTTP-Schreibfrist folgt aus der wirksamen Wandzeit (leer und 0 = Standard und Höchstwert 86400 s, #2368), plus Lesefrist und Aufräumfrist; ungültige Werte (außerhalb 1..86400) scheitern beim Start (#1431) | `TestParseWallS`, `TestWallBoundIsOneDay`, `TestWriteTimeoutCoversReadWallAndCleanup`, `TestNewHTTPServerTimeouts` |
+| #2370: `plaetze` = (cgroup-Limit − 32 MiB) / 64 MiB, abgerundet, 1..1000; v2 `memory.max` vor v1 `memory.limit_in_bytes`; „max“, v1-Zahl ab 2^62, nichts Lesbares oder keine Zahl → 15. Einmal beim Start gelesen. Der Läufer begrenzt selbst nichts | `TestPlaetzeFromCgroupLimit`, `TestPlaetzeReadOnceAtStart` |
 | Eine Versionskonstante; der Release-Tag muss zu ihr passen, sonst bricht der Release ab (#1436) | `TestServerInfoReportsVersion`, `TestClientInfoReportsVersion`, `TestNoVersionLiteralOutsideConstant`, `TestReleaseTagMatchesVersionConstant`, `TestDocsNameVersionConstant` |
 | `agent-runner.yml` läuft bei Push auf `main` und bei Pull Requests auf die Modulpfade (#1438) | `TestCIRunsOnPullRequestWithModulePaths` |
 | AG8: Fehlertext und unbekannte Fehlerdetails gelangen nicht in Antwort/Protokoll | `TestGatewayErrorsFixed`, `TestLogErrorContentAbsent`, `TestRevocationAtBothGateways` |
 | JanuaPort/januaport#1650: Eine leere oder nur aus Leerraum bestehende `input` löst weder MCP-Sitzung noch Modellaufruf aus (null Anfragen an den Kern, beide Protokolle); Ende `error/eingabe_leer`, `steps: 0`, im Protokoll `reason: "eingabe_leer"`. Kein Ersatztext | `TestEmptyInputNeverReachesProvider`, `TestNonEmptyInputStillRuns` |
 | JanuaPort/januaport#1650: Die Container-Zeile nennt bei `error/provider` den Zahlenstatus des Anbieters (nur 100 bis 599, sonst fehlt das Feld), nie im Ergebnis an den Kern und nie mit Anbietertext | `TestProviderStatusInLogLineOnly` |
 | Werkzeugaufrufe nur aus tools/list; eindeutige IDs, gültige Namen, begrenzte Liste/Pagination | `TestUnsafeResponseAndUnknownToolAtAdapter`, `TestToolListAndMultiToolGuards`, `TestToolListSizeLimit` |
-| Schritte/Aufrufe lokal begrenzt, Wandzeit = min(Anfrage, Meldung), Standard 300 s; Context-Abbruch beendet laufendes HTTP samt SDK-Cleanup, cancel vor Close | `TestLimitsAtAdapter`, `TestCancellationAndWallAtAdapter`, `TestAdvertisedWallCapEnforcedAtAdapter`, `TestCleanupWithinWallAtAdapter`, `TestCancelBeforeSessionCloseAtAdapter` |
+| Schritte/Aufrufe lokal begrenzt, Wandzeit = min(Anfrage, Meldung), Standard 86400 s, auch weit über fünf Minuten (`TestRunDeadlineFollowsRequestedWallBeyondFiveMinutes`); Context-Abbruch beendet laufendes HTTP samt SDK-Cleanup, cancel vor Close | `TestLimitsAtAdapter`, `TestCancellationAndWallAtAdapter`, `TestAdvertisedWallCapEnforcedAtAdapter`, `TestCleanupWithinWallAtAdapter`, `TestCancelBeforeSessionCloseAtAdapter` |
 | JanuaPort/januaport#1338: Endet das Modell, und im letzten Werkzeug-Schritt scheiterte mindestens ein Aufruf (`isError` im Werkzeug-Ergebnis oder der feste Fehler bei ungültigem JSON), endet der Lauf `error/tools`. Ein Fehler, nach dem ein Schritt ohne Fehler folgt (Erholung), und ein Lauf ohne Aufruf bleiben `ok`. Die Wertung liest nur `isError`, nie Inhalte, und kommt nie vom Modell; eine Grenze oder ein anderes Ende behält seine Klasse | `TestToolFailureEndsRunAtAdapter`, `TestToolFailureDoesNotOverrideLimit`, `TestOpenAILoopTable`, `TestAllResultGoldens` |
 | JanuaPort/januaport#1335: Die feste Meldung nennt bei `limit` die Grenze (steps, tool_calls, tokens_in, tokens_out, wall, content_filter) und bei `error/tools` den Werkzeug-Fehler; unbekanntes Detail behält den allgemeinen Satz, das Detail steht nie wörtlich im Satz | `TestFixedMessagePerDetail`, `TestLimitSentencesAtAdapter`, `TestAllResultGoldens` |
 | Lauf-Protokoll enthält nur Schritte, Anzahl und Namen der Werkzeuge, Ende-Klasse, optional festes Ende-Detail, Dauer | `TestLoopGoldenThinkingAndLog` gegen `run_log_ok.json`, `TestOpenAIFinishDetailsAtAdapter` |
@@ -132,12 +135,14 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
 - 4 MiB je eingehender HTTP-Anfrage und je HTTP-Antwort auf beiden
   Gateway-Pfaden (Bearer-Transport), 1024 Werkzeugdefinitionen und
   höchstens 1024 unterschiedliche Folgeseiten sind Protokollschutz.
-- Parallele Läufe begrenzt nur der Kern (`max_concurrent_runs`); der Speicherbedarf
-  wächst mit ihnen. Rechenregel für `mem_limit` mit Mess- und Rechenanteil: README
-  „Speicher bei parallelen Läufen“ (JanuaPort/januaport#2166).
+- Parallele Läufe begrenzt nur der Kern; der Speicherbedarf wächst mit ihnen. Der Läufer meldet dafür
+  `plaetze` (#2370) und weist selbst keinen Lauf ab. Anders als der script-runner meldet er auch die 1: Beim
+  Agenten-Läufer heißt ein fehlender Schlüssel für den Kern „alter Läufer“ (dann Admin-Limit, sonst 2). Rechenregel
+  und Messwerte: README „Speicher bei parallelen Läufen“ (JanuaPort/januaport#2166, #2370). `mem_limit` in der
+  Compose ist 1 GiB (15 Plätze); gemessen höchstens 668 MiB RSS bei 15 Läufen. Kein `GOMEMLIMIT` gesetzt.
 - Summengrenze für Werkzeugergebnisse (JanuaPort/januaport#1782): Jeder Modellaufruf
   schickt die ganze Historie neu, der Kern nimmt höchstens 4 MiB Anfrage an
-  (`internal/modelgate/request.go` im Kern-Repo), und der Container hat `mem_limit: 256m`.
+  (`internal/modelgate/request.go` im Kern-Repo), und der Container hatte damals `mem_limit: 256m` (seit #2370: 1 GiB).
   Ohne Summe sammelte der Lauf 40 Ergebnisse zu je 3,9 MiB (je Antwort auf 4 MiB begrenzt)
   und überschritt den Speicher. `loop.go` zählt nach jedem `CallTool` die Größe des
   Ergebnisses in der Historie (`conversation.historyBytes`: Anthropic der ganze

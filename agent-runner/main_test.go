@@ -15,10 +15,12 @@ func TestNewHTTPServerTimeouts(t *testing.T) {
 		env      string
 		wantWall time.Duration
 	}{
-		{"", 300 * time.Second},
-		{"0", 300 * time.Second},
+		{"", 24 * time.Hour},
+		{"0", 24 * time.Hour},
 		{"1", 1 * time.Second},
 		{"300", 300 * time.Second},
+		{"3600", time.Hour},
+		{"86400", 24 * time.Hour},
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			wall, err := runner.ParseWallS(tc.env)
@@ -37,7 +39,7 @@ func TestNewHTTPServerTimeouts(t *testing.T) {
 }
 
 func TestInvalidWallFailsBeforeServer(t *testing.T) {
-	for _, env := range []string{"301", "-3", "x"} {
+	for _, env := range []string{"86401", "-3", "x"} {
 		if _, err := runner.ParseWallS(env); err == nil {
 			t.Errorf("%q wurde angenommen", env)
 		}

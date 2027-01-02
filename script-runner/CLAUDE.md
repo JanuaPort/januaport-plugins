@@ -72,7 +72,7 @@ des Pools beziehen sich auf den Socket-Betrieb.
 | [laufkern](../laufkern/CLAUDE.md) | Gemeinsame Laufschleife, Weg C, Werkzeugprüfung, Logpuffer und ETL-Sitzung. Hier bleiben Unix-Socket, Jobübergabe, Weg B und ETL-Adapter. |
 | `internal/gitref/gitref.go`, `internal/gitref/desktop.go` | Allowlist-Prüfer: Commit (40/64 Hex), ssh-URL (M7), Pin-Pfad, Pin-Name |
 | `internal/pins/pins.go`, `internal/pins/desktop.go` | Leser für `pins.json` (Nachtrag 2a) und separate `desktop-pins.json` (#1165 D2b) |
-| `internal/schedules/schedules.go` | Leser für `schedules.json` (#1039): streng, fail-closed, höchstens 20, Cron wie der Kern (`robfig/cron/v3`), `time/tzdata`, Sommerzeit-Lücken |
+| `internal/schedules/schedules.go` | Leser für `schedules.json` (#1039): streng, fail-closed, höchstens 1000 (#2371), Cron wie der Kern (`robfig/cron/v3`), `time/tzdata`, Sommerzeit-Lücken |
 | `internal/ticker/ticker.go` | Taktgeber (#1039 S1): reine Logik — fällige Termine, Merker, `missed`/`skipped_busy`, gespiegelte Pausen, `_meta.schedules` |
 | `internal/manifest/manifest.go`, `internal/manifest/desktop.go` | Leser für `jnpt-script.yaml` und `jnpt-desktop.yaml` |
 | `internal/store/store.go`, `internal/store/wheels.go`, `internal/store/desktop.go` | Senke: Tree-Walk mit Hash-Nachrechnung jedes Objekts (M5); `LoadSkippingWheels`, `ListWheels`, `CopyBlob` für lokale Wheels (#1041), `DesktopPackage` für Desktop-Pakete (#1165) |
@@ -1178,12 +1178,22 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
   gelesen: `{"version":1,"schedules":[{name,pin,commit,cron,timezone,enabled}]}`
   (Golden `contract/golden/script-runner-schedules.golden.json`, unverändert aus
   `cmd/jnpt/testdata/` des Gateway-Repos). Kein Token, keine Eingabe, kein
-  Secret. Gelesen werden höchstens 64 KiB (`io.LimitReader`, SEC R4 H1).
-  Fehlt die Datei → keine Zeitpläne. Ungültig (größer als 64 KiB, kaputtes JSON,
+  Secret. Gelesen werden höchstens 1 MiB (`io.LimitReader`, SEC R4 H1; bis 1.7.0: 64 KiB).
+  Fehlt die Datei → keine Zeitpläne. Ungültig (größer als 1 MiB, kaputtes JSON,
   unbekanntes oder fehlendes Feld, falsche Version, Daten danach, doppelter
   Name, eine ungültige Zeile) → **keine** Zeitpläne und einmal je Wechsel der
-  Code `schedules_invalid`. Mehr als 20 → die ersten 20, Code
+  Code `schedules_invalid`. Mehr als 1000 → die ersten 1000, Code
   `schedules_over_limit` mit `ignored=<n>`.
+- **Zahl und Aufwand (#2371):** 1000 ist eine technische Decke (`contract.MaxSchedules`);
+  der Läufer meldet sie als `max_schedules`, auch ohne Zeitpläne. Geparst wird nur bei
+  geändertem Inhalt (Byte-Vergleich, `parseSchedules`): `Parse` lädt je Zeile die
+  Zeitzone (1000 Zeilen: 20 bis 40 ms, 7 MB), der Abgleich danach kostet 3 bis 10 ms.
+  `Parse` hängt nur vom Inhalt ab, deshalb kann der Zwischenstand nicht veralten; jeder
+  Aufruf bekommt eine Kopie der Einträge. Fällige Termine lösen weiter je in einer
+  Goroutine aus, ohne eigene Obergrenze: 1000 gleichzeitige Termine sind 1000
+  gleichzeitige Aufrufe am Gateway (nicht unter Last gemessen). `tools/list` trägt die
+  Zeitpläne mit; der Kern weist eine Antwort über 1 MiB ganz ab, Pins und Werkzeuge
+  teilen sich diese Grenze mit ihnen (1000 längste Einträge: rund 300 KB).
 - **Cron:** derselbe Parser wie der Kern (`robfig/cron/v3`, fünf Felder,
   Wochentags- und Monatsnamen), Pflicht-Zeitzone (IANA, nie `Local`),
   Mindestabstand fünf Minuten — dieselben Regeln wie `scriptschedule.parse`.
@@ -1229,16 +1239,19 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
    `CheckRedirect` gibt die erste Antwort zurück, ein 307 ist ein Fehler, der
    Schlüssel erreicht kein zweites Ziel (SEC R4 H2).
    `TestTriggerRequestNoBodyBearerRuntimeKeyNeverLogged`, `TestTriggerFollowsNoRedirect`.
-5. **fail-closed beim Lesen** (oben), auch über 64 KiB. `TestParseInvalidFailsClosed`,
+5. **fail-closed beim Lesen** (oben), auch über 1 MiB. `TestParseInvalidFailsClosed`,
    `TestInvalidSchedulesFileFailsClosedWithFixedCode`,
-   `TestSchedulesFileOverSixtyFourKiBFailsClosed`.
+   `TestSchedulesFileOverOneMiBFailsClosed`, `TestThousandLongestRowsFitTheReadLimit`,
+   `TestSchedulesParsedOnlyWhenContentChanges`.
 6. **Nur lokal, bereit und aktiv löst aus.** `TestNotEnabledOrPinNotReadyNeverFires`,
    `TestCommitMismatchOrDisabledNeverTriggers`, `TestDesktopTickerNeverFiresAtHTTP`.
 7. **Sommerzeit-Lücke:** Termine, die es an diesem Tag nicht gibt (Europe/Berlin,
    letzter Sonntag im März, 02:30), laufen nicht und zählen in `missed`.
    `TestDSTGapNoRunCounted`, `TestDSTGapEuropeBerlin`.
-8. **`_meta.schedules` = Kernform, ≤ 20, keine weiteren Felder.**
-   `TestSchedulesGoldenMatchesCoreParser`, `TestReportAtMostTwentyAndOnlyContractFields`.
+8. **`_meta.schedules` = Kernform, ≤ 1000, keine weiteren Felder**; die Antwort bleibt
+   unter 1 MiB. `TestSchedulesGoldenMatchesCoreParser`,
+   `TestReportAtMostThousandAndOnlyContractFields`,
+   `TestToolsListWithThousandSchedulesFitsCoreResponseCap`, `TestMaxSchedulesReportedAtAdapter`.
 9. **Frist 35 s, kein Wiederholen.** `TestTriggerDeadlineThirtyFiveSecondsNoRetry`.
 
 **Bewusste Entscheidungen und Stolperfallen:**

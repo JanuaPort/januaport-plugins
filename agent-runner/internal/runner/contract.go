@@ -14,7 +14,7 @@ import (
 const (
 	ModelPath       = "/api/plugin/agent-runner/model"
 	MCPPath         = "/api/plugin/agent-runner/mcp"
-	DefaultMaxWallS = 300
+	DefaultMaxWallS = 24 * 60 * 60
 	maxBody         = 4 << 20
 )
 

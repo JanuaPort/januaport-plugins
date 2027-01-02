@@ -15,7 +15,7 @@ const (
 )
 
 // ParseWallS liest JNPT_AGENT_MAX_WALL_S und liefert die wirksame Wandzeit.
-// Leer und 0 bedeuten den Standard; alles außerhalb 1..300 ist ein Fehler.
+// Leer und 0 bedeuten den Standard; alles außerhalb 1..86400 ist ein Fehler.
 func ParseWallS(env string) (int, error) {
 	if env == "" {
 		return DefaultMaxWallS, nil
@@ -32,7 +32,7 @@ func effectiveWallS(n int) (int, error) {
 		return DefaultMaxWallS, nil
 	}
 	if n < 1 || n > DefaultMaxWallS {
-		return 0, errors.New("wandzeit muss zwischen 1 und 300 Sekunden liegen")
+		return 0, errors.New("wandzeit muss zwischen 1 und 86400 Sekunden liegen")
 	}
 	return n, nil
 }

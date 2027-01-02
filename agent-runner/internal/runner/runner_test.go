@@ -477,7 +477,7 @@ func TestRunnerAdvertisementAndHealth(t *testing.T) {
 		}
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &rpc)
-	if len(rpc.Result.Tools) != 1 || rpc.Result.Tools[0].Name != "run_agent" || rpc.Result.Meta["januaport.ai/runner"].MaxWallS != 300 || rpc.Result.Meta["januaport.ai/runner"].Contract != 1 || !reflect.DeepEqual(rpc.Result.Meta["januaport.ai/runner"].Protocols, []string{"anthropic", "openai"}) {
+	if len(rpc.Result.Tools) != 1 || rpc.Result.Tools[0].Name != "run_agent" || rpc.Result.Meta["januaport.ai/runner"].MaxWallS != 86400 || rpc.Result.Meta["januaport.ai/runner"].Contract != 1 || !reflect.DeepEqual(rpc.Result.Meta["januaport.ai/runner"].Protocols, []string{"anthropic", "openai"}) {
 		t.Fatal(w.Body.String())
 	}
 	_ = os.Remove(key)

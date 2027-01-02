@@ -294,12 +294,12 @@ func TestRemovedScheduleLeavesReport(t *testing.T) {
 	}
 }
 
-// Invariante 8 (Taktgeber-Seite): höchstens 20 Einträge und genau die
+// Invariante 8 (Taktgeber-Seite): höchstens 1000 Einträge und genau die
 // Vertragsfelder, keine Personenachse, kein Freitext.
-func TestReportAtMostTwentyAndOnlyContractFields(t *testing.T) {
-	rows := make([]string, 0, 25)
-	for i := 0; i < 25; i++ {
-		rows = append(rows, row(fmt.Sprintf("s%02d", i), "0 8 * * *", "UTC", true))
+func TestReportAtMostThousandAndOnlyContractFields(t *testing.T) {
+	rows := make([]string, 0, 1001)
+	for i := 0; i < 1001; i++ {
+		rows = append(rows, row(fmt.Sprintf("s%04d", i), "0 8 * * *", "UTC", true))
 	}
 	f, err := schedules.Parse([]byte(`{"version":1,"schedules":[` + strings.Join(rows, ",") + `]}`))
 	if err != nil {
@@ -308,7 +308,7 @@ func TestReportAtMostTwentyAndOnlyContractFields(t *testing.T) {
 	tk := newTicker()
 	tk.Tick(at(7, 0, 0), f.Entries, readyAll)
 	rep := tk.Report()
-	if len(rep) != 20 {
+	if len(rep) != 1000 {
 		t.Fatalf("%d Einträge im Bericht", len(rep))
 	}
 	raw, _ := json.Marshal(rep)
@@ -327,8 +327,8 @@ func TestReportAtMostTwentyAndOnlyContractFields(t *testing.T) {
 			t.Fatalf("Felder = %v, want %v", keys, want)
 		}
 	}
-	if rep[0].Name != "s00" || rep[19].Name != "s19" {
-		t.Fatalf("Reihenfolge nicht wie in der Datei: %s … %s", rep[0].Name, rep[19].Name)
+	if rep[0].Name != "s0000" || rep[999].Name != "s0999" {
+		t.Fatalf("Reihenfolge nicht wie in der Datei: %s … %s", rep[0].Name, rep[999].Name)
 	}
 }
 

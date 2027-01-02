@@ -81,6 +81,7 @@ type Mediator struct {
 	etl            *etlClient
 	core           *coreProbe // gewählte Vertragsfassung (Rückfall auf 2, E4)
 	schedState     string     // zuletzt geloggter Zustand von schedules.json
+	sched          parsedSchedules
 
 	probeSeen *probegrant.Seen // Einmal-Liste der Probe-Freigaben, nur im RAM (#1839)
 	probeBusy chan struct{}    // höchstens eine Probe zugleich, auch während des Paket-Abrufs
@@ -334,6 +335,7 @@ func (m *Mediator) toolsList() *mcp.ListToolsResult {
 	res := contract.ToolsList(m.contractVersion(), listed, m.isolation, sched)
 	meta := res.Meta[contract.MetaRunner].(contract.RunnerMeta)
 	meta.MaxWallS = m.cfg.MaxWallS
+	meta.MaxSchedules = contract.MaxSchedules
 	if m.cfg.Plaetze > 1 {
 		meta.Plaetze = m.cfg.Plaetze
 	}

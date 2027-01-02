@@ -64,7 +64,7 @@ Veröffentlichtes Image: `ghcr.io/januaport/agent-runner:1.2.0`, Digest
 |---|---|---|
 | `JNPT_AGENT_RUNNER_IMAGE` | Pflicht in Compose | Gebautes Image oder kuratierter Digest |
 | `JNPT_GATEWAY_URL` | `http://jnpt:8484` | Kern-Adresse ohne Pfad, Query oder Zugangsdaten |
-| `JNPT_AGENT_MAX_WALL_S` | `300` | Prozessoption 1–300 Sekunden (leer und 0 = Standard 300); im ausgelieferten Compose bleibt der Standard. Die HTTP-Schreibfrist des Dienstes folgt aus der wirksamen Wandzeit: 10 s Lesefrist + Wandzeit + 10 s Aufräumen |
+| `JNPT_AGENT_MAX_WALL_S` | `86400` | Prozessoption 1–86400 Sekunden (leer und 0 = Standard 86400, also 24 Stunden; ab der Version nach 1.2.0, bis 1.2.0 höchstens und ab Werk 300); im ausgelieferten Compose bleibt der Standard. Wie lange ein Lauf dauern darf, stellt das Profil im Kern ein; hier steht nur die Decke des Läufers. Die HTTP-Schreibfrist des Dienstes folgt aus der wirksamen Wandzeit: 10 s Lesefrist + Wandzeit + 10 s Aufräumen |
 
 ## Internes Netz und Gesundheit
 
@@ -78,43 +78,52 @@ Bereitschaft, nicht die Verfügbarkeit des Kerns oder Modellanbieters.
 
 Das Image läuft statisch in distroless/static als 65532:65532, mit read-only
 Root-FS, ohne Linux-Capabilities und mit no-new-privileges. Laufzeitgrenzen
-der Compose: 256 MiB, 64 PIDs. Der HTTP-Client folgt keinen Weiterleitungen
+der Compose: 1 GiB (bis 1.2.0: 256 MiB), 64 PIDs. Der HTTP-Client folgt keinen Weiterleitungen
 und verwendet keinen Proxy aus der Umgebung. Eine Netzfreigabe ist in B1
 nicht vorgesehen.
 
 ## Speicher bei parallelen Läufen
 
-Wie viele Agenten-Läufe gleichzeitig laufen, stellt der Admin im Kern ein
-(`max_concurrent_runs`, ab Werk 2). Der Läufer hat dafür keine eigene Grenze;
-`mem_limit` in der Compose muss mitwachsen. Läuft der Container über den Wert,
-beendet ihn der Kernel und alle laufenden Agenten-Läufe brechen ab.
+Der Läufer begrenzt die Zahl gleichzeitiger Läufe nicht selbst. Ab der Version nach 1.2.0 meldet er in `tools/list`
+als `plaetze`, wie viele sein Speicher trägt (JanuaPort/januaport#2370):
 
-**Rechenregel:** `mem_limit` ≥ 32 MiB + Läufe × 64 MiB.
+**`plaetze` = (Speicherlimit des Containers − 32 MiB) / 64 MiB**, abgerundet, mindestens 1, höchstens 1000.
 
-| gleichzeitige Läufe | rechnerisch | `mem_limit` |
-|---|---|---|
-| 1 bis 3 | 96 bis 224 MiB | `256m` (Vorgabe) |
-| 4 | 288 MiB | `320m` |
-| 8 | 544 MiB | `576m` |
+Das Limit liest er einmal beim Start aus der cgroup (v2 `/sys/fs/cgroup/memory.max`, sonst v1
+`/sys/fs/cgroup/memory/memory.limit_in_bytes`). Ohne Limit oder nicht lesbar meldet er 15. Eine Änderung an
+`mem_limit` wirkt mit dem neu angelegten Container (`docker compose up -d`).
 
-Gemessen:
+| `mem_limit` | `plaetze` |
+|---|---|
+| `256m` | 3 |
+| `576m` | 8 |
+| `1g` (Vorgabe) | 15 |
+| ohne Limit | 15 |
 
-- **Grundbedarf** rund 10 MiB (`VmRSS` des statischen Binaries im Leerlauf,
-  Linux amd64, außerhalb eines Containers). Die 32 MiB sind das mit Reserve.
-- **Je Lauf** höchstens 33 MiB Heap-Zuwachs bei Werkzeugergebnissen an der
-  4-MiB-Summengrenze (`TestToolResultSumPeakHeapAtAdapter`, Protokolle
-  `anthropic` und `openai`, knapp eingestellter Speicherbereiniger, je Test ein
-  Lauf). Der Test lässt bis 64 MiB zu; mit diesem Wert wird gerechnet.
+Vergeben werden die Läufe im Kern. Ein Kern mit JanuaPort/januaport#2370 (im Bau, Version folgt) nimmt das Kleinere
+aus `plaetze` und dem Limit des Admins. Ein älterer Kern wertet `plaetze` beim Agenten-Läufer nicht aus; dort gilt
+`max_concurrent_runs` (ab Werk 2), und wer den Wert über `plaetze` hinaus setzt, muss `mem_limit` mitheben. Läuft der
+Container über sein Limit, beendet ihn der Kernel und alle laufenden Agenten-Läufe brechen ab.
 
-Gerechnet und nicht gemessen sind die Tabelle, mehrere Läufe zugleich, das
-Protokoll `openai-responses` und der Speicherbereiniger in seiner
-Standardeinstellung. Die Regel ist ein Planungswert, keine Zusage.
+Gemessen (Linux amd64, Go 1.26.12, außerhalb eines Containers, Ersatz-Kern statt Modell):
+
+- **Grundbedarf** rund 10 MiB (`VmRSS` des statischen Binaries im Leerlauf). Die 32 MiB sind das mit Reserve.
+- **15 gleichzeitige Läufe mit großen Antworten:** höchstens 668 MiB Arbeitsspeicher (`VmHWM`), 568 MiB Heap, in je
+  fünf Messungen für `anthropic`, `openai` und `openai-responses`. Je Lauf vier Werkzeugergebnisse zu 1000 KiB, dann
+  eine Schlussantwort von 3,8 MiB; alle 15 Historien liegen zugleich im Speicher. Nachmessen:
+  `go test -run '^$' -bench Speicher -benchtime 1x ./internal/runner/`.
+- **Je Lauf** höchstens 33 MiB Heap-Zuwachs bei Werkzeugergebnissen an der 4-MiB-Summengrenze
+  (`TestToolResultSumPeakHeapAtAdapter`, knapp eingestellter Speicherbereiniger).
+
+Nicht gemessen sind der Lauf im Container unter `mem_limit`, sehr große Werkzeuglisten und andere Zahlen als 15. Die
+Regel ist ein Planungswert, keine Zusage.
 
 ## Grenzen und Protokoll
 
 Schritte und Werkzeugaufrufe werden nach den Anfragegrenzen im Runner
 gezählt. Die Wandzeit umfasst Werkzeugsuche, Modell- und Werkzeugaufrufe;
-sie ist das Minimum aus Anfrage und eigener Meldung (Standard 300 s).
+sie ist das Minimum aus Anfrage und eigener Meldung (Standard 86400 s, bis 1.2.0: 300 s). Der einzelne
+Modellaufruf hat im Läufer keine eigene Frist; ihn begrenzt der Kern.
 Je Modellaufruf gilt `min(MaxTokensPerAnswer, Restbudget tokens_out)` mit
 `MaxTokensPerAnswer = 8192` in `internal/runner/conversation.go`. Die Grenze
 gibt längeren Antworten achtmal mehr Raum als bisher und begrenzt weiterhin
