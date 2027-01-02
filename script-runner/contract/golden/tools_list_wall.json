@@ -23,6 +23,7 @@
       ],
       "max_wall_s": 86400,
       "max_schedules": 1000,
+      "min_interval_minutes": 1,
       "probe": 1
     }
   },

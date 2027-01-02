@@ -52,6 +52,16 @@ func TestParseEmptyListMeansNoSchedules(t *testing.T) {
 	}
 }
 
+// JanuaPort/januaport#2377: Jeder Abstand, den fünf Cron-Felder ausdrücken, gilt, auch jede Minute.
+func TestParseAcceptsMinuteIntervals(t *testing.T) {
+	for _, expr := range []string{"* * * * *", "*/2 * * * *", "0,58 8,9 * * *"} {
+		f, err := Parse(file(row("a", expr, "UTC")))
+		if err != nil || len(f.Entries) != 1 {
+			t.Fatalf("%q: File = %+v, err = %v", expr, f, err)
+		}
+	}
+}
+
 // Invariante 5: ungültig oder unbekanntes Feld → keine Zeitpläne (fail-closed).
 func TestParseInvalidFailsClosed(t *testing.T) {
 	good := row("daily", "0 8 * * 1-5", "Europe/Berlin")
@@ -83,8 +93,6 @@ func TestParseInvalidFailsClosed(t *testing.T) {
 		{"Zeitzone leer", string(file(row("a", "0 8 * * *", "")))},
 		{"Zeitzone Local", string(file(row("a", "0 8 * * *", "Local")))},
 		{"Zeitzone unbekannt", string(file(row("a", "0 8 * * *", "Mars/Olympus")))},
-		{"Abstand unter fünf Minuten", string(file(row("a", "*/2 * * * *", "UTC")))},
-		{"Abstand über die volle Stunde", string(file(row("a", "0,58 8,9 * * *", "UTC")))},
 		{"nie fällig", string(file(row("a", "0 8 30 2 *", "UTC")))},
 	}
 	for _, tt := range tests {

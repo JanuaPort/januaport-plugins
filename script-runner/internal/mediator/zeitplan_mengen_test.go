@@ -34,6 +34,10 @@ func TestMaxSchedulesReportedAtAdapter(t *testing.T) {
 	if got := string(runner["max_schedules"]); got != "1000" {
 		t.Fatalf("max_schedules = %q: %s", got, raw)
 	}
+	// JanuaPort/januaport#2377: Ohne diese Meldung weist der Kern Server-Pläne unter 5 Minuten ab.
+	if got := string(runner["min_interval_minutes"]); got != "1" {
+		t.Fatalf("min_interval_minutes = %q: %s", got, raw)
+	}
 }
 
 // bodyCounter hält die größte Antwort fest, die über die Leitung kam.
