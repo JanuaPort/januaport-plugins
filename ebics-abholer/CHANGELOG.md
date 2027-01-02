@@ -26,15 +26,15 @@ Fassung 2.0.1 (JanuaPort/januaport#2386): neue Versuche nach einem Verbindungsab
 | Feld | Wert |
 |---|---|
 | Image | `ghcr.io/januaport/ebics` |
-| Version | `2.0.1` (Tag `ebics-abholer/v2.0.1`; Commit und Release-Lauf trägt GATE nach dem Bau ein) |
-| Digest (OCI-Index) | offen, trägt GATE nach dem Bau ein |
+| Version | `2.0.1` (Tag `ebics-abholer/v2.0.1` → `96bbcbc`, Release-Lauf 53305679917) |
+| Digest (OCI-Index) | `sha256:d891f81f5bc8857854fc7534b6f2750e979e43baf6bcec0d11a259d2580f8019` |
 | Plattformen | `linux/amd64`, `linux/arm64` |
 | Art | Job (einmaliger Lauf per systemd-Timer), kein Dienst |
 | Basis | `php:8.5.14-cli-alpine3.24` (per Digest gepinnt), Composer nur in der Bau-Stufe |
-| Geprüft mit | Teststrecke im Image ohne Netz (128 Fälle) und sieben Abläufe gegen eine nachgestellte Bank mit TLS und echten Verbindungsabbrüchen; **kein Abruf gegen eine echte Bank mit dieser Fassung** |
+| Geprüft mit | Teststrecke im Image ohne Netz (128 Fälle) und sieben Abläufe gegen eine nachgestellte Bank mit TLS und echten Verbindungsabbrüchen; Showcase: HPB-Prüfung „UNVERAENDERT“ und ein Abruf gegen die echte Bank am 2. Januar 2027 um 13:56 UTC, grün mit 0 neuen Dateien; **ein Abruf mit neuen Auszügen und ein echter Verbindungsabbruch mit dieser Fassung stehen noch aus** |
 | Datum | 2. Januar 2027 |
 
-**Bindender Scan:** offen, trägt GATE nach dem Bau ein.
+**Bindender Scan (2. Januar 2027, Release-Lauf 53305679917):** Trivy 0.75.0 in den Prüf-Jobs je Plattform (`linux/amd64`, `linux/arm64`), CRITICAL/HIGH mit Fix, `--exit-code 1`: bestanden, also **0 behebbare Befunde**. Gescannt wurde das im Lauf gebaute Image; den gepushten Digest hat GATE nicht getrennt nachgescannt. Ausnahmen in `.trivyignore`: keine.
 
 - **Neue Versuche nach einem Verbindungsabbruch (JanuaPort/januaport#2386).** Reißt die
   Verbindung zur Bank ab oder kommt sie nicht zustande, versucht es derselbe Lauf nach
