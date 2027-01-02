@@ -282,6 +282,12 @@ func TestAllResultGoldens(t *testing.T) {
 	}
 	mitBericht, _ := json.Marshal(result("error", "tools", "Zwei Rechnungen sind berichtigt; das Storno wartet auf Freigabe.", 1))
 	equalJSON(t, mitBericht, bericht)
+	wartet, e := os.ReadFile("../../contract/proposed/run_agent_response_freigabe.json")
+	if e != nil {
+		t.Fatal(e)
+	}
+	mitWarten, _ := json.Marshal(result(endFreigabe, "", "Zwei Rechnungen sind berichtigt; das Storno wartet auf Freigabe.", 1))
+	equalJSON(t, mitWarten, wartet)
 	got, _ := json.Marshal(result("ok", "", "Drei Rechnungen geprüft; eine weicht von der Bestellung ab.", 4))
 	equalJSON(t, got, golden(t, "run_agent_response_ok.json"))
 }

@@ -101,6 +101,8 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 	// Nur der letzte Werkzeug-Schritt zählt: Ein Fehler, nach dem ein Schritt ohne
 	// Fehler folgt, ist Erholung. Das Merkmal ist isError, nie ein Inhalt.
 	lastStepFailed := false
+	// Hingen die Fehler des letzten Schritts nur an wartenden Freigaben, ist der Lauf nicht gescheitert (#2394).
+	lastStepWaits := false
 	toolResultBytes := 0
 	for record.Steps < a.Limits.Steps {
 		if ctx.Err() != nil {
@@ -131,6 +133,9 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 			if lastStepFailed {
 				return finish("error", "tools", response.Text)
 			}
+			if lastStepWaits {
+				return finish(endFreigabe, "", response.Text)
+			}
 			return finish("ok", "", response.Text)
 		}
 		if response.Stop == "max_tokens" {
@@ -160,7 +165,7 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 			return finish("limit", "tokens_in", "")
 		}
 		results := []toolResult{}
-		stepFailed := false
+		stepFailed, stepWaits := false, false
 		for _, b := range response.Calls {
 			var own *antwort
 			if lader != nil {
@@ -194,7 +199,11 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 				if e != nil {
 					return finish("error", "gateway", "")
 				}
-				stepFailed = stepFailed || res.IsError
+				if wartetAufFreigabe(res) {
+					stepWaits = true
+				} else {
+					stepFailed = stepFailed || res.IsError
+				}
 				raw, e = json.Marshal(res)
 				if e != nil {
 					return finish("error", "gateway", "")
@@ -212,7 +221,7 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		if toolResultBytes+history.modelBytes() > MaxToolResultBytes {
 			return finish("limit", "tokens_in", "")
 		}
-		lastStepFailed = stepFailed
+		lastStepFailed, lastStepWaits = stepFailed, stepWaits
 		history.appendResults(results)
 		if lader != nil {
 			lader.schrittFertig()

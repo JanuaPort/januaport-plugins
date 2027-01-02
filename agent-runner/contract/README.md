@@ -186,6 +186,7 @@ Die Ende-Vorschläge stehen ebenfalls in `proposed/`:
 | `run_agent_response_error.json` | error / gateway |
 | `run_agent_response_tools.json` | error / tools (letzter Werkzeug-Schritt gescheitert, JanuaPort/januaport#1338) |
 | `run_agent_response_tools_bericht.json` | error / tools mit dem Bericht des Modells als zweitem Block (JanuaPort/januaport#2394) |
+| `run_agent_response_freigabe.json` | freigabe, mit dem Bericht des Modells als zweitem Block (JanuaPort/januaport#2394) |
 | `run_log_ok.json` | Inhaltfreies Lauf-Protokoll, Dauer für Vergleich auf 0 gesetzt |
 
 Fehler-Ergebnisse tragen `isError: true`, `steps` und optional `detail`.
@@ -224,7 +225,14 @@ Bericht trotz Werkzeug-Fehler (JanuaPort/januaport#2394): Nur bei `error/tools` 
 Modell regulär geendet. Sein Text folgt dann als zweiter Textblock, der erste bleibt der
 feste Satz. Ohne Text bleibt es bei einem Block. Ein Kern ohne diese Lesart ersetzt den
 ganzen Inhalt durch seinen Satz, ein älterer Läufer schickt nur den ersten Block. Jedes
-andere Ende trägt nie Modelltext.
+andere Ende außer `freigabe` trägt nie Modelltext.
+
+Ende `freigabe` (JanuaPort/januaport#2394): Scheiterten im letzten Werkzeug-Schritt nur
+Aufrufe, deren Ergebnis `isError: true` und `_meta["januaport.ai/freigabe"]` mit genau
+`{"wartet": true}` trägt, wartet der Lauf auf einen Menschen. Ein anderer Fehler im selben
+Schritt oder ein anderer Wert des Merkmals ergibt `error/tools`. Das Merkmal setzt nur der
+Kern. Ein älterer Kern liest das unbekannte Ende als `error`, ein älterer Läufer meldet
+`error/tools`. Reihenfolge der Auslieferung: erst der Kern, dann der Läufer.
 
 Feste Sätze je Detail (JanuaPort/januaport#1335): Bei `limit` nennt der Satz die
 Grenze, bei `error/tools` den Werkzeug-Fehler; das Detail selbst steht nie im Satz.

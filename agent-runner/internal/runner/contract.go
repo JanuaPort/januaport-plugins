@@ -108,6 +108,8 @@ func fixedMessage(end, detail string) string {
 		return "Der Agenten-Lauf wurde abgebrochen."
 	case "revoked":
 		return "Die Freigabe für den Agenten-Lauf wurde entzogen."
+	case endFreigabe:
+		return "Der Agenten-Lauf ist beendet und wartet auf eine Freigabe durch einen Menschen."
 	}
 	switch detail {
 	case "tools":
@@ -122,6 +124,18 @@ func fixedMessage(end, detail string) string {
 		return "Der Agenten-Lauf ist wegen eines Fehlers beendet."
 	}
 }
+
+// endFreigabe ist das Ende eines Laufs, dessen letzter Werkzeug-Schritt nur an wartenden Freigaben hing.
+const endFreigabe = "freigabe"
+
+// wartetAufFreigabe liest das Merkmal des Kerns. Es zählt nur zusammen mit isError und nur mit genau dem festen Wert;
+// alles andere ist ein Fehler (JanuaPort/januaport#2394, SEC F3).
+func wartetAufFreigabe(res *mcp.CallToolResult) bool {
+	m, _ := res.Meta["januaport.ai/freigabe"].(map[string]any)
+	wartet, _ := m["wartet"].(bool)
+	return res.IsError && wartet && len(m) == 1
+}
+
 func result(end, detail, text string, steps int) *mcp.CallToolResult {
 	meta := map[string]any{"end": end, "steps": steps}
 	if detail != "" {
@@ -132,7 +146,8 @@ func result(end, detail, text string, steps int) *mcp.CallToolResult {
 		content = []mcp.Content{&mcp.TextContent{Text: fixedMessage(end, detail)}}
 		// Nur hier hat das Modell regulär geendet. Sein Bericht steht im zweiten Block: Ein Kern, der
 		// ihn nicht kennt, ersetzt den ganzen Inhalt durch seinen Satz (#2394).
-		if end == "error" && detail == "tools" && strings.TrimSpace(text) != "" {
+		regulaer := end == endFreigabe || end == "error" && detail == "tools"
+		if regulaer && strings.TrimSpace(text) != "" {
 			content = append(content, &mcp.TextContent{Text: text})
 		}
 	}
