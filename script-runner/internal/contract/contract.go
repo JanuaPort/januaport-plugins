@@ -268,7 +268,10 @@ type ScriptMeta struct {
 	Path          string   `json:"path"`
 	DeclaredTools []string `json:"declared_tools"`
 	TimeoutS      int      `json:"timeout_s"`
-	ManifestSHA   string   `json:"manifest_sha"`
+	// TimeoutDefault sagt, dass TimeoutS die Vorgabe ist: Das Manifest nennt keine Höchstdauer
+	// (JanuaPort/januaport#2378). Ein Kern, der das Feld nicht kennt, liest weiter TimeoutS.
+	TimeoutDefault bool   `json:"timeout_default,omitempty"`
+	ManifestSHA    string `json:"manifest_sha"`
 }
 
 // PinStatus ist ein Eintrag in `_meta["januaport.ai/runner"].pins`.

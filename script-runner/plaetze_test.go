@@ -98,3 +98,37 @@ func TestRunInitSocketOrdner(t *testing.T) {
 		}
 	})
 }
+
+// JanuaPort/januaport#2378: Der Speicher je Platz steht in der Compose. Fehlt
+// die Angabe, gilt 512; nur die drei Werte der Liste sind erlaubt.
+func TestSpeicherJePlatzEnv(t *testing.T) {
+	const env = "JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ"
+	t.Run("fehlt", func(t *testing.T) {
+		t.Setenv(env, "")
+		if err := os.Unsetenv(env); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := speicherJePlatzFromEnv(); n != 512 || err != nil {
+			t.Fatalf("got=%d err=%v", n, err)
+		}
+	})
+	for value, want := range map[string]int{"512": 512, "1024": 1024, "2048": 2048} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv(env, value)
+			if n, err := speicherJePlatzFromEnv(); n != want || err != nil {
+				t.Fatalf("got=%d err=%v", n, err)
+			}
+		})
+	}
+	for _, value := range []string{"", "0", "256", "4096", "01024", "1024m", "acht"} {
+		t.Run("ungueltig/"+value, func(t *testing.T) {
+			t.Setenv(env, value)
+			if _, err := speicherJePlatzFromEnv(); err == nil || err.Error() != env+" ist nicht 512, 1024 oder 2048" {
+				t.Fatal(err)
+			}
+			if code := runMediator(); code != 1 {
+				t.Fatalf("ungültige Angabe startete den vermittler: %d", code)
+			}
+		})
+	}
+}

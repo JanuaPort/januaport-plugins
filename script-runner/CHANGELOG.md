@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2378** — Nennt das Manifest kein `timeout_s`, meldet der Läufer neben der 25 jetzt
+  `timeout_default: true`. Ein Gateway mit #2378 gibt Zeitplänen und Kettenschritten dann 1 Stunde statt 25 Sekunden;
+  ein älteres Gateway überliest das Feld. Eine gesetzte 25 bleibt 25.
+
+- **JanuaPort/januaport#2378** — `script-runner compose --speicher-je-platz 512|1024|2048`: Speicher je Skript in
+  festen Stufen (CPU 1/2/2, `/work` 64/128/256 MiB). Platzzahl und Speicherschutz rechnen mit; ohne Angabe ist
+  die Datei byte-gleich wie bisher. 1024 und 2048 brauchen mindestens 2 CPU-Kerne
+  ([README](README.md#speicher-je-platz)). Nur zusammen mit dem Abbild, das die Datei erzeugt hat.
+
 ## 1.8.0 — 2027-01-02 (JanuaPort/januaport#2371)
 
 - **JanuaPort/januaport#2371** — Der Läufer nimmt 1000 Zeitpläne statt 20 und liest `schedules.json` bis 1 MiB statt

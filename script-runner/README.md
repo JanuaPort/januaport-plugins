@@ -111,8 +111,8 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 | Grenze | Wert |
 |---|---|
 | Wandzeit je Lauf | Minimum aus Gateway-Vorgabe, optionalem Manifest-Vorschlag und konfigurierter Decke; höchstens 24 h |
-| CPU / RAM / Prozesse | 1 / 512 MiB / 128 je Lauf |
-| Arbeitsordner | 64 MiB `/work`, 16 MiB `/tmp` |
+| CPU / RAM / Prozesse | 1 / 512 MiB / 128 je Lauf; wählbar [1 GiB oder 2 GiB mit je 2 CPU](#speicher-je-platz) |
+| Arbeitsordner | 64 MiB `/work` (bei 1 GiB je Platz 128 MiB, bei 2 GiB 256 MiB), 16 MiB `/tmp` |
 | Eingabe / Ausgabe | ≤ 256 KiB / Gateway-Vorgabe, gekürzt auf höchstens 16 MiB |
 | Lauf-Protokoll | ≤ 64 KiB einschließlich `\n[gekürzt]\n`; Platz für die Marke wird reserviert |
 | Werkzeugaufrufe je Lauf | Gateway-Vorgabe, gekürzt auf höchstens 10 000 |
@@ -129,9 +129,13 @@ Protokollfehler abgewiesen. Details und Golden-Dateien: [Vertrag](contract/READM
 **Schritt L (0.3.0):** Die eigene 25-s-Kappe entfällt (SEC L6).
 `timeout_s` ist optional und schlägt 1..86400 ganze Sekunden vor; fehlt es,
 entscheidet die Kopfzeile. Ohne Kopfzeile bleiben höchstens 25 s.
-Ohne `timeout_s` meldet der Läufer 25 s; längere Läufe wählt der Aufrufer ausdrücklich.
-Dafür dient `start_script_run(wall_s=…)`. Der gemeldete Ersatzwert begrenzt
-den Lauf mit Kopfzeile nicht zusätzlich.
+Ohne `timeout_s` meldet der Läufer 25 s und dazu `timeout_default: true`
+(JanuaPort/januaport#2378): Zeitpläne und Kettenschritte bekommen dann die
+Standarddauer des Gateways (ab Werk 1 h), der direkte Aufruf `script_<name>`
+bleibt bei 25 s. Längere Läufe im Chat startet man mit
+`start_script_run(wall_s=…)`. Ein älteres Gateway überliest das Feld und bleibt
+bei 25 s. Der gemeldete Ersatzwert begrenzt den Lauf mit Kopfzeile nicht
+zusätzlich.
 `JNPT_SCRIPT_RUNNER_MAX_WALL_S` begrenzt den Läufer zusätzlich (1..86400,
 Standard 86400; ungültige Werte verhindern den Start). Der Läufer meldet
 diese Decke als `max_wall_s` in den Ergebnis-Metadaten von `tools/list`,
@@ -166,8 +170,9 @@ Arbeitsspeicher, technisch sind 1000 möglich.
 - **Stand der beiden Einstellungen:** im Bau. Sie kommen mit dem Gateway-Teil
   von JanuaPort/januaport#2321 und #2346. Bis dahin laufen verschiedene Skripte
   nebeneinander, dasselbe nie.
-- **Speicher:** Jedes Skript darf bis zu 512 MiB belegen. Ein weiteres startet
-  nur, wenn der Rechner für alle laufenden und das neue je 512 MiB frei hat,
+- **Speicher:** Jedes Skript darf bis zu 512 MiB belegen, oder so viel, wie
+  [je Platz gewählt](#speicher-je-platz) ist. Ein weiteres startet
+  nur, wenn der Rechner für alle laufenden und das neue je 512 MiB (bzw. den gewählten Wert) frei hat,
   dazu 256 MiB Reserve, ab dem neunten zusätzlich je 128 MiB für den
   Vermittler. Das zweite gleichzeitige Skript braucht also 1,25 GiB freien
   Speicher, das achte 4,25 GiB, das sechzehnte 9,25 GiB. Sonst antwortet der
@@ -200,9 +205,28 @@ Vermittler und Reserve, dann je Platz 666 MiB (ein 8-GiB-Rechner bekommt etwa
 8 Plätze, 16 GiB etwa 21, 32 GiB etwa 45). Mit `--plaetze <n>` (1 bis 1000)
 entscheiden Sie selbst. Die Rechnung steht als Kommentar oben in der Datei.
 
+#### Speicher je Platz
+
+Mit `--speicher-je-platz 512|1024|2048` (MiB, ohne Angabe 512) wählen Sie, wie
+viel jedes Skript belegen darf. Es sind feste Stufen, alle Plätze sind gleich:
+
+| Speicher | CPU | `/work` |
+|---|---|---|
+| 512 MiB | 1 | 64 MiB |
+| 1024 MiB | 2 | 128 MiB |
+| 2048 MiB | 2 | 256 MiB |
+
+Alle übrigen Schranken der Sandbox bleiben. `auto` und der Speicherschutz beim
+Start rechnen mit dem gewählten Wert. Bei 1024 und 2048 weist der Befehl eine
+ausdrückliche Zahl von Plätzen ab, die der Arbeitsspeicher nicht trägt (ein
+Platz geht immer). Beide Stufen brauchen mindestens **2 CPU-Kerne**, sonst startet Docker die
+Sandbox nicht. Die Datei nennt den Wert beim Vermittler
+(`JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ`); er gehört nicht in die `.env`. Läufer-Abbild und
+Compose müssen zueinander passen: Erzeugen Sie die Datei mit dem Abbild, das sie startet.
+
 Neu erzeugen, wenn sich der Arbeitsspeicher ändert, wenn Sie eine andere Zahl
-wollen oder **nach jedem Update des Läufers**: Ein neues Abbild bringt seine
-eigene Compose mit, und die ausgelieferte Datei hat wieder acht Plätze.
+oder einen anderen Speicher je Platz wollen oder **nach jedem Update des Läufers**: Ein neues Abbild bringt seine
+eigene Compose mit, und die ausgelieferte Datei hat wieder acht Plätze mit 512 MiB.
 
 Die Ausgabe bestimmt, was Docker auf dem Rechner startet. Rufen Sie den Befehl
 deshalb nur so auf, mit dem festen Digest aus dem Release (er steht in `.env`),

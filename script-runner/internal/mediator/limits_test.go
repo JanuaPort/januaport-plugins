@@ -178,18 +178,22 @@ func TestRunLimitsWallSelectionAtAdapter(t *testing.T) {
 			e.writePins(e.quickPin())
 			done := e.oneRun("wall_selection", func(g *fakeGuard, _ frame.Job) { _ = g.waitEOF() })
 			e.waitReady("quick")
-			if tt.timeout == "" {
-				res := e.listTools()
-				b, err := json.Marshal(res.Tools[0].Meta[contract.MetaScript])
-				if err != nil {
-					t.Fatal(err)
-				}
-				var meta struct {
-					TimeoutS int `json:"timeout_s"`
-				}
-				if err := json.Unmarshal(b, &meta); err != nil || meta.TimeoutS != 25 {
-					t.Errorf("missing timeout_s must report legacy 25 seconds: %s err=%v", b, err)
-				}
+			// Ohne Vorschlag meldet der Läufer die Altgrenze 25 und sagt, dass sie eine Vorgabe ist
+			// (JanuaPort/januaport#2378). Eine gesetzte 25 trägt das Feld nicht.
+			b, err := json.Marshal(e.listTools().Tools[0].Meta[contract.MetaScript])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var meta map[string]any
+			if err := json.Unmarshal(b, &meta); err != nil {
+				t.Fatal(err)
+			}
+			vorgabe, gemeldet := meta["timeout_default"]
+			if gemeldet != (tt.timeout == "") || gemeldet && vorgabe != true {
+				t.Errorf("timeout_default passt nicht zum Manifest %q: %s", tt.timeout, b)
+			}
+			if tt.timeout == "" && meta["timeout_s"] != float64(25) {
+				t.Errorf("missing timeout_s must report legacy 25 seconds: %s", b)
 			}
 			var headers []string
 			if tt.header != "" {
