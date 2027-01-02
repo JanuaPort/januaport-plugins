@@ -100,6 +100,12 @@ func New(cfg Config) (*Mediator, error) {
 	if cfg.Plaetze < 0 || cfg.Plaetze > contract.MaxPlaetze {
 		return nil, fmt.Errorf("mediator: Plätze nicht in 1..%d", contract.MaxPlaetze)
 	}
+	if cfg.SpeicherJePlatzMiB == 0 {
+		cfg.SpeicherJePlatzMiB = contract.DefaultSpeicherMiB
+	}
+	if _, _, ok := contract.Speicherstufe(cfg.SpeicherJePlatzMiB); !ok {
+		return nil, errors.New("mediator: Speicher je Platz nicht 512, 1024 oder 2048")
+	}
 	if cfg.MemAvailable == nil {
 		cfg.MemAvailable = memAvailable
 	}
@@ -149,6 +155,7 @@ func New(cfg Config) (*Mediator, error) {
 	m.etl = newETLClient(cfg.GatewayURL)
 	m.core = newCoreProbe(m.etl, cfg.CoreProbeInterval, cfg.Logger)
 	m.sb = newPlatzPool(max(cfg.Plaetze, 1), cfg.MemAvailable, m.setIsolation, m.log)
+	m.sb.jeLauf = int64(cfg.SpeicherJePlatzMiB) << 20
 	m.storageCourier = newStorageCourier(cfg.GatewayURL, filepath.Join(cfg.KeyDir, "runtime-key"), cfg.StoreDir, cfg.Now, cfg.Logger)
 	m.libs = openLibs(cfg)
 	// Erster Abgleich vor dem ersten Request: kein Fenster, in dem ein

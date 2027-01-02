@@ -22,9 +22,7 @@ import (
 // Speicher liegen als es Plätze gibt.
 
 const (
-	// speicherJeLauf ist das mem_limit einer Sandbox, speicherReserve bleibt
-	// dem Rest des Rechners.
-	speicherJeLauf  = 512 << 20
+	// speicherReserve bleibt dem Rest des Rechners.
 	speicherReserve = 256 << 20
 	// speicherTakt: So oft prüft ein Wartender den Speicher erneut; alles
 	// andere (Platz frei, neue Anmeldung) weckt ihn sofort.
@@ -61,7 +59,7 @@ type platzPool struct {
 }
 
 func newPlatzPool(n int, frei func() (int64, bool), melde func(string), log *slog.Logger) *platzPool {
-	p := &platzPool{frei: frei, melde: melde, stand: make([]string, n), laeufe: map[*sbConn]string{}, offen: map[*sbConn]struct{}{}, wechsel: make(chan struct{})}
+	p := &platzPool{frei: frei, melde: melde, jeLauf: contract.DefaultSpeicherMiB << 20, stand: make([]string, n), laeufe: map[*sbConn]string{}, offen: map[*sbConn]struct{}{}, wechsel: make(chan struct{})}
 	for i := range n {
 		hello := func(isolation string, seccomp int, profile string) bool {
 			return p.hello(i, isolation, seccomp, profile)
@@ -195,14 +193,14 @@ func (p *platzPool) laeuftLocked(name string) bool {
 // Speicher für alle laufenden Skripte plus dieses reichen, ab dem neunten samt
 // dem Anteil des vermittlers (SEC N2 zu #2346); ist er unlesbar, läuft eines
 // nach dem anderen.
-func speicherReicht(laufende int, _ int64, frei func() (int64, bool)) bool {
+func speicherReicht(laufende int, jeLauf int64, frei func() (int64, bool)) bool {
 	if laufende <= 0 {
 		return true
 	}
 	b, ok := frei()
 	n := int64(laufende + 1)
 	anteil := max(n-contract.PlaetzeImSockel, 0) * contract.VermittlerJePlatz
-	return ok && b >= n*speicherJeLauf+speicherReserve+anteil
+	return ok && b >= n*jeLauf+speicherReserve+anteil
 }
 
 // memAvailable liest MemAvailable des Rechners aus /proc/meminfo.

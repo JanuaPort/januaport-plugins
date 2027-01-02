@@ -100,7 +100,8 @@ gibt es nicht.
 ## Speicherschutz
 
 Ein weiterer Lauf beginnt nur, wenn `MemAvailable` aus `/proc/meminfo`
-mindestens `(laufende + 1) * 512 MiB + 256 MiB` beträgt, ab dem neunten Lauf
+mindestens `(laufende + 1) * Speicher je Platz + 256 MiB` beträgt (Speicher je Platz ohne andere Angabe
+512 MiB, #2378), ab dem neunten Lauf
 zusätzlich je 128 MiB für den Anteil des vermittlers
 (`max(laufende + 1 - 8, 0) * 128 MiB`; bis acht wie vor #2346, weil der Sockel
 des vermittlers im gemessenen Wert steckt). Läuft nichts, startet
@@ -294,12 +295,16 @@ neu erzeugt.
 
 ## Erzeugte Compose (`script-runner compose`)
 
-`compose [--plaetze auto|<n>]` schreibt die vollständige Datei nach stdout,
+`compose [--plaetze auto|<n>] [--speicher-je-platz 512|1024|2048]` schreibt die vollständige Datei nach stdout,
 Hinweise nach stderr; bei jedem Fehler Exit 1 und nichts auf stdout. Vorlage ist
 die per `go:embed` eingebettete `docker-compose.yml`. Ersetzt werden nur die
 Dienste `-2` bis `-n`, `depends_on`, `JNPT_SCRIPT_RUNNER_PLAETZE` (vermittler
 und Init), `mem_limit` und `GOMEMLIMIT` des vermittlers, `cpu_shares` und die
-Zeile „Plätze in dieser Datei“; davor steht die Rechnung als Kommentar. Jede
+Zeile „Plätze in dieser Datei“. Mit 1024 oder 2048 MiB je Platz (#2378) zusätzlich je Sandbox
+`mem_limit`, `memswap_limit`, `cpus` und die Größe von `/work` sowie beim vermittler
+`JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ`; ohne Angabe und mit 512 bleibt die Datei byte-gleich. Die
+Stufen sind fest (`contract.Speicherstufe`: 512 MiB/1 CPU/64 MiB, 1024/2/128, 2048/2/256), die Hygiene
+liest die Stufe beim vermittler und prüft jede Sandbox exakt dagegen. Davor steht die Rechnung als Kommentar. Jede
 Stelle muss genau so oft da sein, und das Ergebnis muss `internal/hygiene`
 bestehen, sonst gibt es keine Ausgabe (SEC N6). Außer der Zahl und den Werten
 aus `/proc` geht nichts ein, keine Umgebung, keine Pins. `--plaetze 8` ist bis
@@ -307,11 +312,16 @@ auf den Kopfkommentar bytegleich zur ausgelieferten Datei. Die Box nutzt
 dieselbe Datei plus ihre eigene Überlagerung, ein Schalter dafür ist nicht
 nötig.
 
-**`auto`** = (MemTotal − 2 GiB) / 666 MiB, abgerundet, 1 bis 1000. 2 GiB für
+**`auto`** = (MemTotal − 2 GiB) / (Speicher je Platz + 154 MiB), abgerundet, 1 bis 1000; mit der Vorgabe
+also / 666 MiB, mit 1024 / 1178 MiB, mit 2048 / 2202 MiB. 2 GiB für
 Gateway, Abholer, Sockel des vermittlers und Reserve; je Platz 512 MiB Skript,
 128 MiB vermittler, 16 MiB ruhende Sandbox und 10 MiB Gateway je
 gleichzeitigem Lauf. Der Speicherschutz beim Start rechnet den Gateway-Anteil
 nicht mit: Er steckt im gemessenen `MemAvailable`, sobald die Läufe arbeiten.
+
+Mit 1024 oder 2048 MiB weist der Befehl eine ausdrückliche Zahl ab, die über
+`max((MemTotal − 2 GiB) / Bedarf je Platz, 1)` liegt, ohne lesbaren MemTotal jede über 1. Mit der
+Vorgabe bleibt eine ausdrückliche Zahl wie bisher die Entscheidung des Betreibers.
 
 **Gateway je Lauf, gemessen** (Koordinator-Messung zu #2346): Grundlast 72 MiB
 RSS; 100 gleichzeitige Läufe mit Werkzeugantworten um 1 MiB brachten 746 bis

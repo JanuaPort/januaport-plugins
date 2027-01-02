@@ -45,8 +45,11 @@ const (
 	// plaetzeEnv nennt die Zahl der Plätze (JanuaPort/januaport#2321). Sie steht
 	// fest in der Compose; ohne sie gilt ein Platz am socketPath.
 	plaetzeEnv = "JNPT_SCRIPT_RUNNER_PLAETZE"
-	mcpAddr    = ":8090"
-	healthAddr = ":8091"
+	// speicherEnv nennt den Speicher je Platz in MiB (JanuaPort/januaport#2378).
+	// `compose` setzt ihn nur, wenn er von der Vorgabe abweicht.
+	speicherEnv = "JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ"
+	mcpAddr     = ":8090"
+	healthAddr  = ":8091"
 )
 
 func main() {
@@ -188,13 +191,18 @@ func runMediator() int {
 		log.Error(err.Error())
 		return 1
 	}
+	speicher, err := speicherJePlatzFromEnv()
+	if err != nil {
+		log.Error(err.Error())
+		return 1
+	}
 	gateway := os.Getenv("JNPT_GATEWAY_URL")
 	if gateway == "" {
 		gateway = "http://jnpt:8484"
 	}
 	m, err := mediator.New(mediator.Config{
 		SocketPath: socketPath, KeyDir: keyDir, StoreDir: storeDir, LibsDir: libsDir, LibsStagingDir: "/libs/staging", GatewayURL: gateway, Logger: log,
-		MaxWallS: maxWallS, ProbeKeyPath: probeKeyPath, Plaetze: plaetze,
+		MaxWallS: maxWallS, ProbeKeyPath: probeKeyPath, Plaetze: plaetze, SpeicherJePlatzMiB: speicher,
 	})
 	if err != nil {
 		log.Error("Start gescheitert")
@@ -249,7 +257,19 @@ func maxWallFromEnv() (int, error) {
 	return seconds, nil
 }
 
-func speicherJePlatzFromEnv() (int, error) { return 0, nil }
+// speicherJePlatzFromEnv: fehlt die Angabe, gilt die Vorgabe; sonst genau ein
+// Wert der festen Liste.
+func speicherJePlatzFromEnv() (int, error) {
+	value, ok := os.LookupEnv(speicherEnv)
+	if !ok {
+		return contract.DefaultSpeicherMiB, nil
+	}
+	n, ok := contract.ParseSpeicher(value)
+	if !ok {
+		return 0, fmt.Errorf("%s ist nicht 512, 1024 oder 2048", speicherEnv)
+	}
+	return n, nil
+}
 
 // plaetzeFromEnv: fehlt die Angabe, 0 (ein Platz am alten Socket); sonst genau
 // "1" bis contract.MaxPlaetze. Jeder andere Wert beendet den Dienst, nie wird geraten oder aus

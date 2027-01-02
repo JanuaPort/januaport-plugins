@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2378** — `script-runner compose --speicher-je-platz 512|1024|2048`: Speicher je Skript in
+  festen Stufen (CPU 1/2/2, `/work` 64/128/256 MiB). Platzzahl und Speicherschutz rechnen mit; ohne Angabe ist
+  die Datei byte-gleich wie bisher. 1024 und 2048 brauchen mindestens 2 CPU-Kerne
+  ([README](README.md#speicher-je-platz)). Nur zusammen mit dem Abbild, das die Datei erzeugt hat.
+
 - **JanuaPort/januaport#2371** — Der Läufer nimmt 1000 Zeitpläne statt 20 und liest `schedules.json` bis 1 MiB statt
   64 KiB. Er meldet die Zahl als `max_schedules`; mehr als 20 legt erst ein Gateway mit #2371 an, ein älteres
   Gateway überliest den Schlüssel. Bei unverändertem Inhalt wird die Datei nicht neu geparst.

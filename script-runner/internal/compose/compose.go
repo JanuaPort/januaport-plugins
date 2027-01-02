@@ -23,16 +23,20 @@ const mib = 1 << 20
 
 // auto rechnet vorsichtig (SEC N5): abzug ist für Gateway, Abholer, Sockel des
 // vermittlers und Reserve (je 512 MiB), jePlatz für ein laufendes Skript
-// (512 MiB), den Anteil des vermittlers, die ruhende Sandbox (gemessen rund
+// (sein Speicher je Platz), den Anteil des vermittlers, die ruhende Sandbox (gemessen rund
 // 10 MiB) und das Gateway, das je gleichzeitigem Lauf rund 10 MiB braucht
 // (doc/plaetze.md).
 const (
 	abzug        = 2048 * mib
 	ruhend       = 16 * mib
 	gatewayJeRun = 10 * mib
-	jePlatz      = 512*mib + contract.VermittlerJePlatz + ruhend + gatewayJeRun
-	skriptMiB    = 512
 )
+
+// jePlatz ist der Arbeitsspeicher eines laufenden Skripts samt allem, was es
+// mitbringt.
+func jePlatz(speicher int) int64 {
+	return int64(speicher)*mib + contract.VermittlerJePlatz + ruhend + gatewayJeRun
+}
 
 // Prozesse und Threads (SEC N4): je Platz sein pids_limit, dazu eine Reserve
 // für den Rechner und die übrigen Dienste.
@@ -107,11 +111,14 @@ type Wahl struct {
 	Hinweise []string
 }
 
-// Waehle nimmt "auto" oder genau eine Zahl von 1 bis contract.MaxPlaetze.
-func Waehle(wunsch string, r Rechner) (Wahl, error) {
+// Waehle nimmt "auto" oder genau eine Zahl von 1 bis contract.MaxPlaetze,
+// dazu den Speicher je Platz in MiB.
+func Waehle(wunsch string, speicher int, r Rechner) (Wahl, error) {
 	sichtbar, version := pidMaxSichtbar(r.Kernel)
 	if wunsch == "auto" {
-		return auto(r, sichtbar, version), nil
+		w := auto(r, speicher, sichtbar, version)
+		w.speicherHinweis(r.MemTotal)
+		return w, nil
 	}
 	n, err := strconv.Atoi(wunsch)
 	if err != nil || n < 1 || n > contract.MaxPlaetze || strconv.Itoa(n) != wunsch {
@@ -125,17 +132,49 @@ func Waehle(wunsch string, r Rechner) (Wahl, error) {
 		return Wahl{}, fmt.Errorf("%d Plätze brauchen kernel.pid_max und kernel.threads-max ab %d, dieser Rechner erlaubt %d (höchstens %d Plätze)",
 			n, pidNoetig(n), grenze, erlaubt(grenze))
 	}
-	w := Wahl{Plaetze: n}
+	if err := passtInDenSpeicher(n, speicher, r.MemTotal); err != nil {
+		return Wahl{}, err
+	}
+	w := Wahl{Plaetze: n, Speicher: speicher}
 	w.add("Plätze: %d (ausdrücklich, --plaetze %d).", n, n)
 	w.pidHinweis()
+	w.speicherHinweis(r.MemTotal)
 	return w, nil
 }
 
-func auto(r Rechner, sichtbar bool, version string) Wahl {
-	var w Wahl
+// passtInDenSpeicher weist mit großen Plätzen eine ausdrückliche Zahl ab, die
+// der Arbeitsspeicher nicht trägt; ohne lesbaren Wert gilt ein Platz. Mit der
+// Vorgabe bleibt die Zahl die Entscheidung des Betreibers.
+func passtInDenSpeicher(n, speicher int, memTotal int64) error {
+	if speicher == contract.DefaultSpeicherMiB || n == 1 {
+		return nil
+	}
+	if memTotal == 0 {
+		return fmt.Errorf("MemTotal nicht lesbar: mit --speicher-je-platz %d nur --plaetze 1", speicher)
+	}
+	if hoechstens := int(max((memTotal-abzug)/jePlatz(speicher), 1)); n > hoechstens {
+		return fmt.Errorf("%d Plätze mit je %d MiB trägt der Arbeitsspeicher dieses Rechners nicht (%.1f GiB): höchstens %d Plätze. Weniger Plätze oder weniger Speicher je Platz wählen",
+			n, speicher, float64(memTotal)/(1<<30), hoechstens)
+	}
+	return nil
+}
+
+// speicherHinweis nennt, was größere Plätze zusätzlich verlangen.
+func (w *Wahl) speicherHinweis(memTotal int64) {
+	if w.Speicher == contract.DefaultSpeicherMiB {
+		return
+	}
+	w.warne("Speicher je Platz: %d MiB. Nötig: mindestens 2 CPU-Kerne, sonst startet Docker die Sandbox nicht.", w.Speicher)
+	if memTotal > 0 && memTotal-abzug < jePlatz(w.Speicher) {
+		w.warne("Der Arbeitsspeicher reicht rechnerisch nicht einmal für einen Platz dieser Größe.")
+	}
+}
+
+func auto(r Rechner, speicher int, sichtbar bool, version string) Wahl {
+	w := Wahl{Speicher: speicher}
 	n := 1
 	if r.MemTotal > 0 {
-		n = int(min(max((r.MemTotal-abzug)/jePlatz, 1), contract.MaxPlaetze))
+		n = int(min(max((r.MemTotal-abzug)/jePlatz(speicher), 1), contract.MaxPlaetze))
 	}
 	grenzePid := r.PidMax
 	if !sichtbar && grenzePid > pidMaxVorsichtig {
@@ -149,7 +188,7 @@ func auto(r Rechner, sichtbar bool, version string) Wahl {
 	if r.MemTotal > 0 {
 		w.add("Plätze: %d (auto). Rechnung: (%.1f GiB Arbeitsspeicher - %d MiB für Gateway, Abholer,", n, float64(r.MemTotal)/(1<<30), abzug/mib)
 		w.add("Sockel des vermittlers und Reserve) / %d MiB je Platz (Skript %d, vermittler %d, ruhende Sandbox %d,",
-			jePlatz/mib, skriptMiB, contract.VermittlerJePlatz/mib, ruhend/mib)
+			jePlatz(speicher)/mib, speicher, contract.VermittlerJePlatz/mib, ruhend/mib)
 		w.add("Gateway %d je gleichzeitigem Lauf).", gatewayJeRun/mib)
 	} else {
 		w.warne("Plätze: %d (auto). MemTotal nicht lesbar; mehr mit --plaetze <n>.", n)
@@ -219,7 +258,7 @@ const (
 	depsEnde    = "      - script-runner-fetcher\n"
 )
 
-// Erzeuge setzt die Zahl der Plätze in die Vorlage und stellt die Rechnung als
+// Erzeuge setzt die Zahl und den Speicher der Plätze in die Vorlage und stellt die Rechnung als
 // Kommentar davor. Fehlt eine Stelle oder verletzt das Ergebnis die Hygiene,
 // gibt es nichts aus.
 func Erzeuge(vorlage []byte, w Wahl) ([]byte, error) {
@@ -227,10 +266,24 @@ func Erzeuge(vorlage []byte, w Wahl) ([]byte, error) {
 	if n < 1 || n > contract.MaxPlaetze {
 		return nil, fmt.Errorf("die Plätze liegen nicht in 1..%d", contract.MaxPlaetze)
 	}
+	speicher := w.Speicher
+	if speicher == 0 {
+		speicher = contract.DefaultSpeicherMiB
+	}
+	cpus, work, ok := contract.Speicherstufe(speicher)
+	if !ok {
+		return nil, fmt.Errorf("der Speicher je Platz %d MiB steht nicht in der Liste", speicher)
+	}
 	e := ersetzer{s: string(vorlage)}
 	e.genau("# Plätze in dieser Datei: 8\n", fmt.Sprintf("# Plätze in dieser Datei: %d\n", n), 1)
 	e.genau("    mem_limit: 1536m\n", "    mem_limit: "+MemLimit(n)+"\n", 1)
-	e.genau("      GOMEMLIMIT: 600MiB\n", "      GOMEMLIMIT: "+GoMemLimit(n)+"\n", 1)
+	golimit := "      GOMEMLIMIT: " + GoMemLimit(n) + "\n"
+	if speicher != contract.DefaultSpeicherMiB {
+		golimit += fmt.Sprintf("      JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ: \"%d\"\n", speicher)
+		e.genau("    mem_limit: 512m\n    memswap_limit: 512m\n    cpus: 1\n",
+			fmt.Sprintf("    mem_limit: %[1]dm\n    memswap_limit: %[1]dm\n    cpus: %[2]d\n", speicher, cpus), 1)
+	}
+	e.genau("      GOMEMLIMIT: 600MiB\n", golimit, 1)
 	e.genau("      JNPT_SCRIPT_RUNNER_PLAETZE: \"8\"\n", fmt.Sprintf("      JNPT_SCRIPT_RUNNER_PLAETZE: \"%d\"\n", n), 2)
 	e.genau("    cpu_shares: 512\n", fmt.Sprintf("    cpu_shares: %d\n", CPUShares(n)), 1)
 
@@ -241,6 +294,9 @@ func Erzeuge(vorlage []byte, w Wahl) ([]byte, error) {
 	}
 	e.abschnitt(depsAnfang, depsEnde, depsAnfang+deps.String())
 	e.abschnitt(ersterPlatz, abholer, dienste.String())
+	if speicher != contract.DefaultSpeicherMiB {
+		e.genau("/work:size=64m,", fmt.Sprintf("/work:size=%dm,", work), n)
+	}
 	if e.err != nil {
 		return nil, e.err
 	}
