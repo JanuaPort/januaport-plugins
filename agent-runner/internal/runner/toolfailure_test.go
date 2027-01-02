@@ -121,7 +121,15 @@ func TestToolFailureEndsRunAtAdapter(t *testing.T) {
 				if !strings.Contains(string(out), `"detail":"tools"`) || !strings.Contains(string(out), toolsSentence) {
 					t.Fatal("Detail oder fester Satz fehlt: " + string(out))
 				}
-				for _, leak := range []string{"fertig", "config_error", secret, "SECRET"} {
+				// #2394: Der Text des Modells geht als eigener Block mit, hinter dem festen Satz.
+				var answer struct{ Content []struct{ Text string } }
+				if json.Unmarshal(out, &answer) != nil || len(answer.Content) != 2 || answer.Content[0].Text != toolsSentence || answer.Content[1].Text != "fertig" {
+					t.Fatal("Bericht fehlt oder steht an falscher Stelle: " + string(out))
+				}
+				if strings.Contains(logs.String(), "fertig") {
+					t.Fatal("Bericht im Protokoll: " + logs.String())
+				}
+				for _, leak := range []string{"config_error", secret, "SECRET"} {
 					if strings.Contains(string(out), leak) || strings.Contains(logs.String(), leak) {
 						t.Fatalf("Inhalt %q in Antwort oder Protokoll: %s %s", leak, out, logs.String())
 					}

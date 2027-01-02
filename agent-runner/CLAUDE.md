@@ -212,8 +212,9 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   gefunden“ als Fehler und antwortet richtig; der Lauf wird rot, sichtbar und
   wiederholbar) und Rest-Grün (ein früher gescheiterter Schreibaufruf mit danach
   erfolgreichem Lesen, ebenso ein Lauf ohne Aufruf bleibt `ok`; das erkennt nur eine
-  Inhaltsprüfung, die es nicht gibt). Wie bei jedem Ende außer `ok` ersetzt der feste
-  Satz den Modelltext. Contract 1 und die Ende-Klassen bleiben; ein älterer Kern
+  Inhaltsprüfung, die es nicht gibt). Der feste Satz steht
+  im ersten Block, der Text des Modells folgt nur hier als zweiter (`result` in `contract.go`,
+  JanuaPort/januaport#2394); bei jedem anderen Ende außer `ok` fällt er weg. Contract 1 und die Ende-Klassen bleiben; ein älterer Kern
   kennt das Detail `tools` nicht, behält aber das Ende `error`, also nie Grün.
 - Anbieterfehler und leere Eingabe (JanuaPort/januaport#1650): Ein Agent-Schritt mit
   leerer Eingabe erzeugte eine leere erste Nutzernachricht, Anthropic antwortete 400.

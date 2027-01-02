@@ -129,7 +129,7 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		record.CacheWriteTokens += response.Cache.Write
 		if response.Stop == "end_turn" && len(response.Calls) == 0 {
 			if lastStepFailed {
-				return finish("error", "tools", "")
+				return finish("error", "tools", response.Text)
 			}
 			return finish("ok", "", response.Text)
 		}

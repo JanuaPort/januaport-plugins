@@ -269,9 +269,19 @@ func TestAllResultGoldens(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		got, _ := json.Marshal(result(tc.end, tc.detail, secret, 1))
+		text := secret
+		if tc.file == "tools" {
+			text = " \n" // ohne Text des Modells kein Bericht (#2394)
+		}
+		got, _ := json.Marshal(result(tc.end, tc.detail, text, 1))
 		equalJSON(t, got, b)
 	}
+	bericht, e := os.ReadFile("../../contract/proposed/run_agent_response_tools_bericht.json")
+	if e != nil {
+		t.Fatal(e)
+	}
+	mitBericht, _ := json.Marshal(result("error", "tools", "Zwei Rechnungen sind berichtigt; das Storno wartet auf Freigabe.", 1))
+	equalJSON(t, mitBericht, bericht)
 	got, _ := json.Marshal(result("ok", "", "Drei Rechnungen geprüft; eine weicht von der Bestellung ab.", 4))
 	equalJSON(t, got, golden(t, "run_agent_response_ok.json"))
 }
