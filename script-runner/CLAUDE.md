@@ -225,8 +225,10 @@ ohne Vorschlag entscheidet der Header. Beide liegen unter der technischen
 Metadaten-Ersatzwert `contract.DefaultWallS` (25 s); `HasTimeout` unterscheidet
 ihn von einer ausdrücklich gesetzten Manifestgrenze. Nur diese begrenzt den
 Lauf zusätzlich zur Kopfzeile und `JNPT_SCRIPT_RUNNER_MAX_WALL_S`.
-Ohne `timeout_s` meldet der Läufer 25 s; längere Läufe wählt der Aufrufer ausdrücklich.
-Dafür dient `start_script_run(wall_s=…)`. Der synchrone Kern-Weg behandelt
+Ohne `timeout_s` meldet der Läufer 25 s und `timeout_default: true`
+(JanuaPort/januaport#2378, `ScriptMeta.TimeoutDefault` = `!HasTimeout`). Daran erkennt das Gateway, dass niemand
+gewählt hat; eine gesetzte 25 trägt das Feld nicht. Längere Läufe im Chat wählt der Aufrufer mit
+`start_script_run(wall_s=…)`. Der direkte Aufruf behandelt
 das Werkzeug-Metadatum als ausdrückliche Wahl; die technische Decke als
 Ersatzwert würde daher an Freigabe oder Anlagenobergrenze scheitern.
 Das optionale Feld akzeptiert ausschließlich ganze Sekunden in 1..86400;
