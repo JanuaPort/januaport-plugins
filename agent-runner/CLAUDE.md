@@ -214,8 +214,11 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   erfolgreichem Lesen, ebenso ein Lauf ohne Aufruf bleibt `ok`; das erkennt nur eine
   Inhaltsprüfung, die es nicht gibt). Der feste Satz steht
   im ersten Block, der Text des Modells folgt nur hier als zweiter (`result` in `contract.go`,
-  JanuaPort/januaport#2394); bei jedem anderen Ende außer `ok` fällt er weg. Contract 1 und die Ende-Klassen bleiben; ein älterer Kern
+  JanuaPort/januaport#2394); bei jedem anderen Ende außer `ok` und `freigabe` fällt er weg. Contract 1 und die Ende-Klassen bleiben; ein älterer Kern
   kennt das Detail `tools` nicht, behält aber das Ende `error`, also nie Grün.
+- Ende `freigabe` (JanuaPort/januaport#2394): Hingen die Fehler des letzten Schritts nur an wartenden
+  Freigaben (`wartetAufFreigabe` in `contract.go`: isError und genau `{"wartet": true}`), endet der Lauf so statt
+  `error/tools`. Ein echter Fehler im selben Schritt geht vor. Kein Detail. Tests: `freigabe_test.go`.
 - Anbieterfehler und leere Eingabe (JanuaPort/januaport#1650): Ein Agent-Schritt mit
   leerer Eingabe erzeugte eine leere erste Nutzernachricht, Anthropic antwortete 400.
   `loop.go` prüft `strings.TrimSpace(input) == ""` vor Sitzung und Modellaufruf, für beide
