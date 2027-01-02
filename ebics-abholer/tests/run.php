@@ -473,6 +473,104 @@ pruefe('Ein Leerlauf bleibt ein Leerlauf (Reihenfolge der Zweige)', function () 
     gleich(0, ebicsExitCode('EbicsApi\\Ebics\\Exceptions\\NoDownloadDataAvailableException', '090005'));
 });
 
+// ── 6a. Verbindungsabbruch: neue Versuche (JanuaPort/januaport#2386) ────────
+
+echo "\nVerbindungsabbruch\n";
+
+/** Faehrt ebicsMitNeuenVersuchen ohne zu warten; liefert Pausen, Meldungen, Versuche, Ausgang. */
+function versuche(callable $versuch): array
+{
+    $lauf = ['versuche' => 0, 'pausen' => [], 'meldungen' => [], 'fehler' => null];
+    try {
+        ebicsMitNeuenVersuchen(
+            function () use ($versuch, &$lauf): void {
+                $versuch(++$lauf['versuche']);
+            },
+            function (int $sekunden) use (&$lauf): void {
+                $lauf['pausen'][] = $sekunden;
+            },
+            function (string $meldung) use (&$lauf): void {
+                $lauf['meldungen'][] = $meldung;
+            }
+        );
+    } catch (Throwable $e) {
+        $lauf['fehler'] = $e;
+    }
+    return $lauf;
+}
+
+pruefe('Abgerissene Verbindung: der zweite Versuch gelingt', function () {
+    $lauf = versuche(function (int $nr): void {
+        if ($nr === 1) {
+            throw new EbicsVerbindungsFehler(56);
+        }
+    });
+    gleich(null, $lauf['fehler'], 'der Lauf gelingt');
+    gleich(2, $lauf['versuche'], 'Versuche');
+    gleich([15], $lauf['pausen'], 'Pausen');
+    gleich(1, count($lauf['meldungen']), 'der Abbruch steht im Protokoll');
+    wahr(str_contains($lauf['meldungen'][0], 'Versuch 1 von 4'), 'mit Zaehler: ' . $lauf['meldungen'][0]);
+});
+
+pruefe('Bleibt die Verbindung weg: vier Versuche mit wachsendem Abstand, dann Exit 2', function () {
+    $lauf = versuche(fn() => throw new EbicsVerbindungsFehler(7));
+    gleich(4, $lauf['versuche'], 'Versuche');
+    gleich([15, 60, 180], $lauf['pausen'], 'Pausen');
+    gleich(EbicsVerbindungsFehler::class, get_class($lauf['fehler']), 'Fehlerklasse');
+    gleich(2, ebicsExitCode(get_class($lauf['fehler']), null), 'Exit wie bisher');
+});
+
+pruefe('Die Pausen passen in die Frist des systemd-Dienstes', function () {
+    // Dieselben 600 s stehen als TimeoutStartSec in ebics-abholer.service; die Datei
+    // liegt nicht im Image, darum prueft tests/image.sh den Gleichstand.
+    $laengstens = array_sum(EBICS_VERSUCH_PAUSEN) + (count(EBICS_VERSUCH_PAUSEN) + 1) * EBICS_ANFRAGE_FRIST;
+    wahr($laengstens < 600, "$laengstens s passen nicht in 600 s");
+});
+
+pruefe('⚠️ Antwort der Bank mit Fehlercode: KEIN zweiter Versuch (Sperrgefahr)', function () {
+    $lauf = versuche(fn() => throw new RuntimeException('Bank-Code 061001'));
+    gleich(1, $lauf['versuche'], 'Versuche');
+    gleich([], $lauf['pausen'], 'Pausen');
+    gleich(RuntimeException::class, get_class($lauf['fehler']), 'der Fehler kommt unveraendert durch');
+});
+
+pruefe('⚠️ Erst Abbruch, dann Fehlercode: danach kein weiterer Versuch', function () {
+    $lauf = versuche(fn(int $nr) => throw ($nr === 1 ? new EbicsVerbindungsFehler(56) : new RuntimeException('Bank')));
+    gleich(2, $lauf['versuche'], 'Versuche');
+});
+
+pruefe('Was als Verbindungsabbruch zaehlt', function () {
+    foreach ([6, 7, 35, 52, 55, 56] as $nr) {
+        wahr(ebicsIstVerbindungsabbruch($nr, true), "cURL $nr zaehlt");
+    }
+    wahr(ebicsIstVerbindungsabbruch(28, false), 'Zeitablauf beim Verbinden zaehlt');
+    wahr(!ebicsIstVerbindungsabbruch(28, true), 'Zeitablauf beim Warten auf die Antwort zaehlt nicht');
+    // 22: HTTP-Fehlerstatus, 51/60: Zertifikat der Gegenstelle nicht pruefbar.
+    foreach ([0, 22, 51, 60, 99] as $nr) {
+        wahr(!ebicsIstVerbindungsabbruch($nr, false), "cURL $nr zaehlt nicht");
+    }
+});
+
+pruefe('Abbruch vor der Quittung bleibt ein Verbindungsfehler (neuer Versuch erlaubt)', function () {
+    $abbruch = new EbicsVerbindungsFehler(56);
+    gleich($abbruch, ebicsFehlerNachAbbruch($abbruch, null, null));
+});
+
+pruefe('⚠️ Abbruch bei der Quittung: kein neuer Versuch, die Meldung nennt die Dateien', function () {
+    $fehler = ebicsFehlerNachAbbruch(new EbicsVerbindungsFehler(56), ['/ablage/camt053-2027-01-02-01.xml'], null);
+    wahr(!($fehler instanceof EbicsVerbindungsFehler), 'loest keinen neuen Versuch aus');
+    gleich(2, ebicsExitCode(get_class($fehler), null), 'Exit 2');
+    wahr(str_contains($fehler->getMessage(), 'camt053-2027-01-02-01.xml'), 'Dateiname steht drin');
+    wahr(!str_contains($fehler->getMessage(), '/ablage/'), 'ohne Pfad');
+});
+
+pruefe('⚠️ Nicht abgelegt und Quittung abgebrochen: Exit 3, ohne falsche Zusage einer Quittung', function () {
+    $fehler = ebicsFehlerNachAbbruch(new EbicsVerbindungsFehler(56), null, new RuntimeException('Platte voll'));
+    gleich(3, ebicsExitCode(get_class($fehler), null), 'Exit 3');
+    wahr(str_contains($fehler->getMessage(), 'Platte voll'), 'Ursache steht drin');
+    wahr(!str_contains($fehler->getMessage(), 'NEGATIV quittiert'), 'behauptet keine Quittung');
+});
+
 // ── 7. Protokollzeile — nie Kontodaten ──────────────────────────────────────
 
 echo "\nProtokollzeile\n";
@@ -772,7 +870,7 @@ pruefe('Der Erstabruf bleibt erlaubt, solange keine Bankschluessel da sind', fun
 
 echo "\nWaechter (Scope-Grenzen und Geheimnis-Disziplin)\n";
 
-$alleSkripte = ['logik.php', 'start.php', 'version.php', 'init.php', 'hpb.php', 'letter.php', 'fetch.php'];
+$alleSkripte = ['logik.php', 'start.php', 'version.php', 'init.php', 'hpb.php', 'letter.php', 'fetch.php', 'verbindung.php'];
 
 pruefe('⚠️ NUR ABHOLEN: kein Skript kann etwas einreichen', function () use ($alleSkripte) {
     // Scope-Grenze aus #549. Bankseitig soll der Teilnehmer ohnehin nur

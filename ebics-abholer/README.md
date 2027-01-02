@@ -146,13 +146,19 @@ Die einzige Naht ist ein **gemeinsames Verzeichnis**:
   schlicht nichts, und genau das ist Exit 0 (Erfolg), keine Störung. Ein
   Alarm, der jeden stillen Sonntag rot färbt, erzieht dazu, rote Meldungen zu
   ignorieren.
+- **Abgebrochene Verbindung:** Kommt die Verbindung zur Bank nicht zustande oder
+  reißt sie ab, versucht es derselbe Lauf bis zu dreimal neu, nach 15, 60 und
+  180 Sekunden. Erst danach endet er mit Exit `2`. Antwortet die Bank mit einem
+  Fehlercode, gibt es **keinen** neuen Versuch: Wiederholte Anmeldefehler können
+  den Zugang sperren. Reißt die Verbindung erst bei der Quittung ab, liegen die
+  Auszüge schon in der Ablage; der Lauf nennt sie und endet mit Exit `2`.
 - **Exit-Codes von `fetch.php`:**
 
   | Code | Bedeutung |
   |---|---|
   | `0` | abgeholt · oder die Bank hatte nichts Neues |
   | `1` | Konfiguration/Umgebung unbrauchbar — nichts abgerufen |
-  | `2` | echter Fehler bei Bank, Netz oder Protokoll |
+  | `2` | echter Fehler bei Bank, Netz oder Protokoll; bei abgebrochener Verbindung erst nach vier Versuchen |
   | `3` | abgerufen, aber **nicht abgelegt** — auch bei nicht lesbarem ZIP-Eintrag (negativ quittiert — die Bank behält die Daten, der nächste Lauf holt sie erneut) |
   | `4` | Bankschlüssel passen nicht mehr (EBICS `091008`) — nichts abgerufen, nichts quittiert |
 
