@@ -213,8 +213,20 @@ func TestAusserhalbDesProfils(t *testing.T) {
 			t.Fatal(line)
 		}
 	})
-	t.Run("direkt weist die ganze Antwort ab", func(t *testing.T) {
-		f := &fakeCore{list: grosseListe(250), model: skript("anthropic", []modellAufruf{suche, {"admin_geheim", `{}`}})}
+	// Das Modell sieht nicht mehr alle Namen: Ein Tippfehler darf keinen langen Lauf kosten.
+	for _, p := range protokoll {
+		t.Run("direkt, der Lauf geht weiter/"+p, func(t *testing.T) {
+			f := &fakeCore{list: grosseListe(250), model: skript(p, []modellAufruf{suche, {"admin_geheim", `{}`}}, []modellAufruf{aufruf})}
+			out, line := laufe(t, p, f, nil)
+			end(t, out, "ok", 3)
+			if f.calls != 1 || line["tool_calls"] != float64(1) || strings.Contains(jsonText(line), "admin_geheim") ||
+				!strings.Contains(jsonText(f.requests[1]), "gibt es in diesem Lauf nicht") {
+				t.Fatal(line)
+			}
+		})
+	}
+	t.Run("kein gültiger Name weist die ganze Antwort ab", func(t *testing.T) {
+		f := &fakeCore{list: grosseListe(250), model: skript("anthropic", []modellAufruf{suche, {"x y", `{}`}})}
 		out, _ := laufe(t, "anthropic", f, nil)
 		end(t, out, "error", 1)
 		if f.calls != 0 || len(f.requests) != 1 {

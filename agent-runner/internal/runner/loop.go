@@ -143,7 +143,9 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		for _, b := range response.Calls {
 			known := allowed[b.Name]
 			if lader != nil {
-				known = lader.zulaessig(b.Name)
+				// Das Modell sieht nicht alle Namen. Einen unbekannten beantwortet loese, der Kern
+				// wird nicht gerufen; nur die Form muss stimmen, der Name steht danach in der Historie.
+				known = toolName.MatchString(b.Name)
 			}
 			if !known || ids[b.ID] {
 				return finish("error", "rejected", "")

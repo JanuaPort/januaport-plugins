@@ -51,7 +51,8 @@ OpenAI-Format braucht JanuaPort mit `model.protocol` (Version folgt); ein älter
 - **Nie ungesehen ausgeführt:** Kennt das Modell die Beschreibung noch nicht, bekommt es sie, der Kern wird nicht
   gerufen. Das gilt auch für einen Aufruf in derselben Antwort wie die Suche (`schrittFertig`).
 - **Rechte prüft allein der Kern.** Der Katalog enthält nur, was `tools/list` des Laufs nannte. Ein Name außerhalb
-  ergibt über `werkzeug_aufrufen` einen Fehlertext, direkt auf oberster Ebene weist er die ganze Antwort ab.
+  ergibt direkt wie über `werkzeug_aufrufen` einen Fehlertext, der Lauf geht weiter: Das Modell sieht nicht alle
+  Namen, ein Tippfehler soll keinen langen Lauf kosten. Bis 200 Werkzeuge weist er weiter die ganze Antwort ab.
 - **Suche ohne Suchwort** nennt alle Namen des Laufs, ohne Beschreibung: So findet das Modell auch, was keine Suche
   trifft. Synonymlisten gibt es bewusst nicht. Ein Name aus der Liste gilt noch nicht als bekannt.
 - **Zählung:** Suche und Beschreibung kosten einen Schritt, aber keinen Werkzeugaufruf. Protokoll und `tools` nennen

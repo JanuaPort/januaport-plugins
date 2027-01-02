@@ -114,15 +114,6 @@ func eigeneAntwort(text string, fehler bool) *antwort {
 	return &antwort{raw: raw, fehler: fehler}
 }
 
-// zulaessig prüft einen Namen auf oberster Ebene, vor jeder Ausführung der Antwort.
-func (n *nachlader) zulaessig(name string) bool {
-	if name == suchenName || name == aufrufenName {
-		return true
-	}
-	_, ok := n.katalog.tools[name]
-	return ok
-}
-
 // loese liefert den Aufruf für den Kern oder eine eigene Antwort.
 func (n *nachlader) loese(c toolCall) (toolCall, *antwort) {
 	switch c.Name {
