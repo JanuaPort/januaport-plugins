@@ -519,3 +519,37 @@ func TestLoopProgrammaticCallerRejected(t *testing.T) {
 		t.Fatalf("calls %d: %s", f.calls, got)
 	}
 }
+
+// JanuaPort/januaport#2393: Höchstens vier Marken je Anfrage (Grenze des Anbieters), und die
+// Container-Zeile nennt die Zwischenspeicher-Tokens als Summe über alle Antworten.
+func TestHistoryCacheOnTheWireAndInLog(t *testing.T) {
+	f := &fakeCore{model: func(w http.ResponseWriter, r *http.Request, n int) {
+		content, stop := `[{"type":"tool_use","id":"call_`+fmt.Sprint(n)+`","name":"erp_list_things","input":{"q":"`+secret+`"}}]`, "tool_use"
+		if n == 4 {
+			content, stop = `[{"type":"text","text":"fertig"}]`, "end_turn"
+		}
+		usage := fmt.Sprintf(`{"cache_read_input_tokens":%d,"cache_creation_input_tokens":7}`, (n-1)*100)
+		if n == 3 {
+			usage = `{"cache_read_input_tokens":"viel","cache_creation_input_tokens":-5}`
+		}
+		_, _ = fmt.Fprintf(w, `{"response":{"content":%s,"stop_reason":%q,"usage":%s},"usage":{"tokens_in":1,"tokens_out":1}}`, content, stop, usage)
+	}}
+	r, _, logs := setup(t, f)
+	invoke(t, r, context.Background(), requestFixture(t), nil)
+	if len(f.requests) != 4 {
+		t.Fatalf("%d Anfragen", len(f.requests))
+	}
+	for i, body := range f.requests {
+		raw, _ := json.Marshal(body)
+		if got, want := strings.Count(string(raw), `"cache_control"`), min(3+i, 4); got != want {
+			t.Fatalf("Anfrage %d: %d Marken, erwartet %d", i+1, got, want)
+		}
+	}
+	var log map[string]any
+	if json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &log) != nil {
+		t.Fatal(logs.String())
+	}
+	if log["end"] != "ok" || log["cache_read_tokens"] != float64(400) || log["cache_write_tokens"] != float64(21) {
+		t.Fatal(logs.String())
+	}
+}

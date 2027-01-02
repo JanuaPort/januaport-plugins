@@ -46,6 +46,7 @@ type turn struct {
 	Text, Stop string
 	Calls      []toolCall
 	TokensOut  int
+	Cache      cacheUsage
 	// Nur bei einem Modellfehler gesetzt, nur für die Container-Zeile (#1650).
 	ProviderStatus int
 	// Nur bei einem abgewiesenen Responses-Item, nur für die Container-Zeile (#1846).
@@ -93,7 +94,7 @@ type anthropicConversation struct{ request anthropic.Request }
 
 func (c *anthropicConversation) next(ctx context.Context, r *Runner, client *http.Client, maxTokens int) (turn, string, string) {
 	c.request.MaxTokens = maxTokens
-	response, end, detail := r.model(ctx, client, c.request)
+	response, end, detail := r.model(ctx, client, c.request.WithHistoryCache())
 	if end != "" {
 		return turn{ProviderStatus: response.ProviderStatus}, end, detail
 	}
@@ -106,7 +107,7 @@ func (c *anthropicConversation) next(ctx context.Context, r *Runner, client *htt
 	if json.Unmarshal(response.Content, &blocks) != nil {
 		return turn{}, "error", "gateway"
 	}
-	out := turn{Stop: response.StopReason, TokensOut: response.TokensOut}
+	out := turn{Stop: response.StopReason, TokensOut: response.TokensOut, Cache: response.Cache}
 	var text strings.Builder
 	for _, b := range blocks {
 		if b.Type == "text" {

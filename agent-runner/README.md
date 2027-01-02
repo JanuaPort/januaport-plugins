@@ -196,7 +196,8 @@ Anbieterfehlermeldung sieht der Läufer nicht, der Kern gibt ihn nicht weiter.
 Ein Werkzeug-Fehler (`isError`, auch ungültiges JSON) geht als Daten an das Modell,
 das sich erholen darf. Endet das Modell, und im letzten Werkzeug-Schritt scheiterte
 mindestens ein Aufruf, endet der Lauf `error/tools`: Der Lauf gilt nicht als
-erfolgreich, und eine Kette, die ihn aufgerufen hat, stoppt. Ein Lauf ohne Aufruf
+erfolgreich, und eine Kette, die ihn aufgerufen hat, stoppt. Der Bericht des Modells
+geht trotzdem an den Kern, getrennt vom festen Satz. Ein Lauf ohne Aufruf
 und ein Fehler mit erfolgreichem Folgeschritt bleiben `ok`. Bei `limit` nennt der
 feste Satz die Grenze (Schritte, Werkzeug-Aufrufe, Tokens, Laufzeit, Anbieterfilter).
 

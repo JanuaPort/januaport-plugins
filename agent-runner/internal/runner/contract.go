@@ -127,8 +127,14 @@ func result(end, detail, text string, steps int) *mcp.CallToolResult {
 	if detail != "" {
 		meta["detail"] = detail
 	}
+	content := []mcp.Content{&mcp.TextContent{Text: text}}
 	if end != "ok" {
-		text = fixedMessage(end, detail)
+		content = []mcp.Content{&mcp.TextContent{Text: fixedMessage(end, detail)}}
+		// Nur hier hat das Modell regulär geendet. Sein Bericht steht im zweiten Block: Ein Kern, der
+		// ihn nicht kennt, ersetzt den ganzen Inhalt durch seinen Satz (#2394).
+		if end == "error" && detail == "tools" && strings.TrimSpace(text) != "" {
+			content = append(content, &mcp.TextContent{Text: text})
+		}
 	}
-	return &mcp.CallToolResult{Meta: mcp.Meta{"januaport.ai/run": meta}, Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: end != "ok"}
+	return &mcp.CallToolResult{Meta: mcp.Meta{"januaport.ai/run": meta}, Content: content, IsError: end != "ok"}
 }

@@ -51,7 +51,8 @@ Umgebungsproxy-Nutzung. Der runtime-key bleibt auf Weg A.
 `model_request.json` ist eine akzeptierte Messages-Anfrage und wird im Test
 verlustfrei dekodiert/enkodiert. Die produktive Anfrage ergänzt die explizit
 geforderten Cache-Marken: System als Textblock mit `cache_control`, Marke
-am letzten Werkzeug. Das Golden bleibt als gültiges Beispiel unverändert.
+am letzten Werkzeug und je eine am letzten Block der letzten zwei
+Nutzer-Nachrichten (#2393). Das Golden bleibt als gültiges Beispiel unverändert.
 
 Anthropic — oberste zulässige Felder: `messages`, `system`, `tools`, `tool_choice`,
 `max_tokens`, `temperature`, `top_p`, `top_k`, `stop_sequences`, `thinking`,
@@ -184,6 +185,7 @@ Die Ende-Vorschläge stehen ebenfalls in `proposed/`:
 | `run_agent_response_revoked.json` | revoked |
 | `run_agent_response_error.json` | error / gateway |
 | `run_agent_response_tools.json` | error / tools (letzter Werkzeug-Schritt gescheitert, JanuaPort/januaport#1338) |
+| `run_agent_response_tools_bericht.json` | error / tools mit dem Bericht des Modells als zweitem Block (JanuaPort/januaport#2394) |
 | `run_log_ok.json` | Inhaltfreies Lauf-Protokoll, Dauer für Vergleich auf 0 gesetzt |
 
 Fehler-Ergebnisse tragen `isError: true`, `steps` und optional `detail`.
@@ -217,6 +219,12 @@ Lesen); beides lässt sich nur mit einer Inhaltsprüfung unterscheiden. Contract
 die Ende-Klassen bleiben. Ein älterer Kern kennt das Detail nicht, lässt es weg
 und behält `error`, also nie Grün; ein älterer Läufer verhält sich
 wie bisher.
+
+Bericht trotz Werkzeug-Fehler (JanuaPort/januaport#2394): Nur bei `error/tools` hat das
+Modell regulär geendet. Sein Text folgt dann als zweiter Textblock, der erste bleibt der
+feste Satz. Ohne Text bleibt es bei einem Block. Ein Kern ohne diese Lesart ersetzt den
+ganzen Inhalt durch seinen Satz, ein älterer Läufer schickt nur den ersten Block. Jedes
+andere Ende trägt nie Modelltext.
 
 Feste Sätze je Detail (JanuaPort/januaport#1335): Bei `limit` nennt der Satz die
 Grenze, bei `error/tools` den Werkzeug-Fehler; das Detail selbst steht nie im Satz.

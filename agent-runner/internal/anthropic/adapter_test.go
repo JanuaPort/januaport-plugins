@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -195,5 +196,73 @@ func TestToolResultStructuredContent(t *testing.T) {
 				t.Fatalf("%s", b)
 			}
 		})
+	}
+}
+
+// cacheMarks nennt die Stellen mit Marke: "tools", "system" oder "messages[i]".
+func cacheMarks(t *testing.T, r Request) []string {
+	t.Helper()
+	marks := []string{}
+	for _, tool := range r.Tools {
+		if tool.CacheControl != nil {
+			marks = append(marks, "tools")
+		}
+	}
+	if strings.Contains(string(r.System), "cache_control") {
+		marks = append(marks, "system")
+	}
+	for i, m := range r.Messages {
+		var blocks []map[string]json.RawMessage
+		_ = json.Unmarshal(m.Content, &blocks)
+		for j, b := range blocks {
+			if b["cache_control"] == nil {
+				continue
+			}
+			if j != len(blocks)-1 || string(b["cache_control"]) != `{"type":"ephemeral"}` {
+				t.Fatalf("Marke an falscher Stelle: %s", m.Content)
+			}
+			marks = append(marks, fmt.Sprintf("messages[%d]", i))
+		}
+	}
+	return marks
+}
+
+// JanuaPort/januaport#2393: Die Marke wandert mit, die vorige bleibt als Lesestelle stehen.
+func TestHistoryCacheMarksMove(t *testing.T) {
+	r := NewRequest("s", "i", []Tool{{Name: "a", InputSchema: json.RawMessage(`{}`)}, {Name: "b", InputSchema: json.RawMessage(`{}`)}}, 1024)
+	want := [][]string{
+		{"tools", "system", "messages[0]"},
+		{"tools", "system", "messages[0]", "messages[2]"},
+		{"tools", "system", "messages[2]", "messages[4]"},
+		{"tools", "system", "messages[4]", "messages[6]"},
+	}
+	for step, marks := range want {
+		before, _ := json.Marshal(r)
+		sent := r.WithHistoryCache()
+		if got := cacheMarks(t, sent); !reflect.DeepEqual(got, marks) {
+			t.Fatalf("Schritt %d: %v, erwartet %v", step+1, got, marks)
+		}
+		if b, _ := json.Marshal(sent); Validate(b) != nil {
+			t.Fatalf("Schritt %d: eigene Prüfung lehnt ab: %s", step+1, b)
+		}
+		if after, _ := json.Marshal(r); string(after) != string(before) {
+			t.Fatalf("Schritt %d: die Historie selbst wurde verändert", step+1)
+		}
+		thinking := json.RawMessage(`[{"type":"thinking","thinking":"","signature":"  s==  "},{"type":"tool_use","id":"one","name":"a","input":{}},{"type":"tool_use","id":"two","name":"b","input":{}}]`)
+		one, two := ToolResult("one", json.RawMessage(`{"content":[]}`)), ToolResult("two", json.RawMessage(`{"content":[]}`))
+		r.Messages = append(r.Messages, Message{Role: "assistant", Content: thinking},
+			Message{Role: "user", Content: json.RawMessage("[" + string(one) + "," + string(two) + "]")})
+	}
+	sent := r.WithHistoryCache()
+	for i := 1; i < len(sent.Messages); i += 2 {
+		if string(sent.Messages[i].Content) != string(r.Messages[i].Content) {
+			t.Fatal("Antwort des Modells verändert")
+		}
+	}
+}
+
+func TestHistoryCacheWithoutTools(t *testing.T) {
+	if got := cacheMarks(t, NewRequest("s", "i", nil, 1024).WithHistoryCache()); !reflect.DeepEqual(got, []string{"system", "messages[0]"}) {
+		t.Fatal(got)
 	}
 }
