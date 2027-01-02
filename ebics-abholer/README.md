@@ -152,6 +152,9 @@ Die einzige Naht ist ein **gemeinsames Verzeichnis**:
   Fehlercode, gibt es **keinen** neuen Versuch: Wiederholte Anmeldefehler können
   den Zugang sperren. Reißt die Verbindung erst bei der Quittung ab, liegen die
   Auszüge schon in der Ablage; der Lauf nennt sie und endet mit Exit `2`.
+  Ein Lauf kann dadurch einige Minuten dauern. Vor einem Abruf von Hand mit
+  `systemctl status ebics-abholer` nachsehen, ob er noch läuft, sonst holen zwei
+  Läufe dieselben Auszüge.
 - **Exit-Codes von `fetch.php`:**
 
   | Code | Bedeutung |
