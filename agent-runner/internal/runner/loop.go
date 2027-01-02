@@ -125,6 +125,8 @@ func (r *Runner) run(parent context.Context, a Arguments, token string) (out *mc
 		// Count the core envelope's usage, including answers that use tools.
 		// Missing usage is zero; negative usage must never replenish the budget.
 		remainingTokensOut -= max(0, response.TokensOut)
+		record.CacheReadTokens += response.Cache.Read
+		record.CacheWriteTokens += response.Cache.Write
 		if response.Stop == "end_turn" && len(response.Calls) == 0 {
 			if lastStepFailed {
 				return finish("error", "tools", "")

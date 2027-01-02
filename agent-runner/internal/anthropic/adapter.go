@@ -35,11 +35,48 @@ func NewRequest(instructions, input string, tools []Tool, maxTokens int) Request
 	system, _ := json.Marshal([]any{map[string]any{"type": "text", "text": instructions, "cache_control": map[string]string{"type": "ephemeral"}}})
 	content, _ := json.Marshal(input)
 	// Anthropic permits at most four cache breakpoints. The last tool caches
-	// the entire tool prefix; the system is the second breakpoint.
+	// the entire tool prefix; the system is the second breakpoint. The other two
+	// belong to WithHistoryCache.
 	if len(tools) > 0 {
 		tools[len(tools)-1].CacheControl = map[string]string{"type": "ephemeral"}
 	}
 	return Request{Messages: []Message{{Role: "user", Content: content}}, System: system, Tools: tools, MaxTokens: maxTokens}
+}
+
+// WithHistoryCache returns the request with a cache breakpoint on the last two user
+// messages (JanuaPort/januaport#2393). The newest one writes the history so far, the one
+// before is where the previous step wrote: naming it keeps the read independent of how
+// many blocks a step appended. The history itself stays unmarked, so old breakpoints
+// never pile up past the limit of four.
+func (r Request) WithHistoryCache() Request {
+	r.Messages = append([]Message(nil), r.Messages...)
+	marked := 0
+	for i := len(r.Messages) - 1; i >= 0 && marked < 2; i-- {
+		if r.Messages[i].Role == "user" {
+			r.Messages[i].Content = markLastBlock(r.Messages[i].Content)
+			marked++
+		}
+	}
+	return r
+}
+
+func markLastBlock(content json.RawMessage) json.RawMessage {
+	var blocks []json.RawMessage
+	var text string
+	if json.Unmarshal(content, &text) == nil {
+		block, _ := json.Marshal(map[string]string{"type": "text", "text": text})
+		blocks = []json.RawMessage{block}
+	} else if json.Unmarshal(content, &blocks) != nil || len(blocks) == 0 {
+		return content
+	}
+	var last map[string]json.RawMessage
+	if json.Unmarshal(blocks[len(blocks)-1], &last) != nil {
+		return content
+	}
+	last["cache_control"] = json.RawMessage(`{"type":"ephemeral"}`)
+	blocks[len(blocks)-1], _ = json.Marshal(last)
+	marked, _ := json.Marshal(blocks)
+	return marked
 }
 
 func only(m map[string]json.RawMessage, names string) bool {

@@ -82,8 +82,29 @@ type modelResponse struct {
 	Content    json.RawMessage `json:"content"`
 	StopReason string          `json:"stop_reason"`
 	TokensOut  int             `json:"-"`
+	Cache      cacheUsage      `json:"-"`
 	// Nur bei einem Anbieterfehler gesetzt, siehe modelEnvelope.ProviderStatus.
 	ProviderStatus int `json:"-"`
+}
+
+// cacheUsage sind die Zwischenspeicher-Tokens einer Antwort von Claude (#2393), nur für die
+// Container-Zeile. Grenzen und Tagesdeckel rechnet der Kern, dort zählen sie voll mit.
+type cacheUsage struct{ Read, Write int }
+
+// readCacheUsage ist nachsichtig: Eine fehlende oder unlesbare Zahl ist 0 und beendet nie den Lauf.
+func readCacheUsage(response json.RawMessage) cacheUsage {
+	var r struct {
+		Usage map[string]json.RawMessage `json:"usage"`
+	}
+	_ = json.Unmarshal(response, &r)
+	count := func(field string) int {
+		var n int
+		if json.Unmarshal(r.Usage[field], &n) != nil {
+			return 0
+		}
+		return max(0, n)
+	}
+	return cacheUsage{Read: count("cache_read_input_tokens"), Write: count("cache_creation_input_tokens")}
 }
 
 type openAIResponse struct {
@@ -129,6 +150,7 @@ func (r *Runner) model(ctx context.Context, c *http.Client, request anthropic.Re
 		return response, "error", "gateway"
 	}
 	response.TokensOut = raw.Usage.TokensOut
+	response.Cache = readCacheUsage(raw.Response)
 	return response, "", ""
 }
 

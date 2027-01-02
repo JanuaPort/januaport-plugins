@@ -139,8 +139,13 @@ Lauf-Token an derselben Betreiberadresse `JNPT_GATEWAY_URL`.
   script-runner, kein externes Ausgangsnetz.
 - Der script-runner enthält Python/Git; dieses Image nutzt distroless/static.
   Der Healthcheck wird vom eigenen Binary ausgeführt.
-- Nur Anthropic: Cache-Breakpoint am letzten Werkzeug (deckt die Werkzeugliste ab) und am
-  System; damit bleiben auch große Werkzeuglisten unter vier Breakpoints.
+- Nur Anthropic, alle vier erlaubten Cache-Breakpoints (Grenze bei Anthropic und Bedrock): letztes Werkzeug
+  (deckt die Werkzeugliste ab), System und der letzte Block der letzten zwei Nutzer-Nachrichten (#2393,
+  `WithHistoryCache`). Die neuere Marke schreibt den Verlauf, die ältere liest, was der vorige Schritt schrieb: Der
+  Anbieter sucht nur rund 20 Blöcke zurück, viele parallele Aufrufe lägen sonst außerhalb. Die Marken entstehen nur
+  in der gesendeten Kopie, nie in der Historie. Eine fünfte Marke wäre ein 400.
+- `cache_read_tokens` und `cache_write_tokens` stehen nur in der Container-Zeile (Summe des Laufs, aus `usage` der
+  Anbieter-Antwort). Grenzen und Tagesdeckel rechnet der Kern, dort zählen diese Tokens voll mit.
 - Je Modellaufruf `min(MaxTokensPerAnswer, Restbudget tokens_out)`.
   `MaxTokensPerAnswer = 8192` steht in `internal/runner/conversation.go`:
   achtmal mehr Raum als die frühere Grenze 1024 für längere Antworten,

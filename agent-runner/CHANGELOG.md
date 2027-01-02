@@ -10,6 +10,9 @@
   Beschreibung und Schema, ohne Suchwort alle Namen. `werkzeug_aufrufen` ruft einen davon auf. Der Kern sieht immer den echten Namen. Die
   Werkzeugliste bleibt den ganzen Lauf gleich, weil neuere Claude-Modelle ihre Denkschritte daran binden. Ein
   unbekannter Name ergibt hier einen Fehlertext und beendet den Lauf nicht.
+- **Gesprächsverlauf im Zwischenspeicher** (JanuaPort/januaport#2393), nur Claude, auch über Bedrock. Zwei Marken
+  wandern mit dem Verlauf mit, jeder Schritt zahlt ihn nicht mehr voll. Die Container-Zeile nennt neu
+  `cache_read_tokens` und `cache_write_tokens`. Keine Kernänderung; Grenzen und Tagesdeckel zählen wie bisher.
 - **Neue Meldung `max_tools: 1000`** in `tools/list`. Die Container-Zeile nennt zusätzlich `searches`, nur die Zahl.
 
 ## 1.3.0 — 2027-01-02 (JanuaPort/januaport#2368, #2370)

@@ -51,7 +51,8 @@ Umgebungsproxy-Nutzung. Der runtime-key bleibt auf Weg A.
 `model_request.json` ist eine akzeptierte Messages-Anfrage und wird im Test
 verlustfrei dekodiert/enkodiert. Die produktive Anfrage ergänzt die explizit
 geforderten Cache-Marken: System als Textblock mit `cache_control`, Marke
-am letzten Werkzeug. Das Golden bleibt als gültiges Beispiel unverändert.
+am letzten Werkzeug und je eine am letzten Block der letzten zwei
+Nutzer-Nachrichten (#2393). Das Golden bleibt als gültiges Beispiel unverändert.
 
 Anthropic — oberste zulässige Felder: `messages`, `system`, `tools`, `tool_choice`,
 `max_tokens`, `temperature`, `top_p`, `top_k`, `stop_sequences`, `thinking`,

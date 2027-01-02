@@ -291,7 +291,7 @@ func TestLegacyAnthropicRequestBytes(t *testing.T) {
 	_, out := invoke(t, r, context.Background(), q, nil)
 	end(t, out, "ok", 1)
 	legacy := anthropic.NewRequest(mitDatenSatz(q.Arguments.Instructions), q.Arguments.Input, []anthropic.Tool{{Name: "erp_list_things", Description: "Lists things.", InputSchema: json.RawMessage(`{"type":"object"}`)}}, 1024)
-	want, _ := json.Marshal(legacy)
+	want, _ := json.Marshal(legacy.WithHistoryCache())
 	if !bytes.Equal(wire, want) {
 		t.Fatalf("legacy wire changed:\n%s\n%s", wire, want)
 	}

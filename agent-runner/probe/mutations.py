@@ -81,6 +81,7 @@ CASES = [
     ("Compose schreibbares Root-FS", "TestCompose$", [("docker-compose.yml", 'read_only: true', 'read_only: false')]),
     ("Thinking veraendert", "TestLoopGoldenThinkingAndLog", [("internal/runner/conversation.go", 'Content: response.Content', 'Content: json.RawMessage(`[{"type":"text","text":"replaced"}]`)')]),
     ("Cache entfernt", "TestThinkingAndCache", [(A, 'tools[len(tools)-1].CacheControl = map[string]string{"type": "ephemeral"}', 'tools[len(tools)-1].CacheControl = nil')]),
+    ("Verlaufs-Marke entfernt", "TestHistoryCacheOnTheWireAndInLog", [("internal/runner/conversation.go", 'c.request.WithHistoryCache()', 'c.request')]),
     ("SDK-Cleanup vom Lauf geloest", "TestCleanupWithinWallAtAdapter", [(L, 'scope: ctx', 'scope: nil')]),
     ("B1.1 H1 Close vor cancel", "TestCancelBeforeSessionCloseAtAdapter", [(L, 'cancel(); _ = session.Close()', '_ = session.Close(); cancel()')]),
     ("B1.1 H2 Antwortdeckel angehoben", "TestResponseBody4MiBLimitAtAdapter", [(G, 'remaining: maxBody', 'remaining: maxBody * 2')]),

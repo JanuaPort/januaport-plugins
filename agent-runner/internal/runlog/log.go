@@ -12,9 +12,12 @@ type Record struct {
 	ToolCalls int      `json:"tool_calls"`
 	Tools     []string `json:"tools"`
 	// Suchen des Modells im Läufer (#2382): eine Zahl, nie die Suchwörter.
-	Searches int    `json:"searches,omitempty"`
-	End      string `json:"end"`
-	Detail   string `json:"detail,omitempty"`
+	Searches int `json:"searches,omitempty"`
+	// Aus dem Zwischenspeicher des Modells gelesene und dorthin geschriebene Tokens (#2393).
+	CacheReadTokens  int    `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int    `json:"cache_write_tokens,omitempty"`
+	End              string `json:"end"`
+	Detail           string `json:"detail,omitempty"`
 	// Nur in der Container-Zeile, nie im Ergebnis an den Kern (#1650): ein fester Grund
 	// des Läufers und der Zahlenstatus des Anbieters aus dem Kern-Umschlag.
 	Reason         string `json:"reason,omitempty"`
