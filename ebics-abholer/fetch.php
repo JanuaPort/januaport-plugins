@@ -163,25 +163,16 @@ function ebicsAblageVerzeichnisPruefen(string $verzeichnis): void
     }
 }
 
-function ebicsAbholen(array $argumente): void
+/**
+ * Abholen, ablegen, quittieren — und bei einem Verbindungsabbruch neu versuchen.
+ *
+ * @param callable(callable): void $abruf ein neuer Abruf-Auftrag; bekommt die
+ *        Quittung, die die Bibliothek nach dem Empfang aufruft
+ * @param callable(int): void $warten
+ * @return list<string> die abgelegten Pfade
+ */
+function ebicsAbrufen(callable $abruf, string $ablage, string $datum, callable $warten): array
 {
-    // Zuerst alles pruefen, was ohne die Bank pruefbar ist. Ein Lauf, der
-    // Daten holt, quittiert — und dann merkt, dass sie nirgends hinkoennen,
-    // waere der teuerste aller Fehler.
-    $fenster = ebicsZeitfensterAusArgumenten($argumente);
-    $cfg = ebicsKonfigLaden();
-    $ablage = rtrim((string)$cfg['ablage_verzeichnis'], '/');
-    ebicsAblageVerzeichnisPruefen($ablage);
-
-    $manager = new FileKeyringManager();
-    $keyring = ebicsKeyringLaden($cfg, $manager);
-    $bank = ebicsBank($cfg);
-    $teilnehmer = ebicsTeilnehmer($cfg);
-    ebicsApplyVersionSpecifics($cfg, $keyring, $bank);
-    $optionen = (new EbicsClientOptions())->setHttpClient(new EbicsBankVerbindung());
-    $client = new EbicsClient($bank, $teilnehmer, $keyring, $optionen);
-
-    $datum = (new DateTimeImmutable())->format('Y-m-d');
     $abgelegt = null;
     $ablageFehler = null;
 
@@ -216,19 +207,14 @@ function ebicsAbholen(array $argumente): void
     };
 
     ebicsMitNeuenVersuchen(
-        function () use ($client, $cfg, $fenster, $quittung, &$abgelegt, &$ablageFehler): void {
-            $kontext = new RequestContext();
-            $kontext->setAckClosure($quittung);
-
+        function () use ($abruf, $quittung, &$abgelegt, &$ablageFehler): void {
             try {
-                $client->executeDownloadOrder(ebicsAbrufAuftrag($cfg, $fenster, $kontext));
+                $abruf($quittung);
             } catch (EbicsVerbindungsFehler $e) {
                 throw ebicsFehlerNachAbbruch($e, $abgelegt, $ablageFehler);
             }
         },
-        static function (int $sekunden): void {
-            sleep($sekunden);
-        },
+        $warten,
         static function (string $meldung): void {
             fwrite(STDERR, $meldung . "\n");
         }
@@ -241,7 +227,41 @@ function ebicsAbholen(array $argumente): void
         );
     }
 
-    echo ebicsLogSatz(array_map('basename', $abgelegt ?? [])), "\n";
+    return $abgelegt ?? [];
+}
+
+function ebicsAbholen(array $argumente): void
+{
+    // Zuerst alles pruefen, was ohne die Bank pruefbar ist. Ein Lauf, der
+    // Daten holt, quittiert — und dann merkt, dass sie nirgends hinkoennen,
+    // waere der teuerste aller Fehler.
+    $fenster = ebicsZeitfensterAusArgumenten($argumente);
+    $cfg = ebicsKonfigLaden();
+    $ablage = rtrim((string)$cfg['ablage_verzeichnis'], '/');
+    ebicsAblageVerzeichnisPruefen($ablage);
+
+    $manager = new FileKeyringManager();
+    $keyring = ebicsKeyringLaden($cfg, $manager);
+    $bank = ebicsBank($cfg);
+    $teilnehmer = ebicsTeilnehmer($cfg);
+    ebicsApplyVersionSpecifics($cfg, $keyring, $bank);
+    $optionen = (new EbicsClientOptions())->setHttpClient(new EbicsBankVerbindung());
+    $client = new EbicsClient($bank, $teilnehmer, $keyring, $optionen);
+
+    $abgelegt = ebicsAbrufen(
+        static function (callable $quittung) use ($client, $cfg, $fenster): void {
+            $kontext = new RequestContext();
+            $kontext->setAckClosure($quittung);
+            $client->executeDownloadOrder(ebicsAbrufAuftrag($cfg, $fenster, $kontext));
+        },
+        $ablage,
+        (new DateTimeImmutable())->format('Y-m-d'),
+        static function (int $sekunden): void {
+            sleep($sekunden);
+        }
+    );
+
+    echo ebicsLogSatz(array_map('basename', $abgelegt)), "\n";
 }
 
 // ── Ablauf ──────────────────────────────────────────────────────────────────

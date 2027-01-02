@@ -88,7 +88,7 @@ Release seit JanuaPort/januaport#1005.
 5. **Kein Composer zur Laufzeit.** `composer.json`/`.lock` liegen im Image, weil
    `tests/run.php` sie prüft — das Werkzeug nicht.
 6. **Die Teststrecke spricht nie mit dem Netz.** Im Image läuft sie mit
-   `--network none` vollständig (123 Fälle).
+   `--network none` vollständig (128 Fälle).
 7. **Bankschlüssel nur nach Abgleich (#1783).** Erstabruf und `--uebernehmen` speichern
    über `ebicsHpbUebernehmen` (`logik.php`): erst `ebicsUebernahmePruefen` gegen
    `--x002/--e002`, dann die Schließung mit `ebicsHpbSpeichern`, dem einzigen Schreibweg.

@@ -1013,6 +1013,23 @@ pruefe('Die Bibliothek ist auf die erprobten Pakete festgelegt', function () {
     gleich(false, isset($composer['require']['fpdf/fpdf']), 'fpdf/fpdf steht NICHT in composer.json');
 });
 
+pruefe('⚠️ Der Weg zur Bank prueft das Zertifikat und hat eine Frist (#2386)', function () {
+    $code = skriptCode('verbindung.php');
+    // cURL prueft Zertifikat und Namen von selbst. Jede Erwaehnung hier koennte das nur aendern.
+    foreach (['SSL_VERIFY', 'CURLOPT_CAINFO', 'CURLOPT_CAPATH', 'CURLOPT_FOLLOWLOCATION', 'CURLOPT_PROXY'] as $verboten) {
+        wahr(!str_contains($code, $verboten), "verbindung.php enthaelt '$verboten'");
+    }
+    gleich(1, preg_match('/CURLOPT_TIMEOUT\s*=>\s*EBICS_ANFRAGE_FRIST,/', $code), 'die Frist ist gesetzt');
+    gleich(30, EBICS_ANFRAGE_FRIST, 'Frist in Sekunden');
+});
+
+pruefe('⚠️ fetch.php spricht nur ueber diesen Weg mit der Bank (#2386)', function () {
+    $code = skriptCode('fetch.php');
+    gleich(1, substr_count($code, 'new EbicsClient('), 'ein einziger Client');
+    gleich(1, preg_match('/\$optionen\s*=\s*\(new EbicsClientOptions\(\)\)->setHttpClient\(new EbicsBankVerbindung\(\)\);/', $code), 'Optionen mit eigenem Weg');
+    wahr(str_contains($code, 'new EbicsClient($bank, $teilnehmer, $keyring, $optionen)'), 'der Client bekommt sie');
+});
+
 // ── 10. Ablage gegen ein echtes Dateisystem ─────────────────────────────────
 //
 // Die Ablage ist die einzige Stelle, an der ein echtes Betriebssystem-Primitiv
@@ -1091,6 +1108,54 @@ if (!is_file(__DIR__ . '/../vendor/autoload.php')) {
             array_values(array_diff(scandir($dir) ?: [], ['.', '..'])),
             'das Verzeichnis ist leer (auch keine Zwischendatei)'
         );
+    });
+
+    /** Ein Abruf, der $daten liefert, quittieren laesst und danach wie angegeben endet. */
+    $abrufMit = static function (string $daten, int &$versuche, ?Throwable $nachQuittung) {
+        return static function (callable $quittung) use ($daten, &$versuche, $nachQuittung): void {
+            $versuche++;
+            $transaktion = new EbicsApi\Ebics\Models\DownloadTransaction();
+            $transaktion->setOrderData($daten);
+            $quittung($transaktion);
+            if ($nachQuittung !== null) {
+                throw $nachQuittung;
+            }
+        };
+    };
+    $ohneWarten = static function (int $sekunden): void {
+    };
+
+    pruefe('⚠️ Abbruch bei der Quittung: genau ein Versuch, der Auszug liegt einmal da (#2386)', function () use ($frischesVerzeichnis, $abrufMit, $ohneWarten) {
+        $dir = $frischesVerzeichnis();
+        $versuche = 0;
+        $abruf = $abrufMit('<a/>', $versuche, new EbicsVerbindungsFehler(56));
+        $fehler = wirft(RuntimeException::class, fn() => ebicsAbrufen($abruf, $dir, '2026-08-20', $ohneWarten));
+        gleich(1, $versuche, 'Versuche');
+        gleich([$dir . '/camt053-2026-08-20-01.xml'], glob($dir . '/camt053-*'), 'Dateien');
+        wahr(str_contains($fehler->getMessage(), 'camt053-2026-08-20-01.xml'), 'die Meldung nennt die Datei');
+    });
+
+    pruefe('⚠️ Ablage gescheitert und Abbruch bei der Quittung: genau ein Versuch, Exit 3 (#2386)', function () use ($frischesVerzeichnis, $abrufMit, $ohneWarten) {
+        $versuche = 0;
+        $abruf = $abrufMit('<a/>', $versuche, new EbicsVerbindungsFehler(56));
+        $dir = $frischesVerzeichnis() . '/fehlt';
+        wirft(EbicsAblageFehler::class, fn() => ebicsAbrufen($abruf, $dir, '2026-08-20', $ohneWarten));
+        gleich(1, $versuche, 'Versuche');
+    });
+
+    pruefe('Abbruch vor dem Empfang: der zweite Versuch legt ab (#2386)', function () use ($frischesVerzeichnis, $abrufMit, $ohneWarten) {
+        $dir = $frischesVerzeichnis();
+        $versuche = 0;
+        $gelingt = $abrufMit('<a/>', $versuche, null);
+        $abgelegt = ebicsAbrufen(function (callable $quittung) use (&$versuche, $gelingt): void {
+            if ($versuche === 0) {
+                $versuche++;
+                throw new EbicsVerbindungsFehler(56);
+            }
+            $gelingt($quittung);
+        }, $dir, '2026-08-20', $ohneWarten);
+        gleich(2, $versuche, 'Versuche');
+        gleich([$dir . '/camt053-2026-08-20-01.xml'], $abgelegt, 'abgelegt');
     });
 
     pruefe('Der Abruf-Auftrag laesst sich fuer H005 und H004 bauen', function () {
