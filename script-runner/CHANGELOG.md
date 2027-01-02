@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- **JanuaPort/januaport#2377** — Zeitpläne ab einer Minute Abstand. Der Läufer meldet
+  `min_interval_minutes: 1`; JanuaPort legt Server-Pläne unter fünf Minuten erst mit dieser Meldung an.
+  Reihenfolge: zuerst den Läufer, dann das Gateway. **Vor einem Rückschritt** die Abstände auf mindestens
+  fünf Minuten setzen, sonst verwirft der alte Läufer die ganze `schedules.json`.
+
 - **JanuaPort/januaport#2378** — Nennt das Manifest kein `timeout_s`, meldet der Läufer neben der 25 jetzt
   `timeout_default: true`. Ein Gateway mit #2378 gibt Zeitplänen und Kettenschritten dann 1 Stunde statt 25 Sekunden;
   ein älteres Gateway überliest das Feld. Eine gesetzte 25 bleibt 25.

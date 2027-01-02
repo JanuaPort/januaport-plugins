@@ -345,6 +345,7 @@ func (m *Mediator) toolsList() *mcp.ListToolsResult {
 	meta := res.Meta[contract.MetaRunner].(contract.RunnerMeta)
 	meta.MaxWallS = m.cfg.MaxWallS
 	meta.MaxSchedules = contract.MaxSchedules
+	meta.MinIntervalMinutes = contract.MinIntervalMinutes
 	if m.cfg.Plaetze > 1 {
 		meta.Plaetze = m.cfg.Plaetze
 	}

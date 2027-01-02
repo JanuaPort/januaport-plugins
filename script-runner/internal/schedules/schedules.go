@@ -110,8 +110,8 @@ func entry(l rawLine) (Entry, bool) {
 }
 
 // parseSpec folgt den Regeln des Kerns (internal/scriptschedule, parse):
-// fünf Felder, Pflicht-Zeitzone ohne Host-`Local`, Mindestabstand fünf
-// Minuten, mindestens ein Termin. Derselbe Parser wie im Kern, damit beide
+// fünf Felder, Pflicht-Zeitzone ohne Host-`Local`, mindestens ein Termin.
+// Der kleinste Abstand ist damit eine Minute (#2377). Derselbe Parser wie im Kern, damit beide
 // dieselben Termine sehen.
 func parseSpec(expr, zone string) (*cron.SpecSchedule, bool) {
 	if zone == "" || zone == "Local" || len(strings.Fields(expr)) != 5 {
@@ -130,41 +130,10 @@ func parseSpec(expr, zone string) (*cron.SpecSchedule, bool) {
 		return nil, false
 	}
 	s.Location = loc
-	if !spacedFiveMinutes(s) || s.Next(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).IsZero() {
+	if s.Next(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).IsZero() {
 		return nil, false
 	}
 	return s, true
-}
-
-// spacedFiveMinutes: Die kürzesten Abstände liegen innerhalb einer Stunde
-// oder zwischen zwei benachbarten gewählten Stunden; Kalenderlücken
-// verlängern sie nur.
-func spacedFiveMinutes(s *cron.SpecSchedule) bool {
-	prev, first, last := -1, -1, -1
-	for minute := 0; minute < 60; minute++ {
-		if s.Minute&(uint64(1)<<minute) == 0 {
-			continue
-		}
-		if prev >= 0 && minute-prev < 5 {
-			return false
-		}
-		if first < 0 {
-			first = minute
-		}
-		prev, last = minute, minute
-	}
-	if first < 0 {
-		return false
-	}
-	if 60-last+first >= 5 {
-		return true
-	}
-	for hour := 0; hour < 24; hour++ {
-		if s.Hour&(uint64(1)<<hour) != 0 && s.Hour&(uint64(1)<<((hour+1)%24)) != 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // Next ist der erste Termin nach t (UTC), nach der Semantik des Kerns: Ein

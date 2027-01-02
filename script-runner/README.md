@@ -645,12 +645,17 @@ meine-auswertung/
   `pins.json` ab — ohne Token, ohne Eingabe, ohne Secret. Für lokale Skript-Pins meldet der Läufer
   einen fälligen Termin an JanuaPort; JanuaPort prüft Fälligkeit, Identity und
   Rechte und startet den Lauf auf dem normalen Weg. Ist gerade kein Platz frei
-  oder läuft dasselbe Skript noch, wird der Termin übersprungen und gezählt. **Kein Nachholen:** Ein
-  Termin, der wegen eines Neustarts, einer Pause oder einer Störung verpasst
-  wurde, läuft nicht später; er wird gezählt. Jeder Zeitplan hat eine eigene
+  oder läuft dasselbe Skript noch, wird der Termin übersprungen und gezählt. **Der Läufer holt nichts
+  nach:** Ein Termin, der wegen eines Neustarts, einer Pause oder einer Störung
+  verpasst wurde, läuft hier nicht später; er wird gezählt. Auf Wunsch holt
+  JanuaPort den jüngsten verpassten Termin selbst nach (JanuaPort/januaport#2377). Jeder Zeitplan hat eine eigene
   Zeitzone (IANA, z. B. `Europe/Berlin`); ein Termin in der Sommerzeit-Lücke
   (letzter Sonntag im März, 02:00–03:00) entfällt und wird gezählt, einer in
-  der doppelten Stunde im Oktober läuft zweimal. Mindestabstand fünf Minuten.
+  der doppelten Stunde im Oktober läuft zweimal. Der kleinste Abstand ist eine Minute (JanuaPort/januaport#2377).
+  Der Läufer meldet das als `min_interval_minutes`; Pläne unter fünf Minuten legt JanuaPort erst mit
+  dieser Meldung an. **Vor einem Rückschritt** auf eine Fassung ohne sie die Abstände in JanuaPort
+  auf mindestens fünf Minuten setzen: Ein alter Läufer verwirft die ganze `schedules.json`, dann läuft
+  kein Zeitplan.
   Ein Neustart des Läufers setzt seine Zähler zurück; den letzten Lauf kennt
   JanuaPort.
 - **Zahl der Zeitpläne** (JanuaPort/januaport#2371): Ab der Version nach 1.7.0 nimmt

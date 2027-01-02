@@ -1198,7 +1198,8 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
   teilen sich diese Grenze mit ihnen (1000 längste Einträge: rund 300 KB).
 - **Cron:** derselbe Parser wie der Kern (`robfig/cron/v3`, fünf Felder,
   Wochentags- und Monatsnamen), Pflicht-Zeitzone (IANA, nie `Local`),
-  Mindestabstand fünf Minuten — dieselben Regeln wie `scriptschedule.parse`.
+  kleinster Abstand eine Minute (#2377, gemeldet als `min_interval_minutes: 1`) —
+  dieselben Regeln wie `scriptschedule.parse`.
   `time/tzdata` ist eingebettet; das Image bringt keine Zonendateien mit.
 - **Auslösen:** nur lokale Skript-Pins, `enabled:true` und Pin `ready` (wie in `tools/list`, also
   nie bei `isolation: invalid`) mit genau dem Commit des Zeitplans.
@@ -1227,7 +1228,7 @@ gewählte Identity; er entscheidet über Fälligkeit (eigene Uhr, 30 s Toleranz,
    ruft während des offenen Aufrufs Weg A — hielte der Taktgeber den Platz,
    käme `busy`), `TestTickerNeverSendsJobToSandbox` (wahrscheinlichste
    Verletzung: Job direkt über Weg C), `TestTriggerWithBusySlotDoesNotBlock`.
-2. **Kein Nachholen.** Ausgelöst wird nur der jüngste Termin und nur in den
+2. **Kein Nachholen im Läufer** (JanuaPort holt seit #2377 auf Wunsch selbst nach). Ausgelöst wird nur der jüngste Termin und nur in den
    ersten 25 s (unter der Kern-Toleranz von 30 s). Ältere zählen in `missed`.
    Termine vor dem ersten Abgleich eines Zeitplans (Neustart) kennt der
    Taktgeber nicht: weder Lauf noch Zählung. `TestNoCatchUpAfterGap`,

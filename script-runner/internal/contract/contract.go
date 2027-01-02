@@ -299,6 +299,8 @@ const (
 	// MaxSchedules ist eine technische Decke (JanuaPort/januaport#2371): Auch mit den
 	// längsten Werten bleiben Datei und Meldung unter 1 MiB.
 	MaxSchedules = 1000
+	// MinIntervalMinutes ist der kleinste Abstand, den der Läufer taktet (#2377).
+	MinIntervalMinutes = 1
 
 	ScheduleReady    = "ready"
 	SchedulePaused   = "paused"
@@ -341,6 +343,9 @@ type RunnerMeta struct {
 	// MaxSchedules sagt dem Kern, wie viele Zeitpläne der Läufer nimmt (#2371).
 	// Ohne den Schlüssel nimmt er 20; ein Kern, der ihn nicht kennt, überliest ihn.
 	MaxSchedules int `json:"max_schedules,omitempty"`
+	// MinIntervalMinutes sagt dem Kern, bis zu welchem Abstand der Läufer Zeitpläne nimmt (#2377).
+	// Ohne den Schlüssel legt der Kern Server-Pläne nur ab 5 Minuten an.
+	MinIntervalMinutes int `json:"min_interval_minutes,omitempty"`
 }
 
 // DesktopPinStatus is metadata for the Desktop-Läufer, never an MCP tool.
