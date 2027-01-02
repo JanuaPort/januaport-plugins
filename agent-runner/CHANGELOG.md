@@ -15,8 +15,6 @@
   `cache_read_tokens` und `cache_write_tokens`. Keine Kernänderung; Grenzen und Tagesdeckel zählen wie bisher.
 - **Bericht trotz Werkzeug-Fehler** (JanuaPort/januaport#2394). Endet ein Lauf `error/tools`, folgt der Text des
   Modells als zweiter Block hinter dem festen Satz. Ein Kern ohne diese Lesart zeigt wie bisher nur seinen Satz.
-- **Ende `freigabe`** (JanuaPort/januaport#2394). Wartet im letzten Schritt nur eine Freigabe, gilt der Lauf nicht
-  mehr als Werkzeug-Fehler. Braucht einen Kern, der das Merkmal setzt; ohne ihn bleibt es bei `error/tools`.
 - **Neue Meldung `max_tools: 1000`** in `tools/list`. Die Container-Zeile nennt zusätzlich `searches`, nur die Zahl.
 
 ## 1.3.0 — 2027-01-02 (JanuaPort/januaport#2368, #2370)
