@@ -148,12 +148,14 @@ func TestComposeJeZahlDerPlaetze(t *testing.T) {
 }
 
 type dienst struct {
-	User        string            `yaml:"user"`
-	Tmpfs       []string          `yaml:"tmpfs"`
-	CPUShares   int               `yaml:"cpu_shares"`
-	MemLimit    string            `yaml:"mem_limit"`
-	Environment map[string]string `yaml:"environment"`
-	DependsOn   any               `yaml:"depends_on"`
+	User         string            `yaml:"user"`
+	Tmpfs        []string          `yaml:"tmpfs"`
+	CPUShares    int               `yaml:"cpu_shares"`
+	Cpus         int               `yaml:"cpus"`
+	MemLimit     string            `yaml:"mem_limit"`
+	MemswapLimit string            `yaml:"memswap_limit"`
+	Environment  map[string]string `yaml:"environment"`
+	DependsOn    any               `yaml:"depends_on"`
 }
 
 func dienste(t *testing.T, out string) map[string]dienst {
@@ -394,5 +396,109 @@ func TestComposeOhneProzessgrenze(t *testing.T) {
 				t.Fatalf("2: Exit %d, %q", code, stderr)
 			}
 		})
+	}
+}
+
+// JanuaPort/januaport#2378: Speicher je Platz aus einer festen Liste. Ohne
+// Angabe (und mit 512) ist die Ausgabe dieselbe wie zuvor.
+func TestComposeSpeicherJePlatzOhneAngabeByteGleich(t *testing.T) {
+	for _, args := range [][]string{nil, {"--plaetze", "8"}, {"--plaetze", "3"}} {
+		ohne, _, code := erzeuge(t, alterKernel, args...)
+		mit, stderr, codeMit := erzeuge(t, alterKernel, append([]string{"--speicher-je-platz", "512"}, args...)...)
+		if code != 0 || codeMit != 0 || ohne != mit {
+			t.Fatalf("%v: Exit %d/%d, %s", args, code, codeMit, stderr)
+		}
+	}
+}
+
+// Je Stufe feste CPU und Arbeitsplatz an jedem Platz; alle übrigen Schranken
+// bleiben (die Hygiene prüft sie weiter).
+func TestComposeSpeicherJePlatzStufen(t *testing.T) {
+	grosserRechner := alterKernel.mit(64 * gib)
+	for _, tt := range []struct {
+		wahl, mem, work string
+		cpus            int
+	}{{"1024", "1024m", "128m", 2}, {"2048", "2048m", "256m", 2}} {
+		t.Run(tt.wahl, func(t *testing.T) {
+			out, stderr, code := erzeuge(t, grosserRechner, "--speicher-je-platz", tt.wahl, "--plaetze", "9")
+			if code != 0 {
+				t.Fatalf("Exit %d: %s", code, stderr)
+			}
+			if v := hygiene.CheckCompose([]byte(out)); len(v) != 0 {
+				t.Fatalf("Hygiene: %v", v[:min(len(v), 5)])
+			}
+			pruefeDienste(t, out, 9, "1664m", "675MiB", 455)
+			ss := dienste(t, out)
+			for i := 1; i <= 9; i++ {
+				name := "script-runner-sandbox"
+				if i > 1 {
+					name += "-" + strconv.Itoa(i)
+				}
+				s := ss[name]
+				if s.MemLimit != tt.mem || s.MemswapLimit != tt.mem || s.Cpus != tt.cpus {
+					t.Fatalf("%s: %s/%s/%d CPU", name, s.MemLimit, s.MemswapLimit, s.Cpus)
+				}
+				if !strings.HasPrefix(s.Tmpfs[0], "/work:size="+tt.work+",noexec,") || !strings.HasPrefix(s.Tmpfs[1], "/tmp:size=16m,noexec,") {
+					t.Fatalf("%s: tmpfs %v", name, s.Tmpfs)
+				}
+			}
+			if got := ss["script-runner"].Environment["JNPT_SCRIPT_RUNNER_SPEICHER_JE_PLATZ"]; got != tt.wahl {
+				t.Errorf("vermittler: Speicher je Platz %q", got)
+			}
+			if !strings.Contains(stderr, "2 CPU-Kerne") {
+				t.Errorf("Hinweis auf die CPU-Kerne fehlt: %q", stderr)
+			}
+		})
+	}
+}
+
+// auto rechnet mit dem gewählten Speicher: (MemTotal - 2048 MiB) / (Speicher +
+// 128 + 16 + 10).
+func TestComposeSpeicherAuto(t *testing.T) {
+	for _, tt := range []struct {
+		wahl, jePlatz string
+		want          int
+	}{{"1024", "1178 MiB", 11}, {"2048", "2202 MiB", 6}} {
+		out, stderr, code := erzeuge(t, alterKernel, "--speicher-je-platz", tt.wahl)
+		if code != 0 || plaetzeIn(t, out) != tt.want {
+			t.Fatalf("%s: Exit %d, %s", tt.wahl, code, stderr)
+		}
+		if k := kopf(t, out); !strings.Contains(k, tt.jePlatz) || !strings.Contains(k, "Skript "+tt.wahl) {
+			t.Errorf("Rechnung fehlt im Kopf: %q", k)
+		}
+	}
+}
+
+// Ausdrücklich mehr Plätze, als der Arbeitsspeicher mit großen Plätzen trägt,
+// werden abgewiesen; stdout bleibt leer.
+func TestComposeSpeicherZuVielePlaetze(t *testing.T) {
+	for _, tt := range []struct {
+		wahl, geht, zu, hoechstens string
+	}{{"1024", "11", "12", "höchstens 11 Plätze"}, {"2048", "6", "7", "höchstens 6 Plätze"}} {
+		if _, stderr, code := erzeuge(t, alterKernel, "--speicher-je-platz", tt.wahl, "--plaetze", tt.geht); code != 0 {
+			t.Fatalf("%s/%s: %s", tt.wahl, tt.geht, stderr)
+		}
+		out, stderr, code := erzeuge(t, alterKernel, "--speicher-je-platz", tt.wahl, "--plaetze", tt.zu)
+		if code != 1 || out != "" || !strings.Contains(stderr, "Arbeitsspeicher") || !strings.Contains(stderr, tt.hoechstens) {
+			t.Fatalf("%s/%s: Exit %d, %d Byte, %q", tt.wahl, tt.zu, code, len(out), stderr)
+		}
+	}
+	unlesbar := alterKernel.mit(0)
+	if _, stderr, code := erzeuge(t, unlesbar, "--speicher-je-platz", "2048", "--plaetze", "1"); code != 0 {
+		t.Fatalf("ein Platz ohne MemTotal: %s", stderr)
+	}
+	out, stderr, code := erzeuge(t, unlesbar, "--speicher-je-platz", "2048", "--plaetze", "2")
+	if code != 1 || out != "" || !strings.Contains(stderr, "MemTotal") {
+		t.Fatalf("zwei Plätze ohne MemTotal: Exit %d, %q", code, stderr)
+	}
+}
+
+// Nur die drei Werte, wörtlich.
+func TestComposeSpeicherUngueltig(t *testing.T) {
+	for _, wert := range []string{"", "0", "256", "768", "4096", "01024", " 1024", "1024m", "1g"} {
+		out, stderr, code := erzeuge(t, alterKernel, "--speicher-je-platz", wert)
+		if code != 1 || out != "" || !strings.Contains(stderr, "512, 1024 oder 2048") {
+			t.Errorf("%q: Exit %d, %d Byte, %q", wert, code, len(out), stderr)
+		}
 	}
 }

@@ -100,7 +100,9 @@ func pidMaxSichtbar(kernel string) (sichtbar bool, version string) {
 // Wahl ist die Zahl der Plätze samt Rechnung für den Kopf der Datei.
 type Wahl struct {
 	Plaetze int
-	Kopf    []string
+	// Speicher ist das mem_limit je Platz in MiB; 0 heißt 512.
+	Speicher int
+	Kopf     []string
 	// Hinweise gehen zusätzlich auf stderr.
 	Hinweise []string
 }

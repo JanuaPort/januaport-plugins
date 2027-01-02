@@ -482,7 +482,7 @@ func TestSpeicherReicht(t *testing.T) {
 		{15, 9472 * mib, true, true},
 		{15, 9472*mib - 1, true, false},
 	} {
-		got := speicherReicht(tt.laufende, func() (int64, bool) { return tt.frei, tt.ok })
+		got := speicherReicht(tt.laufende, 512*mib, func() (int64, bool) { return tt.frei, tt.ok })
 		if got != tt.want {
 			t.Errorf("speicherReicht(%d, %d, %v) = %v, want %v", tt.laufende, tt.frei, tt.ok, got, tt.want)
 		}
@@ -1114,5 +1114,42 @@ func TestPlatzZaehltBisEOFUndAuslieferung(t *testing.T) {
 			anmelden(1)
 			nimm(t, p, tt.soll)
 		})
+	}
+}
+
+// JanuaPort/januaport#2378: Die Platzvergabe rechnet mit dem gewählten Speicher
+// je Platz.
+func TestSpeicherReichtMitGroesseremPlatz(t *testing.T) {
+	for _, tt := range []struct {
+		laufende     int
+		jeLauf, frei int64
+		want         bool
+	}{
+		{0, 2048 * mib, 0, true},
+		{1, 1024 * mib, 2304 * mib, true},
+		{1, 1024 * mib, 2304*mib - 1, false},
+		{1, 2048 * mib, 4352 * mib, true},
+		{1, 2048 * mib, 4352*mib - 1, false},
+		// Ab dem neunten Lauf samt Anteil des vermittlers: 9*2048 + 256 + 128.
+		{8, 2048 * mib, 18816 * mib, true},
+		{8, 2048 * mib, 18816*mib - 1, false},
+	} {
+		got := speicherReicht(tt.laufende, tt.jeLauf, func() (int64, bool) { return tt.frei, true })
+		if got != tt.want {
+			t.Errorf("speicherReicht(%d, %d MiB, %d) = %v, want %v", tt.laufende, tt.jeLauf/mib, tt.frei, got, tt.want)
+		}
+	}
+}
+
+// Die Angabe aus der Compose erreicht die Platzvergabe; ohne Angabe gilt 512.
+func TestSpeicherJePlatzErreichtDiePlatzvergabe(t *testing.T) {
+	for angabe, want := range map[int]int64{0: 512 * mib, 2048: 2048 * mib} {
+		m, err := New(Config{SocketPath: "x", KeyDir: t.TempDir(), StoreDir: t.TempDir(), GatewayURL: "http://jnpt:8484", SpeicherJePlatzMiB: angabe})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.sb.jeLauf != want {
+			t.Errorf("Angabe %d: je Lauf %d MiB, want %d", angabe, m.sb.jeLauf/mib, want/mib)
+		}
 	}
 }

@@ -249,6 +249,8 @@ func maxWallFromEnv() (int, error) {
 	return seconds, nil
 }
 
+func speicherJePlatzFromEnv() (int, error) { return 0, nil }
+
 // plaetzeFromEnv: fehlt die Angabe, 0 (ein Platz am alten Socket); sonst genau
 // "1" bis contract.MaxPlaetze. Jeder andere Wert beendet den Dienst, nie wird geraten oder aus
 // vorhandenen Ordnern abgeleitet.
