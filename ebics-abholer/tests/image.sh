@@ -101,6 +101,12 @@ compose_mounts_unveraendert() {
   printf '%s' "$c" | grep -qF ':/geheim:ro' || { echo '/geheim:ro fehlt'; return 1; }
 }
 
+# tests/run.php rechnet die Pausen zwischen den Versuchen gegen dieselben 600 s.
+dienst_frist_wie_im_test() {
+  code "$ORDNER/ebics-abholer.service" | grep -qE '^TimeoutStartSec=600$' \
+    || { echo 'TimeoutStartSec=600 fehlt (Gleichstand mit tests/run.php)'; return 1; }
+}
+
 env_vorlage_mit_platzhalter_pin() {
   local f="$ORDNER/.env.example"
   [ -f "$f" ] || { echo '.env.example fehlt'; return 1; }
@@ -183,6 +189,7 @@ pruefe 'Compose: Image per JNPT_EBICS_IMAGE, kein build:' compose_bezieht_image_
 pruefe 'Compose: Projektname jnpt-plugin-ebics' compose_projektname
 pruefe 'Compose: Mounts /ablage und /geheim:ro unveraendert' compose_mounts_unveraendert
 pruefe '.env.example traegt einen Digest-Pin als Platzhalter' env_vorlage_mit_platzhalter_pin
+pruefe 'systemd-Dienst: Frist passt zu den neuen Versuchen' dienst_frist_wie_im_test
 pruefe 'Workflow vorhanden' workflow_vorhanden
 pruefe 'Workflow: Actions per voller SHA mit Versionskommentar' workflow_actions_per_sha
 pruefe 'Workflow: Ausloeser Pfad und Tag' workflow_ausloeser
@@ -228,7 +235,7 @@ if [ -n "$IMAGE" ]; then
 
   image_dateien() {
     lauf --entrypoint sh "$IMAGE" -c '
-      for f in fetch.php hpb.php init.php letter.php logik.php start.php version.php \
+      for f in fetch.php hpb.php init.php letter.php logik.php start.php verbindung.php version.php \
                config.example.php .gitignore vendor/autoload.php tests/run.php; do
         [ -f "/app/$f" ] || { echo "fehlt: /app/$f"; exit 1; }
       done'

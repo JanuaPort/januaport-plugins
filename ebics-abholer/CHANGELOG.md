@@ -17,6 +17,15 @@ höchstens 90 Tage. CRITICAL- und HIGH-Befunde ohne Fix blocken nicht, stehen ab
 
 ## Unveröffentlicht
 
+- **Neue Versuche nach einem Verbindungsabbruch (JanuaPort/januaport#2386).** Reißt die
+  Verbindung zur Bank ab oder kommt sie nicht zustande, versucht es derselbe Lauf nach
+  15, 60 und 180 Sekunden neu, jedes Mal mit einem frischen Auftrag. Bei einem
+  Antwortcode der Bank, einem HTTP-Fehlerstatus oder einem ungültigen Zertifikat gibt es
+  keinen neuen Versuch.
+- Bricht die Verbindung erst bei der Quittung ab, nennt der Lauf die abgelegten Dateien
+  (Exit 2) und holt sie nicht im selben Lauf ein zweites Mal.
+- Exit-Codes, Zeitgeber und Konfiguration bleiben unverändert.
+
 ## 2.0.0 — 2026-12-31
 
 Fassung 2.0.0 (JanuaPort/januaport#2341), Major, weil der blanke Erstabruf wegfällt (siehe „Kompatibilität“).

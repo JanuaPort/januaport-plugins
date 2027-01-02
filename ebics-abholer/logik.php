@@ -41,6 +41,24 @@ final class EbicsUebernahmeFehler extends RuntimeException
 {
 }
 
+/**
+ * Die Verbindung zur Bank kam nicht zustande oder riss ab
+ * (JanuaPort/januaport#2386). Exit 2, wenn auch die neuen Versuche scheitern.
+ *
+ * ⚠️ Nur DIESE Klasse loest einen neuen Versuch aus. Eine Antwort der Bank,
+ * gleich welcher, darf nie so ankommen: Wiederholte Anmelde- oder
+ * Schluesselfehler koennen den Zugang sperren.
+ */
+final class EbicsVerbindungsFehler extends RuntimeException
+{
+    public function __construct(int $curlNummer, string $grund = '')
+    {
+        parent::__construct(
+            "Die Verbindung zur Bank ist abgebrochen (cURL $curlNummer" . ($grund !== '' ? ": $grund" : '') . ')'
+        );
+    }
+}
+
 // ── Versionswahl ────────────────────────────────────────────────────────────
 
 /**
@@ -400,6 +418,96 @@ function ebicsIstLeerlauf(?string $fehlerKlasse, ?string $ebicsCode): bool
     $kurz = substr((string)strrchr('\\' . $fehlerKlasse, '\\'), 1);
 
     return $kurz === 'NoDownloadDataAvailableException';
+}
+
+// ── Verbindungsabbruch (JanuaPort/januaport#2386) ───────────────────────────
+
+/** Sekunden, nach denen eine einzelne Anfrage an die Bank aufgegeben wird. */
+const EBICS_ANFRAGE_FRIST = 30;
+
+/**
+ * Sekunden Abstand vor dem zweiten, dritten und vierten Versuch. Alles zusammen
+ * muss in `TimeoutStartSec` von ebics-abholer.service passen.
+ */
+const EBICS_VERSUCH_PAUSEN = [15, 60, 180];
+
+/**
+ * Ist dieser cURL-Fehler ein reiner Verbindungsabbruch?
+ *
+ * 6 Name nicht aufloesbar · 7 kein Verbindungsaufbau · 28 Zeitablauf, aber nur
+ * beim Verbinden · 35 Abbruch beim TLS-Aufbau · 52 leere Antwort · 55/56
+ * Abbruch beim Senden/Empfangen.
+ *
+ * Nicht dabei: HTTP-Fehlerstatus (22) und ein Zertifikat, das nicht stimmt
+ * (51, 60). Beides wird durch Wiederholen nicht besser.
+ */
+function ebicsIstVerbindungsabbruch(int $curlNummer, bool $verbunden): bool
+{
+    return in_array($curlNummer, [6, 7, 35, 52, 55, 56], true) || ($curlNummer === 28 && !$verbunden);
+}
+
+/**
+ * Den Abruf ausfuehren; bei einem reinen Verbindungsabbruch neu versuchen.
+ *
+ * @param callable(): void $versuch ein vollstaendiger, NEUER Abruf-Auftrag.
+ *        Dieselbe Anfrage noch einmal zu senden ginge nicht: Die Bank weist sie
+ *        als Wiederholung ab (Nonce).
+ * @param callable(int): void $warten
+ * @param callable(string): void $melden
+ */
+function ebicsMitNeuenVersuchen(callable $versuch, callable $warten, callable $melden): void
+{
+    $anzahl = count(EBICS_VERSUCH_PAUSEN) + 1;
+
+    foreach (EBICS_VERSUCH_PAUSEN as $index => $pause) {
+        try {
+            $versuch();
+
+            return;
+        } catch (EbicsVerbindungsFehler $e) {
+            $melden(sprintf(
+                '%s, Versuch %d von %d. Neuer Versuch in %d s.',
+                $e->getMessage(),
+                $index + 1,
+                $anzahl,
+                $pause
+            ));
+            $warten($pause);
+        }
+    }
+
+    $versuch();
+}
+
+/**
+ * Was ein Verbindungsabbruch bedeutet, haengt davon ab, wie weit der Abruf war.
+ *
+ * Vor der Quittung: nichts passiert, die Bank fuehrt die Daten weiter als neu —
+ * der Fehler bleibt, wie er ist, und erlaubt einen neuen Versuch.
+ *
+ * ⚠️ Bei der Quittung sind die Auszuege schon abgelegt. Ein neuer Versuch holte
+ * sie womoeglich ein zweites Mal; deshalb kommt hier eine andere Klasse zurueck.
+ *
+ * @param list<string>|null $abgelegt null = es wurde (noch) nichts abgelegt
+ */
+function ebicsFehlerNachAbbruch(EbicsVerbindungsFehler $abbruch, ?array $abgelegt, ?Throwable $ablageFehler): Throwable
+{
+    if ($ablageFehler !== null) {
+        return new EbicsAblageFehler(
+            'Abgerufen, aber nicht abgelegt, und die Verbindung brach bei der Quittung ab — die Bank hat keine '
+            . 'Empfangsbestaetigung von uns. Ursache: ' . $ablageFehler->getMessage()
+        );
+    }
+
+    if ($abgelegt !== null) {
+        return new RuntimeException(
+            ebicsLogSatz(array_map('basename', $abgelegt))
+            . "\nDie Auszuege liegen vollstaendig in der Ablage, aber die Verbindung brach bei der Quittung ab. "
+            . 'Zu tun ist nichts; der naechste Lauf kann dieselben Auszuege unter neuem Namen noch einmal bringen.'
+        );
+    }
+
+    return $abbruch;
 }
 
 // ── Schluesselwechsel der Bank (#617) ───────────────────────────────────────

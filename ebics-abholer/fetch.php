@@ -10,7 +10,8 @@
 // Exit-Codes (fuer den Timer, siehe ebicsExitCode() in logik.php):
 //     0  geholt — oder die Bank hatte nichts Neues
 //     1  Konfiguration/Umgebung unbrauchbar, es wurde nichts abgerufen
-//     2  echter Fehler beim Abruf (Bank, Netz, Protokoll)
+//     2  echter Fehler beim Abruf (Bank, Netz, Protokoll); bei einem reinen
+//        Verbindungsabbruch erst nach vier Versuchen (#2386)
 //     3  abgerufen, aber nicht abgelegt — negativ quittiert, die Bank behaelt
 //        die Daten, der naechste Lauf holt sie erneut
 //     4  die Bankschluessel passen nicht mehr (EBICS 091008) — nichts
@@ -27,6 +28,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/logik.php';
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/start.php';
+require_once __DIR__ . '/verbindung.php';
 
 use EbicsApi\Ebics\Contexts\BTDContext;
 use EbicsApi\Ebics\Contexts\FDLContext;
@@ -36,6 +38,7 @@ use EbicsApi\Ebics\Contracts\Order\DownloadOrderInterface;
 use EbicsApi\Ebics\EbicsClient;
 use EbicsApi\Ebics\Exceptions\EbicsResponseException;
 use EbicsApi\Ebics\Models\DownloadTransaction;
+use EbicsApi\Ebics\Models\EbicsClientOptions;
 use EbicsApi\Ebics\Orders\BTD;
 use EbicsApi\Ebics\Orders\FDL;
 use EbicsApi\Ebics\Services\FileKeyringManager;
@@ -175,13 +178,12 @@ function ebicsAbholen(array $argumente): void
     $bank = ebicsBank($cfg);
     $teilnehmer = ebicsTeilnehmer($cfg);
     ebicsApplyVersionSpecifics($cfg, $keyring, $bank);
-    $client = new EbicsClient($bank, $teilnehmer, $keyring);
+    $optionen = (new EbicsClientOptions())->setHttpClient(new EbicsBankVerbindung());
+    $client = new EbicsClient($bank, $teilnehmer, $keyring, $optionen);
 
     $datum = (new DateTimeImmutable())->format('Y-m-d');
-    $abgelegt = [];
+    $abgelegt = null;
     $ablageFehler = null;
-
-    $kontext = new RequestContext();
 
     // ⚠️ DIE WICHTIGSTE STELLE DIESES SKRIPTS.
     //
@@ -195,27 +197,42 @@ function ebicsAbholen(array $argumente): void
     // meint „nichts geht verloren". Wuerde erst nach `executeDownloadOrder`
     // geschrieben, waere der Auszug bei einer vollen Platte weg — quittiert,
     // aber nie abgelegt.
-    $kontext->setAckClosure(
-        function (DownloadTransaction $transaktion) use (&$abgelegt, &$ablageFehler, $ablage, $datum): bool {
+    $quittung = function (DownloadTransaction $transaktion) use (&$abgelegt, &$ablageFehler, $ablage, $datum): bool {
+        try {
+            // Zerlegen und Pruefen laufen VOR dem Ablegen: Ein nicht lesbarer
+            // Eintrag wirft hier, bevor eine einzige Datei geschrieben ist.
+            $abgelegt = ebicsAuszuegeAblegen(
+                $transaktion->getOrderData(),
+                static fn(string $roh): array => (new ZipArchiveExtractor())->extractFilesFromString($roh),
+                static fn(array $inhalte): array => ebicsAblegen($ablage, $inhalte, $datum)
+            );
+
+            return true;
+        } catch (Throwable $e) {
+            $ablageFehler = $e;
+
+            return false;
+        }
+    };
+
+    ebicsMitNeuenVersuchen(
+        function () use ($client, $cfg, $fenster, $quittung, &$abgelegt, &$ablageFehler): void {
+            $kontext = new RequestContext();
+            $kontext->setAckClosure($quittung);
+
             try {
-                // Zerlegen und Pruefen laufen VOR dem Ablegen: Ein nicht lesbarer
-                // Eintrag wirft hier, bevor eine einzige Datei geschrieben ist.
-                $abgelegt = ebicsAuszuegeAblegen(
-                    $transaktion->getOrderData(),
-                    static fn(string $roh): array => (new ZipArchiveExtractor())->extractFilesFromString($roh),
-                    static fn(array $inhalte): array => ebicsAblegen($ablage, $inhalte, $datum)
-                );
-
-                return true;
-            } catch (Throwable $e) {
-                $ablageFehler = $e;
-
-                return false;
+                $client->executeDownloadOrder(ebicsAbrufAuftrag($cfg, $fenster, $kontext));
+            } catch (EbicsVerbindungsFehler $e) {
+                throw ebicsFehlerNachAbbruch($e, $abgelegt, $ablageFehler);
             }
+        },
+        static function (int $sekunden): void {
+            sleep($sekunden);
+        },
+        static function (string $meldung): void {
+            fwrite(STDERR, $meldung . "\n");
         }
     );
-
-    $client->executeDownloadOrder(ebicsAbrufAuftrag($cfg, $fenster, $kontext));
 
     if ($ablageFehler !== null) {
         throw new EbicsAblageFehler(
@@ -224,7 +241,7 @@ function ebicsAbholen(array $argumente): void
         );
     }
 
-    echo ebicsLogSatz(array_map('basename', $abgelegt)), "\n";
+    echo ebicsLogSatz(array_map('basename', $abgelegt ?? [])), "\n";
 }
 
 // ── Ablauf ──────────────────────────────────────────────────────────────────

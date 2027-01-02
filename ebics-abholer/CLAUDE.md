@@ -19,6 +19,7 @@ Release seit JanuaPort/januaport#1005.
 |---|---|
 | `fetch.php` | Führt camt.053-Abruf, Dateiaufbereitung, Ablage und anschließende Bankquittung aus. |
 | `logik.php` | Entscheidet Konfigurationsprüfung, Zeitfenster, Dateinamen, Prüfsummenvergleich, Speicherfreigabe der Bankschlüssel, Exit-Codes und die feste Bank-Fehlermeldung fürs Journal. |
+| `verbindung.php` | HTTP-Weg zur Bank; trennt den reinen Verbindungsabbruch (`EbicsVerbindungsFehler`) von allem anderen, was der cURL-Client der Bibliothek in eine Klasse wirft (#2386). |
 | `start.php` | Lädt Konfiguration und Schlüsseldatei und baut Bank- sowie Teilnehmerobjekte. |
 | `version.php` | Wendet die H004-/H005-spezifischen Bibliothekseinstellungen an. |
 | `init.php` | Erzeugt Teilnehmerschlüssel, sendet INI/HIA und erstellt das Initialisierungsprotokoll. |
@@ -87,7 +88,7 @@ Release seit JanuaPort/januaport#1005.
 5. **Kein Composer zur Laufzeit.** `composer.json`/`.lock` liegen im Image, weil
    `tests/run.php` sie prüft — das Werkzeug nicht.
 6. **Die Teststrecke spricht nie mit dem Netz.** Im Image läuft sie mit
-   `--network none` vollständig (111 Fälle).
+   `--network none` vollständig (123 Fälle).
 7. **Bankschlüssel nur nach Abgleich (#1783).** Erstabruf und `--uebernehmen` speichern
    über `ebicsHpbUebernehmen` (`logik.php`): erst `ebicsUebernahmePruefen` gegen
    `--x002/--e002`, dann die Schließung mit `ebicsHpbSpeichern`, dem einzigen Schreibweg.
@@ -99,6 +100,14 @@ Release seit JanuaPort/januaport#1005.
 8. **Reine Anzeige gibt es schon: `--pruefen`.** Vor dem Erstabruf (keine Bankschlüssel
    gespeichert) zeigt `ebicsHpbPruefen` die geholten Prüfsummen an, ohne
    „GEAENDERT“-Text, Exit 0. Es gibt deshalb kein zweites Argument wie `--nur-anzeigen`.
+
+9. **Neuer Versuch nur bei reinem Verbindungsabbruch (#2386).** `ebicsMitNeuenVersuchen`
+   (`logik.php`) fängt allein `EbicsVerbindungsFehler`; jede Antwort der Bank geht
+   unverändert durch (Sperrgefahr). Jeder Versuch baut Auftrag und Kontext neu, weil die
+   Bank dieselbe Nonce als Wiederholung abweist. Nach der Ablage gibt es keinen neuen
+   Versuch: `ebicsFehlerNachAbbruch` macht daraus eine andere Klasse, sonst käme derselbe
+   Auszug doppelt. Pausen plus Anfragefristen bleiben unter `TimeoutStartSec=600`
+   (`tests/run.php` rechnet, `tests/image.sh` prüft die Dienst-Datei).
 
 ## Stolperfallen
 

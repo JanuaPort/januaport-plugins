@@ -63,7 +63,7 @@ COPY --from=vendor /app/vendor ./vendor
 # Pakete prueft; das Werkzeug selbst ist nicht im Image.
 COPY composer.json composer.lock ./
 
-COPY logik.php start.php version.php fetch.php init.php hpb.php letter.php ./
+COPY logik.php start.php version.php verbindung.php fetch.php init.php hpb.php letter.php ./
 COPY tests/run.php ./tests/
 
 # Die Vorlage liegt im Image, damit sie auf der Anlage greifbar ist:
